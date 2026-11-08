@@ -26,7 +26,7 @@ fs.copyFileSync(process.env.AV_NODE_BIN || process.execPath, out); // AV_NODE_BI
 fs.chmodSync(out, 0o755);
 if (mac) run("codesign", ["--remove-signature", out]);
 if (win && process.env.AV_ICON) {
-  const { default: rcedit } = await import("rcedit");
+  const { rcedit } = await import("rcedit");
   await rcedit(out, { icon: process.env.AV_ICON, "version-string": { ProductName: "Aneinander vorbei", FileDescription: "Aneinander vorbei", CompanyName: "Aneinander vorbei" } });
 }
 const { inject } = await import("postject");
