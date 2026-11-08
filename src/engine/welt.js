@@ -1,0 +1,500 @@
+/* Spielmotor «Kachelwelt» (aus Version 2 und 4, unverändert) */
+const TILE=150, GAP=2, STEP=0.05;
+const STREETS={
+  hauptstrasse:{n:"Hauptstrasse",w:70,v:60,c:1},
+  dorfstrasse:{n:"Dorfstrasse",w:65,v:50,c:1},
+  quartierstrasse:{n:"Quartierstrasse",w:50,v:30,c:0},
+  gasse:{n:"Gasse",w:40,v:30,c:0},
+  kiesweg:{n:"Kiesweg",w:30,v:20,c:0},
+  "brücke":{n:"Brücke",w:40,v:30,c:0,bridge:1}};
+const VT={
+  velo:{n:"Velo",W:7,L:21,max:2,rv:1},
+  "töff":{n:"Töff",W:9,L:24,max:5,rv:2},
+  pizza:{n:"Pizzakurier",W:9,L:26,max:5,rv:2},
+  auto:{n:"Auto",W:21,L:52,max:6,rv:3},
+  polizei:{n:"Polizei",W:21,L:52,max:6,rv:3,bus:1,blau:1},
+  ambulanz:{n:"Ambulanz",W:24,L:62,max:6,rv:2,bus:1,blau:1},
+  feuerwehr:{n:"Feuerwehr",W:29,L:100,max:6,rv:2,bus:1,blau:1},
+  bus:{n:"Bus",W:29,L:115,max:6,rv:2,bus:1},
+  lastwagen:{n:"Lastwagen",W:29,L:115,max:6,rv:2},
+  gelenkbus:{n:"Gelenkbus",W:29,L:207,max:6,rv:2,bus:1},
+  tram:{n:"Tram",W:27,L:345,max:3,fixed:3,rev:1,bus:1},
+  zug:{n:"Zug",W:34,L:290,max:6,rail:1}};
+const TRAIN_V=6;
+const VALIAS={toeff:"töff",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",sanität:"ambulanz",feuerwehrauto:"feuerwehr"};
+const BUSW=32;
+const DIR={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]}, OPP={N:"S",S:"N",E:"W",W:"E"};
+const RIGHTOF={N:"E",E:"S",S:"W",W:"N"}, LEFTOF={N:"W",W:"S",S:"E",E:"N"};
+const SIDE_DE={N:"oben",E:"rechts",S:"unten",W:"links"};
+const moveDir=entry=>OPP[entry];               // kommt von Seite "entry", fährt Richtung OPP
+function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?(+m[1])*60+(+m[2]):null;}
+function fmtTime(m){return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");}
+const streetKey=s=>{s=(s||"").toLowerCase().replace("bruecke","brücke");return STREETS[s]?s:null;};
+
+/* ---------- Text einlesen ---------- */
+function parseWorld(txt){
+  const W={name:"Eigene Welt",start:450,story:"",outro:"",hint:"",cols:6,rows:4,tiles:{},places:{},lines:{},vehicles:[],trains:[],trainsRaw:[],trafficRaw:[],blocks:[],wall:null,errors:[]};
+  const err=(i,t)=>W.errors.push(`Zeile ${i+1}: ${t}`);
+  txt.split(/\r?\n/).forEach((raw,i)=>{
+    const line=raw.replace(/#.*$/,"").trim();if(!line)return;
+    const m=line.match(/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/);if(!m){err(i,"nicht verstanden");return;}
+    const key=m[1].toLowerCase(),val=m[2].trim(),p=val.split(/\s+/);
+    if(key==="name")W.name=val;
+    else if(key==="geschichte")W.story=val;
+    else if(key==="ende")W.outro=val;
+    else if(key==="hinweis")W.hint=val;
+    else if(key==="bild"){W.pics=W.pics||[];const x=+p[1],y=+p[2];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else W.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
+    else if(key==="bilddaten"){W.bilder=W.bilder||{};if(/^data:image\//.test(p[1]||""))W.bilder[p[0]]=p[1];}
+    else if(key==="start"){const t=parseTime(val);if(t==null)err(i,"Zeit wie 7:30 schreiben");else W.start=t;}
+    else if(key==="karte"){W.cols=Math.max(1,Math.min(20,+p[0]||6));W.rows=Math.max(1,Math.min(14,+p[1]||4));}
+    else if(key==="kachel"){
+      const x=+p[0],y=+p[1],art=(p[2]||"").toLowerCase();
+      if(!(x>=0&&y>=0)){err(i,"Kachel braucht x und y");return;}
+      if(art==="wasser"){W.tiles[x+","+y]={x,y,type:"wasser",axis:/NS/i.test(p[3]||"NS")?"NS":"EW"};return;}
+      if(art==="wiese"||art==="park"||art==="wald"){W.tiles[x+","+y]={x,y,type:art};return;}
+      if(art==="gleis"){const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
+        if(arms.length!==2||arms[0]===arms[1]){err(i,"Gleis braucht zwei Richtungen, z.B. NS oder ES");return;}
+        const t={x,y,type:"gleis",arms:arms.split(""),station:null};
+        p.slice(4).forEach(o=>{const [a,b]=o.split("=");if(a==="bahnhof")t.station=(b||"Bahnhof").replace(/_/g," ");});
+        W.tiles[x+","+y]=t;return;}
+      const k=streetKey(art);if(!k){err(i,`Strassenart „${p[2]}“ gibt es nicht`);return;}
+      const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
+      if(!arms.length){err(i,"Arme angeben, z.B. WE oder NESW");return;}
+      const t={x,y,type:"strasse",kind:k,arms:[...new Set(arms.split(""))],signs:{},regel:"rechts",prio:null,bay:null,to:null};
+      p.slice(4).forEach(o=>{const [a,b]=o.split("=");const v=(b||"").toUpperCase();
+        if(a==="stop")v.replace(/[^NESW]/g,"").split("").forEach(d=>t.signs[d]="stop");
+        else if(a==="vortritt"){t.prio=v.replace(/[^NESW]/g,"").split("");}
+        else if(a==="regel")t.regel=(b||"").toLowerCase()==="frei"?"frei":"rechts";
+        else if(a==="ausweichstelle")t.bay=v.replace(/[^NESW]/g,"")[0]||"S";
+        else if(a==="insel")t.insel=true;
+        else if(a==="tunnel")t.tunnel=true;
+        else if(a==="busspur")t.bus=v.replace(/[^NESW]/g,"")[0]||"S";
+        else if(a==="engstelle")t.eng=v.replace(/[^NESW]/g,"")[0]||"S";
+        else if(a==="bis"){const k2=streetKey(b);if(k2)t.to=k2;else err(i,`Strassenart „${b}“ gibt es nicht`);}
+        else if(a==="bahn"){const ax=/NS/.test(v)?"NS":/EW|WE/.test(v)?"EW":null;if(!ax){err(i,"bahn=NS oder bahn=EW");return;}
+          const ok=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&!ax.includes(t.arms[0]);
+          if(!ok){err(i,"Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis");return;}t.rail=ax;}
+      });
+      if(t.prio)t.arms.forEach(d=>{if(!t.prio.includes(d)&&!t.signs[d])t.signs[d]="kein";});
+      W.tiles[x+","+y]=t;}
+    else if(key==="ort"){const name=p.slice(0,p.length-3).join(" ")||p[0],x=+p[p.length-3],y=+p[p.length-2],side=(p[p.length-1]||"S").toUpperCase();
+      if(!(x>=0&&y>=0)){err(i,"ort: Name x y Seite");return;}W.places[name]={name,x,y,side:"NESW".includes(side)?side:"S",kind:"ort"};}
+    else if(key==="haltestelle"){const x=+p[p.length-2],y=+p[p.length-1],line=p[p.length-3],name=p.slice(0,p.length-3).join(" ");
+      if(!(x>=0&&y>=0)||!name){err(i,"haltestelle: Name Linie x y");return;}W.places[name]={name,x,y,line,kind:"halt"};}
+    else if(key==="linie"){const q=val.split("|").map(s=>s.trim());W.lines[q[0]]=(q[1]||"").split(",").map(s=>s.trim()).filter(Boolean);}
+    else if(key==="fahrzeug"){
+      const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0,t=VT[k];
+      if(!t){err(i,`Fahrzeug „${words[0]}“ gibt es nicht`);return;}
+      if(t.rail){err(i,"Züge bitte mit „zug: Name | Abfahrt | x y → x y“ eintragen");return;}
+      const route=(q[2]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean);
+      W.vehicles.push({t,key:k,line:words[1]||null,label:t.n+(words[1]?" "+words[1]:""),person:q[1]||"Person",from:route[0],to:route[route.length-1]||route[0],via:route,
+        deadline:q[3]?parseTime(q[3]):null,intent:q[4]||"",W:t.W,L:t.L});}
+    else if(key==="verkehr"){const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0;
+      if(!VT[k]||!NPC_OK.includes(k)){err(i,`Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Lastwagen, Bus, Pizzakurier`);return;}
+      const pts=(q[1]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean).map(s=>{const m2=s.match(/^(\d+)\s+(\d+)$/);return m2?[+m2[1],+m2[2]]:s;});
+      const from=parseTime(q[2]||"");if(pts.length<2||from==null){err(i,"verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");return;}
+      const am=(q[3]||"").match(/alle\s+(\d+)/i),bm=(q[3]||"").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
+      W.trafficRaw.push({key:k,pts,from,every:am?Math.max(1,+am[1]):0,until:bm?parseTime(bm[1]):(am?from+30:from),line:i,raw:val});}
+    else if(key==="sperrung"){const x=+p[0],y=+p[1],a=parseTime(p[2]||""),open=/^(-|–|offen)$/i.test(p[3]||""),b=open?null:parseTime(p[3]||"");
+      if(!(x>=0&&y>=0)||a==null||(b==null&&!open)){err(i,"sperrung: x y 7:32 7:36 [seite=S] [unfall] [räumt=polizei]");return;}
+      const o={x,y,from:a,to:b,side:null,art:"baustelle",need:null};p.slice(4).forEach(q=>{const [k2,v2]=q.split("=");if(k2==="seite")o.side=(v2||"").toUpperCase()[0];else if(/unfall/i.test(k2))o.art="unfall";else if(/brand/i.test(k2))o.art="brand";else if(/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)){const nk=VALIAS[(v2||"").toLowerCase()]||(v2||"").toLowerCase();if(VT[nk]&&VT[nk].blau)o.need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}});
+      if(o.to==null&&!o.need){err(i,"Eine Sperrung ohne Ende braucht räumt=polizei, feuerwehr oder ambulanz");return;}
+      W.blocks.push(o);}
+    else if(key==="sichtwand"){const ax=(p[0]||"x").toLowerCase()==="y"?"y":"x",at=+p[1];if(!(at>0)){err(i,"sichtwand: x 3 (senkrecht) oder y 2 (waagrecht)");return;}W.wall={axis:ax,at};}
+    else if(key==="zug"){const q=val.split("|").map(s=>s.trim()),dep=parseTime(q[1]||""),ends=(q[2]||"").split(/→|->/).map(s=>s.trim().split(/[\s,]+/).map(Number));
+      if(dep==null||ends.length!==2||ends.some(e=>e.length<2||!(e[0]>=0&&e[1]>=0))){err(i,"zug: Name | 7:36 | x y → x y");return;}
+      W.trainsRaw.push({name:q[0]||"Zug",dep,a:ends[0],b:ends[1],line:i});}
+    else err(i,`„${m[1]}“ kenne ich nicht`);
+  });
+  Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!STREETS[t.kind].c)W.errors.push(`Kachel ${t.x},${t.y}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
+    t.busNb={};t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];t.busNb[d]=!!(n&&n.bus===t.bus);});});
+  // Nachbarn prüfen
+  Object.values(W.tiles).forEach(t=>{if(t.type!=="strasse")return;t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];
+    if(n&&n.type==="strasse"&&n.arms.includes(OPP[d])){const w1=edgeKind(t,d),w2=edgeKind(n,OPP[d]);
+      if(STREETS[w1].w!==STREETS[w2].w)W.errors.push(`Kachel ${t.x},${t.y} und ${n.x},${n.y}: ${STREETS[w1].n} trifft auf ${STREETS[w2].n}. Dazwischen braucht es einen Übergang (bis=…).`);}});});
+  W.trainsRaw.forEach(r=>{const tr=buildTrain(W,r);if(tr.error)W.errors.push(`Zug ${r.name}: ${tr.error}`);else W.trains.push(tr);});
+  W.blocks.forEach(b=>{const t=tileAt(W,b.x,b.y);if(!t||t.type!=="strasse"){W.errors.push(`Sperrung ${b.x},${b.y}: dort ist keine Strasse.`);return;}
+    const cx=b.x*TILE+TILE/2,cy=b.y*TILE+TILE/2,h=STREETS[t.kind].w/2,ew=t.arms.includes("E")||t.arms.includes("W")&&!t.arms.includes("N");let x0=cx-20,x1=cx+20,y0=cy-h,y1=cy+h;
+    const ax=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]?(t.arms.includes("E")?"EW":"NS"):null;
+    if(ax==="NS"){x0=cx-h;x1=cx+h;y0=cy-20;y1=cy+20;}
+    if(b.side==="N")y1=cy;if(b.side==="S")y0=cy;if(b.side==="W")x1=cx;if(b.side==="E")x0=cx;
+    b.zone={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};});
+  W.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!W.vehicles.some(v=>v.key===b.need))W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
+  const persons=[];
+  W.vehicles.forEach((v,i)=>{v.id=i;if(!persons.includes(v.person))persons.push(v.person);v.pi=persons.indexOf(v.person);
+    const wps=v.line&&W.lines[v.line]?W.lines[v.line].slice():(v.via&&v.via.length>=2?v.via.slice():[v.from,v.to]);
+    if(v.line&&W.lines[v.line]){v.from=wps[0];v.to=wps[wps.length-1];}
+    const missing=wps.filter(n=>!W.places[n]);if(missing.length){W.errors.push(`${v.person}: Ort „${missing[0]}“ fehlt.`);return;}
+    const r=buildRoute(W,wps.map(n=>W.places[n]),v);
+    if(r.error){W.errors.push(`${v.person}: ${r.error}`);return;}
+    v.route=r;v.stops=v.key==="pizza"?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
+  W.persons=persons;buildTraffic(W);
+  if(!W.errors.length){const V=W.vehicles;V.forEach((v,i)=>{const p=bodyAt(v,0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
+    for(let j=i+1;j<V.length;j++)if(touch(p,bodyAt(V[j],0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
+  return W;}
+function edgeKind(t,d){if(!t.to)return t.kind;const first=(t.arms.includes("W")&&t.arms.includes("E"))?"W":"N";return d===first?t.kind:t.to;}
+const tileAt=(W,x,y)=>W.tiles[x+","+y];
+
+/* ---------- Wege durch die Kacheln ---------- */
+function roadTile(W,x,y){const t=tileAt(W,x,y);return t&&t.type==="strasse"?t:null;}
+function neighbors(W,t,entry){const out=[];t.arms.forEach(d=>{if(d===entry)return;const n=roadTile(W,t.x+DIR[d][0],t.y+DIR[d][1]);if(n&&n.arms.includes(OPP[d]))out.push([n,d]);});return out;}
+/* Breitensuche ohne Wenden: Zustand = Kachel + Eingangsseite */
+function legPath(W,a,b,entry,nb=neighbors){
+  const key=(t,e)=>t.x+","+t.y+","+e,prev={},q=[[a,entry]];prev[key(a,entry)]=null;
+  while(q.length){const [t,e]=q.shift();if(t===b&&t!==a)return unwind(key(t,e));
+    for(const [n,d] of nb(W,t,e)){const k=key(n,OPP[d]);if(k in prev)continue;prev[k]=[key(t,e),t,e,d];q.push([n,OPP[d]]);}}
+  return null;
+  function unwind(k){const steps=[];let cur=k;while(prev[cur]){const [pk,t,e,d]=prev[cur];steps.unshift({tile:t,entry:e,exit:d});cur=pk;}return steps;}}
+function buildRoute(W,stops,veh){
+  if(stops.length<2)return{error:"Für einen Weg braucht es mindestens zwei Orte (bei Linien zwei Halte)."};
+  const tiles=stops.map(p=>roadTile(W,p.x,p.y));
+  if(tiles.some(t=>!t))return{error:"Ein Ort liegt nicht auf einer Strassenkachel."};
+  let segs=[],entry=null;
+  for(let i=0;i<tiles.length-1;i++){const leg=legPath(W,tiles[i],tiles[i+1],entry);
+    if(!leg||!leg.length)return{error:`Kein Weg von ${stops[i].name} nach ${stops[i+1].name}.`};
+    if(i===0)segs.push(...leg.map(x=>({...x})));
+    else{const last=segs.pop();segs.push({...leg[0],mark:last.mark});segs.push(...leg.slice(1).map(x=>({...x})));}
+    entry=OPP[leg[leg.length-1].exit];
+    segs.push({tile:tiles[i+1],entry,exit:null,mark:stops[i+1]});}
+  const g=segs[segs.length-1];g.goal=true;
+  const ext=exitPath(W,g.tile,g.entry,veh);
+  if(ext){g.exit=ext[0].exit;segs.push(...ext.slice(1));segs[segs.length-1].off=true;if(ext.length===1)g.off=true;}
+  return geometry(W,segs,stops);}
+/* Aufträge: neuer Weg ab der Kachel, auf der ein Fahrzeug steht. Ohne Wenden, wenn es geht. Kein Weg zum Kartenrand: am Ziel bleibt es stehen. */
+function routeFrom(W,tile,entry,stops){
+  const tiles=[tile,...stops.map(p=>roadTile(W,p.x,p.y))];
+  if(tiles.some(t=>!t))return{error:"Ein Ort liegt nicht auf einer Strassenkachel."};
+  let segs=[],e=entry,turned=false;
+  for(let i=0;i<tiles.length-1;i++){let leg=tiles[i]===tiles[i+1]?null:legPath(W,tiles[i],tiles[i+1],e);
+    if((!leg||!leg.length)&&i===0&&tiles[i]!==tiles[i+1]){leg=legPath(W,tiles[i],tiles[i+1],null);turned=true;}
+    if(!leg||!leg.length)return{error:`Kein Weg nach ${stops[i].name}.`};
+    if(i===0)segs.push(...leg.map(x=>({...x})));
+    else{const last=segs.pop();segs.push({...leg[0],mark:last.mark});segs.push(...leg.slice(1).map(x=>({...x})));}
+    e=OPP[leg[leg.length-1].exit];
+    segs.push({tile:tiles[i+1],entry:e,exit:null,mark:stops[i]});}
+  segs[segs.length-1].goal=true;
+  const r=geometry(W,segs,stops);r.turned=turned;r.entry0=segs[0].entry;r.exit0=segs[0].exit;return r;}
+/* Weg vom Ziel zum Kartenrand (ohne Wenden). null, wenn keiner da ist. */
+function fitsTile(t,e,x,veh){if(!veh)return true;
+  if(OPP[e]===x){for(let u=0;u<=1;u+=.05){const w=widthAt(t,e,x,u);if(w.hl+w.hr<veh.W)return false;}return true;}
+  const w=STREETS[t.kind].w;if(w<veh.W)return false;return partsOf(veh).every(L=>L<LONG||curveFit(L,veh.W,w/2).fits);}
+function exitPath(W,a,entry,veh){
+  const outside=(x,y)=>x<0||y<0||x>=W.cols||y>=W.rows;
+  const key=(t,e)=>t.x+","+t.y+","+e,prev={},q=[[a,entry]];prev[key(a,entry)]=null;
+  while(q.length){const [t,e]=q.shift();
+    for(const d of t.arms){if(d===e)continue;if(t!==a&&!fitsTile(t,e,d,veh))continue;const nx=t.x+DIR[d][0],ny=t.y+DIR[d][1];
+      if(outside(nx,ny)){const steps=[{tile:t,entry:e,exit:d}];let cur=key(t,e);while(prev[cur]){const [pk,pt,pe,pd]=prev[cur];steps.unshift({tile:pt,entry:pe,exit:pd});cur=pk;}return steps;}
+      const n=roadTile(W,nx,ny);if(!n||!n.arms.includes(OPP[d]))continue;const k=key(n,OPP[d]);if(k in prev)continue;prev[k]=[key(t,e),t,e,d];q.push([n,OPP[d]]);}}
+  return null;}
+/* ---------- Gleise und Züge ---------- */
+function railArms(t){if(!t)return null;if(t.type==="gleis")return t.arms;if(t.type==="strasse"&&t.rail)return t.rail.split("");return null;}
+function railNeighbors(W,t,entry){const out=[];(railArms(t)||[]).forEach(d=>{if(d===entry)return;const n=tileAt(W,t.x+DIR[d][0],t.y+DIR[d][1]),ra=railArms(n);if(ra&&ra.includes(OPP[d]))out.push([n,d]);});return out;}
+function buildTrain(W,r){
+  const a=tileAt(W,r.a[0],r.a[1]),b=tileAt(W,r.b[0],r.b[1]);
+  if(!railArms(a)||!railArms(b))return{error:"Start und Ziel müssen auf einem Gleis liegen."};
+  const leg=legPath(W,a,b,null,railNeighbors);if(!leg||!leg.length)return{error:"Die Gleise sind nicht verbunden."};
+  const segs=leg.map(x=>({...x}));segs.push({tile:b,entry:OPP[leg[leg.length-1].exit],exit:null});
+  const R=geometry(W,segs,[],true),t=VT.zug;
+  const tr={name:r.name,key:"zug",t,W:t.W,L:t.L,pi:-1,line:null,dep:r.dep,route:R,sIn:-5,sOut:R.total,station:null,ref:-5,cross:[]};
+  segs.forEach((sg,i)=>{const s0=i===0?-5:sg.s0,tl=sg.tile;
+    if(tl.type==="gleis"&&tl.station&&i>0&&tr.station==null){tr.station=tl.station;tr.ref=s0+5;tr.stTile=tl;}
+    if(tl.type==="strasse"){const cx=tl.x*TILE+TILE/2,cy=tl.y*TILE+TILE/2,ns=tl.rail==="NS";
+      const hw=ns?30:TILE/2-2,hh=ns?TILE/2-2:30;
+      tr.cross.push({tile:tl,s:s0,zone:{cx,cy,ax:ns?0:1,ay:ns?1:0,poly:[[cx-hw,cy-hh],[cx+hw,cy-hh],[cx+hw,cy+hh],[cx-hw,cy+hh]]}});}});
+  return tr;}
+/* Spitze des Zuges zur Uhrzeit c (ganze Minuten) */
+function trainS(tr,c){const k=c-tr.dep,V=TRAIN_V;let s;
+  if(tr.station!=null)s=k<0?tr.ref+V*(k+1):k===0?tr.ref:tr.ref+V*k;else s=tr.ref+V*k;
+  return Math.max(tr.sIn-12,Math.min(tr.sOut+tr.L/30+12,s));}
+const trainOn=(tr,a,b)=>Math.max(a,b)>tr.sIn&&Math.min(a,b)-tr.L/30<tr.sOut;
+function trainSp(W,tr,r){const c=W.start+r,a=trainS(tr,c),b=trainS(tr,c+1);return{a,sp:b-a,on:trainOn(tr,a,b)};}
+function trainTicks(W,r){let T=0;(W.trains||[]).forEach(tr=>{const q=trainSp(W,tr,r);if(q.on)T=Math.max(T,Math.ceil(q.sp));});return T;}
+function trainsAt(W,r,t,T){return(W.trains||[]).map(tr=>{const q=trainSp(W,tr,r);return q.a+Math.min(q.sp,t*T);});}
+function crossClosed(tr,c,s){return s>=c.s-4&&s<=c.s+5+tr.L/30+.3;}
+/* Welche Bahnübergänge sind zu? Liefert Set "x,y" */
+function closedCrossings(W,ts){const out=new Set();(W.trains||[]).forEach((tr,j)=>tr.cross.forEach(c=>{if(crossClosed(tr,c,ts[j]))out.add(c.tile.x+","+c.tile.y);}));return out;}
+const center=t=>[t.x*TILE+TILE/2,t.y*TILE+TILE/2];
+const edgeMid=(t,d)=>{const c=center(t);return[c[0]+DIR[d][0]*TILE/2,c[1]+DIR[d][1]*TILE/2];};
+function geometry(W,segs,stops,rail){
+  const wAt=(t,e,x,u)=>rail?{hl:20,hr:20}:widthAt(t,e,x,u),lim=t=>rail?60:limit(t);
+  const S=[];let s=0,m=0;
+  const push=(x,y,tx,ty,hl,hr,t,v,isl,bR,bL)=>{if(S.length){const p=S[S.length-1];m+=Math.hypot(x-p.x,y-p.y);}S.push({x,y,tx,ty,s,m,hl,hr,t,v,isl:!!isl,bR:bR||0,bL:bL||0});};
+  const first=segs[0],d0=first.exit,c0=edgeMid(first.tile,d0),[dx,dy]=DIR[d0];
+  const w0=wAt(first.tile,null,d0,1);
+  const NB=Math.round(15/STEP);
+  for(let k=-NB;k<0;k++){s=k*STEP;const back=-s*30;push(c0[0]-dx*back,c0[1]-dy*back,dx,dy,w0.hl,w0.hr,first.tile,lim(first.tile));}
+  S.forEach(p=>p.m=p.s*30);m=S[S.length-1].m;
+  const marks=[];let goalS=0,edgeS=null;
+  segs.slice(1).forEach((seg,i)=>{
+    const t=seg.tile,e=seg.entry,x=seg.exit||OPP[e],straight=OPP[e]===x,n=straight?5:4,startS=Math.round(s);
+    if(seg.mark)marks.push({name:seg.mark.name,line:seg.mark.line,kind:seg.mark.kind,s0:startS,tile:t,entry:e,exit:seg.exit});
+    seg.s0=startS;seg.n=n;
+    for(let k=1;k<=Math.round(n/STEP);k++){const u=k/Math.round(n/STEP);s=startS+u*n;
+      let px,py,tx,ty,sgTurn=0;
+      if(straight){const a=edgeMid(t,e),b=edgeMid(t,x);px=a[0]+(b[0]-a[0])*u;py=a[1]+(b[1]-a[1])*u;tx=DIR[x][0];ty=DIR[x][1];}
+      else{const cx=t.x*TILE+(e==="E"||x==="E"?TILE:0),cy=t.y*TILE+(e==="S"||x==="S"?TILE:0),a=edgeMid(t,e),b=edgeMid(t,x);
+        const a0=Math.atan2(a[1]-cy,a[0]-cx),a1=Math.atan2(b[1]-cy,b[0]-cx);let da=a1-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
+        const ang=a0+da*u;px=cx+Math.cos(ang)*TILE/2;py=cy+Math.sin(ang)*TILE/2;const sg=Math.sign(da);sgTurn=sg;tx=-Math.sin(ang)*sg;ty=Math.cos(ang)*sg;}
+      const w=wAt(t,e,x,u);push(px,py,tx,ty,w.hl,w.hr,t,lim(t),w.isl,w.bR,w.bL);if(!straight&&!rail){const P=S[S.length-1];P.turn=sgTurn;P.cu=u;}}
+    if(seg.goal||!seg.exit){if(!goalS)goalS=startS+2;}
+    if(seg.off)edgeS=startS+n;
+  });
+  if(rail){const p=S[S.length-1],s1=s;for(let k=1;k<=NB;k++){s=s1+k*STEP;push(p.x+p.tx*k*STEP*30,p.y+p.ty*k*STEP*30,p.tx,p.ty,20,20,p.t,60);}s=s1;}
+  if(!rail&&edgeS!=null){const p=S[S.length-1],s1=s;for(let k=1;k<=NB;k++){s=s1+k*STEP;push(p.x+p.tx*k*STEP*30,p.y+p.ty*k*STEP*30,p.tx,p.ty,p.hl,p.hr,p.t,p.v);}s=s1;}
+  const stopsOut=marks.filter(k=>k.kind==="halt").map(k=>({name:k.name,line:k.line,s0:k.s0+2,s1:k.s0+3,tile:k.tile}));
+  return{S,segs,goalS,edgeS,stops:stopsOut,marks,total:s};}
+function limit(t){const v=STREETS[t.kind].v;return(t.arms.length===2&&OPP[t.arms[0]]===t.arms[1])&&!STREETS[t.kind].bridge?v:Math.min(v,30);}
+/* halbe Breiten links und rechts der Fahrtrichtung */
+function widthAt(t,e,x,u){
+  let w=STREETS[t.kind].w;
+  if(t.to&&e){const first=edgeKind(t,e)===t.kind&&(e==="W"||e==="N");const wa=STREETS[t.kind].w,wb=STREETS[t.to].w,q=Math.max(0,Math.min(1,(u*TILE-65)/20));
+    w=(e==="W"||e==="N")?wa+(wb-wa)*q:wb+(wa-wb)*q;}
+  let hl=w/2,hr=w/2;
+  if(t.bay&&e&&OPP[e]===x){const pos=u*TILE;let f=0;if(pos>=25&&pos<45)f=(pos-25)/20;else if(pos>=45&&pos<=105)f=1;else if(pos>105&&pos<=125)f=1-(pos-105)/20;
+    const travel=x;if(RIGHTOF[travel]===t.bay)hr+=30*f;else if(LEFTOF[travel]===t.bay)hl+=30*f;}
+  let bR=0,bL=0;
+  if(t.bus&&e&&OPP[e]===x){const pos=u*TILE,nb=t.busNb||{};const fa=nb[e]?1:Math.max(0,Math.min(1,(pos-10)/30)),fb=nb[x]?1:Math.max(0,Math.min(1,(TILE-10-pos)/30)),f=Math.min(fa,fb);
+    if(RIGHTOF[x]===t.bus){bR=BUSW*f;hr+=bR;}else if(LEFTOF[x]===t.bus){bL=BUSW*f;hl+=bL;}}
+  let isl=false;
+  if((t.insel||t.eng)&&e&&OPP[e]===x){const f=obstF(u*TILE);
+    if(t.insel){hr=hr+INSEL/2*f;hl=hl*(1-f)-INSEL/2*f;isl=f>0;}
+    else{if(RIGHTOF[x]===t.eng)hr-=ENG*f;else if(LEFTOF[x]===t.eng)hl-=ENG*f;}}
+  return{hl,hr,isl,bR,bL};}
+/* Verkehrsinsel (Mitte) und Einengung (Seite): ein Feld lang, mit Anlauf */
+const INSEL=12,ENG=20;
+function obstF(pos){if(pos>=35&&pos<55)return(pos-35)/20;if(pos>=55&&pos<=95)return 1;if(pos>95&&pos<=115)return 1-(pos-95)/20;return 0;}
+
+/* ---------- Fahrzeug auf der Route ---------- */
+function sample(R,s){const S=R.S,i0=Math.round((s-S[0].s)/STEP);const i=Math.max(0,Math.min(S.length-1,i0));return S[i];}
+function sampleByM(R,mm){const S=R.S;let lo=0,hi=S.length-1;if(mm<=S[0].m)return S[0];if(mm>=S[hi].m)return S[hi];
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(S[mid].m<mm)lo=mid;else hi=mid;}return S[hi];}
+/* Gelenkfahrzeuge: Anteile der Teile an der Länge. Alle anderen sind starr. */
+const PARTS={gelenkbus:[.56,.44],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
+const partsOf=v=>(PARTS[v.key]||[1]).map(f=>f*v.L);
+/* Lange starre Teile (ab 80 mm) holen in der Kurve aus: Abstand vom Kurvenmittelpunkt so, dass der Teil möglichst mittig in der Strasse liegt. */
+const LONG=80,RC=TILE/2,_cr={};
+function curveFit(L,W,hw){const k=L+"|"+W+"|"+hw;if(_cr[k])return _cr[k];
+  const Ri=RC-hw,Ro=RC+hw,h=L/2,inn=R=>Math.sqrt(Math.max(0,R*R-h*h))-W/2,out=R=>Math.hypot(h,Math.sqrt(Math.max(0,R*R-h*h))+W/2);
+  const bis=(f,a,b)=>{for(let i=0;i<40;i++){const m=(a+b)/2;if(f(m))b=m;else a=m;}return(a+b)/2;};
+  const hi=RC+hw+L,Rlo=bis(R=>inn(R)>=Ri+1,h,hi),Rhi=bis(R=>out(R)>Ro-1,h,hi),Rmid=bis(R=>(inn(R)-Ri)-(Ro-out(R))>=0,h,hi);
+  return _cr[k]={Rlo,Rhi,R:Rmid,fits:Rlo<=Rhi+.5};}
+function curveBlend(p){return p.turn?Math.max(0,Math.min(1,Math.min(p.cu,1-p.cu)/.25)):0;}
+function lane(v,p,ov,Lp,cv){const room=p.hl+p.hr;let o;if(p.isl&&ov>0)ov=0;if(Lp==null)Lp=partsOf(v)[0];
+  const hrN=p.hr-(p.bR||0),hlN=p.hl-(p.bL||0);
+  if(hrN+hlN>=v.W+1){o=hrN-v.W/2-.5;if(ov>0){const ol=v.W/2+.5-hlN;o=o+(ol-o)*ov;}else if(ov<0&&p.bR>0){const ob=p.hr-v.W/2-.5;o=o+(ob-o)*(-ov);}}else o=(hrN-hlN)/2;
+  const b=cv?cv.b:Lp>=LONG?curveBlend(p):0,turn=cv?cv.turn:p.turn,hw=cv?cv.hw:(p.hl+p.hr)/2;
+  if(b>0){const cf=curveFit(Lp,v.W,hw),Rn=RC-turn*o,R=cf.fits?Math.max(cf.Rlo,Math.min(cf.Rhi,Rn)):cf.R,oc=-turn*(R-RC);o=o+(oc-o)*b;}
+  return{x:p.x-p.ty*o,y:p.y+p.tx*o,ok:room>=v.W-0.01};}
+function rect(f,r,W){let ax=f.x-r.x,ay=f.y-r.y;const len=Math.hypot(ax,ay)||1;ax/=len;ay/=len;const nx=-ay,ny=ax,h=W/2;
+  return{f,r,ax,ay,cx:(f.x+r.x)/2,cy:(f.y+r.y)/2,ang:Math.atan2(ay,ax),len,poly:[[f.x+nx*h,f.y+ny*h],[f.x-nx*h,f.y-ny*h],[r.x-nx*h,r.y-ny*h],[r.x+nx*h,r.y+ny*h]]};}
+function bodyAt(v,s,ov){const R=v.route,F=sample(R,s),Ls=partsOf(v);
+  let ok=true,m=F.m;const parts=[];
+  for(const Lp of Ls){const A=sampleByM(R,m),Bq=sampleByM(R,m-Lp);let cv=null;
+    if(Lp>=LONG&&!v.t.rail){let n=0,best=null;for(let mm=m-Lp;mm<=m;mm+=5){const q=sampleByM(R,mm);if(q.turn){n++;if(!best||Math.abs(q.cu-.5)<Math.abs(best.cu-.5))best=q;}}
+      if(best)cv={b:Math.min(1,n*5/40),turn:best.turn,hw:(best.hl+best.hr)/2};}
+    const f=lane(v,A,ov,Lp,cv),r=lane(v,Bq,ov,Lp,cv);
+    if(!f.ok||!r.ok)ok=false;
+    if(cv&&cv.b>.5&&!curveFit(Lp,v.W,cv.hw).fits)ok=false;
+    const P=rect(f,r,v.W);P.Lp=Lp;parts.push(P);m-=Lp;}
+  for(let mm=F.m-v.L+10;mm<F.m;mm+=12){if(!lane(v,sampleByM(R,mm)).ok){ok=false;break;}}
+  const P0=parts[0],PL=parts[parts.length-1],mid=parts[Math.floor(parts.length/2)];
+  const B={...P0,r:PL.r,ok,tile:F.t,parts,polys:parts.map(q=>q.poly)};
+  if(parts.length>1){B.cx=parts.length%2?mid.cx:(P0.cx+PL.cx)/2;B.cy=parts.length%2?mid.cy:(P0.cy+PL.cy)/2;}
+  return B;}
+function touch(A,B){const PA=A.parts||[A],PB=B.parts||[B];for(const a of PA)for(const b of PB)if(touch1(a,b))return true;return false;}
+function touch1(A,B){
+  const grow=(P,a)=>{const g=GAP/2,cx=a.cx,cy=a.cy;return P.map(([x,y])=>{const dx=x-cx,dy=y-cy,ax=a.ax,ay=a.ay;const along=dx*ax+dy*ay,across=dx*-ay+dy*ax;
+    const a2=along+Math.sign(along)*g,c2=across+Math.sign(across)*g;return[cx+a2*ax-c2*ay,cy+a2*ay+c2*ax];});};
+  const P=grow(A.poly,A),Q=grow(B.poly,B);
+  for(const poly of[P,Q])for(let i=0;i<4;i++){const [x1,y1]=poly[i],[x2,y2]=poly[(i+1)%4],nx=y2-y1,ny=x1-x2;
+    let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;P.forEach(([x,y])=>{const d=x*nx+y*ny;a0=Math.min(a0,d);a1=Math.max(a1,d);});
+    Q.forEach(([x,y])=>{const d=x*nx+y*ny;b0=Math.min(b0,d);b1=Math.max(b1,d);});if(a1<=b0||b1<=a0)return false;}
+  return true;}
+
+/* ---------- Runden ---------- */
+function newStates(W){return W.vehicles.map(v=>({s:0,arrived:false,gone:false,stopIdx:0,ln:0}));}
+function allowed(W,v,st,warned){
+  if(st.gone||(st.arrived&&v.offS==null))return{min:0,max:0,list:[0],why:null};
+  /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
+  let max=v.t.max,why=null;
+  for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){const p=sample(v.route,st.s+j-.02);if(p.v<k*10){ok=false;break;}}
+    if(ok){max=k;break;}if(k===1)max=0;}
+  const here=Math.floor(sample(v.route,st.s+.02).v/10);if(max<Math.min(v.t.max,here))why="langsamer";
+  const stop=v.stops[st.stopIdx];if(stop)max=Math.min(max,Math.max(0,Math.floor(stop.s1-st.s+1e-6)));
+  let list=[];for(let s=0;s<=max;s++)list.push(s);
+  if(v.t.fixed){const f=Math.min(v.t.fixed,max);list=f>0?[0,f]:[0];}
+  if(v.t.rev&&!st.arrived&&st.s>=v.t.fixed-1e-6)list.unshift(-v.t.fixed);
+  let back=0;
+  if(v.t.rv&&!v.t.fixed){const F=sample(v.route,st.s);for(let k=v.t.rv;k>=1;k--){if(st.s-k<-4)continue;let ok=true;for(let j=1;j<=k;j++){if(sampleByM(v.route,F.m-v.L-j*30+1).v<k*10){ok=false;break;}}if(ok){back=k;break;}}
+    for(let k=1;k<=back;k++)list.unshift(-k);}
+  return{min:back?-back:0,max,list,why,back};}
+function ticksOf(states,sp,W,r){let T=W&&W._npcT||0;states.forEach((s,i)=>{if(!s.gone)T=Math.max(T,Math.abs(sp[i]));});if(W&&r!=null)T=Math.max(T,trainTicks(W,r));return Math.max(T,1);}
+function posAt(W,states,sp,t,r){const T=ticksOf(states,sp,W,r);return states.map((s,i)=>s.gone?s.s:s.s+Math.sign(sp[i])*Math.min(Math.abs(sp[i]),t*T));}
+/* Sperrungen, die in Runde r (Uhr start+r bis start+r+1) gelten */
+function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
+function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id)));}
+/* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
+function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const P=b.zone.poly,x0=P[0][0]-30,y0=P[0][1]-30,x1=P[2][0]+30,y1=P[2][1]+30;
+  const Z={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};return touch(body,Z);}
+/* Spur: 0 rechts, 1 links (überholen). Gewechselt wird im ersten Schritt der Runde, nur wer fährt. */
+function laneTarget(states,sp,lp,i,W){const st=states[i],from=st.ln||0;let t=lp&&sp[i]>0&&lp[i]!=null?lp[i]:from;if(t<0&&W&&!W.vehicles[i].t.bus)t=0;return t;}
+function lanesAt(W,states,sp,t,r,lp){const T=ticksOf(states,sp,W,r);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,W);return a+(b-a)*Math.min(1,t*T);});}
+function simulate(W,states,sp,N=8,r=0,lp=null,npc=null){
+  const V=W.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
+  const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
+  for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
+    if(TV.length){const ns=npcPos(npc.N,npc.sp,t,T);for(let j=0;j<TV.length;j++){if(!nact[j])continue;const BN=bodyAt(TV[j],ns[j]);
+      for(let i=0;i<V.length;i++)if(act[i]&&touch(BN,B[i]))return{fail:{type:"verkehr",ids:[i],npc:j,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1};}}
+    if(TR.length){const ts=trainsAt(W,r,t,T),tick=Math.max(1,Math.ceil(t*T-1e-9)),back=k?(k-1)/steps:0;
+      for(let j=0;j<TR.length;j++){const tr=TR[j];if(!trainOn(tr,ts[j],ts[j]))continue;const BT=bodyAt(tr,ts[j]);
+        for(let i=0;i<V.length;i++)if(act[i]&&touch(BT,B[i]))return{fail:{type:"train",ids:[i],train:j,tick},t:back,s1};
+        for(const c of tr.cross)if(crossClosed(tr,c,ts[j]))for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],c.zone))return{fail:{type:"barrier",ids:[i],train:j,tile:c.tile,tick},t:back,s1};}}
+    if(BL.length)for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1};
+    for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1};
+    for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
+      if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1};}
+  return{fail:null,t:1,s1};}
+function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
+  return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;
+  if(st.arrived){n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}
+  else{n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};
+    const stop=v.stops[st.stopIdx];if(stop&&sp[i]===0&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n.stopIdx++;
+    if(n.s>=v.goal-1e-6&&n.stopIdx>=v.stops.length){n.arrived=true;if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}}
+  if(sp[i]===0&&v.t.blau&&!n.gone)for(const b of BL){if(mask&(1<<b.id))continue;if(r!=null&&b.from>W.start+r)continue;if(clearsBlock(W,v,bodyAt(v,n.s,n.ln||0),b))n.clr=(n.clr||0)|(1<<b.id);}
+  return n;});}
+/* Wer hätte an dieser Kreuzung warten müssen? */
+function segIn(v,tile){return v.route.segs.find(sg=>sg.tile===tile&&sg.entry);}
+function rightOfWay(W,a,b,tile){
+  const A=W.vehicles[a],B=W.vehicles[b];if(!tile||tile.arms.length<3)return null;
+  const sa=segIn(A,tile),sb=segIn(B,tile);if(!sa||!sb)return null;
+  if(tile.regel==="frei")return{text:"Diese Kreuzung hat keine feste Regel. Hier müsst ihr euch absprechen.",open:true};
+  const ea=sa.entry,eb=sb.entry,sgA=tile.signs[ea],sgB=tile.signs[eb];
+  const wait=(w,o,why)=>({waiter:w,other:o,text:`${W.vehicles[w].person} hätte warten müssen: ${why}`});
+  if(sgA&&!sgB)return wait(a,b,sgA==="stop"?"Stopp-Tafel.":"Kein Vortritt.");
+  if(sgB&&!sgA)return wait(b,a,sgB==="stop"?"Stopp-Tafel.":"Kein Vortritt.");
+  const da=moveDir(ea),db=moveDir(eb);
+  if(RIGHTOF[da]===eb)return wait(a,b,`${B.person} kam von rechts (Rechtsvortritt).`);
+  if(RIGHTOF[db]===ea)return wait(b,a,`${A.person} kam von rechts (Rechtsvortritt).`);
+  if(OPP[ea]===eb){const la=sa.exit===LEFTOF[da],lb=sb.exit===LEFTOF[db];
+    if(la&&!lb)return wait(a,b,"Wer links abbiegt, lässt den Gegenverkehr zuerst.");
+    if(lb&&!la)return wait(b,a,"Wer links abbiegt, lässt den Gegenverkehr zuerst.");}
+  return null;}
+/* kleinster Rest an Runden, wenn die Person allein und immer so schnell wie möglich fährt */
+function lowerBound(v,st){if(st.arrived)return 0;if(v.vmax==null){let m=0;v.route.S.forEach(p=>{m=Math.max(m,Math.floor(p.v/10));});v.vmax=Math.max(1,Math.min(v.t.max,m));}
+  return Math.max(1,Math.ceil((v.goal-st.s-1e-6)/v.vmax)+(v.stops.length-st.stopIdx));}
+/* Breitensuche über Runden. budget = höchstens so viele Probefahrten, sonst null */
+function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Set(),calls=0;const TR=W.trains&&W.trains.length;const OV=ovIdx||[],REV=(opt&&opt.rev)||[],BUS=(opt&&opt.bus)||[];
+  const dl=W.vehicles.filter(v=>v.deadline!=null).map(v=>v.deadline-W.start);if(dl.length&&W.vehicles.every(v=>v.deadline!=null))maxR=Math.min(maxR,Math.max(...dl));
+  for(let r=1;r<=maxR;r++){const nx=[];
+    for(const st of fr){const opts=W.vehicles.map((v,i)=>{let al=allowed(W,v,st[i],true).list;if(!REV.includes(i))al=al.filter(s=>s>=0||v.t.fixed);const l=(st[i].arrived&&al.length>1?[al[al.length-1],0]:al.slice().reverse()).map(s=>[s,st[i].ln||0]);
+        let out=OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;
+        if(BUS.includes(i))out=out.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===-1?0:-1]));return out;});
+      const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
+      for(const cmb of combos){if(++calls>budget)return null;const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
+        if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
+        if(n.every(s=>s.arrived))return r;
+        const k=(TR||(W.blocks&&W.blocks.length)?r+"|":"")+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(k))continue;seen.add(k);nx.push(n);}}
+    fr=nx;if(!fr.length)return null;}return null;}
+/* ===== V4: Verkehr – Fahrzeuge, die selbst fahren =====
+   Regeln (immer gleich, damit man sie vorausplanen kann):
+   1. Fährt so schnell, wie die Strasse erlaubt.
+   2. Hält ein halbes Feld Abstand und fährt in nichts hinein. Dabei rechnet der Verkehr so, als ob ihr stehen bleibt.
+   3. Hält bei Stopp eine Runde an der Linie.
+   4. Lässt Vortritt: Rechtsvortritt, Tafeln, und wer schon auf der Kreuzung ist.
+   Die Absicht für die nächste Runde wird vorher grau angezeigt. */
+const NPC_OK=["velo","töff","auto","lastwagen","bus","pizza"];
+function buildTraffic(W){
+  W.traffic=[];
+  const inMap=(x,y)=>x>=0&&y>=0&&x<=W.cols*TILE&&y<=W.rows*TILE;
+  (W.trafficRaw||[]).forEach(r=>{
+    const pts=r.pts.map(p=>typeof p==="string"?W.places[p]:{name:p[0]+","+p[1],x:p[0],y:p[1]});
+    if(pts.some(p=>!p)){W.errors.push(`Verkehr (Zeile ${r.line+1}): Ort „${r.pts.find(p=>typeof p==="string"&&!W.places[p])}“ fehlt.`);return;}
+    const t=VT[r.key],proto={t,key:r.key,W:t.W,L:t.L};
+    const R=buildRoute(W,pts,proto);if(R.error){W.errors.push(`Verkehr (Zeile ${r.line+1}): ${R.error}`);return;}
+    const q=sample(R,-5.6),s0=inMap(q.x,q.y)?0:-5;
+    for(let c=r.from;c<=r.until&&W.traffic.length<40;c+=r.every||1e9){
+      W.traffic.push({...proto,npc:true,label:t.n,person:"Verkehr",pi:-1,line:null,id:W.traffic.length,from:c,route:R,s0,stops:[],
+        goal:R.goalS,offS:R.edgeS!=null?R.edgeS+t.L/30+.5:null,dir:pts[0].name+" → "+pts[pts.length-1].name});
+      if(!r.every)break;}});
+  W.traffic.sort((a,b)=>a.from-b.from);W.traffic.forEach((v,i)=>v.id=i);}
+function newNpc(W){return(W.traffic||[]).map(v=>({s:v.s0,on:false,gone:false,stopAt:null,wait:0}));}
+const npcActive=st=>st.on&&!st.gone;
+function playerBodies(W,S){return W.vehicles.map((v,i)=>S[i].gone?null:bodyAt(v,S[i].s,S[i].ln||0));}
+/* Wer neu dran ist, kommt auf die Strasse, sobald am Rand Platz ist. c = Uhrzeit */
+function npcSpawn(W,S,N,c){const TV=W.traffic||[];if(!TV.length)return N;N=N.map(s=>({...s}));const PB=playerBodies(W,S);
+  TV.forEach((v,i)=>{const st=N[i];if(st.on||st.gone||v.from>c)return;const B=bodyAt(v,st.s);
+    if(PB.some(b=>b&&touch(b,B)))return;
+    if(TV.some((w,j)=>j!==i&&npcActive(N[j])&&touch(bodyAt(w,N[j].s),B)))return;st.on=true;});
+  return N;}
+/* Muss das Verkehrsfahrzeug vor der nächsten Kreuzung warten? */
+function npcYield(W,S,N,i){const v=W.traffic[i],st=N[i];
+  for(const seg of v.route.segs){if(!seg.entry||seg.s0==null)continue;if(seg.s0<st.s-.01)continue;if(seg.s0-st.s>7)break;
+    const tile=seg.tile;if(tile.arms.length<3&&!tile.rail)continue;
+    const cap=Math.max(0,Math.floor(seg.s0-st.s+1e-6)),key=tile.x+","+tile.y,sign=tile.signs?tile.signs[seg.entry]:null;
+    if(tile.rail){/* Bahnübergang: nicht anhalten, die Schranke prüft die Probefahrt */continue;}
+    if(sign==="stop"&&st.stopAt!==key)return{cap,why:"Stopp"};
+    const md=moveDir(seg.entry);
+    const check=(o,os,isNpc,j)=>{if(!os||os.gone)return null;if(isNpc&&!npcActive(os))return null;
+      const sg=o.route.segs.find(g=>g.tile===tile&&g.entry);if(!sg||sg.entry===seg.entry)return null;
+      const s=os.s;if(s<sg.s0-3||s>sg.s0+sg.n+o.L/30)return null;
+      const inside=s>sg.s0+.05;
+      if(!isNpc&&os.arrived&&o.offS==null&&!inside)return null;
+      if(inside)return"frei";
+      if(isNpc&&st.wait>=3)return null;
+      const osg=tile.signs?tile.signs[sg.entry]:null;
+      if(tile.regel==="frei")return isNpc?(RIGHTOF[md]===sg.entry?"Vortritt":null):"Vortritt";
+      if(sign&&!osg)return"Vortritt";
+      if(!sign&&osg)return null;
+      return RIGHTOF[md]===sg.entry?"Vortritt":null;};
+    for(let p=0;p<W.vehicles.length;p++){const r=check(W.vehicles[p],S[p],false);if(r)return{cap,why:r==="frei"?"Kreuzung besetzt":"Vortritt",who:W.vehicles[p].person};}
+    for(let j=0;j<W.traffic.length;j++){if(j===i)continue;const r=check(W.traffic[j],N[j],true,j);if(r)return{cap,why:r==="frei"?"Kreuzung besetzt":"Vortritt",who:"Verkehr"};}
+    return null;}
+  return null;}
+function npcRoadMax(v,s){let max=0;for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){if(sample(v.route,s+j-.02).v<k*10){ok=false;break;}}if(ok){max=k;break;}}return max;}
+/* Plan des Verkehrs für Runde r: so, als ob alle Spielenden stehen bleiben. */
+function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=>"");if(!TV.length)return{sp,why,T:0};
+  const PB=playerBodies(W,S),TR=W.trains||[],BL=activeBlocks(W,r,S),trT=trainTicks(W,r),decided=TV.map(()=>false);
+  const statB=TV.map((v,j)=>npcActive(N[j])?bodyAt(v,N[j].s):null);
+  const posJ=(j,tau)=>N[j].s+(decided[j]?Math.min(sp[j],tau):0);
+  const hitAny=(B,i,tau)=>{
+    for(const pb of PB)if(pb&&touch(B,pb))return"Abstand";
+    for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;const Bj=decided[j]&&sp[j]>0?bodyAt(TV[j],posJ(j,tau)):statB[j];if(touch(B,Bj))return"Abstand";}
+    if(TR.length){const ts=trainsAt(W,r,tau,1);for(let k=0;k<TR.length;k++){const tr=TR[k];if(trainOn(tr,ts[k],ts[k])&&touch(bodyAt(tr,ts[k]),B))return"Zug";
+      for(const c of tr.cross)if(crossClosed(tr,c,ts[k])&&touch(B,c.zone))return"Schranke";}}
+    for(const b of BL)if(touch(B,b.zone))return b.art==="baustelle"?"Baustelle":"Unfall";
+    if(!B.ok)return"zu eng";
+    return null;};
+  const feasible=(i,k)=>{const v=TV[i],s=N[i].s;let Tm=k;for(let j=0;j<TV.length;j++)if(decided[j])Tm=Math.max(Tm,sp[j]);Tm=Math.max(Tm,trT);
+    for(let q=1;q<=Tm*4;q++){const tau=q/4,B=bodyAt(v,s+Math.min(k,tau));const h=hitAny(B,i,tau);if(h)return h;}
+    if(k>0){const Bf=bodyAt(v,s+k+.5);for(const pb of PB)if(pb&&touch(Bf,pb))return"Abstand";
+      for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;if(touch(Bf,bodyAt(TV[j],decided[j]?N[j].s+sp[j]:N[j].s)))return"Abstand";}}
+    return null;};
+  TV.forEach((v,i)=>{const st=N[i];if(!npcActive(st)){decided[i]=true;return;}
+    let max=npcRoadMax(v,st.s);const y=npcYield(W,S,N,i);if(y&&y.cap<max){max=y.cap;why[i]=y.why;}
+    let k=max,last=null;for(;k>=1;k--){last=feasible(i,k);if(!last)break;}
+    sp[i]=Math.max(0,k);if(sp[i]===0&&!why[i])why[i]=last||"wartet";if(sp[i]>0&&sp[i]<max&&last)why[i]="";
+    decided[i]=true;});
+  return{sp,why,T:Math.max(0,...sp)};}
+function npcApply(W,N,sp){return N.map((st,i)=>{const v=W.traffic[i];if(!npcActive(st))return{...st};const n={...st,s:st.s+sp[i],wait:sp[i]===0?st.wait+1:0};
+  if(sp[i]===0)for(const seg of v.route.segs){if(!seg.entry||seg.s0==null||seg.s0<st.s-.01)continue;if(seg.s0-st.s>=1)break;
+    if(seg.tile.signs&&seg.tile.signs[seg.entry]==="stop")n.stopAt=seg.tile.x+","+seg.tile.y;break;}
+  if(v.offS!=null?n.s>=v.offS-1e-6:n.s>=v.goal-1e-6)n.gone=true;return n;});}
+const npcPos=(N,sp,t,T)=>N.map((st,i)=>st.s+Math.min(sp[i]||0,t*T));
+/* Breitensuche mit Verkehr: Zustand = Spielende + Verkehr. */
+function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)return solve(W,maxR,budget,opt&&opt.ov,opt);
+  let fr=[{S:newStates(W),N:npcSpawn(W,newStates(W),newNpc(W),W.start)}],seen=new Set(),calls=0;const OV=(opt&&opt.ov)||[];
+  const dl=W.vehicles.filter(v=>v.deadline!=null).map(v=>v.deadline-W.start);if(dl.length&&W.vehicles.every(v=>v.deadline!=null))maxR=Math.min(maxR,Math.max(...dl));
+  for(let r=1;r<=maxR;r++){const nx=[];
+    for(const {S:st,N}of fr){const NP=npcPlan(W,st,N,r-1);W._npcT=NP.T;
+      const opts=W.vehicles.map((v,i)=>{let al=allowed(W,v,st[i],true).list.filter(s=>s>=0||v.t.fixed||(opt&&opt.rev));const l=(st[i].arrived&&al.length>1?[al[al.length-1],0]:al.slice().reverse()).map(s=>[s,st[i].ln||0]);
+        return OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;});
+      const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
+      for(const cmb of combos){if(++calls>budget){W._npcT=0;return null;}const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);W._npcT=NP.T;
+        const r0=simulate(W,st,sp,3,r-1,lp,{N,sp:NP.sp});if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
+        if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
+        if(n.every(s=>s.arrived)){W._npcT=0;return r;}
+        const N2=npcSpawn(W,n,npcApply(W,N,NP.sp),W.start+r);
+        const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
+        if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
+    fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
+export {routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

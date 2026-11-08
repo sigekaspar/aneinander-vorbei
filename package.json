@@ -1,0 +1,30 @@
+{
+  "name": "aneinander-vorbei",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "eslint src && node test/engine.test.js",
+    "test:geraete": "vite build && python3 test/ui-test.py",
+    "druck": "vite build && python3 tools/karten.py && vite build --config vite.druck.config.js && python3 tools/druck.py",
+    "affinity": "vite build --config vite.druck.config.js && python3 tools/affinity.py",
+    "desktop": "vite build && node tools/build-desktop.mjs"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
+    "postject": "^1.0.0-alpha.6",
+    "rcedit": "^5.0.2",
+    "vite": "^5.4.21",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.0",
+    "@fontsource/patrick-hand": "^5.3.0",
+    "qrcode-generator": "^1.4.4",
+    "roughjs": "^4.6.6",
+    "three": "^0.160.0"
+  }
+}

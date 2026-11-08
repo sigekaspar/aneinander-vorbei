@@ -1,0 +1,130 @@
+/* Aneinander vorbei · Bauen auf der Karte: Die Kachelwelt (Schritt 4)
+   Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
+import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId } from "./baunet.js";
+
+const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
+export { picLines };
+export const drawPics = (svg, W, T, before) => drawPicsG(svg, W.pics, W.bilder, T, T * .9, before);
+
+export function attachWeltBau(B, OPTS) {
+  const group = OPTS && OPTS.bauen;
+  let on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "dorfstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
+  const NET = group ? createBauNet({
+    getText: () => B.getText(B.lvl()),
+    useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); }
+      if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
+    diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
+    addOwn: t => B.addCustom(t), load: i => B.load(i)
+  }, { group: "bauen", path: "/bauen", kind: "welt", kindName: "Kachelwelt", label: "Welt" }) : null;
+  if (NET) NET.busy = () => painting || !!dragPic;
+  const member = NET && NET.role === "member";
+  document.body.classList.toggle("bau-member", !!member);
+
+  /* ---------- Bauleiste ---------- */
+  const BR = [["select", "Antippen"], ["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["ort", "Ort"], ["bild", "Zeichnung"], ["erase", "Radieren"]];
+  const HINT = { select: "Kachel antippen: im Baukasten genau einstellen (Vortritt, Stopp, Haltestelle …). Zeichnungen ziehen oder antippen.", road: "Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.",
+    gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.",
+    ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
+  const bar = bauBar({ brushes: BR, kinds: { road: B.streets() }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
+    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
+    scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
+      B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
+  function setOn(v) {
+    if (v && !B.isCustom(B.lvl())) { B.copy(); B.say("Die eingebaute Welt bleibt, wie sie ist. Du baust an einer eigenen Kopie.", "good"); }
+    on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; B.setPressed(on); if (on) bar.draw(); else closePop(); overlay(); }
+
+  /* ---------- Überlagerung ---------- */
+  let gO = null;
+  const partRect = (p, M) => { const c = M.cols, r = M.rows, n = NET ? NET.split : 1; if (p < 0 || n < 2) return [0, 0, c, r];
+    if (n === 4) { const hx = Math.ceil(c / 2), hy = Math.ceil(r / 2); return [[0, 0, hx, hy], [hx, 0, c, hy], [0, hy, hx, r], [hx, hy, c, r]][p]; }
+    const w = c / n; return [Math.round(p * w), 0, Math.round((p + 1) * w), r]; };
+  const inPart = (x, y, p, M) => { const [a, b, c, d] = partRect(p, M); return x >= a && x < c && y >= b && y < d; };
+  const mayEdit = (x, y) => !member || NET.split < 2 || (NET.myPart >= 0 && inPart(x, y, NET.myPart, B.M()));
+  function overlay() {
+    const svg = B.svg(); if (gO && gO.parentNode) gO.remove(); gO = null; const W = B.W(); if (!svg || !W) return;
+    const T = B.T, g = gO = el("g", { class: "bauov" }, svg);
+    if (NET && NET.on && NET.split > 1) for (let p = 0; p < NET.split; p++) { const [a, b, c, d] = partRect(p, W), mine = !member || p === NET.myPart;
+      el("rect", { x: a * T + 1, y: b * T + 1, width: (c - a) * T - 2, height: (d - b) * T - 2, fill: mine ? "none" : "rgba(120,120,120,.28)", stroke: PART_COL[p], "stroke-width": 3, "stroke-dasharray": "10 6", "pointer-events": "none" }, g);
+      const t = el("text", { x: a * T + 8, y: b * T + 22, "font-size": 18, fill: PART_COL[p], "font-family": "Patrick Hand, cursive", "pointer-events": "none" }, g); t.textContent = "Teil " + PART_N[p] + (!member ? " · " + NET.whoIn(p) : p === NET.myPart ? " · du" : ""); }
+    if (!on) return;
+    for (let x = 0; x <= W.cols; x++) el("line", { x1: x * T, y1: 0, x2: x * T, y2: W.rows * T, stroke: "#b9b9b9", "stroke-width": .8, "stroke-dasharray": "3 4", "pointer-events": "none" }, g);
+    for (let y = 0; y <= W.rows; y++) el("line", { x1: 0, y1: y * T, x2: W.cols * T, y2: y * T, stroke: "#b9b9b9", "stroke-width": .8, "stroke-dasharray": "3 4", "pointer-events": "none" }, g);
+    const hit = el("rect", { x: 0, y: 0, width: W.cols * T, height: W.rows * T, fill: "transparent", class: "bauhit" }, g);
+    hit.addEventListener("pointerdown", down); hit.addEventListener("pointermove", move);
+    (W.pics || []).forEach((p, i) => { const s = (p.s || 1) * T * .9, r = el("rect", { x: p.x * T - s / 2, y: p.y * T - s / 2, width: s, height: s, fill: "transparent", stroke: brush === "bild" || brush === "select" || brush === "erase" ? "#1d1d1d" : "none", "stroke-dasharray": "4 3", class: "pichit" }, g);
+      r.addEventListener("pointerdown", e => picDown(e, i)); });
+  }
+  const pt = e => { const svg = B.svg(), P = svg.createSVGPoint(); P.x = e.clientX; P.y = e.clientY; const q = P.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x / B.T, y: q.y / B.T }; };
+  const otherPart = () => B.say("Hier baut eine andere Gruppe. Du baust im Teil " + PART_N[NET.myPart] + ".", "bad");
+  function down(e) {
+    const p = pt(e), x = Math.floor(p.x), y = Math.floor(p.y), M = B.M(); if (!M || x < 0 || y < 0 || x >= M.cols || y >= M.rows) return;
+    if (!mayEdit(x, y)) { otherPart(); return; }
+    e.preventDefault();
+    if (brush === "select") { B.select(x, y); return; }
+    if (brush === "ort") { ortAt(x, y, p, e); return; }
+    if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
+      M.pics.push({ id: curPic, x: Math.round(p.x * 20) / 20, y: Math.round(p.y * 20) / 20, s: 1, name: (M._names || {})[curPic] || "" }); B.commit(true); return; }
+    B.setBrush(brush, kind); painting = true; painted = false; lastTile = ""; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} paintAt(x, y);
+  }
+  function move(e) { if (!painting) return; const p = pt(e), x = Math.floor(p.x), y = Math.floor(p.y), M = B.M(); if (x < 0 || y < 0 || x >= M.cols || y >= M.rows || !mayEdit(x, y)) return; paintAt(x, y); }
+  function paintAt(x, y) { const k = x + "," + y; if (k === lastTile) return; lastTile = k; B.paintCell(x, y); painted = true;
+    if (gO) el("rect", { x: x * B.T + 3, y: y * B.T + 3, width: B.T - 6, height: B.T - 6, fill: "rgba(255,210,58,.45)", stroke: "#1d1d1d", "stroke-width": 1.5, "pointer-events": "none" }, gO); }
+  document.addEventListener("pointerup", () => { if (painting) { painting = false; if (painted) B.commit(true); }
+    if (dragPic) { const d = dragPic; dragPic = null; if (d.moved) B.commit(true); else picMenu(d.i, d.e); } if (NET) NET.flushPending(); }, true);
+  document.addEventListener("pointermove", e => { if (!dragPic) return; const p = pt(e), M = B.M(), q = M.pics[dragPic.i]; if (!q) return;
+    const nx = Math.max(0, Math.min(M.cols, Math.round((p.x - dragPic.dx) * 20) / 20)), ny = Math.max(0, Math.min(M.rows, Math.round((p.y - dragPic.dy) * 20) / 20));
+    if (!mayEdit(Math.floor(nx), Math.floor(ny))) return;
+    if (Math.abs(nx - q.x) + Math.abs(ny - q.y) > .04) { dragPic.moved = true; q.x = nx; q.y = ny; const im = B.svg().querySelector(`image[data-pic="${dragPic.i}"]`); if (im) { const s = (q.s || 1) * B.T * .9; im.setAttribute("x", q.x * B.T - s / 2); im.setAttribute("y", q.y * B.T - s / 2); } } }, true);
+  function picDown(e, i) { if (!on) return; const M = B.M(), q = M.pics[i]; if (!q) return; if (!mayEdit(Math.floor(q.x), Math.floor(q.y))) { otherPart(); return; }
+    if (brush === "erase") { e.preventDefault(); e.stopPropagation(); M.pics.splice(i, 1); B.commit(true); return; }
+    if (brush !== "bild" && brush !== "select") { down(e); return; }
+    e.preventDefault(); e.stopPropagation(); const p = pt(e); dragPic = { i, dx: p.x - q.x, dy: p.y - q.y, moved: false, e: { clientX: e.clientX, clientY: e.clientY } }; }
+  function picMenu(i, e) { const M = B.M(), q = M.pics[i]; if (!q) return;
+    pop(e, `<div class="opts"><button type="button" data-a="+">Grösser</button><button type="button" data-a="-">Kleiner</button><button type="button" data-a="x">Löschen</button></div>`, d => {
+      d.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === "x") M.pics.splice(i, 1); else q.s = Math.max(.4, Math.min(3, (q.s || 1) * (a === "+" ? 1.25 : .8))); closePop(); B.commit(true); }); }); }
+  function ortAt(x, y, p, e) {
+    const M = B.M(), t = M.tiles[x + "," + y];
+    if (!t || t.type !== "strasse") { B.say("Ein Ort steht immer an einer Strasse. Tippe auf eine Strassenkachel.", "bad"); return; }
+    const dx = p.x - x - .5, dy = p.y - y - .5, sides = [["N", -dy], ["S", dy], ["E", dx], ["W", -dx]].filter(([d]) => !t.arms.includes(d)).sort((a, b) => b[1] - a[1]);
+    const side = sides.length ? sides[0][0] : (t.arms.includes("N") ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N"));
+    const here = M.places.filter(q => q.x === x && q.y === y), used = new Set(M.places.map(q => q.name));
+    pop(e, `<b>Ort ${side === "N" ? "oben" : side === "S" ? "unten" : side === "E" ? "rechts" : "links"} an der Strasse</b>
+      <div class="orte">${ORTE.filter(n => !used.has(n)).map(n => `<button type="button" class="small" data-o="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+      <div class="frow"><input id="ortName" placeholder="anderer Name" maxlength="24"><button type="button" class="small" id="ortOk">Setzen</button></div>
+      ${here.length ? `<p class="meta">Hier: ${here.map(q => `${esc(q.name)} <button type="button" class="small" data-del="${esc(q.name)}" aria-label="${esc(q.name)} entfernen">✕</button>`).join(" ")}</p>` : ""}`, d => {
+      const put = n => { n = (n || "").trim(); if (!n) return; if (M.places.some(q => q.name === n)) { B.say(`«${n}» gibt es schon.`, "bad"); return; } M.places.push({ name: n, x, y, side }); closePop(); B.commit(true); };
+      d.querySelectorAll("[data-o]").forEach(b => b.onclick = () => put(b.dataset.o));
+      d.querySelector("#ortOk").onclick = () => put(d.querySelector("#ortName").value);
+      d.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { M.places = M.places.filter(q => q.name !== b.dataset.del); closePop(); B.commit(true); }); }); }
+
+  /* ---------- Gemeinsam bauen: Änderungen als Paket ---------- */
+  const picKey = q => `${q.id}@${q.x}/${q.y}/${q.s || 1}`;
+  function diff(a, b) {
+    const A = B.model(a), Z = B.model(b); if (!A || !Z) return null; const P = { tiles: {}, places: {}, halts: {}, picsAdd: [], picsDel: [], bilder: {} }; let n = 0;
+    new Set([...Object.keys(A.tiles), ...Object.keys(Z.tiles)]).forEach(k => { if (JSON.stringify(A.tiles[k] || null) !== JSON.stringify(Z.tiles[k] || null)) { P.tiles[k] = Z.tiles[k] || null; n++; } });
+    const byTile = l => { const o = {}; l.forEach(q => { const k = q.x + "," + q.y; (o[k] = o[k] || []).push(q); }); return o; };
+    [["places", A.places, Z.places], ["halts", A.halts, Z.halts]].forEach(([nm, x, z]) => { const ka = byTile(x), kz = byTile(z); new Set([...Object.keys(ka), ...Object.keys(kz)]).forEach(k => { if (JSON.stringify(ka[k] || []) !== JSON.stringify(kz[k] || [])) { P[nm][k] = kz[k] || []; n++; } }); });
+    const pa = (A.pics || []).map(picKey), pz = (Z.pics || []).map(picKey);
+    (Z.pics || []).forEach((q, i) => { if (!pa.includes(pz[i])) { P.picsAdd.push(q); n++; if (Z.bilder[q.id] && !(A.bilder || {})[q.id]) P.bilder[q.id] = Z.bilder[q.id]; } });
+    pa.forEach(k => { if (!pz.includes(k)) { P.picsDel.push(k); n++; } });
+    return n ? P : null; }
+  function applyPatch(m, p) { const M = B.M(); if (!M) return false;
+    const ok = (x, y) => x >= 0 && y >= 0 && x < M.cols && y < M.rows && (p < 0 || inPart(x, y, p, M)), touched = [];
+    Object.entries(m.tiles || {}).forEach(([k, t]) => { const [x, y] = k.split(",").map(Number); if (!ok(x, y)) return; if (t) M.tiles[k] = t; else delete M.tiles[k]; touched.push([x, y]); });
+    Object.entries(m.places || {}).forEach(([k, list]) => { const [x, y] = k.split(",").map(Number); if (!ok(x, y)) return; M.places = M.places.filter(q => !(q.x === x && q.y === y)).concat(list.filter(q => !M.places.some(o => o.name === q.name && !(o.x === x && o.y === y)))); });
+    Object.entries(m.halts || {}).forEach(([k, list]) => { const [x, y] = k.split(",").map(Number); if (!ok(x, y)) return; M.halts = M.halts.filter(q => !(q.x === x && q.y === y)).concat(list); });
+    M.bilder = M.bilder || {}; Object.assign(M.bilder, m.bilder || {}); M.pics = M.pics || [];
+    (m.picsDel || []).forEach(k => { const i = M.pics.findIndex(q => picKey(q) === k); if (i >= 0 && ok(Math.floor(M.pics[i].x), Math.floor(M.pics[i].y))) M.pics.splice(i, 1); });
+    (m.picsAdd || []).forEach(q => { if (ok(Math.floor(q.x), Math.floor(q.y)) && M.bilder[q.id]) M.pics.push(q); });
+    touched.forEach(([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => B.fixAround(x + a, y + b)));
+    B.commit(true); return true; }
+
+  return {
+    afterMap() { overlay(); },
+    onSetText(i, t) { if (NET && i === B.lvl()) NET.changed(t); },
+    toggle() { setOn(!on); }, isOn: () => on,
+    start() { if (NET) NET.start(() => setOn(true)); }
+  };
+}

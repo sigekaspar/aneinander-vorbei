@@ -1,0 +1,460 @@
+/* Spielart «Eine Strasse» (Version 1) auf dem neuen Zeichenstift. Die Regeln kommen unverändert aus engine/strasse.js. */
+import * as E from "../engine/strasse.js";
+import { LEVELS, CUSTOM_TEMPLATE } from "../levels/strasse.js";
+import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
+import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, sound, pcol } from "../ui.js";
+import { createNet } from "../net.js";
+import { createCockpit } from "../cockpit.js";
+import { attachStrasseBau, drawPics } from "../strassebau.js";
+
+const FELD = E.FELD, BAYD = 30;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const STREET_INFO = {
+  hauptstrasse: "Die Hauptstrasse führt durchs Dorf, bis 60 km/h. Zwei Busse kreuzen sich.",
+  dorfstrasse: "Die Dorfstrasse läuft zwischen Häusern, bis 50 km/h. Bus und Auto kreuzen sich, zwei Busse nicht.",
+  quartierstrasse: "Die Quartierstrasse hat keine Mittellinie. Zwei Autos kommen aneinander vorbei, Bus und Auto nicht.",
+  gasse: "Die Gasse ist alt und eng. Nur ein Fahrzeug hat Platz, Velo und Auto passen gerade noch nebeneinander.",
+  kiesweg: "Der Kiesweg ist schmal, bis 20 km/h. Velo und Töff kreuzen sich gerade noch.",
+  "brücke": "Die alte Steinbrücke ist 40 mm breit. Lastwagen und Velo kommen aneinander vorbei, Lastwagen und Auto nicht." };
+
+const BAU_HTML = "<details class=\"box bau\" id=\"bau\">\n      <summary class=\"hand\">Baukasten: Level bauen</summary>\n      <div id=\"bauLocked\"><p class=\"hintline\">Die eingebauten Levels bleiben, wie sie sind. Du kannst aber eine Kopie davon bearbeiten oder ein ganz neues Level anlegen.</p>\n        <div class=\"palette\"><button type=\"button\" id=\"copyLvl\">Dieses Level als eigenes kopieren</button><button type=\"button\" onclick=\"document.getElementById('newLvl').click()\">+ Neues Level</button></div></div>\n      <div id=\"bauBody\">\n      <div class=\"bauhead\"><button type=\"button\" id=\"undoB\">↶ Rückgängig</button><button type=\"button\" id=\"redoB\">↷ Wiederholen</button>\n        <span class=\"sp\"></span><button type=\"button\" id=\"newLvl\">+ Neues Level</button><button type=\"button\" id=\"copyLvl2\">Kopie anlegen</button><button type=\"button\" id=\"delLvl\">Level löschen</button></div>\n      <p class=\"hintline\">Alles, was du hier änderst, siehst du sofort oben auf der Karte. Eigene Levels bleiben in diesem Browser gespeichert.</p>\n      <ul id=\"bauerr\" hidden></ul>\n      <h3>Geschichte</h3>\n      <div class=\"flevel\" id=\"bLevel\"></div>\n      <h3>Strassen <span class=\"meta\">von links nach rechts</span></h3>\n      <p class=\"hintline\">Tippe auf eine Strassenart, um sie hinten anzuhängen.</p>\n      <div class=\"palette\" id=\"bStreetPal\"></div>\n      <div class=\"rows\" id=\"bStreets\"></div>\n      <h3>Ausweichstellen und Haltestellen</h3>\n      <div class=\"palette\"><button type=\"button\" id=\"addBay\">+ Ausweichstelle</button><button type=\"button\" id=\"addStop\">+ Haltestelle</button></div>\n      <div class=\"rows\" id=\"bExtras\"></div>\n      <h3>Hindernisse</h3>\n      <div class=\"palette\"><button type=\"button\" id=\"addIsl\">+ Verkehrsinsel</button><button type=\"button\" id=\"addNar\">+ Einengung</button><button type=\"button\" id=\"addBlk\">+ Unfall/Baustelle</button><button type=\"button\" id=\"addBlau\">+ Unfall bis Polizei</button><button type=\"button\" id=\"addBus\">+ Busspur</button><button type=\"button\" id=\"addLief\">+ Pizza-Lieferung</button><button type=\"button\" id=\"addTun\">+ Tunnel</button><button type=\"button\" id=\"addWall\">+ Sichtwand</button></div>\n      <div class=\"rows\" id=\"bObst\"></div>\n      <h3>Personen und Fahrzeuge</h3>\n      <p class=\"hintline\">Tippe auf ein Fahrzeug, um eine Person damit hinzuzufügen.</p>\n      <div class=\"palette\" id=\"bVehPal\"></div>\n      <div class=\"vlist\" id=\"bVehs\"></div>\n      <details style=\"margin-top:14px;padding:0;background:none\">\n        <summary style=\"font-size:18px\">Als Text bearbeiten oder weitergeben</summary>\n        <textarea id=\"lvtext\" spellcheck=\"false\" aria-label=\"Level als Text\"></textarea>\n        <ul id=\"ederr\" hidden></ul>\n        <div class=\"edrow\"><button id=\"edtry\">Text übernehmen</button><button id=\"edcopy\">Text kopieren</button><span id=\"edstate\" role=\"status\"></span></div>\n      </details>\n      </div>\n    </details>";
+export function start(root, OPTS) {
+  const BAUEN = !!(OPTS && OPTS.bauen); let BAU = null;
+  const clk = shell(root, BAUEN ? "Gemeinsam bauen · Strasse" : "Eine Strasse");
+  const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
+  let lvl = 0, L, S, plan, planLn, round, history, finished, anim, fx = [], arrivedAt, zoom = 1.4, VB, warned = false, drag = null;
+  let gGhost, gBlk, gVeh, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
+  const say = (t, k, b) => { NET.setMsg(t, k); uiSay(t, k, b); };
+  let customs = [CUSTOM_TEMPLATE]; try { const s = JSON.parse(localStorage.getItem("av-custom-1") || "null"); if (Array.isArray(s) && s.length) customs = s; } catch (e) {}
+  const saveCustoms = () => { try { localStorage.setItem("av-custom-1", JSON.stringify(customs)); } catch (e) {} };
+  const NB = LEVELS.length, getText = i => i < NB ? LEVELS[i] : customs[i - NB], setText = (i, t) => { if (i >= NB) { customs[i - NB] = t; saveCustoms(); if (BAU) BAU.onSetText(i, t); } }, isCustom = i => i >= NB;
+  let M = null, undoS = [], redoS = [], lastText = "";
+  const pvar = i => ["--p1", "--p2", "--p3", "--p4"][i % 4];
+  const bauMini = (key, pi, maxW) => miniVehicle(key, E.VT[key].L, E.VT[key].W, pcol(pi));
+  const PLACES = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post"];
+  const VEH_INFO = { velo: "Das schmalste Fahrzeug. Langsam, leise und passt fast überall durch.", "töff": "Schmal und flink, bis 50 km/h.", pizza: "Hält bei jeder Lieferung eine Runde.",
+    auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
+    bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
+  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], own: isCustom(i) })), (i) => load(i),
+    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["+ Neues Level", () => $("newLvl").click()]]); }
+  let CK = null, VIEWQ = null; const CK_PL = [], CK_TR = []; let CK_BUILD = 0;
+  const ckPlace = (g, kind, x, y, up) => { CK_PL.push({ g, kind, x, y, up }); place(g, kind, x, y, up); };
+  const ckTree = (g, x, y, s = 1, kind = 0) => { CK_TR.push({ g, x, y, kind, s }); tree(g, x, y, s, kind); };
+  const G = { kind: "strasse",
+    vehicles: () => L ? L.vehicles : [], color: (i) => pcol(L.vehicles[i].pi), sig: () => lvl + "|" + curText,
+    snapshot: () => ({ name: L.name, lvl, text: curText, start: L.start, round, S, plan, planLn, finished, arrivedAt, warned }),
+    apply(m, o = {}) { if (!m) return;
+      if (m.text !== curText) { const P = E.parseLevel(m.text); if (P.errors.length) return; L = P; lvl = m.lvl; curText = m.text;
+        nav(); $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story; buildMap(); buildCards(); fit(); }
+      const same = m.round === round && plan && plan.length === m.plan.length, keep = same ? plan.slice() : null, keepL = same ? planLn.slice() : null;
+      S = m.S; plan = m.plan.slice(); planLn = (m.planLn || plan.map(() => 0)).slice(); round = m.round; finished = !!m.finished; arrivedAt = m.arrivedAt || L.vehicles.map(() => null); warned = !!m.warned; history = [];
+      if (keep && o.keepMine) plan.forEach((_, i) => { if (o.keepMine(i)) { plan[i] = keep[i]; planLn[i] = keepL[i]; } });
+      if (!same) fx = []; update(); },
+    setPlanRemote(i, v, ln) { const list = E.allowed(L, L.vehicles[i], S[i], warned).list; plan[i] = list.includes(v) ? v : list.reduce((b, s) => Math.abs(s - v) < Math.abs(b - v) ? s : b, list[0]); planLn[i] = ln || 0; update(); },
+    planOf: (i) => ({ v: plan[i], ln: planLn[i] }), planNow: () => ({ sp: plan.slice(), lp: planLn.slice() }),
+    runMove(sp, lp, remote) { if (remote) { plan = sp.slice(); planLn = (lp || sp.map(() => 0)).slice(); } runMove(sp, lp); },
+    busy: () => !!anim, say: (t, k) => say(t, k), update: () => update(), loadDefault: () => load(0), onView(v, r) { VIEWQ = [v, r]; if (CK) CK.setView(v, r); } };
+  const NET = createNet(G);
+
+  function load(i, keep) {
+    const P = E.parseLevel(getText(i)); showErrors(P.errors);
+    if (i !== lvl) { undoS = []; redoS = []; }
+    if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Siehe unten beim Baukasten.", "bad");
+      if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); } return false; }
+    lvl = i; curText = getText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
+    round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
+    nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
+    $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
+    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(L.hint || "Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); return true;
+  }
+
+  /* ---------- Karte (einmal pro Level) ---------- */
+  function buildMap() {
+    svg.innerHTML = ""; pen(svg); CK_PL.length = 0; CK_TR.length = 0;
+    let mt = 0, mb = 0; for (let x = 0; x <= L.length; x += 5) { mt = Math.min(mt, E.topE(L, x)); mb = Math.max(mb, E.botE(L, x)); }
+    const TG = mt - 46, BG = mb + 96;
+    VB = { x: -14, y: TG - 92, w: L.length + 28, h: (BG + 30) - (TG - 92) };
+    svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+    el("rect", { x: VB.x, y: VB.y, width: VB.w, height: VB.h, fill: "#fff" }, svg);
+    const map = el("g", {}, svg);
+    // Bach unter der Brücke
+    L.sections.filter(s => s.bridge).forEach(s => { const a = s.x0 + 16, b = s.x1 - 16, lb = [], rb = [];
+      for (let y = VB.y; y <= VB.y + VB.h; y += 4) { lb.push([a + Math.sin(y / 13) * 3, y]); rb.push([b + Math.sin(y / 11 + 1) * 3, y]); }
+      el("polygon", { points: lb.concat(rb.slice().reverse()).map(p => p.join(",")).join(" "), fill: C.water, opacity: .7 }, map);
+      [lb, rb].forEach(bk => el("polyline", { points: bk.map(p => p.join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 1 }, map));
+      txt(map, (a + b) / 2, VB.y + VB.h - 14, "Bach", { size: 9, fill: "#555" }); });
+    // Strasse: exakt, hellgrau, klare Ränder
+    const tp = [], bp = []; for (let x = 0; x <= L.length; x += 5) { tp.push([x, E.topE(L, x)]); bp.push([x, E.botE(L, x)]); }
+    const road = el("polygon", { points: tp.concat(bp.slice().reverse()).map(p => p.join(",")).join(" "), fill: ROAD, class: "road" }, map);
+    road.addEventListener("click", e => { const s = E.sectionAt(L, svgX(e)); say(STREET_INFO[s.key] || s.n); });
+    [tp, bp].forEach(pts => el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 2.2, "stroke-linejoin": "round" }, map));
+    L.sections.forEach(s => { if (s.c) for (let x = s.x0 + 12; x + 18 < s.x1 - 8; x += 32) line(map, x, 0, x + 18, 0, { sw: 1.4 }); });
+    L.sections.forEach(s => { if (s.key !== "kiesweg") return; for (let x = s.x0 + 3, k = 0; x < s.x1 - 3; x += 4, k++) el("circle", { cx: x + ((k * 13) % 7) / 2, cy: ((k * 37) % 100 / 100 - .5) * (s.w - 4), r: .7, fill: "#999" }, map); });
+    L.sections.forEach(s => { if (!s.bridge) return; const x0 = s.x0 + 4, x1 = s.x1 - 4, m = (x0 + x1) / 2;
+      [[E.topE(L, m) - 3, -1], [E.botE(L, m) + 3, 1]].forEach(([ry, sd]) => { el("rect", { x: x0, y: sd < 0 ? ry - 3 : ry, width: x1 - x0, height: 3, fill: "#fff", stroke: INK, "stroke-width": .8 }, map);
+        for (let x = x0; x <= x1; x += 10) el("rect", { x: x - 1, y: sd < 0 ? ry - 4 : ry - 1, width: 2, height: 5, fill: INK }, map); }); });
+    // Verkehrsinsel, Einengung
+    (L.islands || []).forEach(o => { el("polygon", { points: [[o.x - 37, 0], [o.x - 20, -6], [o.x + 20, -6], [o.x + 37, 0], [o.x + 20, 6], [o.x - 20, 6]].map(p => p.join(",")).join(" "), fill: "#fff", stroke: INK, "stroke-width": 1.2 }, map);
+      [-28, 28].forEach(dx => { el("circle", { cx: o.x + dx, cy: 0, r: 3.4, fill: "#2f6fc0", stroke: "#fff", "stroke-width": .6 }, map); });
+      txt(map, o.x, -E.half(L, o.x) - 14, "Verkehrsinsel", { size: 9, fill: "#555" }); });
+    (L.narrows || []).forEach(o => { const sg = o.side, pts = []; for (let x = o.x - 42; x <= o.x + 42; x += 3) pts.push([x, sg > 0 ? E.botE(L, x) : E.topE(L, x)]); const e = sg * E.half(L, o.x); pts.push([o.x + 42, e], [o.x - 42, e]);
+      el("polygon", { points: pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" "), fill: "#fff", stroke: INK, "stroke-width": 1.2 }, map);
+      shape(map, "rectangle", [o.x - 9, e - sg * 16 - 6, 18, 12], "#c99a6b", { sw: .9 }); ckTree(map, o.x, e - sg * 16, .45); });
+    L.bays.forEach(b => txt(map, (b.x0 + b.x1) / 2, b.side * (E.half(L, (b.x0 + b.x1) / 2) + BAYD * .55) + 3, "Ausweichstelle", { size: 9, fill: "#555" }));
+    (L.buses || []).forEach(b => { const sg = b.side, pts = []; for (let x = b.x0; x <= b.x1; x += 5) pts.push([x, sg * E.half(L, x)]);
+      el("polyline", { points: pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 1.6 }, map);
+      for (let x = b.x0 + 40; x < b.x1 - 30; x += 200) txt(map, x, sg * (E.half(L, x) + E.BUSW / 2) + 4, "BUS", { size: 12, bold: 1, fill: "#999" }); });
+    (L.deliveries || []).forEach(d => { const pz = L.vehicles.find(v => v.key === "pizza"), side = pz && pz.dir > 0 ? 1 : -1, cx = (d.x0 + d.x1) / 2, ey = side < 0 ? E.topE(L, cx) : E.botE(L, cx), sy = ey + side * 20;
+      line(map, cx, ey, cx, sy, { sw: .8 }); el("rect", { x: cx - 24, y: side < 0 ? sy - 16 : sy, width: 48, height: 16, rx: 3, fill: C.yel, stroke: INK, "stroke-width": .8 }, map);
+      txt(map, cx, (side < 0 ? sy - 16 : sy) + 11.5, "Pizza: " + d.name, { size: 9 }); });
+    L.stops.forEach(st => { const v = L.vehicles.find(v => v.line === st.line), side = v && v.dir > 0 ? 1 : -1, pts = [];
+      for (let x = st.x0, k = 0; x <= st.x1 + .1; x += 7.5, k++) { const hw = E.half(L, x); pts.push([x, side * (k % 2 ? hw - 8 : hw - 1.5)]); }
+      el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: "#e7b416", "stroke-width": 1.8, "stroke-linejoin": "round" }, map);
+      const cx = (st.x0 + st.x1) / 2, ey = side < 0 ? E.topE(L, cx) : E.botE(L, cx), sy = ey + side * 22;
+      line(map, cx, ey + side * 2, cx, sy, { sw: .8 }); el("rect", { x: cx - 17, y: side < 0 ? sy - 18 : sy, width: 34, height: 18, rx: 2, fill: C.yel, stroke: INK, "stroke-width": .8 }, map);
+      txt(map, cx, (side < 0 ? sy - 18 : sy) + 13, st.line, { size: 12, cls: "num", bold: 1 }); });
+    if (L.wall) { line(map, L.wall.x, VB.y + 4, L.wall.x, VB.y + VB.h - 14, { stroke: "#a777ff", sw: 2, dash: "7 4" }); txt(map, L.wall.x + 4, VB.y + 14, "Sichtwand", { size: 10, fill: "#7b55c9", anchor: "start" }); }
+    // Wegweiser und Tempotafeln
+    L.sections.forEach(s => { const name = s.n, w = name.length * 5.4 + 12, x = s.x0 + 12, y = Math.min(E.topE(L, x), E.topE(L, x + w)) - 27;
+      const tag = el("polygon", { points: [[x, y - 9], [x + w, y - 9], [x + w + 8, y], [x + w, y + 9], [x, y + 9]].map(p => p.join(",")).join(" "), fill: "#fff", stroke: INK, "stroke-width": 1, class: "road" }, map);
+      tag.addEventListener("click", () => say(STREET_INFO[s.key])); line(map, x + 6, y + 9, x + 6, y + 16, { sw: .8 }); txt(map, x + 5, y + 4, name, { size: 11, anchor: "start" });
+      speedSign(map, s.x0 + 20, E.botE(L, s.x0 + 20) + 16, s.v); if (s.x1 - s.x0 > 150) speedSign(map, s.x1 - 20, E.topE(L, s.x1 - 20) - 16, s.v); });
+    // Orte und Zielfahnen
+    const slots = { bl: 0, br: 0, tl: 0, tr: 0 }, used = [], seen = {};
+    const putPlace = (corner, label, col) => { if (seen[corner + label]) return; seen[corner + label] = 1; const n = slots[corner]++, left = corner[1] === "l", bottom = corner[0] === "b";
+      const x = left ? n * 112 : L.length - 100 - n * 112, y = (bottom ? BG : TG) - 60; used.push([x - 8, x + 108, bottom]);
+      ckPlace(map, kindOf(label), x, y, bottom); const ly = bottom ? BG + 12 : y - 12; txt(map, x + 50, ly, label, { size: 12 });
+      line(map, x + 50 - label.length * 2.8, ly + 3, x + 50 + label.length * 2.8, ly + 3, { stroke: col, sw: 2 }); };
+    L.vehicles.forEach(v => { const c = pcol(v.pi); if (v.dir > 0) { putPlace("bl", v.from, c); putPlace("br", v.to, c); } else { putPlace("tr", v.from, c); putPlace("tl", v.to, c); }
+      const gx = v.goal, y0 = v.dir > 0 ? 0 : E.topE(L, gx), y1 = v.dir > 0 ? E.botE(L, gx) : 0; line(map, gx, y0, gx, y1, { stroke: c, sw: 1.4, dash: "3 2" });
+      const fy = v.dir > 0 ? y1 + 4 : y0 - 16; line(map, gx, fy, gx, fy + 12, { sw: .8 }); el("polygon", { points: `${gx},${fy} ${gx + v.dir * 10},${fy + 3} ${gx},${fy + 6}`, fill: c, stroke: INK, "stroke-width": .6 }, map); });
+    let k = 0; [[TG, false], [BG, true]].forEach(([G, bottom]) => { for (let x = 60; x < L.length - 40; x += 52) { if (used.some(([a, b, bt]) => bt === bottom && x > a && x < b)) continue;
+      if (L.sections.some(s => s.bridge && x > s.x0 - 4 && x < s.x1 + 4)) continue; if (((x * 7 + (bottom ? 3 : 0)) % 5) < 3) ckTree(map, x + ((k * 13) % 17), G - 28 + ((k * 7) % 14), .9, (k++) % 2); } });
+    const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
+    txt(map, L.length * .42, ty - 3, "ein Feld = 3 cm = 10 km/h", { size: 8, fill: "#777" });
+    gGhost = el("g", {}, svg); gBlk = el("g", {}, svg); gVeh = el("g", {}, svg);
+    const gTop = el("g", {}, svg);
+    (L.tunnels || []).forEach(o => { const hh = Math.max(-E.topE(L, (o.x0 + o.x1) / 2), E.botE(L, (o.x0 + o.x1) / 2)) + 10;
+      el("rect", { x: o.x0, y: -hh, width: o.x1 - o.x0, height: 2 * hh, rx: 4, fill: "#d9d9d9", stroke: INK, "stroke-width": 1.4 }, gTop);
+      hatch(gTop, "rectangle", [o.x0, -hh, o.x1 - o.x0, 2 * hh], "#9a9a9a", { gap: 5, off: 0 });
+      [o.x0, o.x1 - 6].forEach(x => el("rect", { x, y: -hh, width: 6, height: 2 * hh, fill: INK, opacity: .75 }, gTop));
+      txt(gTop, (o.x0 + o.x1) / 2, 4, "Tunnel", { size: 13, halo: 3 }); });
+    gFog = el("g", {}, svg); gFx = el("g", {}, svg); gHit = el("g", {}, svg);
+    vehG = L.vehicles.map((v, i) => vehicleTop(gVeh, v.key, v.L, v.W, pcol(v.pi), { line: v.line, person: pcol(v.pi) }));
+    hits = L.vehicles.map((v, i) => { const r = el("rect", { class: "hit", fill: "transparent", "data-i": i }, gHit); r.addEventListener("pointerdown", e => startDrag(e, i)); return r; });
+    try { drawPics(svg, L, gGhost); } catch (e) { console.warn(e); }
+    CK_BUILD++; if (CK) CK.onBuild(); if (BAU) BAU.afterMap();
+  }
+
+  /* ---------- Personenkarten ---------- */
+  function buildCards() {
+    const box = $("players"); box.innerHTML = "";
+    L.vehicles.forEach((v, i) => {
+      const hasBus = v.t.bus && (L.buses || []).some(b => b.side === v.dir);
+      playerCard(box, i, v, pcol(v.pi), (v.t.fixed ? "" : `<button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>`) + (hasBus ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""));
+      $("mini" + i).appendChild(miniVehicle(v.key, v.L, v.W, pcol(v.pi), v.line));
+      const step = d => { const list = E.allowed(L, v, S[i], warned).list; let k = list.indexOf(plan[i]); if (k < 0) k = 0; k = Math.max(0, Math.min(list.length - 1, k + d)); plan[i] = list[k]; update(); NET.plan(i); };
+      $("minus" + i).onclick = () => step(-1); $("plus" + i).onclick = () => step(1);
+      const fwd = () => { if (plan[i] <= 0) { const l = E.allowed(L, v, S[i], warned).list; plan[i] = l.find(s => s > 0) || 0; } };
+      if ($("ov" + i)) $("ov" + i).onclick = () => { const cur = S[i].ln || 0; planLn[i] = cur === 1 ? (planLn[i] === 1 ? 0 : 1) : (planLn[i] === 1 ? cur : 1); if (planLn[i] !== cur) fwd(); update(); NET.plan(i); };
+      if ($("bs" + i)) $("bs" + i).onclick = () => { const cur = S[i].ln || 0; planLn[i] = cur === -1 ? (planLn[i] === -1 ? 0 : -1) : (planLn[i] === -1 ? cur : -1); if (planLn[i] !== cur) fwd(); update(); NET.plan(i); };
+    });
+  }
+  function blauNote(i) { const v = L.vehicles[i], m = E.clearedMask(S), c = L.start + round; const b = (L.blocks || []).find(b => b.need === v.key && !(m & (1 << b.id)) && b.from <= c + 1); if (!b) return "";
+    return E.clearsBlock(L, v, S[i].x, b) ? "Neben der Stelle: diese Runde mit 0 km/h stehen bleiben, dann ist die Strasse frei." : "Blaulicht! Fahr zur Stelle und bleib dort eine Runde stehen."; }
+  function pathOk(i, steps) { const v = L.vehicles[i], ov = planOv(i); for (let k = 1; k <= Math.abs(steps) * 3; k++) if (!E.placeY(L, v, S[i].x + v.dir * Math.sign(steps) * k * FELD / 3, ov).ok) return false; return true; }
+  const planOv = i => plan[i] > 0 ? planLn[i] : (S[i].ln || 0);
+  function update() {
+    const now = L.start + round; clk.setTime(now);
+    L.vehicles.forEach((v, i) => {
+      const st = S[i], al = E.allowed(L, v, st, warned);
+      if (!al.list.includes(plan[i])) plan[i] = al.list.reduce((b, s) => Math.abs(s - plan[i]) < Math.abs(b - plan[i]) ? s : b, al.list[0]);
+      $("kmh" + i).textContent = (plan[i] < 0 ? "R" : "") + Math.abs(plan[i]) * 10; if (st.gone) planLn[i] = 0;
+      const pips = $("pips" + i); pips.innerHTML = ""; for (let k = 1; k <= v.t.max; k++) { const s = document.createElement("i"); s.className = k <= plan[i] ? "on" : k <= al.max ? "" : "off"; pips.appendChild(s); }
+      const busy = !!anim || finished || st.gone || !NET.canCtl(i);
+      $("minus" + i).disabled = busy || al.list.indexOf(plan[i]) <= 0; $("plus" + i).disabled = busy || al.list.indexOf(plan[i]) >= al.list.length - 1;
+      $("card" + i).classList.toggle("done", st.arrived);
+      const cur = st.ln || 0, ob = $("ov" + i); if (ob) { const onL = cur === 1, act = onL ? planLn[i] !== 1 : planLn[i] === 1; ob.disabled = busy; ob.textContent = (onL ? "↩ Zurück nach rechts" : "⇆ Überholen") + (act ? " ✓" : ""); ob.classList.toggle("on", act); }
+      const bb = $("bs" + i); if (bb) { const onB = cur === -1, ab = onB ? planLn[i] !== -1 : planLn[i] === -1; bb.disabled = busy; bb.textContent = (onB ? "↩ Busspur verlassen" : "Busspur") + (ab ? " ✓" : ""); bb.classList.toggle("on", ab); }
+      const due = $("due" + i);
+      if (v.deadline != null) { if (st.arrived) { const ok = arrivedAt[i] <= v.deadline; due.textContent = ok ? `✓ um ${fmt(arrivedAt[i])} da` : `um ${fmt(arrivedAt[i])} da, zu spät`; due.className = "due " + (ok ? "ok" : "late"); }
+        else { const left = v.deadline - now; due.textContent = left > 0 ? `bis ${fmt(v.deadline)} · noch ${left} Min.` : `bis ${fmt(v.deadline)} · zu spät`; due.className = "due" + (left <= 3 ? " late" : ""); } } else due.textContent = "";
+      const sec = E.sectionAt(L, st.x), stop = v.stops[st.stopIdx]; let n;
+      if (st.gone) n = `Angekommen in ${v.to} und weggefahren.`;
+      else if (st.arrived) n = `Angekommen in ${v.to}. Steht noch im Weg: bis zum Ende der Strasse weiterfahren.`;
+      else if (plan[i] > 0 && !pathOk(i, plan[i])) n = `So weit geht es nicht: ${v.label} passt dort nicht auf die Strasse.`;
+      else if (stop && st.x >= stop.x0 && st.x <= stop.x1) n = stop.deliver ? `Pizza für ${stop.name}: diese Runde mit 0 km/h halten.` : "An der Haltestelle: diese Runde mit 0 km/h halten.";
+      else if (stop) n = stop.deliver ? `Nächste Lieferung: ${stop.name}. Dort eine Runde halten.` : `Fährt zur Haltestelle ${stop.line} und hält dort.`;
+      else if (plan[i] < 0) n = v.t.fixed ? "Fährt rückwärts. Das Tram hat vorne und hinten einen Führerstand." : `Fährt rückwärts, höchstens ${v.t.rv * 10} km/h. Hinten gut schauen!`;
+      else if (planLn[i] === 1 && plan[i] > 0) n = "Fährt auf der linken Spur. Achtung Gegenverkehr!";
+      else if (planLn[i] === -1 && plan[i] > 0) n = "Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
+      else if (v.t.blau && blauNote(i)) n = blauNote(i);
+      else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
+      else n = `${sec.n}: höchstens ${sec.v} km/h`;
+      $("note" + i).textContent = n; });
+    $("go").disabled = !!anim || finished; $("undo").disabled = !!anim || !history.length;
+    NET.update(); draw(performance.now()); if (CK) CK.onUpdate();
+  }
+
+  /* ---------- Bewegung zeichnen ---------- */
+  const curOv = now => { if (anim && anim.sp) { const p = anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) : 1; return E.lanesAt(L, S, anim.sp, p * anim.tEnd, anim.lp); } return S.map(s => s.ln || 0); };
+  function curPos(now) { if (!anim) return S.map(s => s.x); const p = anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) : 1;
+    if (anim.sp) return E.posAt(L, S, anim.sp, p * anim.tEnd); const e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; return anim.from.map((a, i) => a + (anim.to[i] - a) * e); }
+  function draw(now) {
+    const xs = curPos(now), ovs = curOv(now);
+    gGhost.innerHTML = ""; gFx.innerHTML = ""; drawBlocks();
+    L.vehicles.forEach((v, i) => {
+      if (S[i].gone || anim || finished) return; const sp = plan[i];
+      if (sp === 0) { if (round === 0 && !drag) { const y = E.placeY(L, v, S[i].x).y; txt(gGhost, S[i].x + v.dir * 6, y + 3.5, v.dir > 0 ? "zieh mich →" : "← zieh mich", { size: 10, fill: pcol(v.pi), anchor: v.dir > 0 ? "start" : "end", halo: 2.5 }); } return; }
+      const ov = planOv(i), tx = S[i].x + v.dir * sp * FELD, ty = E.placeY(L, v, tx, ov).y, y0 = E.placeY(L, v, S[i].x, S[i].ln || 0).y, bad = !pathOk(i, sp), c = bad ? "#cf2059" : pcol(v.pi);
+      line(gGhost, S[i].x, y0, tx, ty, { stroke: c, sw: 1.2 }); el("polyline", { points: `${tx - v.dir * 5},${ty - 3.5} ${tx},${ty} ${tx - v.dir * 5},${ty + 3.5}`, fill: "none", stroke: c, "stroke-width": 1.2 }, gGhost);
+      const gg = el("g", { transform: `translate(${tx - v.dir * v.L / 2} ${ty})` }, gGhost); ghost(gg, v.L, v.W, c);
+      const ly = v.dir > 0 ? ty + v.W / 2 + 11 : ty - v.W / 2 - 5;
+      txt(gGhost, tx - v.dir * v.L / 2, ly, bad ? "passt nicht" : (sp < 0 ? "rückwärts " : "") + Math.abs(sp) * 10 + " km/h" + (ov === 1 && sp > 0 ? " links" : ov === -1 && sp > 0 ? " Busspur" : ""), { size: 10, fill: c, halo: 2.5 });
+    });
+    L.vehicles.forEach((v, i) => {
+      const g = vehG[i]; if (S[i].gone && !anim) { g.style.display = "none"; hits[i].style.display = "none"; return; } g.style.display = "";
+      const y = E.placeY(L, v, xs[i], ovs[i]).y; let dx = 0; const sh = fx.find(f => f.type === "shake" && f.ids.includes(i)); if (sh && !reduce) dx = Math.sin((now - sh.t0) / 28) * 2 * Math.max(0, 1 - (now - sh.t0) / 700);
+      g.setAttribute("transform", `translate(${xs[i] - v.dir * v.L / 2 + dx} ${y}) rotate(${v.dir < 0 ? 180 : 0})`);
+      const lt = g.querySelector("[data-line]"); if (lt) lt.setAttribute("transform", v.dir < 0 ? `rotate(180 ${lt.getAttribute("x")} 0)` : "");
+      g.style.opacity = S[i].arrived && !anim ? .75 : 1;
+      g.querySelectorAll(".blau").forEach(b => b.setAttribute("fill", Math.floor(now / 260) % 2 ? "#3a7bff" : "#ffffff"));
+      const [a, b] = E.span(v, S[i].x), reach = S[i].gone ? 0 : E.allowed(L, v, S[i], warned).max * FELD, r = hits[i], x0 = v.dir > 0 ? a : a - reach, x1 = v.dir > 0 ? b + reach : b, yy = E.placeY(L, v, S[i].x, S[i].ln || 0).y;
+      r.setAttribute("x", x0); r.setAttribute("width", Math.max(1, x1 - x0)); r.setAttribute("y", yy - v.W / 2 - 4); r.setAttribute("height", v.W + 8); r.style.display = S[i].gone || finished ? "none" : "";
+    });
+    drawFog(xs);
+    fx = fx.filter(f => now - f.t0 < (f.life || 900));
+    fx.forEach(f => { const p = Math.max(0, Math.min(1, (now - f.t0) / (f.life || 900)));
+      if (f.type === "hup") { const g = el("g", { transform: `translate(${f.x} ${f.y}) scale(${reduce ? 1 : 1 + Math.sin(p * Math.PI) * .25})` }, gFx); el("ellipse", { rx: 24, ry: 12, fill: "#fff", stroke: "#cf2059", "stroke-width": 1.6 }, g); txt(g, 0, 4, "HUP!", { size: 12, fill: "#cf2059" }); }
+      if (f.type === "stars") for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, r = 8 + p * 28; txt(gFx, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, "★", { size: 10, fill: f.c }).setAttribute("opacity", 1 - p); }
+      if (f.type === "text") txt(gFx, f.x, f.y - p * 10, f.t, { size: 11, fill: f.c, halo: 2.5 }).setAttribute("opacity", 1 - p * p); });
+  }
+  function drawFog(xs) { gFog.innerHTML = ""; if (NET.mode !== "player") return;
+    const mine = L.vehicles.map((v, i) => i).filter(i => NET.assign[i] === NET.id && !S[i].gone); if (!mine.length) return;
+    const fog = (x0, x1, t) => { const a = Math.max(VB.x, x0), b = Math.min(VB.x + VB.w, x1); if (b <= a) return; el("rect", { x: a, y: VB.y, width: b - a, height: VB.h, fill: "#fff", opacity: .97 }, gFog); txt(gFog, (a + b) / 2, 0, t, { size: 12, fill: "#7b55c9" }); };
+    let tst = null; (L.tunnels || []).forEach(o => { let inside = false; const sides = new Set(); mine.forEach(i => { const [a, b] = E.span(L.vehicles[i], xs[i]); if (b > o.x0 + 5 && a < o.x1 - 5) inside = true; else sides.add((a + b) / 2 < o.x0 ? -1 : 1); });
+      if (inside) { tst = "in"; return; } if (sides.size !== 1) return; tst = "fog"; const sd = [...sides][0]; if (sd < 0) fog((o.x0 + o.x1) / 2, o.x1 + 320, "Andere Seite: erst im Tunnel sichtbar"); else fog(o.x0 - 320, (o.x0 + o.x1) / 2, "Andere Seite: erst im Tunnel sichtbar"); });
+    if (L.wall && !tst) { const [a, b] = E.span(L.vehicles[mine[0]], xs[mine[0]]), mid = (a + b) / 2; if (mid < L.wall.x) fog(L.wall.x, VB.x + VB.w, "Sichtwand: fragt nach!"); else fog(VB.x, L.wall.x, "Sichtwand: fragt nach!"); } }
+  function drawBlocks() { gBlk.innerHTML = ""; const c = L.start + round, m = E.clearedMask(S);
+    (L.blocks || []).forEach(b => { const on = b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id)), soon = c < b.from; if (!on && !soon) return; const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
+      el("rect", { x: b.x0, y: top, width: b.x1 - b.x0, height: bot - top, fill: on ? "#fff" : "none", stroke: C.tail, "stroke-width": on ? 1.6 : 1, "stroke-dasharray": on ? "4 3" : "2 3", opacity: on ? .95 : .6 }, gBlk);
+      if (on) for (let k = 0; k < 4; k++) { const cx = b.x0 + (b.x1 - b.x0) * (k + .5) / 4, cy = (top + bot) / 2; el("path", { d: `M${cx} ${cy - 5} L${cx + 3.5} ${cy + 4} L${cx - 3.5} ${cy + 4} Z`, fill: C.org, stroke: INK, "stroke-width": .5 }, gBlk); }
+      txt(gBlk, xm, b.side > 0 ? bot + 10 : top - 4, E.ARTN[b.art] + (on ? (b.to == null ? ` · ${E.VT[b.need].n} kommen lassen` : ` bis ${fmt(b.to)}`) : ` ab ${fmt(b.from)}`), { size: 9, fill: C.tail, halo: 2.4 }); }); }
+  function loop(now) { requestAnimationFrame(loop); if (!L) return;
+    if (anim && now - anim.t0 >= anim.dur) { const a = anim; anim = null; draw(now); a.done && a.done(now); if (!anim) NET.afterAnim(); return; }
+    if (anim || fx.length || L.vehicles.some(v => v.t.blau)) draw(now); }
+
+  /* ---------- Zug ---------- */
+  function go() { if (anim || finished) return; if (NET.go()) return; runMove(plan.slice(), planLn.slice()); }
+  function runMove(sp0, lp0) { if (anim || finished) return; const sp = sp0.slice(), lp = (lp0 || sp.map(() => 0)).slice(), res = E.simulate(L, S, sp, 10, round, lp);
+    if (sp.some((s, i) => s !== 0 && !S[i].gone)) brum(); const T = E.ticksOf(S, sp);
+    anim = { sp, lp, T, tEnd: res.t, t0: performance.now(), dur: reduce ? 0 : Math.max(250, T * 330 * res.t), done: t => res.fail ? failed(res, t, sp, lp) : success(sp, res, t, lp) }; update(); }
+  function failed(res, now, sp, lp) { const ids = res.fail.ids, V = L.vehicles, fp = E.posAt(L, S, sp, res.t), fo = E.lanesAt(L, S, sp, res.t, lp);
+    const pos = ids.map(i => { const v = V[i]; return { x: fp[i] - v.dir * v.L / 2, y: E.placeY(L, v, fp[i], fo[i]).y }; });
+    fx.push({ type: "hup", x: pos.reduce((a, p) => a + p.x, 0) / pos.length, y: pos.reduce((a, p) => a + p.y, 0) / pos.length - 20, t0: now, life: 1300 }, { type: "shake", ids, t0: now, life: 700 }); honk();
+    const bk = res.fail.block, t = res.fail.type === "block" ? `${V[ids[0]].person}: Hier ist gesperrt (${E.ARTN[bk.art]}). Warten oder auf der anderen Spur vorbei.` : res.fail.type === "road" ? `${V[ids[0]].person}: ${V[ids[0]].label} ist zu breit für diese Stelle.` : `Ups! Bei Schritt ${res.fail.tick} kommen ${V[ids[0]].label} (${V[ids[0]].person}) und ${V[ids[1]].label} (${V[ids[1]].person}) nicht aneinander vorbei.`;
+    say(t + " Wessen Plan kann warten oder ausweichen? Die Runde wird zurückgesetzt.", "bad");
+    const back = S.map(s => s.x); setTimeout(() => { anim = { from: fp, to: back, t0: performance.now(), dur: reduce ? 0 : 450, done: () => update() }; update(); }, reduce ? 0 : 1100); update(); }
+  function success(sp, res, now, lp) {
+    history.push({ S: S.map(s => ({ ...s })), round, plan: plan.slice(), planLn: planLn.slice(), arrivedAt: arrivedAt.slice() });
+    const before = S, clr0 = E.clearedMask(S); S = E.applyMove(L, S, sp, res.x1, lp, round); round++; planLn = S.map(s => s.ln || 0); const msgs = [];
+    const m1 = E.clearedMask(S); (L.blocks || []).forEach(b => { if ((m1 & (1 << b.id)) && !(clr0 & (1 << b.id))) msgs.push(`${E.VT[b.need].n} war da. Die Strasse ist wieder frei.`); });
+    S.forEach((s, i) => { const v = L.vehicles[i];
+      if (s.stopIdx > before[i].stopIdx) { const st0 = v.stops[before[i].stopIdx]; fx.push({ type: "text", t: st0.deliver ? "Pizza ✓" : "Halt ✓", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 22, c: pcol(v.pi), t0: now, life: 1300 }); msgs.push(st0.deliver ? `${v.person} hat die Pizza bei ${st0.name} abgegeben.` : `${v.person} hat an der Haltestelle gehalten.`); }
+      if (s.arrived && !before[i].arrived) { arrivedAt[i] = L.start + round; fx.push({ type: "stars", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y, c: pcol(v.pi), t0: now, life: 1100 }); ding();
+        msgs.push(`${v.person} ist in ${v.to} angekommen${v.deadline != null ? (arrivedAt[i] <= v.deadline ? ", rechtzeitig." : ", aber zu spät.") : "."}`); } });
+    if (S.every(s => s.arrived)) { finished = true; const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
+      say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
+        (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
+    else say(msgs.join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", msgs.length ? "good" : "");
+    update(); }
+  function undo() { if (anim || !history.length) return; const hh = history.pop(); S = hh.S; round = hh.round; plan = hh.plan; planLn = hh.planLn; arrivedAt = hh.arrivedAt; finished = false; fx = []; say("Eine Runde zurück."); update(); }
+
+  /* ---------- Ziehen, Zoom ---------- */
+  function svgX(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()).x; }
+  function startDrag(e, i) { if (anim || finished || S[i].gone || !NET.canCtl(i)) return; e.preventDefault(); drag = { i }; e.target.setPointerCapture(e.pointerId); moveDrag(e);
+    e.target.onpointermove = moveDrag; e.target.onpointerup = e.target.onpointercancel = () => { drag = null; e.target.onpointermove = null; update(); }; }
+  function moveDrag(e) { if (!drag) return; const i = drag.i, v = L.vehicles[i], raw = Math.round((svgX(e) - S[i].x) * v.dir / FELD), list = E.allowed(L, v, S[i], warned).list;
+    let best = list[0]; list.forEach(s => { if (Math.abs(s - raw) < Math.abs(best - raw)) best = s; }); if (plan[i] !== best) { plan[i] = best; update(); NET.plan(i); } }
+  function setZoom(z) { zoom = Math.max(.6, Math.min(3, z)); svg.setAttribute("width", VB.w * zoom); svg.setAttribute("height", VB.h * zoom); }
+  function fit() { const w = $("mapwrap").clientWidth - 6; setZoom(Math.max(1.1, Math.min(1.8, w / VB.w))); }
+
+  $("go").onclick = go; $("undo").onclick = undo; $("restart").onclick = () => load(lvl);
+  $("zoomIn").onclick = () => setZoom(zoom * 1.25); $("zoomOut").onclick = () => setZoom(zoom / 1.25);
+  $("snd").onclick = () => { sound.on = !sound.on; $("snd").textContent = "Ton: " + (sound.on ? "an" : "aus"); };
+  $("bauslot").innerHTML = BAU_HTML;
+  /* ---------- Baukasten (aus Version 1) ---------- */
+/* ---------- Baukasten ---------- */
+function showErrors(errs){[$("ederr"),$("bauerr")].forEach(e=>{e.innerHTML="";errs.forEach(t=>{const li=document.createElement("li");li.textContent=t;e.appendChild(li);});e.hidden=!errs.length;});}
+let tmr=null;
+let pendingRun=null;
+function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=E.toText(M);if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
+    setText(lvl,t);$("lvtext").value=t;const nb=document.querySelector(`#levels button[data-i="${lvl}"]`);if(nb)nb.innerHTML=`<span class="n">✎</span>${esc(M.name)}`;if(!load(lvl,true))showErrors(E.parseLevel(t).errors);if(rebuild)buildBuilder();updUndo();};
+  pendingRun=run;
+  if(now||rebuild)run();else tmr=setTimeout(run,350);}
+const lenOf=()=>M.sections.reduce((a,s)=>a+s.len,0);
+const timeOpts=(sel,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t+=1)if(t%5===0||t===sel)o+=`<option value="${t}"${t===sel?" selected":""}>${E.fmtTime(t)}</option>`;return o;};
+const placeOpts=sel=>{const list=PLACES.includes(sel)?PLACES:[sel,...PLACES];return list.map(p=>`<option${p===sel?" selected":""}>${esc(p)}</option>`).join("");};
+function bind(id,ev,fn){const e=$(id);if(e)e.addEventListener(ev,fn);}
+function buildBuilder(){
+  $("bauBody").hidden=!isCustom(lvl);$("bauLocked").hidden=isCustom(lvl);updUndo();
+  if(!isCustom(lvl))return;
+  // Level
+  $("bLevel").innerHTML=`<div class="frow"><label for="bName">Name</label><input id="bName" value="${esc(M.name)}"></div>
+    <div class="frow"><label for="bStart">Startzeit</label><select id="bStart">${timeOpts(M.start)}</select></div>
+    <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3">${esc(M.story||"")}</textarea></div>
+    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>
+    <div class="frow wide"><label for="bHint">Tipp am Anfang</label><input id="bHint" value="${esc(M.hint||"")}"></div>`;
+  bind("bName","input",e=>{M.name=e.target.value;commit();});bind("bStart","change",e=>{M.start=+e.target.value;commit(false,true);});
+  bind("bStory","input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});bind("bHint","input",e=>{M.hint=e.target.value;commit();});
+  // Strassen
+  const pal=$("bStreetPal");pal.innerHTML="";
+  Object.entries(E.STREETS).forEach(([k,t])=>{const b=h("button",{class:"tile",type:"button"});
+    const s=`<svg viewBox="0 0 64 34" width="64" height="34" aria-hidden="true"><line x1="2" x2="62" y1="${17-t.w/5}" y2="${17-t.w/5}" stroke="currentColor" stroke-width="1.2"/><line x1="2" x2="62" y1="${17+t.w/5}" y2="${17+t.w/5}" stroke="currentColor" stroke-width="1.2"/>${t.c?`<line x1="4" x2="60" y1="17" y2="17" stroke="currentColor" stroke-width=".8" stroke-dasharray="5 4"/>`:""}</svg>`;
+    b.innerHTML=`${s}<b>${t.n}</b><span>${t.w} mm · ${t.v} km/h</span>`;b.title=STREET_INFO[k];
+    b.onclick=()=>{M.sections.push({key:k,len:k==="gasse"?210:270});commit(true);};pal.appendChild(b);});
+  const list=$("bStreets");list.innerHTML="";
+  M.sections.forEach((s,i)=>{const r=h("div",{class:"row"});
+    r.innerHTML=`<span class="idx">${i+1}</span><select id="sT${i}" aria-label="Strassenart">${Object.entries(E.STREETS).map(([k,t])=>`<option value="${k}"${k===s.key?" selected":""}>${t.n}</option>`).join("")}</select>
+      <span class="step"><button type="button" id="sM${i}" aria-label="kürzer">−</button><b>${(s.len/10).toLocaleString("de-CH")} cm</b><button type="button" id="sP${i}" aria-label="länger">+</button></span>
+      <span class="ctl"><button type="button" id="sU${i}" aria-label="nach links schieben" ${i?"":"disabled"}>←</button><button type="button" id="sD${i}" aria-label="nach rechts schieben" ${i<M.sections.length-1?"":"disabled"}>→</button><button type="button" id="sX${i}" aria-label="entfernen" ${M.sections.length>1?"":"disabled"}>✕</button></span>`;
+    list.appendChild(r);
+    bind("sT"+i,"change",e=>{s.key=e.target.value;commit(true);});
+    bind("sM"+i,"click",()=>{s.len=Math.max(90,s.len-30);commit(true);});bind("sP"+i,"click",()=>{s.len+=30;commit(true);});
+    bind("sU"+i,"click",()=>{M.sections.splice(i-1,0,M.sections.splice(i,1)[0]);commit(true);});
+    bind("sD"+i,"click",()=>{M.sections.splice(i+1,0,M.sections.splice(i,1)[0]);commit(true);});
+    bind("sX"+i,"click",()=>{M.sections.splice(i,1);commit(true);});});
+  // Ausweichstellen und Haltestellen
+  const ex=$("bExtras");ex.innerHTML="";const total=lenOf();
+  M.bays.forEach((b,i)=>{const c=Math.round((b.x0+b.x1)/2),r=h("div",{class:"row"});
+    r.innerHTML=`<span class="tag">Ausweichstelle</span><label class="rng">bei <input type="range" id="bB${i}" min="60" max="${total-60}" step="10" value="${c}"><b id="bBl${i}">${c/10} cm</b></label>
+      <span class="seg"><button type="button" id="bU${i}" aria-pressed="${b.side<0}">oben</button><button type="button" id="bN${i}" aria-pressed="${b.side>0}">unten</button></span><button type="button" id="bX${i}" aria-label="entfernen">✕</button>`;
+    ex.appendChild(r);
+    bind("bB"+i,"input",e=>{const v=+e.target.value;b.x0=v-55;b.x1=v+55;$("bBl"+i).textContent=v/10+" cm";commit();});
+    bind("bU"+i,"click",()=>{b.side=-1;commit(true);});bind("bN"+i,"click",()=>{b.side=1;commit(true);});bind("bX"+i,"click",()=>{M.bays.splice(i,1);commit(true);});});
+  M.stops.forEach((s,i)=>{const c=Math.round((s.x0+s.x1)/2),r=h("div",{class:"row"});
+    r.innerHTML=`<span class="tag yel">Haltestelle</span><label class="lin">Linie <input id="hL${i}" value="${esc(s.line)}" size="3"></label><label class="rng">bei <input type="range" id="hB${i}" min="40" max="${total-40}" step="10" value="${c}"><b id="hBl${i}">${c/10} cm</b></label><button type="button" id="hX${i}" aria-label="entfernen">✕</button>`;
+    ex.appendChild(r);
+    bind("hL"+i,"input",e=>{s.line=e.target.value.trim()||"1";commit();});
+    bind("hB"+i,"input",e=>{const v=+e.target.value;s.x0=v-30;s.x1=v+30;$("hBl"+i).textContent=v/10+" cm";commit();});
+    bind("hX"+i,"click",()=>{M.stops.splice(i,1);commit(true);});});
+  // Hindernisse
+  const ob=$("bObst");if(ob){ob.innerHTML="";
+    const row=(tag,inner,ix)=>{const r=h("div",{class:"row"});r.innerHTML=`<span class="tag">${tag}</span>${inner}`;ob.appendChild(r);return r;};
+    (M.islands||[]).forEach((o,i)=>{row("Verkehrsinsel",`<label class="rng">bei <input type="range" id="oI${i}" min="60" max="${total-60}" step="10" value="${o.x}"><b id="oIl${i}">${o.x/10} cm</b></label><button type="button" id="oIx${i}" aria-label="entfernen">✕</button>`);
+      bind("oI"+i,"input",e=>{o.x=+e.target.value;$("oIl"+i).textContent=o.x/10+" cm";commit();});bind("oIx"+i,"click",()=>{M.islands.splice(i,1);commit(true);});});
+    (M.narrows||[]).forEach((o,i)=>{row("Einengung",`<label class="rng">bei <input type="range" id="oN${i}" min="60" max="${total-60}" step="10" value="${o.x}"><b id="oNl${i}">${o.x/10} cm</b></label><span class="seg"><button type="button" id="oNo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oNu${i}" aria-pressed="${o.side>0}">unten</button></span><button type="button" id="oNx${i}" aria-label="entfernen">✕</button>`);
+      bind("oN"+i,"input",e=>{o.x=+e.target.value;$("oNl"+i).textContent=o.x/10+" cm";commit();});bind("oNo"+i,"click",()=>{o.side=-1;commit(true);});bind("oNu"+i,"click",()=>{o.side=1;commit(true);});bind("oNx"+i,"click",()=>{M.narrows.splice(i,1);commit(true);});});
+    (M.tunnels||[]).forEach((o,i)=>{const c=Math.round((o.x0+o.x1)/2);row("Tunnel",`<label class="rng">bei <input type="range" id="oT${i}" min="120" max="${total-120}" step="10" value="${c}"><b id="oTl${i}">${c/10} cm</b></label><button type="button" id="oTx${i}" aria-label="entfernen">✕</button>`);
+      bind("oT"+i,"input",e=>{const v=+e.target.value;o.x0=v-120;o.x1=v+120;$("oTl"+i).textContent=v/10+" cm";commit();});bind("oTx"+i,"click",()=>{M.tunnels.splice(i,1);commit(true);});});
+    (M.blocks||[]).forEach((o,i)=>{const c=Math.round((o.x0+o.x1)/2);row(E.ARTN[o.art]+(o.need?" bis "+E.VT[o.need].n:""),`<label class="rng">bei <input type="range" id="oB${i}" min="60" max="${total-60}" step="10" value="${c}"><b id="oBl${i}">${c/10} cm</b></label>
+        <select id="oBa${i}" aria-label="von">${timeOpts(o.from)}</select><select id="oBb${i}" aria-label="bis">${timeOpts(o.to)}</select>
+        <span class="seg"><button type="button" id="oBo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oBu${i}" aria-pressed="${o.side>0}">unten</button><button type="button" id="oBg${i}" aria-pressed="${o.side===0}">ganz</button></span><button type="button" id="oBx${i}" aria-label="entfernen">✕</button>`);
+      bind("oB"+i,"input",e=>{const v=+e.target.value;o.x0=v-40;o.x1=v+40;$("oBl"+i).textContent=v/10+" cm";commit();});
+      bind("oBa"+i,"change",e=>{o.from=+e.target.value;if(o.to<=o.from)o.to=o.from+1;commit(true);});bind("oBb"+i,"change",e=>{o.to=Math.max(o.from+1,+e.target.value);commit(true);});
+      bind("oBo"+i,"click",()=>{o.side=-1;commit(true);});bind("oBu"+i,"click",()=>{o.side=1;commit(true);});bind("oBg"+i,"click",()=>{o.side=0;commit(true);});bind("oBx"+i,"click",()=>{M.blocks.splice(i,1);commit(true);});});
+    (M.buses||[]).forEach((o,i)=>{row("Busspur",`<span>${o.x0/10} bis ${o.x1/10} cm, ${o.side>0?"unten":"oben"}</span><span class="seg"><button type="button" id="oSo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oSu${i}" aria-pressed="${o.side>0}">unten</button></span><button type="button" id="oSx${i}" aria-label="entfernen">✕</button>`);
+      bind("oSo"+i,"click",()=>{o.side=-1;commit(true);});bind("oSu"+i,"click",()=>{o.side=1;commit(true);});bind("oSx"+i,"click",()=>{M.buses.splice(i,1);commit(true);});});
+    (M.deliveries||[]).forEach((o,i)=>{row("Lieferung",`<label class="rng">bei <input type="range" id="oD${i}" min="60" max="${total-60}" step="10" value="${Math.round((o.x0+o.x1)/2)}"><b id="oDl${i}">${Math.round((o.x0+o.x1)/2)/10} cm</b></label><input id="oDn${i}" value="${esc(o.name)}" size="8" aria-label="Name"><button type="button" id="oDx${i}" aria-label="entfernen">✕</button>`);
+      bind("oD"+i,"input",e=>{const v=+e.target.value;o.x0=v-20;o.x1=v+20;$("oDl"+i).textContent=v/10+" cm";commit();});bind("oDn"+i,"change",e=>{o.name=e.target.value.trim()||"Kunde";commit(true);});bind("oDx"+i,"click",()=>{M.deliveries.splice(i,1);commit(true);});});
+    if(M.wall){row("Sichtwand",`<label class="rng">bei <input type="range" id="oW" min="60" max="${total-60}" step="10" value="${M.wall.x}"><b id="oWl">${M.wall.x/10} cm</b></label><button type="button" id="oWx" aria-label="entfernen">✕</button>`);
+      bind("oW","input",e=>{M.wall.x=+e.target.value;$("oWl").textContent=M.wall.x/10+" cm";commit();});bind("oWx","click",()=>{M.wall=null;commit(true);});}}
+  // Fahrzeuge
+  const vp=$("bVehPal");vp.innerHTML="";
+  Object.entries(E.VT).forEach(([k,t])=>{const b=h("button",{class:"tile veh",type:"button"});b.title=VEH_INFO[k];
+    b.appendChild(bauMini(k,M.vehicles.length,110));const lb=h("b");lb.textContent=t.n;b.appendChild(lb);
+    const sp=h("span");sp.textContent=`${t.W} × ${t.L} mm`;b.appendChild(sp);
+    b.onclick=()=>{const n=M.vehicles.length,dir=n%2?-1:1,tl=lenOf();
+      const nv={key:k,line:/bus|tram/.test(k)?(k==="tram"?"2":"13"):"",person:"Person "+String.fromCharCode(65+n),from:dir>0?"Zuhause":"Schulhaus",to:dir>0?"Lädeli":"Bahnhof",dir,x:0,deadline:M.start+20,intent:""};
+      M.vehicles.push(nv);
+      for(let s=0;s<tl;s+=10){nv.x=dir>0?t.L+10+s:tl-t.L-10-s;if(!E.parseLevel(E.toText(M)).errors.length)break;}
+      commit(true);};
+    vp.appendChild(b);});
+  const vl=$("bVehs");vl.innerHTML="";
+  M.vehicles.forEach((v,i)=>{const t=E.VT[v.key],r=h("div",{class:"vcard box"});r.style.setProperty("--pc",`var(${pvar(i)})`);
+    r.innerHTML=`<div class="vtop"><span class="vmini" id="vm${i}"></span><select id="vT${i}" aria-label="Fahrzeugart">${Object.entries(E.VT).map(([k,tt])=>`<option value="${k}"${k===v.key?" selected":""}>${k==="kies"?"Kiesfahrzeug":tt.n}</option>`).join("")}</select><button type="button" id="vX${i}" aria-label="Fahrzeug entfernen">✕</button></div>
+      <div class="frow"><label for="vP${i}">Person</label><input id="vP${i}" value="${esc(v.person)}"></div>
+      ${/bus|tram/.test(v.key)?`<div class="frow"><label for="vL${i}">Linie</label><input id="vL${i}" value="${esc(v.line)}" size="4"></div>`:""}
+      <div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${placeOpts(v.from)}</select></div>
+      <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${placeOpts(v.to)}</select></div>
+      <div class="frow"><span class="lab">fährt</span><span class="seg"><button type="button" id="vR${i}" aria-pressed="${v.dir>0}">nach rechts →</button><button type="button" id="vLi${i}" aria-pressed="${v.dir<0}">← nach links</button></span></div>
+      <div class="frow"><label for="vS${i}">Start bei</label><span class="rng"><input type="range" id="vS${i}" min="${v.dir>0?t.L:0}" max="${v.dir>0?total:total-t.L}" step="10" value="${v.x}"><b id="vSl${i}">${v.x/10} cm</b></span></div>
+      <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
+      <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent||"")}" placeholder="Warum muss diese Person dorthin?"></div>`;
+    vl.appendChild(r);$("vm"+i).appendChild(bauMini(v.key,i,120));
+    bind("vT"+i,"change",e=>{v.key=e.target.value;const tl=lenOf(),L2=E.VT[v.key].L;if(/bus|tram/.test(v.key)&&!v.line)v.line=v.key==="tram"?"2":"13";if(!/bus|tram/.test(v.key))v.line="";v.x=v.dir>0?Math.max(v.x,L2+10):Math.min(v.x,tl-L2-10);commit(true);});
+    bind("vX"+i,"click",()=>{M.vehicles.splice(i,1);commit(true);});
+    bind("vP"+i,"input",e=>{v.person=e.target.value||"Person";commit();});bind("vL"+i,"input",e=>{v.line=e.target.value.trim();commit();});
+    bind("vF"+i,"change",e=>{v.from=e.target.value;commit(false,true);});bind("vZ"+i,"change",e=>{v.to=e.target.value;commit(false,true);});
+    bind("vR"+i,"click",()=>{v.dir=1;v.x=Math.max(t.L+10,Math.min(v.x,lenOf()));commit(true);});
+    bind("vLi"+i,"click",()=>{v.dir=-1;v.x=Math.min(lenOf()-t.L-10,v.x);commit(true);});
+    bind("vS"+i,"input",e=>{v.x=+e.target.value;$("vSl"+i).textContent=v.x/10+" cm";commit();});
+    bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
+    bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});});
+}
+const addO=(id,fn)=>{if($(id))$(id).onclick=()=>{fn(Math.round(lenOf()/2/10)*10);commit(true);};};
+addO("addIsl",c=>{(M.islands=M.islands||[]).push({x:c});});addO("addNar",c=>{(M.narrows=M.narrows||[]).push({x:c,side:1});});
+addO("addTun",c=>{(M.tunnels=M.tunnels||[]).push({x0:c-120,x1:c+120});});addO("addBlk",c=>{(M.blocks=M.blocks||[]).push({x0:c-40,x1:c+40,from:M.start+1,to:M.start+4,side:1,art:"unfall"});});
+addO("addWall",c=>{M.wall={x:c};});
+addO("addBus",c=>{(M.buses=M.buses||[]).push({x0:Math.max(40,c-200),x1:c+200,side:1});});addO("addLief",c=>{(M.deliveries=M.deliveries||[]).push({x0:c-20,x1:c+20,name:"Kunde"});if(!M.vehicles.some(v=>v.key==="pizza"))M.vehicles.push({key:"pizza",line:"",person:"Pizzakurier",from:"Pizzeria",to:"Kunde",dir:1,x:Math.min(lenOf()-60,60+90*M.vehicles.length),deadline:null,intent:"Bringt Pizzas."});});
+addO("addBlau",c=>{(M.blocks=M.blocks||[]).push({x0:c-40,x1:c+40,from:M.start,to:null,side:1,art:"unfall",need:"polizei"});if(!M.vehicles.some(v=>v.key==="polizei"))M.vehicles.push({key:"polizei",line:"",person:"Polizei",from:"Wache",to:"Posten",dir:1,x:Math.min(lenOf()-60,60+90*M.vehicles.length),deadline:null,intent:"Nimmt den Unfall auf."});});
+$("addBay").onclick=()=>{const c=Math.round(lenOf()/2/10)*10;M.bays.push({x0:c-55,x1:c+55,side:1});commit(true);};
+$("addStop").onclick=()=>{const c=Math.round(lenOf()/3/10)*10;M.stops.push({line:(M.vehicles.find(v=>v.line)||{}).line||"13",x0:c-30,x1:c+30});commit(true);};
+$("edtry").onclick=()=>{const t=$("lvtext").value;if(t!==lastText){undoS.push(lastText);redoS=[];}setText(lvl,t);lastText=t;if(load(lvl))$("edstate").textContent="Übernommen.";updUndo();};
+$("edcopy").onclick=()=>{const t=$("lvtext").value;const fb=()=>{$("lvtext").select();$("edstate").textContent="Text markiert, jetzt mit Ctrl+C kopieren.";};
+  try{navigator.clipboard.writeText(t).then(()=>{$("edstate").textContent="Text kopiert.";},fb);}catch(e){fb();}};
+function flush(){if(pendingRun){clearTimeout(tmr);pendingRun();}}
+function updUndo(){$("undoB").disabled=!undoS.length;$("redoB").disabled=!redoS.length;}
+function restore(t){setText(lvl,t);lastText=t;load(lvl);updUndo();}
+$("undoB").onclick=()=>{flush();if(!undoS.length)return;redoS.push(getText(lvl));restore(undoS.pop());say("Rückgängig gemacht.");};
+$("redoB").onclick=()=>{flush();if(!redoS.length)return;undoS.push(getText(lvl));restore(redoS.pop());say("Wiederhergestellt.");};
+function newLevel(t){customs.push(t);saveCustoms();nav();load(NB+customs.length-1);$("bau").open=true;}
+$("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Mein Level","Mein Level "+(customs.length+1)));
+const copyCur=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
+$("copyLvl").onclick=copyCur;$("copyLvl2").onclick=copyCur;
+$("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Level löschen";},3500);return;}
+  b.dataset.sure="";b.textContent="Level löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();nav();load(Math.min(lvl,NB+customs.length-1));};
+
+  /* ---------- Cockpit-Anschluss ---------- */
+  CK = createCockpit({
+    ready: () => !!(L && S && plan && VB && $("card0")), key: () => CK_BUILD + "|" + lvl,
+    svg: () => svg, vb: () => VB, hideAlways: () => [gGhost, gVeh, gFx, gHit, gFog], hideDyn: () => [gBlk],
+    places: () => CK_PL, trees: () => CK_TR, vehs: () => L.vehicles,
+    pics: () => (L.pics || []).map(p => ({ url: (L.bilder || {})[p.id], x: p.x, y: p.y, s: (p.s || 1) * 90 })).filter(p => p.url),
+    info: i => { const v = L.vehicles[i]; return { key: v.key, L: v.L, W: v.W, person: v.person, label: v.label, from: v.from, to: v.to, intent: v.intent, color: pcol(v.pi), line: v.line ? String(v.line) : "", max: v.t.max }; },
+    mine: () => L.vehicles.map((v, i) => i).filter(i => NET.mode === "player" ? NET.assign[i] === NET.id : true),
+    netMode: () => NET.mode, gone: i => !!S[i].gone, arrived: i => !!S[i].arrived, movable: i => !S[i].gone && NET.canCtl(i),
+    plan: i => plan[i] || 0, allowed: i => E.allowed(L, L.vehicles[i], S[i], warned),
+    round: () => round, anim: () => !!anim, finished: () => !!finished, minutes: () => L.start + round,
+    frame(now) { const xs = curPos(now), ovs = curOv(now), out = { vehs: [], trains: [] };
+      L.vehicles.forEach((v, i) => { if (S[i].gone && !anim) { out.vehs.push(null); return; }
+        const y = E.placeY(L, v, xs[i], ovs[i]).y, ang = v.dir > 0 ? 0 : Math.PI;
+        out.vehs.push({ f: { x: xs[i], y }, ang, parts: [{ cx: xs[i] - v.dir * v.L / 2, cy: y, ang, len: v.L }], shake: fx.some(f => f.type === "shake" && f.ids && f.ids.includes(i)) }); });
+      out.hup = fx.some(f => f.type === "hup"); return out; },
+    blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
+      return { poly: [[b.x0, top], [b.x1, top], [b.x1, bot], [b.x0, bot]], art: b.art }; }); },
+    goal(i) { const v = L.vehicles[i]; if (!v || S[i].arrived) return null; return { x: v.goal, y: E.placeY(L, v, v.goal, 0).y, name: v.to }; },
+    stop(i) { const v = L.vehicles[i], st = S[i]; if (!v || st.arrived) return null; const sp = v.stops[st.stopIdx]; if (!sp) return null; const x = (sp.x0 + sp.x1) / 2;
+      return { x, y: E.placeY(L, v, x, 0).y, name: sp.name || (v.key === "pizza" ? "Lieferung" : "Haltestelle"), deliver: v.key === "pizza" }; },
+    ghost(i) { if (anim || finished || !S[i] || S[i].gone || !plan[i]) return null; const v = L.vehicles[i], x1 = S[i].x + v.dir * plan[i] * FELD, y = E.placeY(L, v, x1, planOv(i)).y, x0 = x1 - v.dir * v.L, hw = v.W / 2;
+      return { polys: [[[x1, y - hw], [x1, y + hw], [x0, y + hw], [x0, y - hw]]], bad: !pathOk(i, plan[i]) }; }
+  });
+  if (VIEWQ) CK.setView(VIEWQ[0], VIEWQ[1]);
+  /* ---------- Bauen auf der Karte (Schritt 4) ---------- */
+  let qmT = 0;
+  BAU = attachStrasseBau({
+    E, M: () => M, L: () => L, svg: () => svg, vb: () => VB,
+    commit: (r, n) => commit(r, n), lvl: () => lvl, isCustom: i => isCustom(i), getText: i => getText(i), setText: (i, t) => setText(i, t),
+    addCustom: t => { customs.push(t); saveCustoms(); nav(); return NB + customs.length - 1; },
+    copy: () => { customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`)); saveCustoms(); nav(); load(NB + customs.length - 1); },
+    load: (i, keep) => { load(i, keep); if (keep && L) { M = E.toModel(L); lastText = getText(i); $("lvtext").value = lastText; buildBuilder(); } },
+    model: t => { const P = E.parseLevel(t); return P.errors.length ? null : E.toModel(P); },
+    restoreModel: j => { M = JSON.parse(j); buildBuilder(); },
+    quickMap: () => { if (qmT) return; qmT = requestAnimationFrame(() => { qmT = 0; const P = E.parseLevel(E.toText(M)); if (P.errors.length) return; L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0); arrivedAt = L.vehicles.map(() => null); buildMap(); draw(performance.now()); }); },
+    openPanel: () => { $("bau").open = true; $("bau").scrollIntoView({ behavior: "smooth" }); },
+    vehPanel: i => { $("bau").open = true; const v = $("vm" + i); if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60); },
+    say: (t, k) => say(t, k) }, OPTS);
+  BAU.start();
+  NET.boot(); requestAnimationFrame(loop);
+  return { load };
+}

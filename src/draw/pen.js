@@ -1,0 +1,183 @@
+/* Zeichenstift im Stil D: exakte schwarze Konturen, Filzstift-Schraffur leicht daneben,
+   weisse Flächen. Alles in Millimetern (H0, 1:87). */
+import rough from "roughjs";
+
+export const NS = "http://www.w3.org/2000/svg";
+export const INK = "#1d1d1d";
+export const ROAD = "#eeeeee";
+export const PCOL = ["#ff5a4e", "#3aa0ff", "#ff9a3a", "#a777ff", "#41c46a", "#e7b416"];
+export const NPC = "#ffffff";
+export const C = { red: "#ff5a4e", blue: "#3aa0ff", yel: "#ffd23a", grn: "#41c46a", pur: "#a777ff", org: "#ff9a3a",
+  roof: "#ff5a4e", wall: "#ffe9a8", water: "#8fd0ff", brown: "#8a5a2b", glass: "#e8f4ff", light: "#fff3a0", tail: "#d8382c" };
+
+export function el(t, a, p) { const e = document.createElementNS(NS, t); for (const k in a) if (a[k] != null) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+export function txt(p, x, y, s, o = {}) {
+  const e = el("text", { x, y, "font-size": o.size || 11, "text-anchor": o.anchor || "middle", fill: o.fill || INK, class: o.cls || "hand",
+    "font-weight": o.bold ? 700 : null, stroke: o.halo ? "#fff" : null, "stroke-width": o.halo ? o.halo : null, "paint-order": o.halo ? "stroke" : null,
+    transform: o.rot ? `rotate(${o.rot} ${x} ${y})` : null }, p);
+  e.textContent = s; return e;
+}
+
+let RC = null, seedN = 1;
+export function pen(svg) { RC = rough.svg(svg); seedN = 1; return RC; }
+const sd = () => seedN++;
+const add = (p, n) => { p.appendChild(n); return n; };
+
+/* Filzstift-Füllung: Schraffur in Farbe, leicht verschoben, darüber exakte Kontur */
+export function hatch(p, kind, args, col, o = {}) {
+  const f = RC[kind](...args, { roughness: o.rough ?? .3, bowing: .3, stroke: "none", fill: col, fillStyle: "hachure",
+    hachureGap: o.gap ?? 2.2, fillWeight: o.fw ?? 2.4, hachureAngle: o.ang ?? -40, seed: sd() });
+  if (o.off !== 0) f.setAttribute("transform", `translate(${o.off ?? 1.2} ${(o.off ?? 1.2) * .7})`);
+  f.setAttribute("opacity", o.op ?? ".9"); return add(p, f);
+}
+export function outline(p, kind, args, o = {}) {
+  return add(p, RC[kind](...args, { roughness: o.rough ?? .3, bowing: .3, stroke: o.stroke || INK, strokeWidth: o.sw ?? 1.4, seed: sd(),
+    fill: o.fill, fillStyle: o.fill ? "solid" : undefined }));
+}
+export function shape(p, kind, args, col, o = {}) { if (col) hatch(p, kind, args, col, o); return outline(p, kind, args, o); }
+export function line(p, a, b, c, d, o = {}) {
+  return el("line", { x1: a, y1: b, x2: c, y2: d, stroke: o.stroke || INK, "stroke-width": o.sw ?? 1.4, "stroke-linecap": "round", "stroke-dasharray": o.dash }, p);
+}
+
+/* ---------- Fahrzeuge von oben ----------
+   Ursprung = Mitte, Fahrtrichtung = +x. l = halbe Länge, w = halbe Breite. */
+function wheels(g, l, w, xs, len) { xs.forEach(x => [-1, 1].forEach(s => el("rect", { x: x - len / 2, y: s * w - 1.6 + (s < 0 ? -.6 : .6), width: len, height: 3.2, rx: .8, fill: "#2a2a2a" }, g))); }
+function body(g, d, col) { const f = RC.path(d, { roughness: .25, bowing: .2, stroke: "none", fill: col, fillStyle: "hachure", hachureGap: 2, fillWeight: 2.4, hachureAngle: -40, seed: sd() });
+  f.setAttribute("transform", "translate(1 .7)"); f.setAttribute("opacity", ".9"); g.appendChild(f);
+  el("path", { d, fill: "none", stroke: INK, "stroke-width": 1.3, "stroke-linejoin": "round" }, g); }
+const glass = (g, d, sw = .9) => el("path", { d, fill: C.glass, stroke: INK, "stroke-width": sw, "stroke-linejoin": "round" }, g);
+const rr = (l, w, r1, r2) => `M${-l} ${-w + r2} Q${-l} ${-w} ${-l + r2} ${-w} H${l - r1} Q${l} ${-w} ${l} ${-w + r1} V${w - r1} Q${l} ${w} ${l - r1} ${w} H${-l + r2} Q${-l} ${w} ${-l} ${w - r2} Z`;
+
+function carTop(g, l, w, col, o = {}) {
+  wheels(g, l, w, [l * .56, -l * .6], l * .3);
+  body(g, `M${-l} ${-w + 3} Q${-l} ${-w} ${-l + 4} ${-w} H${l - 8} Q${l - .6} ${-w + .6} ${l} ${-w + 5} V${w - 5} Q${l - .6} ${w - .6} ${l - 8} ${w} H${-l + 4} Q${-l} ${w} ${-l} ${w - 3} Z`, col);
+  line(g, l * .5, -w * .6, l - 2.5, -w * .48, { sw: .6 }); line(g, l * .5, w * .6, l - 2.5, w * .48, { sw: .6 });
+  glass(g, `M${l * .46} ${-w * .78} Q${l * .52} 0 ${l * .46} ${w * .78} L${l * .2} ${w * .66} L${l * .2} ${-w * .66} Z`);
+  el("rect", { x: -l * .4, y: -w * .66, width: l * .6, height: w * 1.32, rx: 1.5, fill: "none", stroke: INK, "stroke-width": .8 }, g);
+  glass(g, `M${-l * .4} ${-w * .66} L${-l * .62} ${-w * .74} Q${-l * .67} 0 ${-l * .62} ${w * .74} L${-l * .4} ${w * .66} Z`);
+  [-1, 1].forEach(s => { line(g, l * .18, s * w * .86, -l * .38, s * w * .86, { sw: 1.6, stroke: "#9cc8ee" });
+    el("path", { d: `M${l * .4} ${s * w} L${l * .34} ${s * (w + 3)} L${l * .28} ${s * w} Z`, fill: o.mirror || col, stroke: INK, "stroke-width": .7 }, g);
+    el("rect", { x: l - 3.6, y: s > 0 ? w - 5 : -w + 1.6, width: 2.6, height: 3.4, rx: .6, fill: C.light, stroke: INK, "stroke-width": .5 }, g);
+    el("rect", { x: -l + .6, y: s > 0 ? w - 5 : -w + 1.6, width: 2, height: 3.4, rx: .5, fill: C.tail, stroke: INK, "stroke-width": .5 }, g); });
+}
+function vanTop(g, l, w, col, o = {}) {
+  wheels(g, l, w, [l * .6, -l * .6], l * .26);
+  body(g, rr(l, w, 5, 2.5), col);
+  glass(g, `M${l * .78} ${-w * .82} Q${l * .84} 0 ${l * .78} ${w * .82} L${l * .6} ${w * .74} L${l * .6} ${-w * .74} Z`);
+  el("rect", { x: -l * .92, y: -w * .8, width: l * 1.5, height: w * 1.6, rx: 1.5, fill: o.roof || "none", stroke: INK, "stroke-width": .8 }, g);
+  [-1, 1].forEach(s => el("path", { d: `M${l * .7} ${s * w} L${l * .64} ${s * (w + 3)} L${l * .58} ${s * w} Z`, fill: col, stroke: INK, "stroke-width": .7 }, g));
+}
+function truckTop(g, l, w, col) {
+  wheels(g, l, w, [l * .7, -l * .35, -l * .62], l * .14);
+  el("rect", { x: -l, y: -w, width: l * 1.56, height: w * 2, rx: 1.4, fill: "#fff", stroke: INK, "stroke-width": 1.3 }, g);
+  for (let x = -l + 8; x < l * .52; x += 9) line(g, x, -w + 1, x, w - 1, { sw: .5 });
+  body(g, `M${l * .6} ${-w} H${l - 4} Q${l} ${-w} ${l} ${-w + 4} V${w - 4} Q${l} ${w} ${l - 4} ${w} H${l * .6} Z`, col);
+  glass(g, `M${l - 3.2} ${-w * .82} V${w * .82}`, 1.6);
+}
+function busTop(g, l, w, col, o = {}) {
+  wheels(g, l, w, o.axles || [l * .66, -l * .5], l * .1);
+  body(g, rr(l, w, 3, 2.4), col);
+  el("rect", { x: l - 4.4, y: -w + 1.6, width: 3.4, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g);
+  for (let x = -l + 4; x < l - 14; x += 12) [-1, 1].forEach(s => el("rect", { x, y: s < 0 ? -w + .9 : w - 3.3, width: 9.5, height: 2.4, rx: .6, fill: C.glass, stroke: INK, "stroke-width": .5 }, g));
+  el("rect", { x: -l * .22, y: -w * .42, width: l * .36, height: w * .84, rx: 1.2, fill: "#f6f6f6", stroke: INK, "stroke-width": .7 }, g);
+  [l * .52, -l * .12].forEach(x => line(g, x, w + .2, x + 9, w + .2, { sw: 1.8 }));
+}
+function tramTop(g, l, w, col) {
+  const seg = l * 2 / 3;
+  for (let k = 0; k < 3; k++) { const x0 = -l + k * seg;
+    body(g, `M${x0 + 1} ${-w} H${x0 + seg - 1} V${w} H${x0 + 1} Z`, col);
+    for (let x = x0 + 5; x < x0 + seg - 8; x += 12) [-1, 1].forEach(s => el("rect", { x, y: s < 0 ? -w + .9 : w - 3.3, width: 9.5, height: 2.4, rx: .6, fill: C.glass, stroke: INK, "stroke-width": .5 }, g));
+    if (k) el("rect", { x: x0 - 2, y: -w + 2, width: 4, height: w * 2 - 4, fill: "#3a3a3a" }, g); }
+  [-l + 1.2, l - 4.2].forEach(x => el("rect", { x, y: -w + 1.6, width: 3, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g));
+  line(g, -l * .2, -w * .3, l * .2, w * .3, { sw: .8 }); line(g, -l * .2, w * .3, l * .2, -w * .3, { sw: .8 });
+}
+function bikeTop(g, l, w, col, kind) {
+  line(g, -l + 3, 0, l - 2, 0, { sw: 2.4 });
+  line(g, l - 5, -w * .9, l - 5, w * .9, { sw: 1.4 });
+  if (kind !== "velo") el("ellipse", { cx: -1, cy: 0, rx: l * .42, ry: w * .55, fill: "#fff", stroke: INK, "stroke-width": .9 }, g);
+  const f = RC.ellipse(-1, 0, kind === "velo" ? 9 : 10, kind === "velo" ? 8 : 9, { roughness: .2, stroke: "none", fill: col, fillStyle: "hachure", hachureGap: 1.6, fillWeight: 1.8, seed: sd() }); g.appendChild(f);
+  el("circle", { cx: 0, cy: 0, r: 2.8, fill: "#f2c9a0", stroke: INK, "stroke-width": .7 }, g);
+  if (kind === "pizza") { el("rect", { x: -l + .5, y: -w * .7, width: 8, height: w * 1.4, rx: 1, fill: C.yel, stroke: INK, "stroke-width": .8 }, g); el("circle", { cx: -l + 4.5, cy: 0, r: 2, fill: C.tail }, g); }
+}
+/* Ein Fahrzeug als <g>, einmal gebaut. key: Fahrzeugart aus VT. */
+export function vehicleTop(parent, key, L, Wd, col, o = {}) {
+  const g = el("g", { class: "veh" }, parent), l = L / 2, w = Wd / 2;
+  if (key === "auto") carTop(g, l, w, col);
+  else if (key === "polizei") { carTop(g, l, w, "#ffffff", { mirror: "#ffffff" }); el("rect", { x: -l + 4, y: -w + .4, width: L - 10, height: 2, fill: "#2f6fd8" }, g); el("rect", { x: -l + 4, y: w - 2.4, width: L - 10, height: 2, fill: "#2f6fd8" }, g);
+    el("rect", { x: -l * .15, y: -w * .55, width: 4, height: w * 1.1, rx: 1, fill: "#3a7bff", stroke: INK, "stroke-width": .6, class: "blau" }, g); }
+  else if (key === "ambulanz") { vanTop(g, l, w, "#ffffff", { roof: "#ffffff" }); el("path", { d: "M-6 -2 h4 v-4 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 z", fill: C.tail }, g);
+    el("rect", { x: l * .44, y: -w * .6, width: 3.6, height: w * 1.2, rx: 1, fill: "#3a7bff", stroke: INK, "stroke-width": .6, class: "blau" }, g); }
+  else if (key === "feuerwehr") { vanTop(g, l, w, "#e5372a", { roof: "#f4f4f4" }); line(g, -l + 6, -4, l * .4, -4, { sw: .9 }); line(g, -l + 6, 4, l * .4, 4, { sw: .9 }); for (let x = -l + 9; x < l * .4; x += 6) line(g, x, -4, x, 4, { sw: .6 });
+    el("rect", { x: l * .5, y: -w * .6, width: 3.6, height: w * 1.2, rx: 1, fill: "#3a7bff", stroke: INK, "stroke-width": .6, class: "blau" }, g); }
+  else if (key === "lastwagen") truckTop(g, l, w, col);
+  else if (key === "bus") busTop(g, l, w, col);
+  else if (key === "gelenkbus") { busTop(g, l, w, col, { axles: [l * .78, l * .02, -l * .7] }); el("rect", { x: l * .08, y: -w, width: 5, height: w * 2, fill: "#3a3a3a" }, g); }
+  else if (key === "tram") tramTop(g, l, w, col);
+  else if (key === "seg") { body(g, rr(l, w, o.first ? 3 : 1, o.last ? 3 : 1), col);
+    for (let x = -l + 4; x < l - (o.first ? 10 : 6); x += 12) [-1, 1].forEach(s => el("rect", { x, y: s < 0 ? -w + .9 : w - 3.3, width: 9.5, height: 2.4, rx: .6, fill: C.glass, stroke: INK, "stroke-width": .5 }, g));
+    if (o.first) el("rect", { x: l - 4.4, y: -w + 1.6, width: 3.4, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g);
+    if (o.last && o.cab2) el("rect", { x: -l + 1, y: -w + 1.6, width: 3.4, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g); }
+  else bikeTop(g, l, w, col, key);
+  if (o.line) { const t = txt(g, key === "tram" ? -l + 22 : l - 16, 3.6, o.line, { size: 10, halo: 2.4 }); t.dataset.line = "1"; }
+  if (o.person && (key === "polizei" || key === "ambulanz" || key === "feuerwehr")) el("circle", { cx: -l * .6, cy: 0, r: 3.2, fill: o.person, stroke: INK, "stroke-width": .7 }, g);
+  return g;
+}
+/* Umriss gestrichelt (Plan) */
+export function ghost(parent, L, Wd, col) { return el("rect", { x: -L / 2, y: -Wd / 2, width: L, height: Wd, rx: 3, fill: "none", stroke: col, "stroke-width": 1, "stroke-dasharray": "3 2.5" }, parent); }
+
+/* ---------- Welt ---------- */
+export function tree(p, x, y, s = 1, kind = 0) {
+  if (kind === 1) { const pts = []; for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2, r = (k % 2 ? 7 : 12) * s; pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } shape(p, "polygon", [pts], "#2e8b4a", { sw: 1.1, rough: .6 }); }
+  else { shape(p, "circle", [x, y, 22 * s], C.grn, { sw: 1.1, rough: .7 }); outline(p, "circle", [x + 1.5, y - 1, 7 * s], { sw: .7, rough: .6 }); }
+}
+export function roofTop(p, x, y, w, h, col = C.roof) {
+  shape(p, "rectangle", [x, y, w, h], col, { sw: 1.2 });
+  const m = Math.min(w, h) / 2; const a = [x + m, y + h / 2], b = [x + w - m, y + h / 2];
+  if (w >= h) { line(p, a[0], a[1], b[0], b[1], { sw: 1 }); [[x, y, a], [x, y + h, a], [x + w, y, b], [x + w, y + h, b]].forEach(([px, py, q]) => line(p, px, py, q[0], q[1], { sw: .8 })); }
+  else { const c = [x + w / 2, y + m], d = [x + w / 2, y + h - m]; line(p, c[0], c[1], d[0], d[1], { sw: 1 }); [[x, y, c], [x + w, y, c], [x, y + h, d], [x + w, y + h, d]].forEach(([px, py, q]) => line(p, px, py, q[0], q[1], { sw: .8 })); }
+}
+/* Ort von oben, Box 100 × 60 ab (x,y), up: Strasse oberhalb */
+export function place(p, kind, x, y, up) {
+  const near = up ? y : y + 60;
+  if (kind === "bahnhof") { const ty = up ? y + 50 : y + 6;
+    [ty, ty + 5].forEach(r => line(p, x, r, x + 100, r, { sw: 1 })); for (let k = 2; k < 100; k += 4) line(p, x + k, ty - 1.5, x + k, ty + 6.5, { sw: .4 });
+    roofTop(p, x + 10, up ? y + 12 : y + 20, 80, 24, "#c9c9c9"); }
+  else if (kind === "laden") { const by = up ? y + 12 : y + 6;
+    el("rect", { x: x + 14, y: by, width: 72, height: 40, fill: "#fff", stroke: INK, "stroke-width": 1.2 }, p);
+    hatch(p, "rectangle", [x + 14, up ? by - 7 : by + 40, 72, 7], C.red, { ang: 90, gap: 2.4 }); outline(p, "rectangle", [x + 14, up ? by - 7 : by + 40, 72, 7], { sw: 1 });
+    txt(p, x + 50, by + 24, "Lädeli", { size: 10 }); }
+  else if (kind === "schule") { const by = y + 4; const pts = [[x + 4, by], [x + 64, by], [x + 64, by + 18], [x + 26, by + 18], [x + 26, by + 52], [x + 4, by + 52]];
+    shape(p, "polygon", [pts], "#c9c9c9", { sw: 1.2 }); el("rect", { x: x + 34, y: by + 24, width: 62, height: 30, fill: "none", stroke: INK, "stroke-width": .8 }, p); el("circle", { cx: x + 65, cy: by + 39, r: 5, fill: "none", stroke: INK, "stroke-width": .7 }, p); }
+  else if (kind === "sport") { el("rect", { x: x + 4, y: y + 6, width: 92, height: 48, fill: "#fff", stroke: INK, "stroke-width": 1.2 }, p); line(p, x + 50, y + 6, x + 50, y + 54, { sw: .8 }); el("circle", { cx: x + 50, cy: y + 30, r: 8, fill: "none", stroke: INK, "stroke-width": .8 }, p);
+    [x + 4, x + 84].forEach(a => el("rect", { x: a, y: y + 20, width: 12, height: 20, fill: "none", stroke: INK, "stroke-width": .8 }, p)); }
+  else if (kind === "bau") { el("rect", { x: x + 30, y: y + 10, width: 50, height: 40, fill: "#fff", stroke: INK, "stroke-width": 1.1, "stroke-dasharray": "4 3" }, p); line(p, x + 14, y + 30, x + 96, y + 30, { sw: 1.6 }); el("rect", { x: x + 10, y: y + 26, width: 8, height: 8, fill: INK }, p);
+    [[26, 52], [33, 55], [40, 52]].forEach(([a, b]) => el("circle", { cx: x + a, cy: y + b, r: 2.4, fill: C.org, stroke: INK, "stroke-width": .5 }, p)); }
+  else if (kind === "kies") { [[26, 30, 18], [62, 24, 15], [80, 44, 10]].forEach(([a, b, r]) => { hatch(p, "circle", [x + a, y + b, r * 2], "#c9b28a", {}); el("circle", { cx: x + a, cy: y + b, r, fill: "none", stroke: INK, "stroke-width": 1 }, p); }); }
+  else if (kind === "spital") { el("rect", { x: x + 8, y: y + 6, width: 84, height: 48, fill: "#fff", stroke: INK, "stroke-width": 1.2 }, p); el("circle", { cx: x + 30, cy: y + 30, r: 12, fill: "none", stroke: INK, "stroke-width": 1 }, p); txt(p, x + 30, y + 35, "H", { size: 14 });
+    el("path", { d: `M${x + 66} ${y + 20}h6v6h6v6h-6v6h-6v-6h-6v-6h6z`, fill: C.tail }, p); }
+  else { // Haus, Grosi, Post
+    el("rect", { x: x + 2, y: y + 2, width: 96, height: 56, fill: "none", stroke: INK, "stroke-width": .5, "stroke-dasharray": "1.5 2" }, p);
+    const ry = up ? y + 22 : y + 8; roofTop(p, x + 24, ry, 52, 30);
+    el("rect", { x: x + 62, y: ry + 6, width: 6, height: 6, fill: "#777", stroke: INK, "stroke-width": .6 }, p);
+    const px = x + 50; line(p, px - 3, up ? ry : ry + 30, px - 3, near, { sw: .5 }); line(p, px + 3, up ? ry : ry + 30, px + 3, near, { sw: .5 });
+    tree(p, x + 12, up ? y + 42 : y + 16, .7, 0);
+    if (kind === "grosi") for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) el("circle", { cx: x + 82 + c * 3.6, cy: (up ? y + 40 : y + 12) + r * 5, r: 1.4, fill: [C.red, C.yel, C.pur][(r + c) % 3] }, p);
+    if (kind === "post") el("rect", { x: x + 56, y: up ? near + 2 : near - 8, width: 8, height: 6, fill: C.yel, stroke: INK, "stroke-width": .6 }, p);
+  }
+}
+export function kindOf(n) { n = n.toLowerCase();
+  return /bahnhof/.test(n) ? "bahnhof" : /lädeli|laden|migros|bäck|kiosk|pizzeria/.test(n) ? "laden" : /schul/.test(n) ? "schule" : /sport|turn/.test(n) ? "sport" :
+    /grosi|oma|opa/.test(n) ? "grosi" : /baustelle|werkhof/.test(n) ? "bau" : /kies/.test(n) ? "kies" : /spital/.test(n) ? "spital" : /post/.test(n) ? "post" : "haus"; }
+export function speedSign(p, x, y, v) { el("circle", { cx: x, cy: y, r: 10, fill: "#fff", stroke: C.tail, "stroke-width": 2.8 }, p); txt(p, x, y + 3.8, String(v), { size: 10, cls: "num", bold: 1 }); }
+
+/* ---------- Analoge Uhr (für Kopfzeile und Cockpit) ---------- */
+export function clockSvg(r = 40) {
+  const s = el("svg", { viewBox: `${-r - 2} ${-r - 2} ${2 * r + 4} ${2 * r + 4}`, width: 2 * r + 4, height: 2 * r + 4, role: "img", "aria-label": "Uhr" });
+  el("circle", { r, fill: "#fff", stroke: INK, "stroke-width": 2 }, s);
+  for (let k = 0; k < 60; k++) { const a = k / 60 * Math.PI * 2 - Math.PI / 2, big = k % 5 === 0; line(s, Math.cos(a) * r * (big ? .8 : .88), Math.sin(a) * r * (big ? .8 : .88), Math.cos(a) * r * .95, Math.sin(a) * r * .95, { sw: big ? 1.6 : .6 }); }
+  for (let k = 1; k <= 12; k++) { const a = k / 12 * Math.PI * 2 - Math.PI / 2; txt(s, Math.cos(a) * r * .62, Math.sin(a) * r * .62 + r * .1, String(k), { size: r * .26, cls: "num", bold: 1 }); }
+  const h = line(s, 0, 0, 0, -r * .45, { sw: 3.4 }), m = line(s, 0, 0, 0, -r * .74, { sw: 2 });
+  el("circle", { r: 2.6, fill: C.red }, s);
+  s.setTime = (min) => { const hh = Math.floor(min / 60) % 12, mm = min % 60; h.setAttribute("transform", `rotate(${(hh + mm / 60) * 30})`); m.setAttribute("transform", `rotate(${mm * 6})`); s.setAttribute("aria-label", `Uhr: ${Math.floor(min / 60)}:${String(mm).padStart(2, "0")}`); };
+  return s;
+}

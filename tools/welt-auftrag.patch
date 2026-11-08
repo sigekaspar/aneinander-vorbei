@@ -1,0 +1,130 @@
+--- a/src/modes/welt.js
++++ b/src/modes/welt.js
+@@ -5,13 +5,15 @@
+ import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
+ import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
+ import { createNet } from "../net.js";
++import * as AU from "../engine/auftrag.js";
+ import { createCockpit } from "../cockpit.js";
+ const {solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
+ 
+ export function start(root,OPTS){
+-const CLK=shell(root,"Die Kachelwelt");
++const AUF=!!(OPTS&&OPTS.auftrag);
++const CLK=shell(root,AUF?"Aufträge":"Die Kachelwelt");
+ document.getElementById("mapwrap").innerHTML='<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
+-document.getElementById("msg").insertAdjacentHTML("afterend",'<div class="fahrplan box" id="fahrplan" hidden></div>');
++document.getElementById("msg").insertAdjacentHTML("afterend",'<div class="fahrplan box" id="fahrplan" hidden></div>'+(AUF?'<div class="auftraege box" id="auftraege"></div>':''));
+ document.getElementById("extra").innerHTML='<button id="trafficBtn" class="traffic" type="button">Verkehr: an</button>';
+ document.getElementById("mapbox").insertAdjacentHTML("beforebegin","");
+ const stub=document.createElement("div");stub.hidden=true;stub.innerHTML='<div id="menu" hidden></div><button id="menuBtn"></button><button id="menuClose"></button><button id="paper"></button><button id="gridBtn"></button><button id="kies"></button><form id="drawform"><input id="drawnames"></form><button id="drawclear"></button><button id="netrandom"></button><b id="clock"></b>';
+@@ -64,9 +66,11 @@
+ let customs=[CUSTOM_TEMPLATE];
+ try{const s=JSON.parse(localStorage.getItem("av4-custom")||"null");if(Array.isArray(s)&&s.length)customs=s;}catch(e){}
+ const saveCustoms=()=>{try{localStorage.setItem("av4-custom",JSON.stringify(customs));}catch(e){}};
+-const NB=LEVELS.length,getText=i=>i<NB?LEVELS[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB){customs[i-NB]=t;saveCustoms();}},isCustom=i=>i>=NB;
++const LV=AUF?[AU.AUFTRAG_TEXT]:LEVELS;
++const NB=LV.length,getText=i=>i<NB?LV[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB){customs[i-NB]=t;saveCustoms();}},isCustom=i=>i>=NB;
+ let karo=false;
+ let showGrid=false;
++let JB=null;
+ let lvl=0,Wd,S,plan,warned=false,round=0,tries=0,history=[],finished=false,anim=null,fx=[],zoom=1,sound=true,dirty=true,VB,drag=null,lastBoil=0,arrivedAt=[],planLn=[],holdOv=null;
+ let gPlan,gGhost,gVeh,gFx,gHit,gTop,gBlk,gFog,gNpc,gNpcG,hits=[];
+ let NST=[],NP={sp:[],why:[],T:0},holdNpc=null,trafficOn=!!OPTS.verkehr;
+@@ -128,6 +132,7 @@
+   syncBuilder(P,keep);
+   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Siehe unten beim Baukasten.","bad");openMenu("ed");return false;}
+   holdPos=holdTr=holdOv=holdNpc=null;Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
++  if(AUF){JB=AU.newJobs(Wd);AU.prepare(Wd,JB);}
+   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
+   buildMap();buildCards();if(typeof drawDrivers==="function")drawDrivers();if(keep)setZoom(zoom);else fitZoom();
+   say(Wd.hint||"Besprecht zuerst eure Pläne. Wer will wohin und bis wann?");
+@@ -387,6 +392,8 @@
+     else due.textContent="";
+     const p=sample(v.route,st.s),tk=p.t,stop=v.stops[st.stopIdx];let n;
+     if(st.gone)n=`Angekommen ${atPlace(v.to)} und weggefahren.`;
++    else if(AUF&&st.arrived&&v.job==null)n="Frei. Wähle unten bei «Aufträge» den nächsten Auftrag.";
++    else if(AUF&&st.arrived)n=`Steht ${atPlace(v.to)}. Nächster Halt: ${v.pending||v.to}.`;
+     else if(st.arrived)n=v.offS!=null?`Angekommen ${atPlace(v.to)}. Steht noch im Weg: weiterfahren bis zum Kartenrand, dann ist die Strasse frei.`:`Angekommen ${atPlace(v.to)}. Bleibt hier stehen.`;
+     else if(plan[i]>0&&!pathOk(i,plan[i]))n=`So weit geht es nicht: ${v.label} passt dort nicht durch.`;
+     else if(stop&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n=stop.deliver?`Pizza für ${stop.name}: diese Runde mit 0 km/h halten und abgeben.`:`Haltestelle ${stop.name}: diese Runde mit 0 km/h halten.`;
+@@ -399,7 +406,7 @@
+     else n=`${STREETS[tk.kind].n}${tk.arms.length>=3?" (Kreuzung)":tk.arms.length===2&&!axisOf(tk)?" (Kurve)":""}: höchstens ${p.v} km/h`;
+     if(!st.gone){const bn=barrierNote(i);if(bn)n=bn;}
+     $("note"+i).textContent=n;});
+-  renderFahrplan();
++  renderFahrplan();if(AUF)renderJobs();
+   $("clock").textContent=fmtTime(now);
+   $("go").disabled=!!anim||finished;planLn=planLn.map((l,i)=>S[i]&&S[i].gone?0:l);$("undo").disabled=!!anim||!history.length;
+   $("kies").disabled=warned||!!anim||finished;$("kies").textContent=warned?"Kies ist gewarnt":"Achtung, Kies!";
+@@ -429,9 +436,10 @@
+   const back=S.map(s=>s.s),from=fp;
+   setTimeout(()=>{const trFrom=holdTr,trTo=Wd.trains.length?trainsAt(Wd,round,0,1):null,nFrom=holdNpc;holdPos=holdTr=holdOv=holdNpc=null;anim={from,to:back,nFrom,nTo:NST.map(q=>q.s),trFrom:trTo&&trFrom,trTo,t0:performance.now(),dur:reduce?0:450,done:()=>update()};update();},reduce?0:1300);update();}
+ function success(sp,res,now,lp){
+-  history.push({S:S.map(s=>({...s})),N:NST.map(q=>({...q})),round,plan:plan.slice(),planLn:planLn.slice(),arrivedAt:arrivedAt.slice()});
++  history.push({S:S.map(s=>({...s})),N:NST.map(q=>({...q})),round,plan:plan.slice(),planLn:planLn.slice(),arrivedAt:arrivedAt.slice(),...(AUF?auSnap():{})});
+   const before=S,clr0=clearedMask(S),nBefore=NST;S=applyMove(Wd,S,sp,res.s1,lp,round);round++;NST=npcSpawn(Wd,S,npcApply(Wd,NST,NP.sp),Wd.start+round);refreshNpc();planLn=S.map(s=>s.ln||0);warned=false;const msgs=[];
+   {const m1=clearedMask(S);Wd.blocks.forEach(b=>{if((m1&(1<<b.id))&&!(clr0&(1<<b.id)))msgs.push(`${VT[b.need].n} hat ${b.art==="brand"?"den Brand gelöscht":b.art==="unfall"?"beim Unfall geholfen":"die Sperrung geräumt"}. Die Strasse ist wieder frei.`);});}
++  if(AUF){auAfter(before,now,msgs);update();return;}
+   S.forEach((s,i)=>{const v=Wd.vehicles[i],B=bodyAt(v,s.s);
+     if(s.stopIdx>before[i].stopIdx){const st=v.stops[before[i].stopIdx];fx.push({type:"text",t:st.deliver?"Pizza ✓":"Halt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});msgs.push(st.deliver?`${v.person} hat die Pizza bei ${st.name} abgegeben.`:`${v.person} hat in ${st.name} gehalten.`);}
+     if(s.arrived&&!before[i].arrived){arrivedAt[i]=Wd.start+round;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();
+@@ -443,7 +451,38 @@
+     say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]]));}
+   else say(msgs.join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",msgs.length?"good":"");
+   update();}
+-function undo(){if(anim||!history.length)return;holdPos=holdTr=null;const hh=history.pop();S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();say("Eine Runde zurück.");update();}
++/* ---------- Aufträge (Einzelspiel) ---------- */
++function auSnap(){return{VR:Wd.vehicles.map(v=>({route:v.route,stops:v.stops,goal:v.goal,from:v.from,to:v.to,via:v.via,deadline:v.deadline,intent:v.intent,job:v.job,pending:v.pending,lastJob:v.lastJob})),JB:JB.map(j=>({...j}))};}
++function auRestore(hh){hh.VR.forEach((o,i)=>Object.assign(Wd.vehicles[i],o));JB=hh.JB.map(j=>({...j}));}
++const TYPN={pizza:"Töff",taxi:"Taxi",paket:"Lastwagen"};
++function auAfter(before,now,msgs){const c=Wd.start+round,q=AU.afterRound(Wd,before,S,NST,JB,c);S=q.S;let star=0;
++  q.msgs.forEach(m=>{const v=Wd.vehicles[m.i],B=bodyAt(v,S[m.i].s);msgs.push(m.t);
++    if(m.kind==="pick")fx.push({type:"text",t:"abgeholt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});
++    if(m.kind==="done"){arrivedAt[m.i]=c;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();if(m.star)star++;}});
++  if(q.msgs.some(m=>m.kind==="pick"||m.kind==="done"))buildMap(),buildCards();
++  const nu=JB.filter(j=>j.state==="neu"&&j.at===c);nu.forEach(j=>msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${fmtTime(j.until)})`));
++  if(AU.over(JB,c)){finished=true;const sc=AU.score(JB),st=Math.round(sc.stars/sc.all*3);
++    say(`${"★".repeat(st)}${"☆".repeat(3-st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`,"good",[["Nochmals spielen",()=>loadLevel(lvl)]]);}
++  else say(msgs.join(" ")||"Wie geht es weiter? Plane die nächste Runde.",msgs.length?"good":"");}
++function auTake(i,jid){if(anim||finished)return;const res=AU.assign(Wd,S,NST,JB,i,jid);
++  if(res.error){say(`${Wd.vehicles[i].person}: ${res.error}`,"bad");update();return;}
++  S=res.S;plan[i]=0;planLn[i]=0;arrivedAt[i]=null;refreshNpc();buildMap();buildCards();
++  const j=JB[jid];say(`${Wd.vehicles[i].person} übernimmt: ${j.text} ${res.picked?`Schon ${atPlace(j.from)}, also direkt nach ${j.to}.`:`Zuerst ${atPlace(j.from)} abholen.`}${res.turned?" Wendet dafür.":""}`,"good");update();}
++function renderJobs(){const box=$("auftraege");if(!box||!JB)return;const c=Wd.start+round,sc=AU.score(JB);
++  const free=Wd.vehicles.map((v,i)=>AU.frei(Wd,S,i));
++  const row=j=>{const left=j.until-c,late=left<0;
++    const who=Wd.vehicles.findIndex(v=>AU.TYP[j.typ].key===v.key);
++    const btn=j.state==="neu"?`<button class="small" data-take="${who}:${j.id}" ${free[who]&&!anim&&!finished?"":"disabled"}>${TYPN[j.typ]} übernimmt</button>`:"";
++    const st=j.state==="fertig"?(j.star?"✓ rechtzeitig":"✓ zu spät"):j.state==="unterwegs"?(j.picked?"unterwegs zum Ziel":"auf dem Weg zum Abholen"):late?"schon zu spät":`noch ${left} Min.`;
++    return`<li class="job ${j.state}${late&&j.state!=="fertig"?" late":""}"><span class="jt">${TYPN[j.typ]}</span><span class="jw"><b>${esc(j.from)} → ${esc(j.to)}</b> · bis ${fmtTime(j.until)}<br><span class="meta">${esc(j.text)} · ${st}</span></span>${btn}</li>`;};
++  const open=JB.filter(j=>j.state==="neu"&&j.at<=c),run=JB.filter(j=>j.state==="unterwegs"),done=JB.filter(j=>j.state==="fertig"),soon=JB.filter(j=>j.state==="neu"&&j.at>c).slice(0,3);
++  box.innerHTML=`<div class="jhead"><b class="hand">Aufträge</b><span class="meta">${sc.done} erledigt · ${sc.stars} rechtzeitig · Feierabend ${AU.END}</span></div>
++    ${open.length?`<h4>Offen</h4><ul>${open.map(row).join("")}</ul>`:`<p class="meta">Gerade keine offenen Aufträge.</p>`}
++    ${run.length?`<h4>Unterwegs</h4><ul>${run.map(row).join("")}</ul>`:""}
++    ${soon.length?`<p class="meta">Bald: ${soon.map(j=>`${fmtTime(j.at)} ${TYPN[j.typ]} ${esc(j.from)} → ${esc(j.to)}`).join(" · ")}</p>`:""}
++    ${done.length?`<details><summary class="meta">Erledigt (${done.length})</summary><ul>${done.map(row).join("")}</ul></details>`:""}`;
++  box.querySelectorAll("button[data-take]").forEach(b=>b.onclick=()=>{const [i,jid]=b.dataset.take.split(":").map(Number);auTake(i,jid);});}
++function undo(){if(anim||!history.length)return;holdPos=holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
+ 
+ /* ---------- Zoom ---------- */
+ function setZoom(z){zoom=Math.max(.45,Math.min(3,z));svg.setAttribute("width",VB.w*zoom);svg.setAttribute("height",VB.h*zoom);}
+@@ -458,8 +497,8 @@
+ $("copyLvl").onclick=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
+ $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Welt löschen";},3500);return;}
+   b.dataset.sure="";b.textContent="Welt löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();buildNav();loadLevel(Math.min(lvl,NB+customs.length-1));};
+-function buildNav(){levelSelect(lvl,LEVELS.concat(customs).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],own:isCustom(i)})),i=>loadLevel(i),
+-  [["✎ Bauen",()=>openMenu("ed")],["+ Neue Welt",()=>$("newLvl").click()],["⚄ Zufallswelt",()=>newRandomWorld()]]);}
++function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],own:isCustom(i)})),i=>loadLevel(i),
++  AUF?[]:[["✎ Bauen",()=>openMenu("ed")],["+ Neue Welt",()=>$("newLvl").click()],["⚄ Zufallswelt",()=>newRandomWorld()]]);}
+ 
+ const atPlace=n=>kindOf(n)==="bahnhof"?"am "+n:"in "+n;
+ /* ---------- Menü ---------- */
+@@ -476,6 +515,7 @@
+ $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo":"weiss");try{localStorage.setItem("av-karo",karo?"1":"0");}catch(e){}buildMap();};
+ $("gridBtn").onclick=()=>{showGrid=!showGrid;$("gridBtn").textContent="Kacheln: "+(showGrid?"sichtbar":"aus");buildMap();};
+ $("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);
++if(AUF){const ed=$("ed");if(ed)ed.hidden=true;}
+ const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();};
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(boot);else boot();
+ 

@@ -1,0 +1,31 @@
+"""Holt die Kartenbilder aus dem fertigen Spiel (dist/index.html) für die Druckvorlagen.
+Ergebnis: druck/karten.json mit sauberen SVGs (ohne Griffe, ohne «zieh mich»), je Strassen-Level, Welt und die Auftragskarte."""
+import json, os, re, sys
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GAME = "file://" + os.path.join(ROOT, "dist", "index.html")
+CLEAN = """(()=>{const s=document.getElementById('map').cloneNode(true);
+  s.querySelectorAll('.hit,.bauhit,.pichit,.bauov,.selhit').forEach(e=>e.remove());
+  [...s.querySelectorAll('text')].filter(t=>/zieh mich/.test(t.textContent)).forEach(t=>t.remove());
+  ['width','height','style','id'].forEach(a=>s.removeAttribute(a));
+  return s.outerHTML;})()"""
+def prefix(svg, p):
+    ids = set(re.findall(r'id="([^"]+)"', svg))
+    for i in ids:
+        svg = svg.replace(f'id="{i}"', f'id="{p}-{i}"').replace(f'url(#{i})', f'url(#{p}-{i})').replace(f'href="#{i}"', f'href="#{p}-{i}"')
+    return svg
+out = {"strasse": [], "welt": [], "auftrag": None}
+with sync_playwright() as pw:
+    b = pw.chromium.launch(); pg = b.new_page(viewport={"width": 1400, "height": 900})
+    for mode, n in [("strasse", 8), ("welt", 9)]:
+        pg.goto(GAME + "#" + mode); pg.wait_for_timeout(1200)
+        for i in range(n):
+            pg.select_option("#lvsel", str(i)); pg.wait_for_timeout(500)
+            out[mode].append({"name": pg.text_content("#lvname"), "svg": prefix(pg.evaluate(CLEAN), f"{mode[0]}{i}")})
+            print(mode, i + 1, out[mode][-1]["name"], len(out[mode][-1]["svg"]))
+    pg.goto(GAME + "#auftrag"); pg.wait_for_timeout(1500)
+    out["auftrag"] = {"name": "Aufträge", "svg": prefix(pg.evaluate(CLEAN), "a")}
+    b.close()
+os.makedirs(os.path.join(ROOT, "druck"), exist_ok=True)
+json.dump(out, open(os.path.join(ROOT, "druck", "karten.json"), "w"), ensure_ascii=False)
+print("ok")

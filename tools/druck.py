@@ -1,0 +1,26 @@
+"""Druckvorlagen als PDF: python3 tools/druck.py [--bilder]
+Vorher: npx vite build && python3 tools/karten.py && npx vite build --config vite.druck.config.js
+Ergebnis: druck-pdf/*.pdf (und mit --bilder Vorschaubilder je Seite in druck-pdf/vorschau/)."""
+import os, sys
+from playwright.sync_api import sync_playwright
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = "file://" + os.path.join(ROOT, "dist-druck", "index.html")
+OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
+DOCS = [("strasse", "1 Spielheft Eine Strasse.pdf"), ("welt", "2 Spielheft Kachelwelt.pdf"), ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden.pdf"), ("bastel", "4 Bastelbogen zum Falten.pdf")]
+only = [a for a in sys.argv[1:] if not a.startswith("--")]
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for key, name in DOCS:
+        if only and key not in only: continue
+        pg = b.new_page(viewport={"width": 900, "height": 1200}); pg.goto(SRC + "#" + key); pg.wait_for_function("window.__fertig === true", timeout=120000)
+        err = pg.evaluate("window.__fehler || null")
+        if err: print("FEHLER", key, err); continue
+        n = pg.evaluate("document.querySelectorAll('.page').length")
+        over = pg.evaluate("""[...document.querySelectorAll('.page')].map((p,i)=>{const c=p.querySelector('.pc');return c.scrollHeight>c.clientHeight+2?(i+1)+':'+(c.scrollHeight-c.clientHeight):null}).filter(Boolean)""")
+        pg.pdf(path=os.path.join(OUT, name), prefer_css_page_size=True, print_background=True)
+        print(key, n, "Seiten", "· zu voll:", over or "keine")
+        if "--bilder" in sys.argv:
+            vd = os.path.join(OUT, "vorschau"); os.makedirs(vd, exist_ok=True)
+            for i, el in enumerate(pg.query_selector_all(".page")): el.screenshot(path=os.path.join(vd, f"{key}-{i + 1:02d}.png"))
+        pg.close()
+    b.close()

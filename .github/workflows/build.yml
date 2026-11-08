@@ -1,0 +1,164 @@
+name: Bauen
+
+# Baut bei jedem Push auf main: Spiel, Programmdateien für Windows, Mac und Linux, Android-App.
+# Ergebnis: Release «neuste» mit allen Dateien.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  spiel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - run: npm ci
+      - run: npx vite build
+      - run: node test/engine.test.js
+      - uses: actions/upload-artifact@v4
+        with: { name: spiel, path: dist/index.html }
+
+  desktop:
+    needs: spiel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: "Aneinander vorbei (Windows).exe", kind: win }
+          - { os: macos-14, name: "Aneinander vorbei (Mac Apple Silicon).zip", kind: mac }
+          - { os: macos-14, name: "Aneinander vorbei (Mac Intel).zip", kind: macx64 }
+          - { os: ubuntu-latest, name: "Aneinander vorbei (Linux).tar.gz", kind: linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: spiel, path: dist }
+      - name: Node für Mac Intel holen
+        if: matrix.kind == 'macx64'
+        run: |
+          V=$(node -v)
+          curl -sSfL -o node.tgz "https://nodejs.org/dist/$V/node-$V-darwin-x64.tar.gz"
+          tar xzf node.tgz
+          echo "AV_NODE_BIN=$PWD/node-$V-darwin-x64/bin/node" >> $GITHUB_ENV
+      - name: Programmdatei bauen
+        shell: bash
+        env: { AV_ICON: "${{ github.workspace }}/app/icon/icon.ico" }
+        run: node tools/build-desktop.mjs
+      - name: Verpacken
+        shell: bash
+        run: |
+          mkdir -p out
+          case "${{ matrix.kind }}" in
+            win) cp "build/Aneinander vorbei.exe" "out/${{ matrix.name }}" ;;
+            mac|macx64)
+              mkdir -p pack/"Aneinander vorbei"
+              cp "build/Aneinander vorbei" pack/"Aneinander vorbei"/
+              printf 'Aneinander vorbei starten:\n\n1. Doppelklick auf «Aneinander vorbei».\n2. Beim ersten Mal meldet der Mac, dass er die App nicht prüfen kann.\n   Dann: Systemeinstellungen → Datenschutz & Sicherheit → unten «Trotzdem öffnen».\n   (Ältere Macs: Rechtsklick → «Öffnen».)\n3. Ein Terminalfenster zeigt, dass das Spiel läuft, der Browser öffnet sich.\n   Zum Beenden das Terminalfenster schliessen.\n' > pack/"Aneinander vorbei"/"So starten.txt"
+              (cd pack && ditto -c -k --keepParent "Aneinander vorbei" "../out/${{ matrix.name }}") ;;
+            linux)
+              mkdir -p pack/"Aneinander vorbei"
+              cp "build/Aneinander vorbei" pack/"Aneinander vorbei"/
+              chmod +x pack/"Aneinander vorbei"/"Aneinander vorbei"
+              printf 'Aneinander vorbei starten: Doppelklick auf «Aneinander vorbei» (oder im Terminal ./"Aneinander vorbei").\nDer Browser öffnet sich. Zum Beenden das Terminal schliessen oder Ctrl+C.\n' > pack/"Aneinander vorbei"/"So starten.txt"
+              tar -C pack -czf "out/${{ matrix.name }}" "Aneinander vorbei" ;;
+          esac
+          ls -la out
+      - name: Kurztest (startet der Server?)
+        if: matrix.kind != 'macx64'
+        shell: bash
+        run: |
+          cd build
+          PORT=8099 AV_OPEN=0 ./"Aneinander vorbei"* > ../server.log 2>&1 &
+          sleep 5
+          curl -sf http://127.0.0.1:8099/ping
+          curl -sf -o /dev/null http://127.0.0.1:8099/
+          cat ../server.log
+      - uses: actions/upload-artifact@v4
+        with: { name: "desktop-${{ matrix.kind }}", path: out/* }
+
+  android:
+    needs: spiel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: spiel, path: dist }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: nodejs-mobile holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p nm && cd nm
+          gh release download --repo nodejs-mobile/nodejs-mobile --pattern "*android*.zip"
+          ls -la
+          unzip -q *.zip
+          find . -maxdepth 4 -type d | head -40
+          L=../app/android/app/libnode
+          mkdir -p $L/bin $L/include
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            f=$(find . -path "*$abi*" -name libnode.so | head -1)
+            mkdir -p $L/bin/$abi && cp "$f" $L/bin/$abi/
+          done
+          h=$(find . -name node.h -path "*include/node/*" | head -1)
+          cp -r "$(dirname "$h")" $L/include/
+          ls -R $L | head -20
+      - name: Spiel in die App legen
+        run: |
+          P=app/android/app/src/main/assets/nodejs-project
+          mkdir -p $P/Druckvorlagen
+          cp server/server.js $P/
+          cp dist/index.html "$P/Aneinander vorbei.html"
+          cp Druckvorlagen/*.pdf $P/Druckvorlagen/
+          echo '{"name":"aneinander-vorbei-server","main":"server.js"}' > $P/package.json
+      - name: Signatur
+        env:
+          KS_B64: ${{ secrets.AV_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.AV_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > $RUNNER_TEMP/av.jks; echo "AV_KEYSTORE_PASSWORD=$KS_PW" >> $GITHUB_ENV
+          else cp app/android/signing/aneinander-vorbei.jks $RUNNER_TEMP/av.jks; echo "AV_KEYSTORE_PASSWORD=$(cat app/android/signing/passwort.txt)" >> $GITHUB_ENV; fi
+          echo "AV_KEYSTORE=$RUNNER_TEMP/av.jks" >> $GITHUB_ENV
+      - name: App bauen
+        working-directory: app/android
+        env:
+          AV_VERSION_CODE: ${{ github.run_number }}
+          AV_VERSION_NAME: 0.1.${{ github.run_number }}
+        run: gradle --no-daemon assembleRelease
+      - run: |
+          mkdir -p out
+          cp app/android/app/build/outputs/apk/release/*.apk "out/Aneinander vorbei (Android).apk"
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: out/* }
+
+  release:
+    needs: [spiel, desktop, android]
+    if: always() && needs.spiel.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: alle }
+      - name: Release «neuste» erneuern
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p files
+          find alle -type f -exec cp {} files/ \;
+          mv files/index.html "files/Aneinander vorbei.html"
+          ls -la files
+          gh release delete neuste --yes --cleanup-tag || true
+          gh release create neuste files/* --prerelease --title "Neuste Version (Bau ${{ github.run_number }})" \
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander vorbei.html»."

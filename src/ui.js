@@ -1,0 +1,119 @@
+/* Gemeinsame Bedienung für alle Spielarten: Kopf mit Uhr, Levels, Geschichte, Meldung, Karte, Personenkarten, Knöpfe. */
+import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
+
+export const $ = (id) => document.getElementById(id);
+export function h(tag, attrs = {}, html) { const e = document.createElement(tag); for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
+export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+export const fmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+
+/* Startadresse: auf dem Server "/", als Datei dieselbe Datei ohne Spielart */
+export function homeHref() { return location.hash ? "#start" : "/"; }
+/* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Karte · Knöpfe · Personen */
+export function shell(root, title) {
+  root.innerHTML = `
+  <header class="bar">
+    <a class="back" id="back" href="${homeHref()}">← Start</a>
+    <h1>${esc(title)}</h1>
+    <nav class="levels" id="levels" aria-label="Level wählen"></nav>
+    <div class="clockbox" id="clockbox"><span id="clockface"></span><b id="clocktxt">7:30</b></div>
+  </header>
+  <div id="netslot"></div>
+  <details class="story box" id="storybox" open><summary><b id="lvname"></b> <span class="meta">Geschichte</span></summary><p id="story"></p></details>
+  <div class="msg box" id="msg" role="status"></div>
+  <div class="mapbox" id="mapbox"><div class="mapwrap box" id="mapwrap"></div></div>
+  <div class="toolbar">
+    <button id="undo" type="button">Runde zurück</button><button id="restart" type="button">Neu starten</button>
+    <span class="sp"></span><span id="extra" class="extra"></span>
+    <button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
+    <button id="snd" type="button">Ton: an</button>
+  </div>
+  <details class="box people" id="people" open><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
+  <div id="bauslot"></div>
+  <div class="dock" id="dock" role="toolbar" aria-label="Fahrzeug steuern">
+    <div class="dchips" id="dchips"></div>
+    <div class="dctl"><button type="button" class="pm" id="dminus" aria-label="langsamer">−</button><div class="dkmh"><b id="dkmh">0</b><span>km/h</span></div><button type="button" class="pm" id="dplus" aria-label="schneller">+</button><span id="dlanes" class="dlanes"></span></div>
+    <button class="go" id="go" type="button">Los!</button>
+    <p class="dnote" id="dnote"></p>
+  </div>`;
+  const face = clockSvg(19); $("clockface").appendChild(face);
+  if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;
+  $("back").addEventListener("click", e => { if (location.hash) { e.preventDefault(); location.hash = "start"; } });
+  dock();
+  return { face, setTime(m) { face.setTime(m); $("clocktxt").textContent = fmt(m); } };
+}
+/* Steuerleiste unten: immer erreichbar, ohne Scrollen. Spiegelt die Knöpfe der Personenkarten.
+   Fahrzeug wählen: Chip antippen oder Fahrzeug auf der Karte antippen. */
+function dock() {
+  let sel = 0;
+  const cards = () => [...document.querySelectorAll("#players .card")].filter(c => !document.body.classList.contains("net-player") || c.classList.contains("mine"));
+  const idx = (c) => +c.id.replace("card", "");
+  function refresh() {
+    const cs = cards(), box = $("dchips"); if (!box) return;
+    if (!cs.length) { $("dock").hidden = !document.getElementById("go"); box.innerHTML = ""; }
+    if (cs.length && !cs.some(c => idx(c) === sel)) sel = idx(cs[0]);
+    const sig = cs.map(c => c.id + (c.querySelector(".who") || {}).textContent + (c.classList.contains("done") ? "d" : "")).join(",");
+    if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = "";
+      cs.forEach(c => { const i = idx(c), b = h("button", { type: "button", class: "dchip", "data-i": i }); b.style.setProperty("--pc", c.style.getPropertyValue("--pc"));
+        b.innerHTML = `<span class="chip"></span>${esc(c.querySelector(".who").textContent)}`; b.onclick = () => { sel = i; refresh(); }; box.appendChild(b); }); }
+    box.querySelectorAll(".dchip").forEach(b => { const i = +b.dataset.i; b.setAttribute("aria-pressed", i === sel); const c = $("card" + i); b.classList.toggle("done", !!c && c.classList.contains("done"));
+      const k = $("kmh" + i); b.dataset.kmh = k ? k.textContent : ""; b.querySelector(".chip").textContent = k && k.textContent !== "0" ? k.textContent : ""; });
+    const c = $("card" + sel), on = !!c && cs.includes(c);
+    ["dminus", "dplus"].forEach((id, k) => { const o = $((k ? "plus" : "minus") + sel); $(id).disabled = !on || !o || o.disabled; });
+    $("dkmh").textContent = on && $("kmh" + sel) ? $("kmh" + sel).textContent : "–";
+    const dl = $("dlanes"); dl.innerHTML = ""; if (on && $("lanes" + sel)) [...$("lanes" + sel).querySelectorAll("button")].forEach(o => { if (o.hidden) return; const b = h("button", { type: "button", class: o.className }); b.textContent = o.textContent; b.disabled = o.disabled; b.onclick = () => o.click(); dl.appendChild(b); });
+    $("dnote").textContent = on && $("note" + sel) ? $("note" + sel).textContent : "";
+    document.querySelectorAll(".hit[data-i]").forEach(r => r.classList.toggle("selhit", +r.dataset.i === sel));
+  }
+  $("dminus").onclick = () => { const o = $("minus" + sel); if (o) o.click(); };
+  $("dplus").onclick = () => { const o = $("plus" + sel); if (o) o.click(); };
+  document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest(".hit[data-i]"); if (r) { sel = +r.dataset.i; requestAnimationFrame(refresh); } }, true);
+  new MutationObserver(() => { clearTimeout(refresh.t); refresh.t = setTimeout(refresh, 30); }).observe($("players"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "class"] });
+  setTimeout(refresh, 50);
+}
+/* Touch: Ziehen der Fahrzeuge darf die Seite nicht verschieben */
+document.addEventListener("touchstart", e => { if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) e.preventDefault(); }, { passive: false });
+document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) document.body.classList.add("dragging"); }, true);
+["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, () => document.body.classList.remove("dragging"), true));
+document.addEventListener("touchmove", e => { if (document.body.classList.contains("dragging")) e.preventDefault(); }, { passive: false });
+/* Level-Auswahl als Klappmenü, daneben Bauen/Neu/Zufall */
+export function levelSelect(cur, items, onPick, actions) {
+  const nav = $("levels"); nav.innerHTML = "";
+  const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
+  const groups = [["Levels", items.filter(x => !x.own)], ["Eigene", items.filter(x => x.own)]];
+  groups.forEach(([lab, list]) => { if (!list.length) return; const g = h("optgroup", { label: lab }); list.forEach(x => { const o = h("option", { value: x.i }); o.textContent = (x.own ? "✎ " : (x.i + 1) + " · ") + x.name; g.appendChild(o); }); s.appendChild(g); });
+  s.value = String(cur); s.onchange = () => onPick(+s.value); nav.appendChild(s);
+  (actions || []).forEach(([t, fn, id]) => { const b = h("button", { type: "button", class: "small" }); if (id) b.id = id; b.textContent = t; b.onclick = fn; nav.appendChild(b); });
+}
+export function say(t, kind, btns) {
+  const m = $("msg"); m.className = "msg box" + (kind ? " " + kind : ""); m.innerHTML = "";
+  const p = document.createElement("span"); p.textContent = t; m.appendChild(p);
+  (btns || []).forEach(([label, fn]) => { const b = h("button", { type: "button", class: "small" }); b.textContent = label; b.onclick = fn; m.appendChild(b); });
+}
+export function levelNav(names, cur, onPick) { levelSelect(cur, names.map((name, i) => ({ i, name })), onPick); }
+/* Mini-Fahrzeug fürs Kärtchen */
+export function miniVehicle(key, Lmm, Wmm, col, line) {
+  const s = sel("svg", { viewBox: `${-Lmm / 2 - 4} ${-Wmm / 2 - 5} ${Lmm + 8} ${Wmm + 10}`, width: Math.min(110, (Lmm + 8) * 1.3), height: (Wmm + 10) * Math.min(110, (Lmm + 8) * 1.3) / (Lmm + 8), "aria-hidden": "true" });
+  pen(s); vehicleTop(s, key, Lmm, Wmm, col, { line }); return s;
+}
+export function playerCard(box, i, v, col, extraBtns) {
+  const c = h("div", { class: "card", id: "card" + i }); c.style.setProperty("--pc", col);
+  c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span></div>
+    <p class="intent">${esc(v.intent || `Will von ${v.from} nach ${v.to}.`)}</p>
+    <p class="route"><span>${esc(v.from)} → ${esc(v.to)}</span><span class="due" id="due${i}"></span></p>
+    <div class="speed"><button class="pm" id="minus${i}" type="button" aria-label="langsamer">−</button>
+      <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
+      <button class="pm" id="plus${i}" type="button" aria-label="schneller">+</button></div>
+    <div class="lanes" id="lanes${i}">${extraBtns || ""}</div>
+    <p class="cnote" id="note${i}"></p>`;
+  box.appendChild(c); return c;
+}
+/* Töne */
+let ac = null; export const sound = { on: true };
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return ac; }
+function tone(fs, type, dur, vol) { const a = audio(); if (!a || !sound.on) return; const t = a.currentTime;
+  fs.forEach(([f, f2, d]) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + d); if (f2) o.frequency.linearRampToValueAtTime(f2, t + d + dur);
+    g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(vol, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + dur); o.connect(g).connect(a.destination); o.start(t + d); o.stop(t + d + dur + .05); }); }
+export const honk = () => tone([[392, 0, 0], [494, 0, 0], [392, 0, .28], [494, 0, .28]], "square", .22, .05);
+export const ding = () => tone([[880, 0, 0], [1320, 0, .12]], "sine", .35, .12);
+export const brum = () => tone([[90, 140, 0]], "sawtooth", .35, .025);
+export const pcol = (i) => PCOL[i % PCOL.length];

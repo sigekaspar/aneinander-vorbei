@@ -1,0 +1,152 @@
+/* Aneinander vorbei · Gemeinsam bauen über den Server – gleich für «Eine Strasse» und «Die Kachelwelt».
+   Spielleitung: …/leitung, alle anderen ohne /leitung. Gruppe (Kanal auf dem Server): opts.group.
+   Aufteilung: 1 = alle bauen zusammen an der ganzen Welt, 2–4 = jedes Gerät baut nur in seinem Teil.
+   Der Modus liefert:
+     getText()            Text der Welt / des Levels, an dem gebaut wird (mit Bilddaten)
+     useText(t, keep)     Text übernehmen und anzeigen (Mitbauende)
+     diff(a, b)           Änderungen von a nach b als Paket, oder null
+     apply(patch, part)   Paket bei der Spielleitung einarbeiten (nur im Teil part, -1 = überall)
+     redraw()             Teile neu einzeichnen
+     say(t, k)            Meldung zeigen
+     ensureOwn()          Spielleitung: an einer eigenen Kopie bauen
+     addOwn(t) → index, load(i)   eigene Welt anlegen / laden */
+import qrcode from "qrcode-generator";
+
+export const PART_COL = ["#ff5a4e", "#3aa0ff", "#ff9a3a", "#a777ff"], PART_N = ["A", "B", "C", "D"];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
+export const stripData = t => t.split("\n").filter(l => !/^bilddaten:/.test(l)).join("\n");
+export const dataOf = t => { const b = {}; t.split("\n").forEach(l => { const m = l.match(/^bilddaten:\s*(\S+)\s+(\S+)/); if (m) b[m[1]] = m[2]; }); return b; };
+
+export function createBauNet(A, opts) {
+  const role = /\/leitung\/?$/.test(location.pathname) ? "host" : "member", group = opts.group, label = opts.label || "Welt";
+  const id = store.get("net-id", "") || (() => { const v = Math.random().toString(36).slice(2, 10); store.set("net-id", v); return v; })();
+  const S = { role, split: 1, parts: {}, myPart: -1, on: false, clients: [], busy: () => false };
+  let es = null, base = "", bilder = {}, applying = false, sent = new Set(), tmr = null, slot = -1, pending = null;
+  const send = msg => { msg.from = id; fetch("/send?g=" + group, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) }).catch(() => {}); };
+  const status = t => { const s = $("baustatus"); if (s) s.textContent = t; };
+  function connect(name) { if (es) es.close();
+    es = new EventSource(`/events?g=${group}&id=${encodeURIComponent(id)}&role=${role}&name=${encodeURIComponent(name)}`);
+    es.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (er) { console.warn(er); } };
+    es.onopen = () => { status("Verbunden."); if (role === "member") send({ type: "bau-hello" }); else broadcast(true); };
+    es.onerror = () => status("Verbindung unterbrochen. Ich versuche es wieder …"); }
+  function onMsg(m) {
+    if (m.from === id && m.type !== "clients") return;
+    if (m.type === "clients") { S.clients = m.list.filter(c => c.role === "member"); if (role === "host") { autoParts(); renderHost(); broadcast(); } return; }
+    if (role === "host") { if (m.type === "bau-hello") { sent = new Set(); broadcast(true); }
+      if (m.type === "bau-patch") { const p = S.split < 2 ? -1 : (S.parts[m.from] == null ? null : S.parts[m.from]); if (p === null) return;
+        if (A.apply(m.patch, p)) { const c = S.clients.find(c => c.id === m.from); if (c) note(`${c.name} hat gebaut.`); } } return; }
+    if (m.type === "bau-bilder") Object.assign(bilder, m.bilder);
+    if (m.type === "bau-state") { if (S.busy()) { pending = m; return; } applyState(m); }
+  }
+  function autoParts() { if (S.split < 2) return;
+    S.clients.forEach(c => { if (S.parts[c.id] == null || S.parts[c.id] >= S.split) { const cnt = [...Array(S.split)].map((_, p) => Object.values(S.parts).filter(q => q === p).length); S.parts[c.id] = cnt.indexOf(Math.min(...cnt)); } });
+    Object.keys(S.parts).forEach(k => { if (!S.clients.some(c => c.id === k)) delete S.parts[k]; }); }
+  function broadcast(all) { if (role !== "host" || !es) return; clearTimeout(tmr);
+    tmr = setTimeout(() => { const t = A.getText(), bl = dataOf(t), nb = {};
+      Object.entries(bl).forEach(([k, u]) => { if (all || !sent.has(k)) { nb[k] = u; sent.add(k); } });
+      if (Object.keys(nb).length) send({ type: "bau-bilder", bilder: nb });
+      send({ type: "bau-state", text: stripData(t), split: S.split, parts: S.parts }); }, all ? 10 : 160); }
+  function applyState(m) {
+    S.split = m.split || 1; S.parts = m.parts || {}; S.myPart = S.split > 1 && S.parts[id] != null ? S.parts[id] : -1;
+    const ids = [...new Set(m.text.split("\n").map(l => (l.match(/^bild:\s*(\S+)/) || [])[1]).filter(Boolean))].filter(k => bilder[k]);
+    const full = m.text + (ids.length ? "\n" + ids.map(k => `bilddaten: ${k} ${bilder[k]}`).join("\n") : "");
+    base = full; applying = true; try { slot = A.useText(full, slot); } finally { applying = false; }
+    renderMember(); A.redraw(); }
+  /* vom Modus nach jeder Änderung aufgerufen */
+  function changed(text) {
+    if (!S.on) return;
+    if (role === "host") { broadcast(); return; }
+    if (applying || !base) return; const patch = A.diff(base, text); if (!patch) return;
+    Object.assign(bilder, dataOf(text)); send({ type: "bau-patch", patch }); base = text; }
+  let noteT = null; const note = t => { const n = $("baunote"); if (!n) return; n.textContent = t; clearTimeout(noteT); noteT = setTimeout(() => { n.textContent = ""; }, 2500); };
+  const whoIn = p => S.clients.filter(c => S.parts[c.id] === p).map(c => c.name).join(", ") || "frei";
+  function renderHost() { const list = $("baudevs"); if (!list) return;
+    list.innerHTML = S.clients.length ? S.clients.map(c => `<div class="frow"><span class="lab">${esc(c.name)}</span>${S.split > 1 ? `<select data-dev="${c.id}">${[...Array(S.split)].map((_, p) => `<option value="${p}"${S.parts[c.id] === p ? " selected" : ""}>Teil ${PART_N[p]}</option>`).join("")}</select>` : `<span class="meta">baut überall</span>`}</div>`).join("") : `<p class="meta">Noch niemand verbunden. QR-Code scannen lassen.</p>`;
+    list.querySelectorAll("[data-dev]").forEach(s => s.onchange = () => { S.parts[s.dataset.dev] = +s.value; broadcast(); A.redraw(); });
+    $("bausplit").value = String(S.split); A.redraw(); }
+  function renderMember() { const w = $("bauwho"); if (!w) return; w.textContent = S.split > 1 ? (S.myPart >= 0 ? `Du baust im Teil ${PART_N[S.myPart]} (farbig umrandet).` : "Warte, bis die Spielleitung dir einen Teil gibt.") : `Alle bauen zusammen an der ganzen ${label}.`; }
+  async function start(onReady) {
+    let ping = null; try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) ping = await r.json(); } catch (e) {}
+    if (!ping || !ping.ok) { A.say("Gemeinsam bauen geht nur, wenn das Spiel über «Spiel starten» läuft.", "bad"); return; }
+    S.on = true; const pp = ping.port === 80 ? "" : ":" + ping.port, path = opts.path;
+    const addr = ping.addresses && ping.addresses[0] ? `http://${ping.addresses[0]}${pp}${path}` : location.origin + path;
+    const sec = document.createElement("section"); sec.className = "netpanel box"; sec.id = "baupanel";
+    if (role === "host") {
+      A.ensureOwn();
+      sec.innerHTML = `<div class="nethead"><b class="hand">Gemeinsam bauen</b><span class="meta" id="baunote"></span><span class="sp"></span><span class="meta" id="baustatus"></span>
+          <button type="button" id="bautoggle" aria-expanded="true">Einstellungen ausblenden</button></div>
+        <div class="netgrid" id="baubody"><div class="qrbox"><div id="bauqr" role="img" aria-label="QR-Code zum Mitbauen"></div><b class="addr">${esc(addr.replace("http://", ""))}</b></div>
+        <div><h3>1 · Wer baut wo?</h3><label class="frow"><span class="lab">Aufteilung</span><select id="bausplit"><option value="1">Alle bauen zusammen an der ganzen ${label}</option><option value="2">2 Teile</option><option value="3">3 Teile</option><option value="4">4 Teile</option></select></label>
+          <div id="baudevs"></div></div>
+        <div><h3>2 · Danach</h3><p class="meta">Wird laufend gespeichert. Grösse, Geschichte und Fahrzeuge stellst du im Baukasten ein. Zum Spielen: Startseite → Mehrspiel → ${opts.kindName}, oben bei «Eigene» wählen.</p>
+          <div class="netbtns"><button type="button" class="small" id="bauSave">Auf dem Server sichern</button><button type="button" class="small" id="bauLoad">Gesichertes laden …</button></div><div id="bauSaves" class="saves" hidden></div></div></div>`;
+      $("netslot").appendChild(sec);
+      const qr = qrcode(0, "M"); qr.addData(addr); qr.make(); $("bauqr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+      $("bautoggle").onclick = () => { const b = $("baubody"); b.hidden = !b.hidden; $("bautoggle").textContent = b.hidden ? "Einstellungen zeigen" : "Einstellungen ausblenden"; $("bautoggle").setAttribute("aria-expanded", String(!b.hidden)); };
+      $("bausplit").onchange = e => { S.split = +e.target.value; S.parts = {}; autoParts(); renderHost(); broadcast(); };
+      $("bauSave").onclick = () => { const t = A.getText(), nm = (t.match(/^name:\s*(.*)$/m) || [, label])[1];
+        fetch("/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm, data: { kind: "bau-" + opts.kind, title: nm, text: t, game: { name: nm } } }) })
+          .then(r => r.json()).then(r => A.say(r.ok ? `Gesichert: ${r.file}` : "Sichern ging nicht.", r.ok ? "good" : "bad")).catch(() => A.say("Sichern ging nicht.", "bad")); };
+      $("bauLoad").onclick = () => fetch("/saves?kind=bau-" + opts.kind, { cache: "no-store" }).then(r => r.json()).then(list => { const box = $("bauSaves"); box.hidden = false;
+        box.innerHTML = list.length ? list.map(f => `<button type="button" class="small" data-f="${esc(f.file)}">${esc(f.file.replace(/\.json$/, ""))}</button>`).join("") : `<p class="meta">Noch nichts gesichert.</p>`;
+        box.querySelectorAll("[data-f]").forEach(b => b.onclick = () => fetch("/saves/" + encodeURIComponent(b.dataset.f)).then(r => r.json()).then(d => { if (!d.text) return; A.load(A.addOwn(d.text)); box.hidden = true; broadcast(true); A.say("Geladen. Alle sehen es jetzt.", "good"); })); }).catch(() => A.say("Laden ging nicht.", "bad"));
+      connect("Spielleitung"); renderHost();
+    } else {
+      sec.innerHTML = `<form id="baujoin" class="nethead"><label for="bauname"><b>Wie heisst du oder deine Gruppe?</b></label><input id="bauname" maxlength="30" placeholder="Name"><button class="go" type="submit">Mitbauen</button></form>
+        <div class="nethead" id="baume" hidden><b class="hand" id="bauname2"></b><span class="meta" id="bauwho"></span><span class="sp"></span><span class="meta" id="baustatus"></span></div>`;
+      $("netslot").appendChild(sec); $("bauname").value = store.get("net-name", "");
+      $("baujoin").onsubmit = e => { e.preventDefault(); const n = $("bauname").value.trim() || "Gruppe"; store.set("net-name", n); $("baujoin").hidden = true; $("baume").hidden = false; $("bauname2").textContent = n; connect(n); renderMember(); if (onReady) onReady(); };
+    }
+    if (role === "host" && onReady) onReady();
+  }
+  const flushPending = () => { if (pending && !S.busy()) { const m = pending; pending = null; setTimeout(() => applyState(m), 0); } };
+  return Object.assign(S, { start, changed, flushPending, whoIn });
+}
+
+/* Hilfen für beide Modi */
+export function pop(e, html, bind) { closePop(); const d = document.createElement("div"); d.className = "baupop box"; d.innerHTML = html; document.body.appendChild(d);
+  const r = d.getBoundingClientRect(); d.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX - r.width / 2)) + "px"; d.style.top = Math.max(6, Math.min(innerHeight - r.height - 6, e.clientY + 14)) + "px";
+  bind(d); setTimeout(() => document.addEventListener("pointerdown", outside, true), 0); }
+const outside = e => { const d = document.querySelector(".baupop"); if (d && !d.contains(e.target)) closePop(); };
+export function closePop() { const d = document.querySelector(".baupop"); if (d) d.remove(); document.removeEventListener("pointerdown", outside, true); }
+
+/* ---------- Bauleiste über der Karte (gleich in beiden Spielarten) ---------- */
+import { openScanner } from "./scan.js";
+export function bauBar(cfg) {
+  const bar = document.createElement("div"); bar.className = "mapbau box"; bar.id = "mapbau"; bar.hidden = true;
+  $("mapbox").parentNode.insertBefore(bar, $("mapbox"));
+  function draw() {
+    const b = cfg.brush(), kinds = cfg.kinds[b], lib = cfg.lib(), cur = cfg.cur();
+    bar.innerHTML = `<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${cfg.brushes.map(([k, t]) => `<button type="button" data-b="${k}" aria-pressed="${b === k}">${t}</button>`).join("")}</span>
+      ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
+      <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button><button type="button" class="small" id="mbDone">Fertig</button></div>
+      ${b === "bild" ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Zeichnung einscannen</button>
+        <span class="piclib">${Object.entries(lib).map(([id, u]) => `<button type="button" class="pic" data-pic="${id}" aria-pressed="${cur === id}"><img src="${u}" alt=""></button>`).join("")}</span></div>` : ""}
+      <p class="meta mbhint">${cfg.hint(b) || ""}</p>`;
+    bar.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { cfg.setBrush(x.dataset.b); draw(); });
+    const k = $("mbKind"); if (k) k.onchange = e => cfg.setKind(b, e.target.value);
+    $("mbUndo").onclick = () => { const u = $("undoB"); if (u && !u.disabled) u.click(); };
+    $("mbDone").onclick = () => cfg.done(); $("mbPanel").onclick = () => cfg.panel();
+    const sc = $("mbScan"); if (sc) sc.onclick = () => openScanner(r => cfg.scanned(r));
+    bar.querySelectorAll("[data-pic]").forEach(x => x.onclick = () => { cfg.setCur(x.dataset.pic); draw(); });
+  }
+  return { el: bar, draw };
+}
+const NSs = "http://www.w3.org/2000/svg";
+export function svgEl(tag, attrs, parent) { const e = document.createElementNS(NSs, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+/* Bilder im Text: «bild: id x y grösse name» und «bilddaten: id data:…» */
+export function picLines(M) {
+  const o = []; (M.pics || []).forEach(p => o.push(`bild: ${p.id} ${+(+p.x).toFixed(2)} ${+(+p.y).toFixed(2)} ${+(p.s || 1).toFixed(2)}${p.name ? " " + p.name.replace(/\s+/g, "_") : ""}`));
+  Object.entries(M.bilder || {}).forEach(([id, u]) => o.push(`bilddaten: ${id} ${u}`));
+  return o.length ? "\n" + o.join("\n") : "";
+}
+/* unit: Kartenmass für Position, size: Grösse bei s = 1 */
+export function drawPics(svg, pics, bilder, unit, size, before) {
+  const g = svgEl("g", { class: "pics" }); if (before && before.parentNode === svg) svg.insertBefore(g, before); else svg.appendChild(g);
+  (pics || []).forEach((p, i) => { const u = (bilder || {})[p.id]; if (!u) return; const s = (p.s || 1) * size;
+    svgEl("image", { href: u, x: p.x * unit - s / 2, y: p.y * unit - s / 2, width: s, height: s, preserveAspectRatio: "xMidYMid meet", "data-pic": i }, g); });
+  return g;
+}
+export const newPicId = () => "z" + Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 36).toString(36);
