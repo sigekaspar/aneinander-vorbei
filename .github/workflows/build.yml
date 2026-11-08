@@ -32,10 +32,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: "Aneinander vorbei (Windows).exe", kind: win }
-          - { os: macos-latest, name: "Aneinander vorbei (Mac Apple Silicon).zip", kind: mac }
-          - { os: macos-latest, name: "Aneinander vorbei (Mac Intel).zip", kind: macx64 }
-          - { os: ubuntu-latest, name: "Aneinander vorbei (Linux).tar.gz", kind: linux }
+          - { os: windows-latest, name: "Aneinander-vorbei-Windows.exe", kind: win }
+          - { os: macos-latest, name: "Aneinander-vorbei-Mac-Apple-Silicon.zip", kind: mac }
+          - { os: macos-latest, name: "Aneinander-vorbei-Mac-Intel.zip", kind: macx64 }
+          - { os: ubuntu-latest, name: "Aneinander-vorbei-Linux.tar.gz", kind: linux }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +139,7 @@ jobs:
         run: gradle --no-daemon assembleRelease
       - run: |
           mkdir -p out
-          cp app/android/app/build/outputs/apk/release/*.apk "out/Aneinander vorbei (Android).apk"
+          cp app/android/app/build/outputs/apk/release/*.apk "out/Aneinander-vorbei-Android.apk"
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out/* }
@@ -166,6 +166,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-test, path: test-android/ }
+      - name: Testbilder in Zweig «testbilder» ablegen
+        if: always()
+        run: |
+          cd test-android
+          git init -q && git checkout -q -b testbilder && git add -A
+          git -c user.name=bau -c user.email=bau@aneinander-vorbei commit -qm "Android-Test Bau ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" testbilder
 
   release:
     needs: [spiel, desktop, android]
@@ -180,8 +187,8 @@ jobs:
         run: |
           mkdir -p files
           find alle -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.apk" -o -name "index.html" \) -exec cp {} files/ \;
-          mv files/index.html "files/Aneinander vorbei.html"
+          mv files/index.html "files/Aneinander-vorbei.html"
           ls -la files
           gh release delete neuste --yes --cleanup-tag || true
           gh release create neuste files/* --prerelease --title "Neuste Version (Bau ${{ github.run_number }})" \
-            --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander vorbei.html»."
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html»."

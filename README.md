@@ -9,18 +9,18 @@
 - **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt. 12 Aufträge von 7:30 bis 8:45, mit Verkehr und Zügen.
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 
-## Auf Android starten
-Android kann `server.js` mit der kostenlosen App **Termux** starten. Dann ist das Handy oder Tablet die Spielleitung, auch ohne WLAN: einfach den Hotspot einschalten, die anderen verbinden sich damit.
-1. **Termux** installieren, am besten von F-Droid (f-droid.org) oder GitHub. Die Version im Play Store ist veraltet. Für eine Abkürzung auf dem Startbildschirm zusätzlich **Termux:Widget** installieren.
-2. Den ganzen Ordner «Aneinander vorbei_Engine» auf das Gerät kopieren, zum Beispiel nach `Download/Aneinander vorbei` (per Kabel, OneDrive-App oder USB-Stick).
-3. Termux öffnen und einmalig eingeben: `termux-setup-storage` (Zugriff auf Dateien erlauben).
-4. Starten: `bash "/sdcard/Download/Aneinander vorbei/spiel-starten-android.sh"`
-   Beim ersten Mal wird Node.js installiert. Das braucht einmal Internet und dauert etwa 1 Minute.
-5. Der Browser öffnet sich mit der Startseite. Die anderen scannen den QR-Code. Zum Beenden in Termux «Ctrl» + «C» oder Termux schliessen.
+## Programme: Spiel und Server mit einem Doppelklick
+Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut.
+- **Windows:** «Aneinander-vorbei-Windows.exe» doppelklicken. Beim ersten Mal warnt Windows: «Weitere Informationen» → «Trotzdem ausführen».
+- **Mac:** ZIP öffnen («Apple Silicon» für neuere Macs ab 2020, sonst «Intel»), «Aneinander vorbei» doppelklicken. Beim ersten Mal: Systemeinstellungen → Datenschutz & Sicherheit → «Trotzdem öffnen».
+- **Linux:** entpacken, «Aneinander vorbei» doppelklicken oder im Terminal starten.
+- **Android:** «Aneinander-vorbei-Android.apk» auf dem Gerät öffnen und installieren. Android fragt einmal, ob Apps aus dieser Quelle erlaubt sind. Danach das Symbol antippen: Der Server startet und das Spiel öffnet sich im Browser. Die App läuft im Hintergrund weiter, bis man in der App oder in der Benachrichtigung «Beenden» tippt. Ohne WLAN: Hotspot einschalten, die anderen verbinden sich damit.
+- **iPhone und iPad:** spielen im Browser mit (QR-Code scannen).
 
-Ab dem zweiten Mal: Termux-Widget auf den Startbildschirm ziehen und «Aneinander vorbei» antippen. Das Startskript legt diese Abkürzung selbst an.
-Nur Einzelspiel ohne Termux: Die Datei `Aneinander vorbei.html` im Browser öffnen. Manche Android-Browser öffnen lokale Dateien nicht, dann geht der Weg über Termux.
-Eine richtige Android-App ohne Termux folgt bei der Verpackung/Veröffentlichung.
+Es öffnet sich ein Fenster, das zeigt, dass das Spiel läuft (zum Beenden schliessen), dazu der Browser. Spielstände liegen im Ordner «spielstaende» neben der Programmdatei (Android: in der App).
+Alle Dateien baut GitHub automatisch bei jeder Änderung: Repository «aneinander-vorbei», Seite «Releases» → «Neuste Version».
+
+Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 
 ## Analog spielen (Druckvorlagen)
 Im Ordner `Druckvorlagen` neben dem Spiel liegen vier PDFs (A4). Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
@@ -35,7 +35,7 @@ Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro 
 
 ## Gemeinsam im WLAN (Schritt 2)
 1. Auf einem Computer Node.js installieren (nodejs.org), einmalig.
-2. «Spiel starten (Windows).bat» doppelklicken (Mac: «Spiel starten (Mac).command», Linux: «spiel-starten-linux.sh», Android: siehe «Auf Android starten»).
+2. «Spiel starten (Windows).bat» doppelklicken (Mac: «Spiel starten (Mac).command», Linux: «spiel-starten-linux.sh», Android: siehe «Programme»).
    Oder im Terminal in diesem Ordner: `node server.js`
 3. Der Browser öffnet sich. Unter «Mehrspiel» Strasse oder Kachelwelt wählen.
 4. Alle anderen scannen den QR-Code mit der Kamera (Handy, Tablet) oder tippen die Adresse ein. Namen eingeben, «Mitspielen».
@@ -65,6 +65,11 @@ druck/*.js              Druckvorlagen (Spielhefte, Bögen) im Stil D, Karten dir
 tools/karten.py         holt die Karten aller Levels und Welten aus dem gebauten Spiel (druck/karten.json)
 tools/druck.py          macht die vier PDFs in druck-pdf/ (meldet zu volle Seiten, --bilder für Vorschau)
 tools/affinity.py       Seiten als SVG für Affinity, alle Grafiken als PNG/SVG, Bausteine (druck/bausteine.js, tools/svgexport.js)
+server/server.js        derselbe Server für alle Systeme (auch als Programmdatei und in der Android-App)
+tools/build-desktop.mjs Programmdatei für Windows/Mac/Linux (Node.js + Server + Spiel in einer Datei)
+app/android/            Android-App: startet server.js mit nodejs-mobile, öffnet das Spiel im Browser
+app/icon/               App-Symbol (tools/icon.py)
+.github/workflows/      automatischer Bau aller Dateien und Test der App im Android-Emulator
 src/main.js             Startseite und Weiche
 server/server.js        Server ohne weitere Pakete: Spiel ausliefern, Nachrichten weiterleiten, Spielstände
 test/engine.test.js     prüft, dass alle Levels und Welten gelesen und gelöst werden

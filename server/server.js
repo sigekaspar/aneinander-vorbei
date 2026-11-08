@@ -51,7 +51,7 @@ function openBrowser(url) {
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), p = decodeURIComponent(u.pathname);
-  if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname() + ".local" });
+  if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
   if (p === "/events") {
     const g = groupOf(req, u), id = u.searchParams.get("id") || Math.random().toString(36).slice(2);
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" }); res.write(": hallo\n\n");
