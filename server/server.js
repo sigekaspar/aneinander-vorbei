@@ -14,6 +14,30 @@ const OPEN = process.env.AV_OPEN ? process.env.AV_OPEN === "1" : !!sea;
 let PORT = +process.env.PORT || 8080;
 const groups = { strasse: new Map(), welt: new Map(), bauen: new Map(), bauens: new Map() };
 
+/* Spielleitung sperren: Nur das Gerät, auf dem der Server läuft, ist automatisch Spielleitung.
+   Ein anderes Gerät braucht den 4-stelligen Leitungs-Code (steht im Fenster des Servers und bei der Spielleitung). */
+const crypto = require("crypto");
+const CODE = /^\d{4,8}$/.test(process.env.AV_CODE || "") ? process.env.AV_CODE : String(crypto.randomInt(1000, 10000));
+const TOKENS = new Set(), FAILS = new Map();
+const HOST_ONLY = new Set(["state", "move", "bau-state", "bau-bilder"]);
+const ipOf = req => String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+function cookie(req, k) { const m = new RegExp("(?:^|;\\s*)" + k + "=([^;]+)").exec(req.headers.cookie || ""); return m ? decodeURIComponent(m[1]) : ""; }
+function isLeader(req) {
+  const ip = ipOf(req);
+  if (process.env.AV_NOLOCAL !== "1" && (ip === "127.0.0.1" || ip === "::1" || addresses().includes(ip))) return true; // AV_NOLOCAL=1 nur zum Testen
+  return TOKENS.has(cookie(req, "av_leitung"));
+}
+function lockPage(res, back, msg) {
+  res.writeHead(403, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spielleitung</title>
+<style>body{font-family:system-ui,sans-serif;max-width:420px;margin:12vh auto;padding:0 20px;color:#1d1d1d}h1{font-size:26px}input{font-size:28px;width:6em;letter-spacing:.2em;padding:8px;border:2px solid #1d1d1d;border-radius:12px;text-align:center}
+button{font-size:20px;padding:10px 22px;border:2px solid #1d1d1d;border-radius:14px;background:#ffd23a;margin-left:8px}.m{color:#b3261e}a{color:#1d1d1d}</style>
+<h1>Spielleitung</h1><p>Die Spielleitung ist auf dem Gerät, auf dem das Spiel gestartet wurde. Auf einem anderen Gerät braucht es den <b>Leitungs-Code</b>. Er steht bei der Spielleitung und im Fenster des Servers.</p>
+${msg ? `<p class="m">${msg}</p>` : ""}<form method="post" action="/leitung-code"><input type="hidden" name="back" value="${String(back).replace(/[^\w\/-]/g, "")}">
+<input name="code" inputmode="numeric" autocomplete="off" autofocus maxlength="8" aria-label="Leitungs-Code"><button>Weiter</button></form>
+<p><a href="${String(back).replace(/\/leitung\/?$/, "").replace(/[^\w\/-]/g, "") || "/"}">Ohne Code mitspielen</a></p></html>`);
+}
+
 /* Dateien: eingebaut (Programmdatei) oder neben server.js */
 const GAMEFILE = ["Aneinander vorbei.html", "index.html"].map(f => path.join(DIR, f)).find(f => fs.existsSync(f));
 function readGame(cb) {
@@ -51,16 +75,30 @@ function openBrowser(url) {
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), p = decodeURIComponent(u.pathname);
+  if (p === "/leitung-code" && req.method === "POST") return body(req, 2000, b => {
+    const q = new URLSearchParams(b), back = (q.get("back") || "/").replace(/[^\w\/-]/g, "") || "/", ip = ipOf(req), f = FAILS.get(ip) || { n: 0, until: 0 };
+    if (f.until > Date.now()) return lockPage(res, back, "Zu viele falsche Versuche. Bitte eine Minute warten.");
+    if ((q.get("code") || "").trim() !== CODE) { f.n++; if (f.n >= 5) { f.until = Date.now() + 60000; f.n = 0; } FAILS.set(ip, f); return lockPage(res, back, "Der Code stimmt nicht."); }
+    FAILS.delete(ip); const t = crypto.randomBytes(18).toString("hex"); TOKENS.add(t);
+    res.writeHead(303, { Location: back, "Set-Cookie": `av_leitung=${t}; Path=/; HttpOnly; SameSite=Lax` }); res.end(); });
+  if (p === "/leitcode") return isLeader(req) ? json(res, 200, { code: CODE }) : json(res, 403, { ok: 0 });
+  if (/\/leitung\/?$/.test(p) && !isLeader(req)) return lockPage(res, p, "");
   if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
   if (p === "/events") {
     const g = groupOf(req, u), id = u.searchParams.get("id") || Math.random().toString(36).slice(2);
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" }); res.write(": hallo\n\n");
     const old = groups[g].get(id); if (old) try { old.res.end(); } catch (e) { /* schon zu */ }
-    groups[g].set(id, { res, name: u.searchParams.get("name") || "Gerät", role: u.searchParams.get("role") || "player" }); clients(g);
+    let role = u.searchParams.get("role") || "player"; if (role === "host" && !isLeader(req)) role = "player";
+    groups[g].set(id, { res, ip: ipOf(req), name: u.searchParams.get("name") || "Gerät", role }); clients(g);
     const ping = setInterval(() => res.write(": .\n\n"), 20000);
     req.on("close", () => { clearInterval(ping); const c = groups[g].get(id); if (c && c.res === res) { groups[g].delete(id); clients(g); } });
     return; }
-  if (p === "/send" && req.method === "POST") return body(req, 2e7, b => { try { broadcast(groupOf(req, u), JSON.parse(b)); } catch (e) { /* kaputte Nachricht */ } res.writeHead(204); res.end(); });
+  if (p === "/send" && req.method === "POST") return body(req, 2e7, b => {
+    try { const g = groupOf(req, u), m = JSON.parse(b), c = groups[g].get(m.from);
+      const ok = c && c.ip === ipOf(req) && (!HOST_ONLY.has(m.type) || (c.role === "host" && isLeader(req)));
+      if (ok) broadcast(g, m); } catch (e) { /* kaputte Nachricht */ }
+    res.writeHead(204); res.end(); });
+  if (p === "/save" && req.method === "POST" && !isLeader(req)) return json(res, 403, { ok: 0 });
   if (p === "/save" && req.method === "POST") return body(req, 3e7, b => {
     try { const { name, data } = JSON.parse(b); fs.mkdirSync(SAVES, { recursive: true });
       const d = new Date(), st = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
@@ -91,6 +129,7 @@ server.listen(PORT, () => {
   console.log("  Dieses Gerät:   http://localhost" + pp + "   (Einzelspiel oder Mehrspiel wählen)");
   console.log("  Andere Geräte:  QR-Code im Spiel scannen" + (a ? "  oder  http://" + a + pp : ""));
   console.log("  Spielstände:    " + SAVES);
+  console.log("  Leitungs-Code:  " + CODE + "   (nur nötig, um die Spielleitung auf einem anderen Gerät zu öffnen)");
   console.log("Beenden: dieses Fenster schliessen oder Ctrl+C\n");
   if (OPEN) openBrowser("http://localhost" + pp);
 });

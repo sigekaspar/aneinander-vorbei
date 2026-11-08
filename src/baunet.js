@@ -77,7 +77,7 @@ export function createBauNet(A, opts) {
       A.ensureOwn();
       sec.innerHTML = `<div class="nethead"><b class="hand">Gemeinsam bauen</b><span class="meta" id="baunote"></span><span class="sp"></span><span class="meta" id="baustatus"></span>
           <button type="button" id="bautoggle" aria-expanded="true">Einstellungen ausblenden</button></div>
-        <div class="netgrid" id="baubody"><div class="qrbox"><div id="bauqr" role="img" aria-label="QR-Code zum Mitbauen"></div><b class="addr">${esc(addr.replace("http://", ""))}</b></div>
+        <div class="netgrid" id="baubody"><div class="qrbox"><div id="bauqr" role="img" aria-label="QR-Code zum Mitbauen"></div><b class="addr">${esc(addr.replace("http://", ""))}</b><span class="meta" id="baucode"></span></div>
         <div><h3>1 · Wer baut wo?</h3><label class="frow"><span class="lab">Aufteilung</span><select id="bausplit"><option value="1">Alle bauen zusammen an der ganzen ${label}</option><option value="2">2 Teile</option><option value="3">3 Teile</option><option value="4">4 Teile</option></select></label>
           <div id="baudevs"></div></div>
         <div><h3>2 · Danach</h3><p class="meta">Wird laufend gespeichert. Grösse, Geschichte und Fahrzeuge stellst du im Baukasten ein. Zum Spielen: Startseite → Mehrspiel → ${opts.kindName}, oben bei «Eigene» wählen.</p>
@@ -93,6 +93,7 @@ export function createBauNet(A, opts) {
         box.innerHTML = list.length ? list.map(f => `<button type="button" class="small" data-f="${esc(f.file)}">${esc(f.file.replace(/\.json$/, ""))}</button>`).join("") : `<p class="meta">Noch nichts gesichert.</p>`;
         box.querySelectorAll("[data-f]").forEach(b => b.onclick = () => fetch("/saves/" + encodeURIComponent(b.dataset.f)).then(r => r.json()).then(d => { if (!d.text) return; A.load(A.addOwn(d.text)); box.hidden = true; broadcast(true); A.say("Geladen. Alle sehen es jetzt.", "good"); })); }).catch(() => A.say("Laden ging nicht.", "bad"));
       connect("Spielleitung"); renderHost();
+      fetch("/leitcode", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { const e = $("baucode"); if (e && d) e.textContent = `Spielleitung auf einem anderen Gerät: Code ${d.code}`; }).catch(() => {});
     } else {
       sec.innerHTML = `<form id="baujoin" class="nethead"><label for="bauname"><b>Wie heisst du oder deine Gruppe?</b></label><input id="bauname" maxlength="30" placeholder="Name"><button class="go" type="submit">Mitbauen</button></form>
         <div class="nethead" id="baume" hidden><b class="hand" id="bauname2"></b><span class="meta" id="bauwho"></span><span class="sp"></span><span class="meta" id="baustatus"></span></div>`;

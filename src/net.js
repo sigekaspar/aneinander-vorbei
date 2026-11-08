@@ -29,7 +29,7 @@ export function createNet(G) {
     sec.innerHTML = `<div class="nethead"><b class="hand">Mehrspiel</b><span id="netready" class="chips"></span><span class="sp"></span>
         <button type="button" id="nettoggle" aria-expanded="true">Einstellungen ausblenden</button><button class="go" type="button" id="netstart">Spiel starten</button></div>
       <div class="netgrid" id="netbody">
-        <div class="qrbox"><div id="netqr" role="img" aria-label="QR-Code zum Beitreten"></div><b class="addr" id="netaddr"></b><span class="meta" id="netalt"></span></div>
+        <div class="qrbox"><div id="netqr" role="img" aria-label="QR-Code zum Beitreten"></div><b class="addr" id="netaddr"></b><span class="meta" id="netalt"></span><span class="meta" id="netcode"></span></div>
         <div><h3>1 · Geräte verbinden und zuteilen</h3>
           <div class="frow"><span class="lab">Verbunden</span><span id="netdevs" class="chips"></span></div>
           <div id="netassign" class="netassign"></div>
@@ -45,6 +45,7 @@ export function createNet(G) {
     const qr = qrcode(0, "M"); qr.addData(joinUrl()); qr.make(); $("netqr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
     $("netaddr").textContent = joinUrl().replace("http://", "");
     const pp = N.port === 80 ? "" : ":" + N.port;
+    fetch("/leitcode", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { const e = $("netcode"); if (e && d) e.textContent = `Spielleitung auf einem anderen Gerät: Code ${d.code}`; }).catch(() => {});
     $("netalt").textContent = N.addr.length > 1 ? "oder " + N.addr.slice(1).map(a => `${a}${pp}/${G.kind}`).join(", ") : "";
     $("netview").value = N.view; viewNote();
     $("netview").onchange = e => { N.view = e.target.value; store.set("view", N.view); viewNote(); G.onView(N.view, "host"); G.say(`Sicht für alle: ${VIEWS.find(v => v[0] === N.view)[1]}.`); G.update(); };

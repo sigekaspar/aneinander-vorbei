@@ -309,6 +309,40 @@ def t_bau_group(b, base, mode):
     for q, _ in ms: q.context.close()
     h.close()
 
+def t_lock():
+    """Spielleitung gesperrt: anderes Gerät braucht den Code, fremde Leitungs-Nachrichten werden verworfen."""
+    import urllib.request, urllib.error, http.cookiejar, threading
+    d = tempfile.mkdtemp(prefix="av-lock-"); shutil.copy(GAME, os.path.join(d, "Aneinander vorbei.html")); shutil.copy(os.path.join(ROOT, "server", "server.js"), d)
+    port = free_port(); env = dict(os.environ, PORT=str(port), AV_NOLOCAL="1", AV_CODE="2468", AV_OPEN="0")
+    pr = subprocess.Popen(["node", "server.js"], cwd=d, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT); time.sleep(1)
+    base = f"http://127.0.0.1:{port}"
+    def st(url, data=None, opener=None):
+        try: r = (opener or urllib.request.build_opener()).open(urllib.request.Request(base + url, data=data), timeout=5); return r.status, r.read().decode("utf-8", "ignore")
+        except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "ignore")
+    try:
+        check("Server", "Sperre", "Leitung ohne Code gesperrt", st("/welt/leitung")[0] == 403)
+        check("Server", "Sperre", "Mitspielen ohne Code offen", st("/welt")[0] == 200)
+        check("Server", "Sperre", "falscher Code abgelehnt", "stimmt nicht" in st("/leitung-code", b"code=1111&back=/welt/leitung")[1])
+        jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        s, t = st("/leitung-code", b"code=2468&back=/welt/leitung", op)
+        check("Server", "Sperre", "richtiger Code öffnet die Leitung", s == 200 and "Sperre" not in t and "Leitungs-Code</b>" not in t)
+        check("Server", "Sperre", "Code nur für die Leitung sichtbar", st("/leitcode")[0] == 403 and "2468" in st("/leitcode", None, op)[1])
+        got = []
+        def listen(): 
+            r = urllib.request.urlopen(base + "/events?id=spieler&role=host&g=welt&name=S", timeout=6)
+            try:
+                for line in r: got.append(line.decode())
+            except Exception: pass
+        th = threading.Thread(target=listen, daemon=True); th.start(); time.sleep(.6)
+        st("/send?g=welt", b'{"from":"spieler","type":"state","x":1}')
+        st("/send?g=welt", b'{"from":"spieler","type":"ready","x":2}'); time.sleep(.8)
+        txt = "".join(got)
+        check("Server", "Sperre", "fremdes Gerät wird nicht Spielleitung", '"role":"player"' in txt and '"role":"host"' not in txt)
+        check("Server", "Sperre", "fremde Leitungs-Nachricht verworfen", '"x":1' not in txt and '"x":2' in txt)
+        check("Server", "Sperre", "Speichern nur Spielleitung", st("/save", b"{}")[0] == 403)
+    finally:
+        pr.terminate(); shutil.rmtree(d, ignore_errors=True)
+
 def main():
     make_drawing(); pr, base, d = start_server(); t0 = time.time()
     try:
@@ -316,14 +350,16 @@ def main():
             b = p.chromium.launch(args=["--use-gl=swiftshader", "--ignore-gpu-blocklist"])
             only = os.environ.get("NUR")
             for dev, opts in DEVICES:
-                if only and only not in dev: continue
+                if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
                 for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ())]:
                     c = b.new_context(accept_downloads=True, **opts); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])
                     c.close()
-            if not only:
+            if not only or only == "netz":
+                try: t_lock()
+                except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
                 for mode in ["strasse", "welt"]:
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)

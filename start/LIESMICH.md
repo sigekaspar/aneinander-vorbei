@@ -64,6 +64,8 @@ Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro 
 5. Spielleitung: «Zufällig verteilen» oder von Hand zuteilen, dann «Spiel starten». Die Einstellungen klappen dann zu; «Pause» öffnet sie wieder.
    Jede Person stellt ihr Tempo ein und drückt «Bereit?». Sind alle bereit, fährt die Runde los.
 
+**Spielleitung gesperrt:** Spielleitung ist nur das Gerät, auf dem das Spiel gestartet wurde. Wer auf einem anderen Gerät `…/leitung` eingibt, braucht den 4-stelligen **Leitungs-Code**. Er steht bei der Spielleitung unter dem QR-Code und im Fenster des Servers und ist bei jedem Start neu. Ohne Code kann man nur mitspielen. Nach 5 falschen Versuchen ist eine Minute Pause. Der Server lässt Spielstand-Nachrichten nur von der Spielleitung durch, und nur sie kann speichern.
+
 Für alle Geräte stellt die Spielleitung ein:
 - **Sicht**: nur Draufsicht, nur Cockpit, beides oder jede Person wählt selbst.
 - **Verkehr** an oder aus (Kachelwelt). Die Welt startet dann neu.
