@@ -23,7 +23,7 @@
 - **Gemeinsam bauen** (über «Spiel starten»): Startseite → Mehrspiel → «Strasse bauen» oder «Kachelwelt bauen». Die anderen scannen den QR-Code und geben ihren Namen (oder den der Gruppe) ein. Die Spielleitung wählt bei «Aufteilung»: *alle zusammen* an der ganzen Welt, oder *2, 3 oder 4 Teile* – dann baut jedes Gerät (jede Gruppe) nur in seinem farbig umrandeten Teil. Bei der Strasse sind die Teile Abschnitte von links nach rechts. Grösse, Strassenstücke, Geschichte und Fahrzeuge stellt die Spielleitung ein. Auf dem Server sichern und wieder laden. Zum Spielen danach: Mehrspiel → Strasse bzw. Kachelwelt, oben bei «Eigene» wählen.
 
 ## Programme: Spiel und Server mit einem Doppelklick
-Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut.
+Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.
 - **Windows:** «Aneinander-vorbei-Windows.exe» doppelklicken. Beim ersten Mal warnt Windows: «Weitere Informationen» → «Trotzdem ausführen».
 - **Mac:** ZIP öffnen («Apple Silicon» für neuere Macs ab 2020, sonst «Intel»), «Aneinander vorbei» doppelklicken. Beim ersten Mal: Systemeinstellungen → Datenschutz & Sicherheit → «Trotzdem öffnen».
 - **Linux:** entpacken, «Aneinander vorbei» doppelklicken oder im Terminal starten.
