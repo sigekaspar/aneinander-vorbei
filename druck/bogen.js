@@ -20,7 +20,7 @@ export function lineart(root, o = {}) {
   return root; }
 /* ---------- flache Fahrzeuge: ohne Farbe, mit klarer Schnittlinie; Räder und Spiegel stehen nicht vor ---------- */
 let clipN = 0;
-function flat(s, key, x, y, col, label, o = {}) { const t = VT[key], id = "cut" + (++clipN), r = Math.min(3, t.W * .3);
+export function flat(s, key, x, y, col, label, o = {}) { const t = VT[key], id = "cut" + (++clipN), r = Math.min(3, t.W * .3);
   const cp = P.el("clipPath", { id }, s); P.el("rect", { x, y, width: t.L, height: t.W, rx: r }, cp);
   const gc = g(s, ""); gc.setAttribute("clip-path", `url(#${id})`); P.el("rect", { x, y, width: t.L, height: t.W, rx: r, fill: "#fff" }, gc);
   lineart(veh(gc, key, x + t.L / 2, y + t.W / 2, 0, col, o), { noWheels: true });
@@ -28,7 +28,7 @@ function flat(s, key, x, y, col, label, o = {}) { const t = VT[key], id = "cut" 
   txt(s, x + t.L / 2, y + t.W + 4.2, label, { size: 3.4, cls: "num", fill: "#555" }); return t.L; }
 function row(s, items, x0, y, gap = 6) { let x = x0; items.forEach(([k, col, lab, o]) => { x += flat(s, k, x, y, col, lab, o) + gap; }); }
 /* lange Fahrzeuge in Teilen mit Zunge und Loch */
-function parts(s, key, n, x0, y, col, label, o = {}) {
+export function parts(s, key, n, x0, y, col, label, o = {}) {
   const t = key === "zug" ? ZUG : VT[key], l = t.L / n, w = t.W, gap = 16; let x = x0;
   for (let k = n - 1; k >= 0; k--) { // von hinten nach vorne, Front rechts; bricht um, wenn die Zeile voll ist
     if (x > x0 && x + l > x0 + 182) { x = x0; y += w + 12; }
