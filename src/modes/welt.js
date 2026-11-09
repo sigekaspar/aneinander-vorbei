@@ -8,7 +8,7 @@ import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
-const {solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
+const {solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
 
 export function start(root,OPTS){
 const AUF=!!(OPTS&&OPTS.auftrag);
@@ -192,17 +192,23 @@ function drawRoad(gF,gL,t){
     el("path",{d:`M${P(r1,a0)} A${r1} ${r1} 0 0 ${sw} ${P(r1,a0+da)}`,fill:"none",stroke:C.pencil,"stroke-width":2},gL);
     if(k.c)el("path",{d:`M${P(HT,a0)} A${HT} ${HT} 0 0 ${sw} ${P(HT,a0+da)}`,fill:"none",stroke:C.pencil,"stroke-width":1.3,"stroke-dasharray":"18 14"},gL);
     return;}
-  // Kreuzung, Einmündung, Sackgasse
-  const sq=[x0+HT-h,y0+HT-h,2*h,2*h];
-  el("rect",{x:sq[0],y:sq[1],width:sq[2],height:sq[3],fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);
+  // Kreuzung, Einmündung, Sackgasse: jeder Arm mit eigener Breite (quer=…), Mitte als Rechteck in vier Vierteln
+  const ah=d=>STREETS[armKind(t,d)].w/2,hx=Math.max(...["N","S"].filter(d=>t.arms.includes(d)).map(ah),0)||h,hy=Math.max(...["W","E"].filter(d=>t.arms.includes(d)).map(ah),0)||h;
+  el("rect",{x:x0+HT-hx,y:y0+HT-hy,width:2*hx,height:2*hy,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);
   const line=(a,b,c,d)=>el("line",{x1:a,y1:b,x2:c,y2:d,stroke:C.pencil,"stroke-width":.7,"stroke-linecap":"round"},gL);
-  ["N","E","S","W"].forEach(d=>{const has=t.arms.includes(d);
-    if(d==="N"){if(has){el("rect",{x:x0+HT-h,y:y0,width:2*h,height:HT-h,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(x0+HT-h,y0,x0+HT-h,y0+HT-h);line(x0+HT+h,y0,x0+HT+h,y0+HT-h);}else line(x0+HT-h,y0+HT-h,x0+HT+h,y0+HT-h);}
-    if(d==="S"){if(has){el("rect",{x:x0+HT-h,y:y0+HT+h,width:2*h,height:HT-h,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(x0+HT-h,y0+HT+h,x0+HT-h,y0+T);line(x0+HT+h,y0+HT+h,x0+HT+h,y0+T);}else line(x0+HT-h,y0+HT+h,x0+HT+h,y0+HT+h);}
-    if(d==="W"){if(has){el("rect",{x:x0,y:y0+HT-h,width:HT-h,height:2*h,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(x0,y0+HT-h,x0+HT-h,y0+HT-h);line(x0,y0+HT+h,x0+HT-h,y0+HT+h);}else line(x0+HT-h,y0+HT-h,x0+HT-h,y0+HT+h);}
-    if(d==="E"){if(has){el("rect",{x:x0+HT+h,y:y0+HT-h,width:HT-h,height:2*h,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(x0+HT+h,y0+HT-h,x0+T,y0+HT-h);line(x0+HT+h,y0+HT+h,x0+T,y0+HT+h);}else line(x0+HT+h,y0+HT-h,x0+HT+h,y0+HT+h);}
-    if(has&&k.c){const m=[x0+HT+DIR[d][0]*HT,y0+HT+DIR[d][1]*HT],e=[x0+HT+DIR[d][0]*(h+2),y0+HT+DIR[d][1]*(h+2)];el("line",{x1:m[0],y1:m[1],x2:e[0],y2:e[1],stroke:C.pencil,"stroke-width":1.3,"stroke-dasharray":"18 14"},gL);}
+  ["N","E","S","W"].forEach(d=>{const has=t.arms.includes(d),a=has?ah(d):0,ns=d==="N"||d==="S",sg=(d==="S"||d==="E")?1:-1;
+    if(ns){const yb=y0+HT+sg*hy,ye=d==="N"?y0:y0+T;
+      if(has){el("rect",{x:x0+HT-a,y:Math.min(yb,ye),width:2*a,height:HT-hy,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(x0+HT-a,yb,x0+HT-a,ye);line(x0+HT+a,yb,x0+HT+a,ye);
+        if(a<hx){line(x0+HT-hx,yb,x0+HT-a,yb);line(x0+HT+a,yb,x0+HT+hx,yb);}}
+      else line(x0+HT-hx,yb,x0+HT+hx,yb);}
+    else{const xb=x0+HT+sg*hx,xe=d==="W"?x0:x0+T;
+      if(has){el("rect",{x:Math.min(xb,xe),y:y0+HT-a,width:HT-hx,height:2*a,fill:ROADC,class:"road","data-t":t.x+","+t.y},gF);line(xb,y0+HT-a,xe,y0+HT-a);line(xb,y0+HT+a,xe,y0+HT+a);
+        if(a<hy){line(xb,y0+HT-hy,xb,y0+HT-a);line(xb,y0+HT+a,xb,y0+HT+hy);}}
+      else line(xb,y0+HT-hy,xb,y0+HT+hy);}
+    if(has&&STREETS[armKind(t,d)].c){const m=[x0+HT+DIR[d][0]*HT,y0+HT+DIR[d][1]*HT],off=ns?hy:hx,e=[x0+HT+DIR[d][0]*(off+2),y0+HT+DIR[d][1]*(off+2)];el("line",{x1:m[0],y1:m[1],x2:e[0],y2:e[1],stroke:C.pencil,"stroke-width":1.3,"stroke-dasharray":"18 14"},gL);}
   });
+  if(t.arms.length>=3){const q={stroke:C.muted,"stroke-width":.6,"stroke-dasharray":"3 3",opacity:.7};
+    el("line",{x1:x0+HT-hx,y1:y0+HT,x2:x0+HT+hx,y2:y0+HT,...q},gL);el("line",{x1:x0+HT,y1:y0+HT-hy,x2:x0+HT,y2:y0+HT+hy,...q},gL);}
   if(t.arms.length===1){const d=t.arms[0];el("text",{x:x0+HT,y:y0+HT+3,"text-anchor":"middle",class:"hand","font-size":7,fill:C.muted},gL).textContent="Ende";}
 }
 function water(g,x0,y0,axis,w){const pts1=[],pts2=[];
@@ -262,10 +268,11 @@ function buildMap(){VCACHE.clear();
         el("text",{x:sp[0],y:sp[1]+4,"text-anchor":"middle",class:"hand","font-size":11,fill:"#222"},gS).textContent=p.line;
         el("text",{x:sp[0],y:sp[1]+(DIR[sd][1]<0?-11:18),"text-anchor":"middle",class:"hand","font-size":8,fill:C.ink,stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gS).textContent=p.name;});}});
   // Tafeln
-  all.forEach(t=>{if(t.type!=="strasse")return;const h=STREETS[t.kind].w/2,lim=limit2(t);
-    t.arms.forEach(d=>{const travel=OPP[d],rs=RIGHTOF[travel];
-      const sg=t.signs[d];if(sg){const p=armPoint(t,d,t.arms.length>=3?HT-h-12:24,rs,h+10);sg==="stop"?signStop(gS,p[0],p[1]):signYield(gS,p[0],p[1]);}
-      else if(t.prio&&t.prio.includes(d)&&t.arms.length>=3){const p=armPoint(t,d,HT-h-12,rs,h+10);signPrio(gS,p[0],p[1]);}
+  all.forEach(t=>{if(t.type!=="strasse")return;const lim=limit2(t),ahw=d=>STREETS[armKind(t,d)].w/2;
+    const boxH=d=>{const ax=(d==="N"||d==="S")?["W","E"]:["N","S"],hs=ax.filter(q=>t.arms.includes(q)).map(ahw);return hs.length?Math.max(...hs):ahw(d);};
+    t.arms.forEach(d=>{const travel=OPP[d],rs=RIGHTOF[travel],h=ahw(d);
+      const sg=t.signs[d];if(sg){const p=armPoint(t,d,t.arms.length>=3?HT-boxH(d)-12:24,rs,h+10);sg==="stop"?signStop(gS,p[0],p[1]):signYield(gS,p[0],p[1]);}
+      else if(t.prio&&t.prio.includes(d)&&t.arms.length>=3){const p=armPoint(t,d,HT-boxH(d)-12,rs,h+10);signPrio(gS,p[0],p[1]);}
       const n=tileAt(Wd,t.x+DIR[d][0],t.y+DIR[d][1]);
       if(n&&n.type==="strasse"&&n.arms.includes(OPP[d])&&limit2(n)>lim){const p=armPoint(t,d,8,rs,h+11);if(!placedBands.has(t.x+","+t.y+","+rs)||t.arms.length!==2)signSpeed(gS,p[0],p[1],lim);}});
     if(t.arms.length>=3&&t.regel==="frei"){const c=[t.x*T+HT,t.y*T+HT];el("ellipse",{cx:c[0],cy:c[1],rx:16,ry:10,fill:C.paper,stroke:C.p4,"stroke-width":.8},gS);
@@ -283,7 +290,7 @@ function buildMap(){VCACHE.clear();
   all.forEach(t=>{if(t.type==="strasse"){const B=freeBands(t);Object.entries(B).forEach(([sd,b])=>{if(placedBands.has(t.x+","+t.y+","+sd))return;if(b[2]<16||b[3]<16)return;
         const n=Math.floor((Math.max(b[2],b[3]))/42);for(let k=0;k<n;k++){if(hash(t.x,t.y,k+sd.charCodeAt(0))<.45)continue;
           const along=(k+.5)/n,x=b[2]>b[3]?b[0]+b[2]*along:b[0]+b[2]/2,y=b[2]>b[3]?b[1]+b[3]/2:b[1]+b[3]*along;tree(gD,x,y,Math.floor(hash(k,t.x,t.y)*3),Math.min(1,Math.min(b[2],b[3])/30));}});
-      if(t.arms.length!==2||axisOf(t)===null){const h=STREETS[t.kind].w/2,c=HT-h;if(c>22)[[0,0],[1,0],[0,1],[1,1]].forEach(([i,j],k)=>{const free=!t.arms.includes(j?"S":"N")||!t.arms.includes(i?"E":"W")||t.arms.length>=3;
+      if(t.arms.length!==2||axisOf(t)===null){const h=Math.max(...t.arms.map(d=>STREETS[armKind(t,d)].w/2)),c=HT-h;if(c>22)[[0,0],[1,0],[0,1],[1,1]].forEach(([i,j],k)=>{const free=!t.arms.includes(j?"S":"N")||!t.arms.includes(i?"E":"W")||t.arms.length>=3;
         if(hash(t.x,t.y,k+9)<.5)tree(gD,t.x*T+(i?T-c/2:c/2),t.y*T+(j?T-c/2:c/2),Math.floor(hash(k,t.y,t.x)*3),.9);});}}
     else if(t.type==="gleis"){if(!t.station)for(let k=0;k<2;k++){if(hash(t.x,t.y,k+21)<.5)continue;const ns=t.arms.includes("N")&&t.arms.includes("S"),ew=t.arms.includes("E")&&t.arms.includes("W");if(!ns&&!ew)continue;
         const o=(k?1:-1)*48,u=30+hash(t.y,t.x,k)*90;tree(gD,ns?t.x*T+HT+o:t.x*T+u,ns?t.y*T+u:t.y*T+HT+o,Math.floor(hash(k,t.x,t.y)*3),.9);}}
@@ -699,7 +706,7 @@ function formOf(arms){const s=new Set(arms);for(const [k,,base] of FORMS)for(let
 const PLACE_CHOICES=["Zuhause","Grosi","Bahnhof","Lädeli","Schulhaus","Sportplatz","Baustelle","Kiesgrube","Spital","Post","Bäckerei","Park"];
 function fromParsed(P){
   const tiles={};Object.values(P.tiles).forEach(t=>{if(t.type==="strasse"){const stops=Object.keys(t.signs).filter(d=>t.signs[d]==="stop");
-      tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"strasse",kind:t.kind,arms:t.arms.slice(),stops,prio:t.prio?t.prio.slice():[],regel:t.regel,bay:t.bay,to:t.to,rail:t.rail||null,insel:!!t.insel,eng:t.eng||null,tunnel:!!t.tunnel,bus:t.bus||null};}
+      tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"strasse",kind:t.kind,arms:t.arms.slice(),stops,prio:t.prio&&!t.prioAuto?t.prio.slice():[],regel:t.regel,bay:t.bay,to:t.to,quer:t.quer||null,rail:t.rail||null,insel:!!t.insel,eng:t.eng||null,tunnel:!!t.tunnel,bus:t.bus||null};}
     else if(t.type==="gleis")tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"gleis",arms:t.arms.slice(),station:t.station||null};
     else tiles[t.x+","+t.y]={x:t.x,y:t.y,type:t.type,axis:t.axis||"NS"};});
   const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
@@ -712,7 +719,7 @@ function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   o.push(`karte: ${M.cols} ${M.rows}`);
   Object.values(M.tiles).sort((a,b)=>a.y-b.y||a.x-b.x).forEach(t=>{if(t.x>=M.cols||t.y>=M.rows)return;
     if(t.type==="strasse"){const opt=[];if(t.stops&&t.stops.length)opt.push("stop="+t.stops.join(","));if(t.prio&&t.prio.length)opt.push("vortritt="+t.prio.join(""));
-      if(t.regel==="frei")opt.push("regel=frei");if(t.bay)opt.push("ausweichstelle="+t.bay);if(t.to)opt.push("bis="+STREETS[t.to].n);if(t.rail)opt.push("bahn="+t.rail);if(t.insel)opt.push("insel");if(t.eng)opt.push("engstelle="+t.eng);if(t.tunnel)opt.push("tunnel");if(t.bus)opt.push("busspur="+t.bus);
+      if(t.regel==="frei")opt.push("regel=frei");if(t.bay)opt.push("ausweichstelle="+t.bay);if(t.to)opt.push("bis="+STREETS[t.to].n);if(t.quer&&t.arms.length>=3)opt.push("quer="+STREETS[t.quer].n);if(t.rail)opt.push("bahn="+t.rail);if(t.insel)opt.push("insel");if(t.eng)opt.push("engstelle="+t.eng);if(t.tunnel)opt.push("tunnel");if(t.bus)opt.push("busspur="+t.bus);
       o.push(`kachel: ${t.x} ${t.y} ${STREETS[t.kind].n} ${t.arms.join("")}${opt.length?" "+opt.join(" "):""}`);}
     else if(t.type==="wasser")o.push(`kachel: ${t.x} ${t.y} Wasser ${t.axis}`);
     else if(t.type==="gleis")o.push(`kachel: ${t.x} ${t.y} Gleis ${t.arms.join("")}${t.station?" bahnhof="+t.station.replace(/\s+/g,"_"):""}`);
@@ -771,6 +778,7 @@ function drawInspector(){const box=$("bInsp");
       <div class="frow"><span class="lab">Form</span><span class="seg">${FORMS.map(([fk,fl])=>`<button type="button" data-form="${fk}" aria-pressed="${fk===f}">${fl}</button>`).join("")}</span><button type="button" id="iRot">↻ drehen</button></div>`;
     if(t.arms.length>=3){html+=`<div class="frow"><span class="lab">Stopp-Tafel bei</span><span class="seg">${t.arms.map(d=>`<button type="button" data-stop="${d}" aria-pressed="${t.stops.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
       <div class="frow"><span class="lab">Hauptstrasse</span><span class="seg">${t.arms.map(d=>`<button type="button" data-prio="${d}" aria-pressed="${t.prio.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
+      <div class="frow"><label for="iQuer">Querstrasse</label><select id="iQuer"><option value="">gleich wie ${STREETS[t.kind].n}</option>${Object.entries(STREETS).filter(([kk,s2])=>kk!==t.kind&&!s2.bridge).map(([kk,s2])=>`<option value="${kk}"${kk===t.quer?" selected":""}>${s2.n} (${s2.w} mm)</option>`).join("")}</select></div>
       <div class="frow"><span class="lab">Regel</span><span class="seg"><button type="button" data-regel="rechts" aria-pressed="${t.regel!=="frei"}">Rechtsvortritt / Tafeln</button><button type="button" data-regel="frei" aria-pressed="${t.regel==="frei"}">absprechen</button></span></div>`;}
     if(f==="gerade"){const sides=t.arms.includes("N")?["W","E"]:["N","S"];
       html+=`<div class="frow"><span class="lab">Ausweichstelle</span><span class="seg"><button type="button" data-bay="" aria-pressed="${!t.bay}">keine</button>${sides.map(d=>`<button type="button" data-bay="${d}" aria-pressed="${t.bay===d}">${SIDE_DE[d]}</button>`).join("")}</span></div>
@@ -819,6 +827,7 @@ function drawInspector(){const box=$("bInsp");
   box.querySelectorAll("[data-blx]").forEach(b=>b.onclick=()=>{M.blocks.splice(+b.dataset.blx,1);commit(true);});
   bind("iAddBl","click",()=>{if(!M.blocks)M.blocks=[];const a=+$("iBlA").value,b2=+$("iBlB").value;const nd=$("iBlN").value||null;M.blocks.push({x,y,from:Math.min(a,b2),to:nd?null:Math.max(a,b2)+(a===b2?1:0),side:$("iBlS").value||null,art:$("iBlK").value,need:nd});if(nd&&!M.vehicles.some(v=>v.key===nd))M.vehicles.push({key:nd,line:"",person:"Blaulicht",from:M.places[0]?M.places[0].name:"",to:M.places[1]?M.places[1].name:"",via:[],deadline:null,intent:"Räumt die Sperrung."});commit(true);});
   bind("iTo","change",e=>{t.to=e.target.value||null;commit(true);});
+  bind("iQuer","change",e=>{t.quer=e.target.value||null;commit(true);});
   bind("iAddPlace","click",()=>{let n=$("iPlace").value;let k2=2;while(allNames().includes(n))n=$("iPlace").value+" "+(k2++);M.places.push({name:n,x,y,side:$("iSide").value});commit(true);});
   bind("iAddHalt","click",()=>{let n=$("iHaltName").value.trim()||"Halt";let k2=2;const base=n;while(allNames().includes(n))n=base+" "+(k2++);const line=$("iHaltLine").value.trim()||"13";
     M.halts.push({name:n,line,x,y});if(!M.lines[line])M.lines[line]=[];M.lines[line].push(n);commit(true);});}

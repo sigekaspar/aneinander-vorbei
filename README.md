@@ -52,6 +52,11 @@ Für alle Geräte stellt die Spielleitung ein:
 Im Tunnel und hinter der Sichtwand sieht jedes Gerät die andere Seite erst, wenn das eigene Fahrzeug im Tunnel ist.
 Ohne Server (Datei doppelgeklickt) gibt es unten «Speichern» und «Laden …» als Datei.
 
+## Kacheln: Breiten, Kreuzungen
+- Verschiedene Strassen dürfen direkt aneinanderstossen. Der Übergang ist die Kachelkante: Wer auf die schmalere Kachel fährt, muss schon in seiner Spur sein. `bis=…` (Übergangskachel) geht weiterhin.
+- Einmündungen und Kreuzungen können zwei Strassenarten haben: `kachel: 2 1 Hauptstrasse NESW quer=Gasse`. Die Hauptstrasse läuft links–rechts (sonst oben–unten), die Arme quer dazu sind Gasse. Ohne Tafeln hat die breitere Strasse Vortritt. Im Bau-Modus: Feld «Querstrasse».
+- Die Kreuzungsmitte ist in vier Viertel geteilt (gestrichelt): rechts abbiegen 1 Viertel, geradeaus 2, links 3.
+
 ## Aufbau des Quellcodes
 ```
 src/engine/strasse.js   Regeln «Eine Strasse» (aus V1, unverändert)

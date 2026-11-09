@@ -71,10 +71,12 @@ function parseWorld(txt){
         else if(a==="busspur")t.bus=v.replace(/[^NESW]/g,"")[0]||"S";
         else if(a==="engstelle")t.eng=v.replace(/[^NESW]/g,"")[0]||"S";
         else if(a==="bis"){const k2=streetKey(b);if(k2)t.to=k2;else err(i,`Strassenart „${b}“ gibt es nicht`);}
+        else if(a==="quer"){const k2=streetKey(b);if(!k2)err(i,`Strassenart „${b}“ gibt es nicht`);else if(t.arms.length<3)err(i,"quer=… gibt es nur bei Einmündungen und Kreuzungen");else if(k2!==t.kind)t.quer=k2;}
         else if(a==="bahn"){const ax=/NS/.test(v)?"NS":/EW|WE/.test(v)?"EW":null;if(!ax){err(i,"bahn=NS oder bahn=EW");return;}
           const ok=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&!ax.includes(t.arms[0]);
           if(!ok){err(i,"Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis");return;}t.rail=ax;}
       });
+      if(t.quer&&!t.prio&&!Object.keys(t.signs).length){const wd=d=>STREETS[armKind(t,d)].w,mx=Math.max(...t.arms.map(wd));if(t.arms.some(d=>wd(d)<mx)){t.prio=t.arms.filter(d=>wd(d)===mx);t.prioAuto=true;}}
       if(t.prio)t.arms.forEach(d=>{if(!t.prio.includes(d)&&!t.signs[d])t.signs[d]="kein";});
       W.tiles[x+","+y]=t;}
     else if(key==="ort"){const name=p.slice(0,p.length-3).join(" ")||p[0],x=+p[p.length-3],y=+p[p.length-2],side=(p[p.length-1]||"S").toUpperCase();
@@ -108,10 +110,7 @@ function parseWorld(txt){
   });
   Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!STREETS[t.kind].c)W.errors.push(`Kachel ${t.x},${t.y}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
     t.busNb={};t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];t.busNb[d]=!!(n&&n.bus===t.bus);});});
-  // Nachbarn prüfen
-  Object.values(W.tiles).forEach(t=>{if(t.type!=="strasse")return;t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];
-    if(n&&n.type==="strasse"&&n.arms.includes(OPP[d])){const w1=edgeKind(t,d),w2=edgeKind(n,OPP[d]);
-      if(STREETS[w1].w!==STREETS[w2].w)W.errors.push(`Kachel ${t.x},${t.y} und ${n.x},${n.y}: ${STREETS[w1].n} trifft auf ${STREETS[w2].n}. Dazwischen braucht es einen Übergang (bis=…).`);}});});
+  // Verschiedene Breiten dürfen direkt aneinanderstossen: Der Übergang ist die Kachelkante.
   W.trainsRaw.forEach(r=>{const tr=buildTrain(W,r);if(tr.error)W.errors.push(`Zug ${r.name}: ${tr.error}`);else W.trains.push(tr);});
   W.blocks.forEach(b=>{const t=tileAt(W,b.x,b.y);if(!t||t.type!=="strasse"){W.errors.push(`Sperrung ${b.x},${b.y}: dort ist keine Strasse.`);return;}
     const cx=b.x*TILE+TILE/2,cy=b.y*TILE+TILE/2,h=STREETS[t.kind].w/2,ew=t.arms.includes("E")||t.arms.includes("W")&&!t.arms.includes("N");let x0=cx-20,x1=cx+20,y0=cy-h,y1=cy+h;
@@ -132,7 +131,10 @@ function parseWorld(txt){
   if(!W.errors.length){const V=W.vehicles;V.forEach((v,i)=>{const p=bodyAt(v,0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
     for(let j=i+1;j<V.length;j++)if(touch(p,bodyAt(V[j],0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
   return W;}
-function edgeKind(t,d){if(!t.to)return t.kind;const first=(t.arms.includes("W")&&t.arms.includes("E"))?"W":"N";return d===first?t.kind:t.to;}
+/* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
+function querArm(t,d){if(!t.quer)return false;const ew=t.arms.includes("W")&&t.arms.includes("E");return ew?(d==="N"||d==="S"):(d==="E"||d==="W");}
+function armKind(t,d){return querArm(t,d)?t.quer:edgeKind(t,d);}
+function edgeKind(t,d){if(querArm(t,d))return t.quer;if(!t.to)return t.kind;const first=(t.arms.includes("W")&&t.arms.includes("E"))?"W":"N";return d===first?t.kind:t.to;}
 const tileAt=(W,x,y)=>W.tiles[x+","+y];
 
 /* ---------- Wege durch die Kacheln ---------- */
@@ -177,7 +179,7 @@ function routeFrom(W,tile,entry,stops){
 /* Weg vom Ziel zum Kartenrand (ohne Wenden). null, wenn keiner da ist. */
 function fitsTile(t,e,x,veh){if(!veh)return true;
   if(OPP[e]===x){for(let u=0;u<=1;u+=.05){const w=widthAt(t,e,x,u);if(w.hl+w.hr<veh.W)return false;}return true;}
-  const w=STREETS[t.kind].w;if(w<veh.W)return false;return partsOf(veh).every(L=>L<LONG||curveFit(L,veh.W,w/2).fits);}
+  const w=Math.min(STREETS[armKind(t,e)].w,STREETS[armKind(t,x)].w);if(w<veh.W)return false;return partsOf(veh).every(L=>L<LONG||curveFit(L,veh.W,w/2).fits);}
 function exitPath(W,a,entry,veh){
   const outside=(x,y)=>x<0||y<0||x>=W.cols||y>=W.rows;
   const key=(t,e)=>t.x+","+t.y+","+e,prev={},q=[[a,entry]];prev[key(a,entry)]=null;
@@ -247,6 +249,7 @@ function limit(t){const v=STREETS[t.kind].v;return(t.arms.length===2&&OPP[t.arms
 /* halbe Breiten links und rechts der Fahrtrichtung */
 function widthAt(t,e,x,u){
   let w=STREETS[t.kind].w;
+  if(t.quer&&x){const wx=STREETS[armKind(t,x)].w,we=e?STREETS[armKind(t,e)].w:wx,q=Math.max(0,Math.min(1,(u-.3)/.4));w=we+(wx-we)*(q*q*(3-2*q));}
   if(t.to&&e){const first=edgeKind(t,e)===t.kind&&(e==="W"||e==="N");const wa=STREETS[t.kind].w,wb=STREETS[t.to].w,q=Math.max(0,Math.min(1,(u*TILE-65)/20));
     w=(e==="W"||e==="N")?wa+(wb-wa)*q:wb+(wa-wb)*q;}
   let hl=w/2,hr=w/2;
@@ -497,4 +500,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
