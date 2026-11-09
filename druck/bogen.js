@@ -6,24 +6,45 @@ import * as AU from "../src/engine/auftrag.js";
 export const WHITE = "#ffffff";
 export const ZUG = { L: 290, W: 34 };
 
-/* ---------- flache Fahrzeuge ---------- */
-function flat(s, key, x, y, col, label, o = {}) { const t = VT[key]; veh(s, key, x + t.L / 2, y + t.W / 2, 0, col, o); txt(s, x + t.L / 2, y + t.W + 4.2, label, { size: 3.4, cls: "num", fill: "#555" }); return t.L; }
+/* ---------- ohne Farbe: zum Anmalen ----------
+   Bunte Flächen werden weiss (mit Strich), bunte Schraffuren fallen weg, bunte Striche werden schwarz. Grautöne bleiben. */
+const chroma = c => { if (!c || c === "none" || c[0] !== "#") return false; let h = c.slice(1); if (h.length === 3) h = [...h].map(q => q + q).join("");
+  const v = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); return Math.max(...v) - Math.min(...v) > 8; };
+const dark = c => { if (!c || c[0] !== "#") return false; let h = c.slice(1); if (h.length === 3) h = [...h].map(q => q + q).join(""); return [0, 2, 4].every(i => parseInt(h.slice(i, i + 2), 16) < 90); };
+export function lineart(root, o = {}) {
+  [...root.querySelectorAll("*")].forEach(e => { if (e.closest("text")) return;
+    const f = e.getAttribute("fill"), st = e.getAttribute("stroke");
+    if (o.noWheels && dark(f) && (!st || st === "none")) { e.remove(); return; }
+    if (chroma(st)) { if (!f || f === "none") { e.remove(); return; } e.setAttribute("stroke", P.INK); }
+    if (chroma(f)) { e.setAttribute("fill", "#fff"); if (!st || st === "none") { e.setAttribute("stroke", P.INK); e.setAttribute("stroke-width", ".35"); } } });
+  return root; }
+/* ---------- flache Fahrzeuge: ohne Farbe, mit klarer Schnittlinie; Räder und Spiegel stehen nicht vor ---------- */
+let clipN = 0;
+function flat(s, key, x, y, col, label, o = {}) { const t = VT[key], id = "cut" + (++clipN), r = Math.min(3, t.W * .3);
+  const cp = P.el("clipPath", { id }, s); P.el("rect", { x, y, width: t.L, height: t.W, rx: r }, cp);
+  const gc = g(s, ""); gc.setAttribute("clip-path", `url(#${id})`); P.el("rect", { x, y, width: t.L, height: t.W, rx: r, fill: "#fff" }, gc);
+  lineart(veh(gc, key, x + t.L / 2, y + t.W / 2, 0, col, o), { noWheels: true });
+  P.el("rect", { x, y, width: t.L, height: t.W, rx: r, fill: "none", stroke: P.INK, "stroke-width": .9 }, s);
+  txt(s, x + t.L / 2, y + t.W + 4.2, label, { size: 3.4, cls: "num", fill: "#555" }); return t.L; }
 function row(s, items, x0, y, gap = 6) { let x = x0; items.forEach(([k, col, lab, o]) => { x += flat(s, k, x, y, col, lab, o) + gap; }); }
 /* lange Fahrzeuge in Teilen mit Zunge und Loch */
 function parts(s, key, n, x0, y, col, label, o = {}) {
   const t = key === "zug" ? ZUG : VT[key], l = t.L / n, w = t.W, gap = 16; let x = x0;
-  for (let k = n - 1; k >= 0; k--) { // von hinten nach vorne, Front rechts
+  for (let k = n - 1; k >= 0; k--) { // von hinten nach vorne, Front rechts; bricht um, wenn die Zeile voll ist
+    if (x > x0 && x + l > x0 + 182) { x = x0; y += w + 12; }
     const gg = g(s, `translate(${x + l / 2} ${y + w / 2})`); P.vehicleTop(gg, "seg", l - .5, w, col, { first: k === 0, last: k === n - 1, cab2: key === "tram" || key === "zug" });
     if (k > 0) { P.el("path", { d: `M${l / 2 - .3} ${-w * .32} A${w * .32} ${w * .32} 0 0 1 ${l / 2 - .3} ${w * .32}`, fill: "#e9e9e9", stroke: P.INK, "stroke-width": .5, transform: "translate(0 0)" }, gg);
       P.el("path", { d: `M${l / 2} ${-w * .32} a${w * .32} ${w * .32} 0 0 1 0 ${w * .64}`, fill: "#e9e9e9", stroke: P.INK, "stroke-width": .8 }, gg);
       P.el("circle", { cx: l / 2 + w * .15, cy: 0, r: 1.3, fill: "#fff", stroke: P.INK, "stroke-width": .5 }, gg); }
     if (k < n - 1) P.el("circle", { cx: -l / 2 + w * .15, cy: 0, r: 1.3, fill: "#fff", stroke: P.INK, "stroke-width": .5 }, gg);
+    lineart(gg);
     txt(s, x + l / 2, y + w + 4.2, `${label} ${n - k === n ? "vorne" : n - k === 1 ? "hinten" : "Teil " + (n - k)}`, { size: 3.2, cls: "num", fill: "#555" });
     x += l + gap; }
+  return y + w + 12;
 }
 export function bogenFlach() {
   setDoc("Bogen 3 · Fahrzeuge und Karten zum Ausschneiden");
-  let c = page("Fahrzeuge zum Ausschneiden", "1:87 wie die Spielfelder. Von oben gesehen, Front nach rechts. Entlang der dicken Linie ausschneiden. Weiss sind graue Fahrzeuge (Verkehr), die bewegt die Spielleitung.", { mass: 1 });
+  let c = page("Fahrzeuge zum Ausschneiden", "1:87 wie die Spielfelder. Von oben gesehen, Front nach rechts. Entlang der dicken Linie ausschneiden. Zum Anmalen und Anschreiben. Mit «Verkehr» beschriftete Fahrzeuge bewegt die Spielleitung.", { mass: 1 });
   { const s = svg(182, 232, "0 0 182 232");
     txt(s, 0, 6, "Autos", { size: 6, anchor: "start" }); row(s, PC.slice(0, 3).map((col, k) => ["auto", col, "Auto " + (k + 1)]), 0, 10); row(s, PC.slice(3, 6).map((col, k) => ["auto", col, "Auto " + (k + 4)]), 0, 40);
     row(s, [["auto", WHITE, "Verkehr"], ["auto", WHITE, "Verkehr"], ["auto", WHITE, "Verkehr"]], 0, 70);
@@ -32,17 +53,21 @@ export function bogenFlach() {
     txt(s, 0, 156, "Blaulicht", { size: 6, anchor: "start" }); row(s, [["polizei", WHITE, "Polizei"], ["ambulanz", WHITE, "Ambulanz"], ["polizei", WHITE, "Polizei"]], 0, 160);
     row(s, [["feuerwehr", "#e5372a", "Feuerwehr"]], 0, 194);
     fig(c, s); }
-  c = page("Busse und Lastwagen", "Liniennummer oder Ladung auf die grosse Fläche schreiben. Gelenkbus: die runde Zunge unter das vordere Teil, eine Musterklammer durch beide Löcher.", { mass: 1 });
+  c = page("Busse und Lastwagen", "Liniennummer oder Ladung auf die grosse Fläche schreiben.", { mass: 1 });
   { const s = svg(182, 232, "0 0 182 232");
     row(s, [["bus", PC[1], "Bus", { line: "13" }]], 0, 4); row(s, [["bus", PC[0], "Bus", { line: "7" }]], 0, 42);
     row(s, [["lastwagen", PC[4], "Lastwagen"]], 0, 80); row(s, [["lastwagen", WHITE, "Lastwagen (Verkehr)"]], 0, 118);
-    row(s, [["bus", WHITE, "Bus (Verkehr)"]], 0, 156); parts(s, "gelenkbus", 2, 0, 194, PC[3], "Gelenkbus");
+    row(s, [["bus", WHITE, "Bus (Verkehr)"]], 0, 156);
     fig(c, s); }
-  c = page("Tram und Zug", "Tram in 5 Teilen, Zug in 4 Teilen. Jede Zunge kommt unter das nächste Teil, Musterklammer durch beide Löcher: So knickt das Fahrzeug in der Kurve.", { mass: 1 });
+  c = page("Gelenkbus und Zug", "Gelenkbus in 2 Teilen, Zug in 4 Teilen. Jede Zunge kommt unter das nächste Teil, Musterklammer durch beide Löcher: So knickt das Fahrzeug in der Kurve.", { mass: 1 });
   { const s = svg(182, 232, "0 0 182 232");
-    parts(s, "tram", 5, 0, 6, PC[3], "Tram"); parts(s, "zug", 4, 0, 60, PC[0], "Zug"); parts(s, "tram", 5, 0, 120, PC[1], "Tram");
-    txt(s, 0, 185, "So kommen die Teile zusammen: Zunge mit Loch unter das nächste Teil schieben, bis die Löcher übereinander sind.", { size: 3.6, anchor: "start", cls: "num" });
-    txt(s, 0, 191, "Musterklammer von oben durchstecken, unten aufbiegen. Beim Tram: Teil 1 unter Teil 2, Teil 2 unter Teil 3 und so weiter.", { size: 3.6, anchor: "start", cls: "num" });
+    let y = parts(s, "gelenkbus", 2, 0, 6, PC[3], "Gelenkbus"); parts(s, "zug", 4, 0, y + 6, PC[0], "Zug");
+    fig(c, s); }
+  c = page("Tram", "Tram in 5 Teilen. Für ein zweites Tram diese Seite nochmals drucken.", { mass: 1 });
+  { const s = svg(182, 232, "0 0 182 232");
+    parts(s, "tram", 5, 0, 6, PC[3], "Tram");
+    ["So kommen die Teile zusammen: Zunge mit Loch unter das nächste Teil schieben,", "bis die Löcher übereinander sind. Musterklammer von oben durchstecken, unten aufbiegen.", "Beim Tram: Teil 1 unter Teil 2, Teil 2 unter Teil 3 und so weiter."]
+      .forEach((l, k) => txt(s, 0, 140 + k * 6, l, { size: 3.6, anchor: "start", cls: "num" }));
     fig(c, s); }
   c = page("Zeichenhilfen und Spielsachen", "Ausschneiden, am besten auf dünnen Karton kleben.", { mass: 1 });
   { const s = svg(182, 236, "0 0 182 236");
@@ -106,15 +131,17 @@ export function net(s, key, x, y, col, o = {}) {
   { const a = g(gg, `translate(${X + 1.5 * H + L} ${H + W / 2}) rotate(-90)`); end(a, W, H, col, true, key); }
   { const a = g(gg, `translate(${X + H / 2} ${H + W / 2}) rotate(90)`); end(a, W, H, col, false, key); }
   // Dach
-  { const a = g(gg, `translate(${top.x + L / 2} ${top.y + W / 2})`); if (o.seg) P.vehicleTop(a, "seg", L, W, col, o.seg); else P.vehicleTop(a, key, L, W, col, o.top || {}); }
+  const cid = "roof" + (++clipN); { const cp = P.el("clipPath", { id: cid }, gg); P.el("rect", { x: top.x, y: top.y, width: L, height: W }, cp); }
+  { const a0 = g(gg, ""); a0.setAttribute("clip-path", `url(#${cid})`); const a = g(a0, `translate(${top.x + L / 2} ${top.y + W / 2})`); if (o.seg) P.vehicleTop(a, "seg", L, W, col, o.seg); else P.vehicleTop(a, key, L, W, col, o.top || {}); }
   // Laschen an den Stirnseiten
   [[X + 2 * H + L, 1], [X, -1]].forEach(([ex, d]) => { const x0 = d > 0 ? X + H + L : X, x1 = x0 + H;
     [[H, -1], [H + W, 1]].forEach(([yy, dy]) => P.el("path", { d: `M${x0 + .8} ${yy} L${x0 + 2.4} ${yy + dy * tab} H${x1 - 2.4} L${x1 - .8} ${yy} Z`, fill: "#d9d9d9", stroke: P.INK, "stroke-width": .4 }, gg)); void ex; });
   // Zungen fürs Gelenk
   const tongue = (ex, dir) => { const r = W * .32; P.el("path", { d: `M${ex} ${H + W / 2 - r} a${r} ${r} 0 0 ${dir > 0 ? 1 : 0} 0 ${2 * r} Z`, fill: "#d9d9d9", stroke: P.INK, "stroke-width": .5 }, gg); P.el("circle", { cx: ex + dir * r * .5, cy: H + W / 2, r: 1.2, fill: "#fff", stroke: P.INK, "stroke-width": .4 }, gg); };
   if (o.tongR) tongue(X + 2 * H + L, 1); if (o.tongL) tongue(X, -1);
+  lineart(gg);
   // Kontur und Falzlinien
-  P.el("path", { d: outline, fill: "none", stroke: P.INK, "stroke-width": .7 }, gg);
+  P.el("path", { d: outline, fill: "none", stroke: P.INK, "stroke-width": .9 }, gg);
   [[X + H, H, X + H + L, H], [X + H, H + W, X + H + L, H + W], [X + H, H, X + H, H + W], [X + H + L, H, X + H + L, H + W]].forEach(([a, b, c2, d]) => P.line(gg, a, b, c2, d, { sw: .45, dash: "2.4 1.6", stroke: "#555" }));
   txt(gg, X + H + L / 2, -2, o.label || t.n, { size: 3.6, cls: "num", bold: 1 });
   return { w: X + 2 * H + L + (o.tongR ? 12 : 0), h: 2 * H + W };
