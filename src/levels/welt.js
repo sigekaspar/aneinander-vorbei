@@ -161,6 +161,46 @@ fahrzeug: Velo | Lea | Kiosk → Schulhaus | 7:41 | Will vor dem Läuten da sein
 fahrzeug: Auto | Herr Brunner | Mühle → Zuhause | 7:39 | Holt Mira zum Znüni ab.
 verkehr: Velo | 5 1 → 0 1 | 7:31
 verkehr: Auto | 0 1 → 5 1 | 7:35`,
+`name: Am Fluss
+stufe: mittel
+start: 7:30
+geschichte: Am Fluss ist viel los. Tim radelt auf dem neuen Veloweg zum Bahnhof. Mama stellt das Auto auf den Parkplatz. Papa holt Lia beim Spielplatz in der Sackgasse ab, und Oma fährt zum Spielplatz und kehrt dort im Wendeplatz um. Über den Fluss führen eine Strassenbrücke und eine Eisenbahnbrücke.
+ende: Tim ist am Bahnhof, das Auto steht auf dem Parkplatz, und alle haben im Wendeplatz umgekehrt, ohne sich zu treffen.
+hinweis: Velos fahren von selbst auf dem Veloweg. Wer beim Parkplatz ankommt, parkiert und steht nicht mehr im Weg. In der Sackgasse kehrt man im Wendeplatz um, dort hat nur ein Auto Platz.
+karte: 6 4
+kachel: 0 2 Dorfstrasse WE veloweg=S
+kachel: 1 2 Dorfstrasse WE veloweg=S
+kachel: 2 2 Brücke WE
+kachel: 3 2 Dorfstrasse WEN quer=Quartierstrasse
+kachel: 4 2 Dorfstrasse WE bahn=NS
+kachel: 5 2 Dorfstrasse WE
+kachel: 3 1 Quartierstrasse NS
+kachel: 3 0 Quartierstrasse S
+kachel: 5 1 Parkplatz
+kachel: 4 0 Gleis NS bahnhof=Seebach
+kachel: 4 1 Gleis NS
+kachel: 4 3 Gleis NS brücke
+kachel: 0 0 Wasser EW
+kachel: 1 0 Wasser EW
+kachel: 2 0 Wasser SW
+kachel: 2 1 Wasser NS
+kachel: 2 3 Wasser NE
+kachel: 3 3 Wasser EW
+kachel: 5 3 Wasser EW
+kachel: 0 1 Wald
+kachel: 1 1 Park
+kachel: 0 3 Wiese
+kachel: 5 0 Wald
+ort: Zuhause 1 2 N
+ort: Schulhaus 0 2 S
+ort: Spielplatz 3 0 E
+ort: Parkplatz 5 2 N
+ort: Bahnhof 5 2 S
+zug: S5 | 7:38 | 4 0 → 4 3 | alle 20
+fahrzeug: Velo | Tim | Schulhaus → Bahnhof | 7:46 | Will den Zug um 7:47 erwischen.
+fahrzeug: Auto | Mama | Zuhause → Parkplatz | 7:42 | Parkiert und geht zu Fuss ins Büro.
+fahrzeug: Auto | Papa | Spielplatz → Bahnhof | 7:44 | Bringt Lia vom Spielplatz zum Zug.
+fahrzeug: Auto | Oma | Bahnhof → Spielplatz | 7:48 | Bringt Lia den vergessenen Sonnenhut.`,
 `name: Stadt: Erster Schultag
 stufe: mittel
 start: 7:30
