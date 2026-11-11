@@ -109,7 +109,8 @@ def t_mode(dev, pg, base, mode, touch):
     opts = pg.eval_on_selector_all("#lvsel option", "e=>e.map(o=>o.value)"); bad = []
     for v in opts:
         pg.select_option("#lvsel", v); pg.wait_for_timeout(250)
-        ok = pg.eval_on_selector_all("#map *", "e=>e.length") > 30 and pg.eval_on_selector_all(".card", "e=>e.length") > 0 and pg.eval_on_selector_all(".dchip", "e=>e.length") > 0
+        eigen = "✎" in sel_label(pg)  # eigene Welt startet leer
+        ok = pg.eval_on_selector_all("#map *", "e=>e.length") > (5 if eigen else 30) and (eigen or (pg.eval_on_selector_all(".card", "e=>e.length") > 0 and pg.eval_on_selector_all(".dchip", "e=>e.length") > 0))
         if not ok or E: bad.append((v, sel_label(pg), E[-1:] if E else ""))
     check(dev, A, f"alle {len(opts)} Levels laden (Karte, Personen, Steuerleiste)", not bad, bad[:4])
     pg.select_option("#lvsel", opts[0]); pg.wait_for_timeout(300)
@@ -172,12 +173,17 @@ def t_mode(dev, pg, base, mode, touch):
     pg.set_input_files("#extra input[type=file]", path); pg.wait_for_timeout(600); check(dev, A, "Laden aus Datei", "geladen" in pg.text_content("#msg").lower(), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
+def stufe(pg, n, touch):
+    if pg.query_selector(f'#mapbau [data-st="{n}"]'): tap_el(pg, f'#mapbau [data-st="{n}"]', touch); pg.wait_for_timeout(150)
+
 def t_editor_strasse(dev, pg, base, touch):
     A = "Editor Strasse"; E = errs_of(pg); pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000)
     tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
-    check(dev, A, "«✎ Bauen» öffnet die Bauleiste und macht eine eigene Kopie", pg.is_visible("#mapbau") and "✎" in sel_label(pg), sel_label(pg))
+    check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Strasse", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "fahrzeug"), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-strasse.png"))
+    pg.click("text=als Vorlage kopieren"); pg.wait_for_timeout(300); check(dev, A, "Vorlage kopieren", len(lines(pg, "fahrzeug")) > 0)
+    stufe(pg, 2, touch)
     L = pg.evaluate("(()=>{const s=document.getElementById('map').viewBox.baseVal;return [s.x,s.w=s.width]})()")
     tap_el(pg, '#mapbau [data-b="ausweich"]', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
     check(dev, A, "Ausweichstelle setzen", len(lines(pg, "ausweichstelle")) == n + 1, pg.text_content("#msg")[:80])
@@ -186,19 +192,19 @@ def t_editor_strasse(dev, pg, base, touch):
     for k, key, x, y in [("insel", "insel", 640, 0), ("einengung", "einengung", 300, 20), ("unfall", "sperrung", 700, -10), ("busspur", "busspur", 400, 20), ("sichtwand", "sichtwand", 450, 0)]:
         pg.select_option("#mbKind", k); n = len(lines(pg, key)); svg_tap(pg, x, y, touch)
         check(dev, A, f"Hindernis «{k}» setzen", len(lines(pg, key)) > n or (key == "sichtwand" and lines(pg, key)), pg.text_content("#msg")[:80])
-    tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "velo"); n = len(lines(pg, "fahrzeug")); svg_tap(pg, 260, -14, touch)
+    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "velo"); n = len(lines(pg, "fahrzeug")); svg_tap(pg, 260, -14, touch)
     check(dev, A, "Fahrzeug setzen", len(lines(pg, "fahrzeug")) == n + 1, pg.text_content("#msg")[:80])
-    tap_el(pg, '#mapbau [data-b="strasse"]', touch); pg.select_option("#mbKind", "quartierstrasse"); svg_tap(pg, 80, 0, touch)
+    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="strasse"]', touch); pg.select_option("#mbKind", "quartierstrasse"); svg_tap(pg, 80, 0, touch)
     check(dev, A, "Strassenart ändern", lines(pg, "strasse")[0].startswith("strasse: Quartierstrasse"), lines(pg, "strasse")[:1])
     tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 120, 0, touch)
     check(dev, A, "Strassenstück antippen öffnet Menü", pg.is_visible(".baupop"))
     if pg.is_visible(".baupop"): n = len(lines(pg, "strasse")); pg.click('.baupop [data-a="add"]'); pg.wait_for_timeout(300); check(dev, A, "Strasse anhängen", len(lines(pg, "strasse")) == n + 1)
-    x0 = int(lines(pg, "insel")[-1].split()[1]); svg_client(pg, x0 + 60, 0); pg.wait_for_timeout(80); X, Y = svg_pos(pg, x0, 0); X2, _ = svg_pos(pg, x0 + 120, 0)
+    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); x0 = int(lines(pg, "insel")[-1].split()[1]); svg_client(pg, x0 + 60, 0); pg.wait_for_timeout(80); X, Y = svg_pos(pg, x0, 0); X2, _ = svg_pos(pg, x0 + 120, 0)
     drag(pg, pg.context.new_cdp_session(pg), [(X, Y), (X2, Y)], touch)
     check(dev, A, "Insel ziehen", int(lines(pg, "insel")[-1].split()[1]) != x0, f"{x0} → {lines(pg, 'insel')[-1]}")
     tap_el(pg, '#mapbau [data-b="erase"]', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
     check(dev, A, "Radieren", len(lines(pg, "ausweichstelle")) == n - 1)
-    tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
+    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
     check(dev, A, "Zeichnung einscannen: Vorschau", pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')"))
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-scan.png")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
     svg_tap(pg, 350, -95, touch); check(dev, A, "Zeichnung auf die Karte setzen", lines(pg, "bild:") and pg.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
@@ -208,35 +214,34 @@ def t_editor_strasse(dev, pg, base, touch):
     lab = sel_label(pg); pg.reload(); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
     t = text(pg).replace("name: ", "name: Test ", 1); pg.evaluate("document.getElementById('lvtext').closest('details').open=true;document.getElementById('bau').open=true"); pg.fill("#lvtext", t); pg.click("#edtry"); pg.wait_for_timeout(300); check(dev, A, "Text bearbeiten und übernehmen", "Test" in pg.text_content("#lvname"))
-    tap_el(pg, "text=+ Neues Level", touch); pg.wait_for_timeout(400); check(dev, A, "+ Neues Level", "✎" in sel_label(pg))
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
     pg.select_option("#lvsel", pg.eval_on_selector("#lvsel", "e=>[...e.options].find(o=>o.textContent.includes('Die Kreuzung')).value")); pg.wait_for_timeout(800)  # 5 × 5 Kacheln
     tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
-    check(dev, A, "«✎ Bauen» öffnet die Bauleiste und macht eine eigene Kopie", pg.is_visible("#mapbau") and "✎" in sel_label(pg), sel_label(pg))
+    check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Welt", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "kachel: "), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-welt.png"))
+    pg.click("text=als Vorlage kopieren"); pg.wait_for_timeout(300); check(dev, A, "Vorlage kopieren", len(lines(pg, "kachel: ")) > 5)
     T = 150; cdp = pg.context.new_cdp_session(pg)
     tap_el(pg, '#mapbau [data-b="road"]', touch)
     svg_client(pg, 2.5 * T, 3.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 3.5 * T) for k in range(1, 5)]
     drag(pg, cdp, pts, touch); row = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
     check(dev, A, "Strasse über Kacheln malen", len(row) >= 4, row)
     tap_el(pg, '#mapbau [data-b="wasser"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Wasser malen", any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
-    tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 1.5 * T, 3.85 * T, touch)
+    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 1.5 * T, 3.85 * T, touch)
     check(dev, A, "Ort: Auswahl erscheint", pg.is_visible(".baupop"))
     if pg.is_visible(".baupop"): pg.click(".baupop [data-o]"); pg.wait_for_timeout(300)
     check(dev, A, "Ort setzen", any(l.startswith("ort:") and " 1 3 " in l for l in lines(pg, "ort:")), lines(pg, "ort:"))
-    tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
+    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
     svg_tap(pg, 3.6 * T, 1.4 * T, touch); check(dev, A, "Zeichnung setzen", len(lines(pg, "bild:")) == 1)
     svg_client(pg, 3.8 * T, 1.2 * T); pg.wait_for_timeout(80); X, Y = svg_pos(pg, 3.6 * T, 1.4 * T); X2, Y2 = svg_pos(pg, 4.0 * T, 1.0 * T)
     drag(pg, cdp, [(X, Y), (X2, Y2)], touch); check(dev, A, "Zeichnung ziehen", lines(pg, "bild:") and lines(pg, "bild:")[0].split()[2] != "3.6", lines(pg, "bild:"))
     tap_el(pg, '#mapbau [data-b="erase"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Radieren", not any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
-    tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
+    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
     check(dev, A, "Antippen öffnet die Kachel im Baukasten", pg.eval_on_selector("#ed", "e=>e.open") and len(pg.text_content("#bInsp")) > 20)
     tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200)
-    tap_el(pg, "text=⚄ Zufallswelt", touch); pg.wait_for_timeout(3000); check(dev, A, "⚄ Zufallswelt", "Zufall" in pg.text_content("#msg") or "✎" in sel_label(pg), pg.text_content("#msg")[:60])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
 def t_net(b, base, mode):
@@ -287,21 +292,22 @@ def t_bau_group(b, base, mode):
     if mode == "strasse":
         Lh = h.evaluate("document.getElementById('map').viewBox.baseVal.width") - 28
         p0, p1 = ms[0][0], ms[1][0]
+        for q in (p0, p1): stufe(q, 2, True)
         p0.tap('#mapbau [data-b="ausweich"]'); svg_tap(p0, Lh * .2, 15, True); p0.wait_for_timeout(1200)
         p1.tap('#mapbau [data-b="hindernis"]'); p1.select_option("#mbKind", "insel"); svg_tap(p1, Lh * .75, 0, True); p1.wait_for_timeout(1200)
         check(dev, A, "Gruppe A baut in Teil A, Spielleitung sieht es", len(lines(h, "ausweichstelle")) >= 1)
         check(dev, A, "Gruppe B baut in Teil B, Gruppe A sieht es", len(lines(p0, "insel")) >= 1)
         svg_tap(p1, Lh * .2, 0, True); check(dev, A, "Gruppe B kann nicht in Teil A bauen", "andere Gruppe" in p1.text_content("#msg"))
     else:
-        T = 150; p0, p1 = ms[0][0], ms[1][0]
-        for p, xs, row in [(p0, [0, 1], 0), (p1, [3, 4], 4)]:
-            p.tap('#mapbau [data-b="road"]'); svg_client(p, (xs[0] + 1) * T, (row + .5) * T); p.wait_for_timeout(80); pts = [svg_pos(p, (x + .5) * T, (row + .5) * T) for x in xs]
-            drag(p, p.context.new_cdp_session(p), pts, True); p.wait_for_timeout(1200)
+        T = 150; p0, p1 = ms[0][0], ms[1][0]; C, Rr = map(int, lines(h, "karte:")[0].split()[1:3])
+        p0.tap('#mapbau [data-b="road"]'); svg_client(p0, T, .5 * T); p0.wait_for_timeout(80); pts = [svg_pos(p0, (x + .5) * T, .5 * T) for x in [0, 1]]
+        drag(p0, p0.context.new_cdp_session(p0), pts, True); p0.wait_for_timeout(1200)
+        p1.tap('#mapbau [data-b="wald"]'); svg_tap(p1, (C - .5) * T, (Rr - .5) * T, True); p1.wait_for_timeout(1200)
         rows = lambda pg, r: [l for l in lines(pg, "kachel: ") if l.split()[2] == str(r)]
         check(dev, A, "Gruppe A baut in Teil A, Spielleitung sieht es", len(rows(h, 0)) >= 2, rows(h, 0))
-        check(dev, A, "Gruppe B baut in Teil B, Gruppe A sieht es", len(rows(p0, 4)) >= 2, rows(p0, 4))
+        check(dev, A, "Gruppe B baut in Teil B, Gruppe A sieht es", f"kachel: {C - 1} {Rr - 1} Wald" in lines(p0, "kachel: "), [C, Rr, rows(p0, Rr - 1), rows(p1, Rr - 1), p1.text_content("#msg")[:90]])
         svg_tap(p1, .5 * T, 1.5 * T, True); check(dev, A, "Gruppe B kann nicht in Teil A bauen", "andere Gruppe" in p1.text_content("#msg"))
-    p = ms[0][0]; p.tap('#mapbau [data-b="bild"]'); p.tap("#mbScan"); p.set_input_files(".scan input[data-f]:not([capture])", DRAW); p.wait_for_timeout(1500); p.tap(".scan [data-ok]"); p.wait_for_timeout(300)
+    p = ms[0][0]; stufe(p, 1, True); p.tap('#mapbau [data-b="bild"]'); p.tap("#mbScan"); p.set_input_files(".scan input[data-f]:not([capture])", DRAW); p.wait_for_timeout(1500); p.tap(".scan [data-ok]"); p.wait_for_timeout(300)
     if mode == "strasse": svg_tap(p, h.evaluate("document.getElementById('map').viewBox.baseVal.width") * .15, -95, True)
     else: svg_tap(p, .5 * 150, 1.5 * 150, True)
     p.wait_for_timeout(2000)

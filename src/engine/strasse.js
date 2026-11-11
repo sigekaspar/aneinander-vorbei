@@ -81,7 +81,6 @@ function parseLevel(txt){
   });
   L.length=x;
   if(!L.sections.length)L.errors.push("Es braucht mindestens eine Strasse.");
-  if(!L.vehicles.length)L.errors.push("Es braucht mindestens ein Fahrzeug.");
   const persons=[];
   L.vehicles.forEach((v,i)=>{
     v.id=i; v.W=v.t.W; v.L=v.t.L;

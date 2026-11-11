@@ -178,10 +178,5 @@ fahrzeug: Velo | Tim | Mühle → Schulhaus | rechts | 650 | 7:58 | Will vor dem
 fahrzeug: Töff | Luca | Bäckerei → Dorfplatz | links | 1120 | 7:52 | Bringt frische Brötchen.`];
 const CUSTOM_TEMPLATE=`name: Mein Level
 start: 7:30
-geschichte: Hier baut ihr eure eigene Geschichte. Wer will wohin, und warum?
-strasse: Dorfstrasse 300
-strasse: Gasse 240
-strasse: Dorfstrasse 300
-fahrzeug: Auto | Person A | Zuhause → Lädeli | rechts | 70 | 7:45 | 
-fahrzeug: Auto | Person B | Schulhaus → Bahnhof | links | 770 | 7:45 | `;
+strasse: Dorfstrasse 900`;
 export {LEVELS,CUSTOM_TEMPLATE};

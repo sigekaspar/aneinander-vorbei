@@ -23,16 +23,21 @@ export function attachWeltBau(B, OPTS) {
   document.body.classList.toggle("bau-member", !!member);
 
   /* ---------- Bauleiste ---------- */
-  const BR = [["select", "Antippen"], ["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["parkplatz", "Parkplatz"], ["ort", "Ort"], ["bild", "Zeichnung"], ["erase", "Radieren"]];
-  const HINT = { select: "Kachel antippen: im Baukasten genau einstellen (Vortritt, Stopp, Haltestelle …). Zeichnungen ziehen oder antippen.", road: "Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.",
+  /* Pinsel je Stufe: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten */
+  const BRS = { 1: [["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["parkplatz", "Parkplatz"], ["bild", "Zeichnung"], ["erase", "Radieren"]],
+    2: [["select", "Antippen"], ["kind", "Strassenart malen"]], 3: [["ort", "Ort"], ["select", "Antippen (Haltestelle)"]], 4: [["select", "Antippen"]] };
+  const BR = () => BRS[B.step ? B.step() : 1] || BRS[1];
+  const fixBrush = () => { const l = BR(); if (!l.some(([k]) => k === brush)) brush = l[0][0]; };
+  const HINT = { select: "Kachel auf der Karte antippen. Die Einstellungen erscheinen gleich unter der Karte.", road: "Über die Kacheln streichen, wo Strassen sein sollen. Kurven und Kreuzungen entstehen von selbst. Die Strassenart wählst du in Stufe 2.", kind: "Art wählen, dann über Strassen streichen.",
     gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
-  const bar = bauBar({ brushes: BR, kinds: { road: B.streets() }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
+  const bar = bauBar({ brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v) {
-    if (v && !B.isCustom(B.lvl())) { B.copy(); B.say("Die eingebaute Welt bleibt, wie sie ist. Du baust an einer eigenen Kopie.", "good"); }
+    if (v && !B.isCustom(B.lvl())) { const from = B.lvl(); B.newEmpty(); if (B.setStep) B.setStep(1);
+      B.say("Du beginnst mit einer leeren Welt. Stufe 1: Male zuerst die Strassen und die Landschaft.", "good", [["Lieber die gezeigte Welt als Vorlage kopieren", () => { B.load(from); B.copy(); B.say("Du baust an einer Kopie. Die eingebaute Welt bleibt, wie sie ist.", "good"); }]]); }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; B.setPressed(on); if (on) bar.draw(); else closePop(); overlay(); }
 
   /* ---------- Überlagerung ---------- */
@@ -71,8 +76,9 @@ export function attachWeltBau(B, OPTS) {
   function move(e) { if (!painting) return; const p = pt(e), x = Math.floor(p.x), y = Math.floor(p.y), M = B.M(); if (x < 0 || y < 0 || x >= M.cols || y >= M.rows || !mayEdit(x, y)) return; paintAt(x, y); }
   function paintAt(x, y) { const k = x + "," + y; if (k === lastTile) return; lastTile = k; B.paintCell(x, y); painted = true;
     if (gO) el("rect", { x: x * B.T + 3, y: y * B.T + 3, width: B.T - 6, height: B.T - 6, fill: "rgba(255,210,58,.45)", stroke: "#1d1d1d", "stroke-width": 1.5, "pointer-events": "none" }, gO); }
-  document.addEventListener("pointerup", () => { if (painting) { painting = false; if (painted) B.commit(true); }
-    if (dragPic) { const d = dragPic; dragPic = null; if (d.moved) B.commit(true); else picMenu(d.i, d.e); } if (NET) NET.flushPending(); }, true);
+  const endStroke = () => { if (painting) { painting = false; if (painted) B.commit(true); }
+    if (dragPic) { const d = dragPic; dragPic = null; if (d.moved) B.commit(true); else picMenu(d.i, d.e); } if (NET) NET.flushPending(); };
+  ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach(ev => document.addEventListener(ev, endStroke, true));
   document.addEventListener("pointermove", e => { if (!dragPic) return; const p = pt(e), M = B.M(), q = M.pics[dragPic.i]; if (!q) return;
     const nx = Math.max(0, Math.min(M.cols, Math.round((p.x - dragPic.dx) * 20) / 20)), ny = Math.max(0, Math.min(M.rows, Math.round((p.y - dragPic.dy) * 20) / 20));
     if (!mayEdit(Math.floor(nx), Math.floor(ny))) return;
@@ -109,6 +115,9 @@ export function attachWeltBau(B, OPTS) {
     const pa = (A.pics || []).map(picKey), pz = (Z.pics || []).map(picKey);
     (Z.pics || []).forEach((q, i) => { if (!pa.includes(pz[i])) { P.picsAdd.push(q); n++; if (Z.bilder[q.id] && !(A.bilder || {})[q.id]) P.bilder[q.id] = Z.bilder[q.id]; } });
     pa.forEach(k => { if (!pz.includes(k)) { P.picsDel.push(k); n++; } });
+    /* Fahrzeuge: Mitbauende dürfen hinzufügen, ändern und löschen */
+    const va = (A.vehicles || []).map(v => JSON.stringify(v)), vz = (Z.vehicles || []).map(v => JSON.stringify(v));
+    P.vehAdd = vz.filter(k => !va.includes(k)); P.vehDel = va.filter(k => !vz.includes(k)); n += P.vehAdd.length + P.vehDel.length;
     return n ? P : null; }
   function applyPatch(m, p) { const M = B.M(); if (!M) return false;
     const ok = (x, y) => x >= 0 && y >= 0 && x < M.cols && y < M.rows && (p < 0 || inPart(x, y, p, M)), touched = [];
@@ -118,10 +127,14 @@ export function attachWeltBau(B, OPTS) {
     M.bilder = M.bilder || {}; Object.assign(M.bilder, m.bilder || {}); M.pics = M.pics || [];
     (m.picsDel || []).forEach(k => { const i = M.pics.findIndex(q => picKey(q) === k); if (i >= 0 && ok(Math.floor(M.pics[i].x), Math.floor(M.pics[i].y))) M.pics.splice(i, 1); });
     (m.picsAdd || []).forEach(q => { if (ok(Math.floor(q.x), Math.floor(q.y)) && M.bilder[q.id]) M.pics.push(q); });
+    M.vehicles = M.vehicles || [];
+    (m.vehDel || []).forEach(k => { const i = M.vehicles.findIndex(v => JSON.stringify(v) === k); if (i >= 0) M.vehicles.splice(i, 1); });
+    (m.vehAdd || []).forEach(k => { try { const v = JSON.parse(k); if (v && v.key) M.vehicles.push(v); } catch (e) { /* kaputt */ } });
     touched.forEach(([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => B.fixAround(x + a, y + b)));
     B.commit(true); return true; }
 
   return {
+    stepChanged() { brush = BR()[0][0]; store.set("bauw-brush", brush); if (on) bar.draw(); overlay(); },
     afterMap() { overlay(); },
     onSetText(i, t) { if (NET && i === B.lvl()) NET.changed(t); },
     toggle() { setOn(!on); }, isOn: () => on,

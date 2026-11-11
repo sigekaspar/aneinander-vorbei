@@ -159,7 +159,7 @@ body.bauen #map .pichit{cursor:grab;touch-action:none}
 .scanprev{display:grid;gap:8px}.scanprev[hidden]{display:none}
 .scan input[type=range]{width:100%}
 body.bau-member #levels,body.bau-member #ed .flevel,body.bau-member #ed .bauhead #newLvl,body.bau-member #ed .bauhead #delLvl,body.bau-member #ed .bauhead #randWorld,
-body.bau-member #ed .frow:has(#bColsM),body.bau-member #ed #bVehPal,body.bau-member #ed #bVehs,body.bau-member #ed #addLine,body.bau-member #ed #bLines,body.bau-member #ed #addTrain,body.bau-member #ed #bTrains{display:none!important}
+body.bau-member #ed .frow:has(#bColsM),body.bau-member #ed #addLine,body.bau-member #ed #bLines,body.bau-member #ed #addTrain,body.bau-member #ed #bTrains{display:none!important}
 @media (max-width:600px){.mapbau{padding:5px 6px;gap:4px}.mapbau .seg button{min-height:34px;padding:0 7px;font-size:15px}.mapbau .mbhint{display:none}.mapbau select{font-size:14px}}
 /* Kopfzeile: Klappmenü und Knöpfe passen auf jedes Gerät */
 .bar .levels{flex-wrap:wrap;overflow:visible}

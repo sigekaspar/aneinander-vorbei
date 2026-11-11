@@ -124,13 +124,15 @@ export function bauBar(cfg) {
   $("mapbox").parentNode.insertBefore(bar, $("mapbox"));
   function draw() {
     const b = cfg.brush(), kinds = cfg.kinds[b], lib = cfg.lib(), cur = cfg.cur();
-    bar.innerHTML = `<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${cfg.brushes.map(([k, t]) => `<button type="button" data-b="${k}" aria-pressed="${b === k}">${t}</button>`).join("")}</span>
+    const BR = typeof cfg.brushes === "function" ? cfg.brushes() : cfg.brushes, ST = cfg.steps ? cfg.steps() : null;
+    bar.innerHTML = `${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}"><b>${n}</b> ${l}</button>`).join("")}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(([k, t]) => `<button type="button" data-b="${k}" aria-pressed="${b === k}">${t}</button>`).join("")}</span>
       ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
       <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button><button type="button" class="small" id="mbDone">Fertig</button></div>
       ${b === "bild" ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Zeichnung einscannen</button>
         <span class="piclib">${Object.entries(lib).map(([id, u]) => `<button type="button" class="pic" data-pic="${id}" aria-pressed="${cur === id}"><img src="${u}" alt=""></button>`).join("")}</span></div>` : ""}
       <p class="meta mbhint">${cfg.hint(b) || ""}</p>`;
     bar.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { cfg.setBrush(x.dataset.b); draw(); });
+    bar.querySelectorAll("[data-st]").forEach(x => x.onclick = () => { cfg.setStep(+x.dataset.st); draw(); });
     const k = $("mbKind"); if (k) k.onchange = e => cfg.setKind(b, e.target.value);
     $("mbUndo").onclick = () => { const u = $("undoB"); if (u && !u.disabled) u.click(); };
     $("mbDone").onclick = () => cfg.done(); $("mbPanel").onclick = () => cfg.panel();

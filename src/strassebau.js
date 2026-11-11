@@ -6,7 +6,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
 export const PIC = 90;
 export const drawPics = (svg, L, before) => drawPicsG(svg, L.pics, L.bilder, 1, PIC, before);
-const LISTS = ["bays", "stops", "islands", "narrows", "tunnels", "blocks", "buses", "deliveries", "pics"];
+const LISTS = ["bays", "stops", "islands", "narrows", "tunnels", "blocks", "buses", "deliveries", "pics", "vehicles"];
 const NAME = { bays: "Ausweichstelle", stops: "Haltestelle", islands: "Verkehrsinsel", narrows: "Einengung", tunnels: "Tunnel", blocks: "Sperrung", buses: "Busspur", deliveries: "Lieferung", pics: "Zeichnung", wall: "Sichtwand", vehicles: "Fahrzeug" };
 const HIN = [["insel", "Verkehrsinsel"], ["einengung", "Einengung"], ["unfall", "Unfall"], ["baustelle", "Baustelle"], ["tunnel", "Tunnel"], ["busspur", "Busspur"], ["lieferung", "Pizza-Lieferung"], ["sichtwand", "Sichtwand"]];
 const cx = o => o.x != null ? o.x : (o.x0 + o.x1) / 2;
@@ -26,17 +26,23 @@ export function attachStrasseBau(B, OPTS) {
   document.body.classList.toggle("bau-member", !!member);
 
   /* ---------- Bauleiste ---------- */
-  const BR = () => [["select", "Antippen"], ...(member ? [] : [["strasse", "Strasse"]]), ["ausweich", "Ausweichstelle"], ["halt", "Haltestelle"], ["hindernis", "Hindernis"], ...(member ? [] : [["fahrzeug", "Fahrzeug"]]), ["bild", "Zeichnung"], ["erase", "Radieren"]];
+  /* Bauen in vier Stufen: 1 Strasse, 2 Ausbau, 3 Fahrzeuge, 4 Zeiten. Mitbauende dürfen auch Fahrzeuge setzen und löschen. */
+  const STEPS = [["1", "Strasse"], ["2", "Ausbau"], ["3", "Fahrzeuge"], ["4", "Zeiten"]];
+  let step = +(store.get("baus-step", "1")) || 1;
+  const BRS = { 1: [...(member ? [] : [["strasse", "Strasse"], ["select", "Antippen (teilen, anhängen)"]]), ["bild", "Zeichnung"], ["erase", "Radieren"]], 2: [["ausweich", "Ausweichstelle"], ["halt", "Haltestelle"], ["hindernis", "Hindernis"], ["select", "Antippen"], ["erase", "Radieren"]],
+    3: [["fahrzeug", "Fahrzeug"], ["select", "Antippen"], ["erase", "Radieren"]], 4: [["select", "Antippen"]] };
+  const BR = () => { const l = BRS[step]; if (!l.length) return BRS[2]; if (!l.some(([k]) => k === brush)) brush = l[0][0]; return l; };
   const HINT = { select: "Etwas antippen zum Einstellen, oder nach links und rechts ziehen. Auf die Strasse tippen: Strassenstück ändern, teilen, anhängen.", strasse: "Auf ein Strassenstück tippen: es wird zu dieser Strassenart.",
     ausweich: "Auf die Strasse tippen, oben oder unten: dort entsteht eine Ausweichstelle.", halt: "Auf die Strasse tippen: dort hält der Bus.", hindernis: "Art wählen, dann auf die Strasse tippen (oben oder unten).",
     fahrzeug: "Art wählen, dann auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Antippen, was weg soll." };
-  const bar = bauBar({ get brushes() { return BR(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
+  const bar = bauBar({ get brushes() { return BR(); }, steps: () => STEPS, step: () => step, setStep: n => { step = n; store.set("baus-step", String(n)); brush = (BRS[n][0] || BRS[2][0])[0]; closePop(); overlay(); if (n === 4) B.openPanel(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
     brush: () => brush, kind: b => kinds[b], setBrush: b => { brush = b; store.set("baus-brush", b); closePop(); overlay(); }, setKind: (b, k) => { kinds[b] = k; store.set({ strasse: "baus-street", hindernis: "baus-hin", fahrzeug: "baus-veh" }[b], k); },
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v) {
-    if (v && !B.isCustom(B.lvl())) { B.copy(); B.say("Das eingebaute Level bleibt, wie es ist. Du baust an einer eigenen Kopie.", "good"); }
+    if (v && !B.isCustom(B.lvl())) { const from = B.lvl(); B.newEmpty(); step = 1; store.set("baus-step", "1");
+      B.say("Du beginnst mit einer leeren Strasse. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.", "good", [["Lieber das gezeigte Level als Vorlage kopieren", () => { B.load(from); B.copy(); B.say("Du baust an einer Kopie. Das eingebaute Level bleibt, wie es ist.", "good"); }]]); }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; if (on) bar.draw(); else closePop(); overlay(); }
 
   /* ---------- Geometrie ---------- */
@@ -89,8 +95,8 @@ export function attachStrasseBau(B, OPTS) {
     const p = pt(e), M = B.M(); if (!M) return; const x = Math.max(0, Math.min(len(), p.x)), side = p.y < 0 ? -1 : 1;
     if (!mayEdit(x)) { otherPart(); return; }
     e.preventDefault(); closePop(); const it = hitAt(p);
-    if (brush === "erase") { if (!it || (it.list === "vehicles" && member)) return; const before = snap(); if (it.list === "wall") M.wall = null; else M[it.list].splice(it.i, 1); tryCommit(before, NAME[it.list]); return; }
-    if (brush === "select") { if (it) { if ((it.list === "vehicles") && member) return; drag = { it, x0: p.x, moved: false, before: snap(), e: { clientX: e.clientX, clientY: e.clientY }, orig: JSON.stringify(objOf(it)) }; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} return; }
+    if (brush === "erase") { if (!it) return; const before = snap(); if (it.list === "wall") M.wall = null; else M[it.list].splice(it.i, 1); tryCommit(before, NAME[it.list]); return; }
+    if (brush === "select") { if (it) { drag = { it, x0: p.x, moved: false, before: snap(), e: { clientX: e.clientX, clientY: e.clientY }, orig: JSON.stringify(objOf(it)) }; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} return; }
       if (p.y >= topE(x) - 4 && p.y <= botE(x) + 4 && !member) sectionMenu(sectionAt(x), e); return; }
     const before = snap(), c = r10(x);
     if (brush === "strasse") { const s = sectionAt(x); M.sections[s.i].key = kinds.strasse; tryCommit(before, "Diese Strasse"); return; }
@@ -120,8 +126,9 @@ export function attachStrasseBau(B, OPTS) {
     if (o.x0 != null) { const w = O.x1 - O.x0, a = Math.max(0, Math.min(l - w, O.x0 + dx)); o.x0 = a; o.x1 = a + w; }
     if (drag.it.list === "pics") o.y = Math.round(O.y + (p.y - (drag.y0 == null ? p.y : drag.y0)));
     B.quickMap(); }, true);
-  document.addEventListener("pointerup", () => { if (!drag) return; const d = drag; drag = null;
-    if (d.moved) tryCommit(d.before, NAME[d.it.list]); else itemMenu(d.it, d.e); if (NET) NET.flushPending(); }, true);
+  const endDrag = () => { if (!drag) return; const d = drag; drag = null;
+    if (d.moved) tryCommit(d.before, NAME[d.it.list]); else itemMenu(d.it, d.e); if (NET) NET.flushPending(); };
+  ["pointerup", "pointercancel", "touchend"].forEach(ev => document.addEventListener(ev, endDrag, true));
   /* Menüs */
   function itemMenu(it, e) { const M = B.M(), o = objOf(it); if (!o) return; const nm = NAME[it.list], before = snap();
     const sideBtns = o.side !== undefined ? `<span class="seg"><button type="button" data-s="-1" aria-pressed="${o.side < 0}">oben</button><button type="button" data-s="1" aria-pressed="${o.side > 0}">unten</button>${it.list === "blocks" ? `<button type="button" data-s="0" aria-pressed="${o.side === 0}">ganz</button>` : ""}</span>` : "";

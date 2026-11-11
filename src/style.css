@@ -113,3 +113,15 @@ body.net-host.running #levels{display:none}
 
 .aupick{margin:6px 0 10px;padding:6px 10px;border:1.3px dashed var(--line,#bbb);border-radius:10px}.aupick summary{font-size:18px;cursor:pointer}.aurow{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}.aujobs{list-style:none;padding:0;margin:4px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:2px 14px;font-size:14.5px}
 .aupick label{display:inline-flex;gap:6px;align-items:center}.aupick input[type=checkbox]{display:inline-block;width:18px;height:18px;margin:0}
+
+/* Bau-Editor in Stufen */
+.bausteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.bausteps button{display:inline-flex;gap:6px;align-items:center;padding:6px 12px}
+.bausteps button b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.3px solid currentColor;font-size:13px}
+.bausteps button[aria-selected="true"]{background:#ffd23a;border-color:#1d1d1d}
+#edbox section[data-st]{display:none}
+#edbox[data-step="1"] [data-st~="1"],#edbox[data-step="2"] [data-st~="2"],#edbox[data-step="3"] [data-st~="3"],#edbox[data-step="4"] [data-st~="4"]{display:block}
+#edbox .insp[data-st]{display:none}
+#edbox[data-step="2"] .insp,#edbox[data-step="3"] .insp,#edbox[data-step="4"] .insp{display:block}
+.mbsteps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.mbsteps button{padding:3px 10px;font-size:14px}.mbsteps button[aria-pressed="true"]{background:#ffd23a}
+#edbox #newLvl,#edbox #randWorld{display:none}

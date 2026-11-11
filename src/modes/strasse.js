@@ -331,7 +331,7 @@ export function start(root, OPTS) {
 function showErrors(errs){[$("ederr"),$("bauerr")].forEach(e=>{e.innerHTML="";errs.forEach(t=>{const li=document.createElement("li");li.textContent=t;e.appendChild(li);});e.hidden=!errs.length;});}
 let tmr=null;
 let pendingRun=null;
-function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=E.toText(M);if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
+function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=E.toText(M);if(!isCustom(lvl)){customs.push(t);saveCustoms();lvl=NB+customs.length-1;nav();}if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
     setText(lvl,t);$("lvtext").value=t;const nb=document.querySelector(`#levels button[data-i="${lvl}"]`);if(nb)nb.innerHTML=`<span class="n">✎</span>${esc(M.name)}`;if(!load(lvl,true))showErrors(E.parseLevel(t).errors);if(rebuild)buildBuilder();updUndo();};
   pendingRun=run;
   if(now||rebuild)run();else tmr=setTimeout(run,350);}
@@ -497,7 +497,7 @@ $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.datas
     quickMap: () => { if (qmT) return; qmT = requestAnimationFrame(() => { qmT = 0; const P = E.parseLevel(E.toText(M)); if (P.errors.length) return; L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0); arrivedAt = L.vehicles.map(() => null); buildMap(); draw(performance.now()); }); },
     openPanel: () => { $("bau").open = true; $("bau").scrollIntoView({ behavior: "smooth" }); },
     vehPanel: i => { $("bau").open = true; const v = $("vm" + i); if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60); },
-    say: (t, k) => say(t, k) }, OPTS);
+    newEmpty: () => $("newLvl").click(), say: (t, k, b) => say(t, k, b) }, OPTS);
   BAU.start();
   NET.boot(); requestAnimationFrame(loop);
   return { load };

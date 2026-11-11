@@ -733,18 +733,5 @@ verkehr: Töff | Fabrik → Mühle | 7:45
 verkehr: Auto | Kirche → Werkhof | 7:50`];
 const CUSTOM_TEMPLATE=`name: Meine Welt
 start: 7:30
-geschichte: Hier baut ihr eure eigene Welt. Wer will wohin, und warum?
-karte: 4 3
-kachel: 0 1 Dorfstrasse WE
-kachel: 1 1 Dorfstrasse NESW
-kachel: 2 1 Dorfstrasse WE
-kachel: 3 1 Dorfstrasse WE
-kachel: 1 0 Dorfstrasse NS
-kachel: 1 2 Dorfstrasse NS
-ort: Zuhause 0 1 N
-ort: Lädeli 3 1 S
-ort: Schulhaus 1 0 E
-ort: Bahnhof 1 2 W
-fahrzeug: Auto | Person A | Zuhause → Lädeli | 7:40 | 
-fahrzeug: Auto | Person B | Schulhaus → Bahnhof | 7:40 | `;
+karte: 6 4`;
 export {LEVELS,CUSTOM_TEMPLATE};
