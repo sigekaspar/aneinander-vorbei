@@ -28,7 +28,11 @@ export function createBauNet(A, opts) {
   const status = t => { const s = $("baustatus"); if (s) s.textContent = t; };
   function connect(name) { if (es) es.close();
     es = new EventSource(`/events?g=${group}&id=${encodeURIComponent(id)}&role=${role}&name=${encodeURIComponent(name)}`);
-    es.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (er) { console.warn(er); } };
+    let alive = Date.now(); connect.name0 = name;
+    es.onmessage = ev => { alive = Date.now(); connect.alive = alive; try { const m = JSON.parse(ev.data); if (m.type !== "ping") onMsg(m); } catch (er) { console.warn(er); } };
+    connect.alive = alive;
+    if (!connect.watch) { connect.watch = setInterval(() => { if (es && (es.readyState === 2 || Date.now() - connect.alive > 25000)) connect(connect.name0); }, 5000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && es && (es.readyState !== 1 || Date.now() - connect.alive > 12000)) connect(connect.name0); }); }
     es.onopen = () => { status("Verbunden."); if (role === "member") send({ type: "bau-hello" }); else broadcast(true); };
     es.onerror = () => status("Verbindung unterbrochen. Ich versuche es wieder …"); }
   function onMsg(m) {

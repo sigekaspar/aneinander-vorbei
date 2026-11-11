@@ -3,6 +3,7 @@ package ch.aneinandervorbei.spiel;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
@@ -54,8 +55,31 @@ public class ServerService extends Service {
             lastIps = ips; NodeRunner.writeIps(ServerService.this);
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1, note(ips));
         }
+        checkAlive();
         h.postDelayed(this, 5000);
     }};
+
+    /** Wächter: Antwortet der Server dreimal nicht, startet die App sich selbst neu (Node.js geht nur einmal pro Prozess). */
+    private int fails = 0; private long since = System.currentTimeMillis();
+    private void checkAlive() {
+        if (System.currentTimeMillis() - since < 20000) return; // Startzeit abwarten
+        new Thread(() -> {
+            boolean ok = false;
+            for (int p = 8080; p <= 8085 && !ok; p++)
+                try { java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + p + "/ping").openConnection();
+                    c.setConnectTimeout(1500); c.setReadTimeout(1500); ok = c.getResponseCode() == 200; c.disconnect(); } catch (Exception e) { /* nächster Port */ }
+            final boolean good = ok;
+            h.post(() -> { fails = good ? 0 : fails + 1; if (fails >= 3) restart(); });
+        }).start();
+    }
+    private void restart() {
+        android.util.Log.w("AneinanderVorbei", "Server antwortet nicht – Neustart");
+        int fl = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        PendingIntent pi = Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(this, 2, new Intent(this, ServerService.class), fl) : PendingIntent.getService(this, 2, new Intent(this, ServerService.class), fl);
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (am != null) am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 1500, pi);
+        h.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 200);
+    }
 
     private Notification note(String ips) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);

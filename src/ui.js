@@ -45,7 +45,8 @@ export function shell(root, title) {
    Fahrzeug wählen: Chip antippen oder Fahrzeug auf der Karte antippen. */
 function dock() {
   let sel = 0;
-  const cards = () => [...document.querySelectorAll("#players .card")].filter(c => !document.body.classList.contains("net-player") || c.classList.contains("mine"));
+  /* Weggefahrene Fahrzeuge (aus der Karte hinaus) sind weg: keine Karte, kein Chip, nicht mehr steuerbar */
+  const cards = () => [...document.querySelectorAll("#players .card")].filter(c => !c.classList.contains("weg") && (!document.body.classList.contains("net-player") || c.classList.contains("mine")));
   const idx = (c) => +c.id.replace("card", "");
   function refresh() {
     const cs = cards(), box = $("dchips"); if (!box) return;

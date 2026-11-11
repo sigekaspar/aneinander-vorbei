@@ -59,7 +59,11 @@ function addresses() { const out = [];
   return out; }
 function groupOf(req, u) { const g = u.searchParams.get("g"); if (g === "strasse" || g === "welt" || g === "bauen" || g === "bauens") return g;
   const ref = req.headers.referer ? new URL(req.headers.referer).pathname : ""; return /bauen-strasse/.test(ref) ? "bauens" : /bauen/.test(ref) ? "bauen" : /strasse/.test(ref) ? "strasse" : "welt"; }
-function broadcast(g, msg) { const d = "data: " + JSON.stringify(msg) + "\n\n"; for (const c of groups[g].values()) c.res.write(d); }
+/* Stabil bleiben: Schreiben auf eine abgerissene Verbindung darf den Server nie beenden. */
+function put(c, d) { try { if (!c.res.writableEnded && !c.res.destroyed) c.res.write(d); } catch (e) { /* Gerät weg */ } }
+/* Der letzte Spielstand jeder Gruppe wird aufbewahrt: Wer (wieder) verbindet, bekommt ihn sofort, auch wenn die Spielleitung gerade im Hintergrund ist. */
+const LAST = {};
+function broadcast(g, msg) { const d = "data: " + JSON.stringify(msg) + "\n\n"; if (msg.type === "state" || msg.type === "bau-state") LAST[g] = d; for (const c of groups[g].values()) put(c, d); }
 function clients(g) { broadcast(g, { type: "clients", list: [...groups[g].entries()].map(([id, c]) => ({ id, name: c.name, role: c.role })) }); }
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); }
 function body(req, max, cb) { let b = ""; req.on("data", d => { b += d; if (b.length > max) req.destroy(); }); req.on("end", () => cb(b)); }
@@ -73,6 +77,8 @@ function openBrowser(url) {
   } catch (e) { /* dann öffnet man die Adresse selbst */ }
 }
 
+process.on("uncaughtException", e => { console.error("Fehler (Server läuft weiter):", e && e.message); });
+process.on("unhandledRejection", e => { console.error("Fehler (Server läuft weiter):", e && e.message); });
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, "http://x"), p = decodeURIComponent(u.pathname);
   if (p === "/leitung-code" && req.method === "POST") return body(req, 2000, b => {
@@ -86,11 +92,14 @@ const server = http.createServer((req, res) => {
   if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
   if (p === "/events") {
     const g = groupOf(req, u), id = u.searchParams.get("id") || Math.random().toString(36).slice(2);
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" }); res.write(": hallo\n\n");
+    req.socket.setKeepAlive(true, 10000); req.socket.setTimeout(0); res.on("error", () => {});
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" }); res.write("retry: 1500\n: hallo\n\n");
     const old = groups[g].get(id); if (old) try { old.res.end(); } catch (e) { /* schon zu */ }
     let role = u.searchParams.get("role") || "player"; if (role === "host" && !isLeader(req)) role = "player";
     groups[g].set(id, { res, ip: ipOf(req), name: u.searchParams.get("name") || "Gerät", role }); clients(g);
-    const ping = setInterval(() => res.write(": .\n\n"), 20000);
+    if (LAST[g] && role !== "host") put({ res }, LAST[g]);
+    /* Lebenszeichen alle 8 Sekunden: hält WLAN und Hotspot wach, und die Geräte merken eine tote Verbindung */
+    const ping = setInterval(() => put({ res }, "data: {\"type\":\"ping\"}\n\n"), 8000);
     req.on("close", () => { clearInterval(ping); const c = groups[g].get(id); if (c && c.res === res) { groups[g].delete(id); clients(g); } });
     return; }
   if (p === "/send" && req.method === "POST") return body(req, 2e7, b => {
@@ -123,6 +132,7 @@ server.on("error", e => {
     else { tries++; PORT++; server.listen(PORT); } }); })
     .on("error", () => { tries++; PORT++; server.listen(PORT); });
 });
+server.keepAliveTimeout = 65000; server.headersTimeout = 70000; server.requestTimeout = 0;
 server.listen(PORT, () => {
   const pp = PORT === 80 ? "" : ":" + PORT, a = addresses()[0];
   console.log("\nAneinander vorbei läuft.");

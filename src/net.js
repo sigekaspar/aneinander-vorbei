@@ -125,8 +125,13 @@ export function createNet(G) {
   function connect() {
     const role = N.mode === "host" ? "host" : "player"; if (N.es) N.es.close();
     N.es = new EventSource(`/events?id=${encodeURIComponent(N.id)}&role=${role}&g=${G.kind}&name=${encodeURIComponent(N.name || (role === "host" ? "Spielleitung" : "Gerät"))}`);
-    N.es.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+    N.alive = Date.now();
+    N.es.onmessage = e => { N.alive = Date.now(); try { const m = JSON.parse(e.data); if (m.type !== "ping") onMsg(m); } catch (err) { console.error(err); } };
     N.es.onerror = () => { const s = $("netstatus"); if (s) s.textContent = "Verbindung unterbrochen. Ich versuche es wieder …"; };
+    /* Wächter: Ist die Verbindung zu oder kam 25 Sekunden nichts (auch kein Lebenszeichen), neu verbinden. Auch beim Zurückkommen in den Browser. */
+    if (!N.watch) { N.watch = setInterval(() => { if (!N.es) return; if (N.es.readyState === 2 || Date.now() - N.alive > 25000) connect(); }, 5000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && N.es && (N.es.readyState !== 1 || Date.now() - N.alive > 12000)) connect(); });
+      window.addEventListener("online", () => connect()); }
     N.es.onopen = () => { if (N.mode === "host") G.update(); else { send({ type: "hello" }); const s = $("netstatus"); if (s) s.textContent = "Verbunden."; } };
   }
   function hostGo() { const p = G.planNow(); send({ type: "move", sp: p.sp, lp: p.lp }); G.runMove(p.sp, p.lp); }

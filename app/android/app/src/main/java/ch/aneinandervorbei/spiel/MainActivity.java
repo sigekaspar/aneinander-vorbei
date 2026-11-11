@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -26,7 +28,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
     private TextView status, adr;
-    private Button play;
+    private Button play, akku;
     private int port = 0;
     private static boolean openedOnce = false;
 
@@ -38,7 +40,11 @@ public class MainActivity extends Activity {
         setContentView(ui());
     }
 
-    @Override protected void onResume() { super.onResume(); h.post(poll); }
+    @Override protected void onResume() { super.onResume(); h.post(poll); if (akku != null) akku.setVisibility(needsBattery() ? View.VISIBLE : View.GONE); }
+    private boolean needsBattery() { if (Build.VERSION.SDK_INT < 23) return false; PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE); return pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()); }
+    private void askBattery() { if (Build.VERSION.SDK_INT < 23) return;
+        try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+        catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e2) { /* kein Einstellungsfenster */ } } }
     @Override protected void onPause() { super.onPause(); h.removeCallbacksAndMessages(null); }
 
     private View ui() {
@@ -55,10 +61,14 @@ public class MainActivity extends Activity {
         play.setOnClickListener(v -> openGame());
         l.addView(play, lp(d, 24));
         adr = text("", 15, false); adr.setPadding(0, (int) (16 * d), 0, 0); l.addView(adr);
+        /* Akku-Sparen killt sonst den Server nach einigen Minuten im Hintergrund */
+        akku = button("Akku-Sparen ausschalten (empfohlen)", 0xFFFFF5E6, d);
+        akku.setOnClickListener(v -> askBattery());
+        l.addView(akku, lp(d, 16)); akku.setVisibility(needsBattery() ? View.VISIBLE : View.GONE);
         Button stop = button("Beenden", Color.WHITE, d);
         stop.setOnClickListener(v -> { startService(new Intent(this, ServerService.class).setAction(ServerService.STOP)); finishAndRemoveTask(); });
         l.addView(stop, lp(d, 32));
-        TextView hint = text("Das Spiel läuft im Browser. Diese App hält es im Hintergrund am Laufen, auch bei ausgeschaltetem Bildschirm. Ohne WLAN: Hotspot einschalten, die anderen verbinden sich damit.", 13, false);
+        TextView hint = text("Das Spiel läuft im Browser. Diese App hält es im Hintergrund am Laufen, auch bei ausgeschaltetem Bildschirm. Tipp: Die Spielleitung auf diesem Handy offen lassen oder auf einem anderen Gerät öffnen; Mitspielende verbinden sich selbst wieder. Ohne WLAN: Hotspot einschalten, die anderen verbinden sich damit.", 13, false);
         hint.setTextColor(0xFF5A5A5A); hint.setPadding(0, (int) (24 * d), 0, 0); l.addView(hint);
         ScrollView s = new ScrollView(this); s.setBackgroundColor(Color.WHITE); s.addView(l); return s;
     }

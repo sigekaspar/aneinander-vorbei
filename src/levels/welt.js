@@ -277,8 +277,8 @@ linie: 4 | Linde, Rathaus, Seepark
 linie: 9 | Ostring, Marktplatz, Westtor
 linie: 13 | Sonnenhof, Spitalweg
 linie: 2 | Kirchweg, Fabrikstrasse, Ostende
-zug: S3 | 7:36 | 7 0 → 7 9
-zug: S12 | 7:56 | 7 9 → 7 0
+zug: S3 | 7:36 | 7 0 → 7 9 | alle 40
+zug: S12 | 7:56 | 7 9 → 7 0 | alle 40
 fahrzeug: Auto | Familie Huber | Zuhause Huber → Schulhaus | 7:47 | Mama bringt die neuen Schulsachen.
 fahrzeug: Velo | Familie Huber | Kirche → Turnhalle | 8:02 | Tim hat Turnen.
 fahrzeug: Bus 13 | Verkehrsbetriebe | | 7:52 | Nico fährt den Bus 13 über den Ring zum Spitalweg.
@@ -497,8 +497,8 @@ linie: 4 | Linde, Rathaus, Seepark
 linie: 9 | Ostring, Marktplatz, Westtor
 linie: 13 | Sonnenhof, Spitalweg
 linie: 2 | Kirchweg, Fabrikstrasse, Ostende
-zug: S3 | 7:36 | 7 0 → 7 9
-zug: S12 | 7:56 | 7 9 → 7 0
+zug: S3 | 7:36 | 7 0 → 7 9 | alle 40
+zug: S12 | 7:56 | 7 9 → 7 0 | alle 40
 sperrung: 6 5 7:30 - seite=S unfall räumt=polizei
 fahrzeug: Polizei | Polizei | Feuerwehr → Werkhof | 7:45 | Nimmt den Unfall auf.
 fahrzeug: Auto | Familie Rossi | Zuhause Rossi → Bahnhof | 7:46 | Papa bringt Nonna zum Zug.
@@ -667,8 +667,8 @@ linie: 4 | Linde, Rathaus, Seepark
 linie: 9 | Ostring, Marktplatz, Westtor
 linie: 13 | Sonnenhof, Spitalweg
 linie: 2 | Kirchweg, Fabrikstrasse, Ostende
-zug: S3 | 7:36 | 7 0 → 7 9
-zug: S12 | 7:56 | 7 9 → 7 0
+zug: S3 | 7:36 | 7 0 → 7 9 | alle 40
+zug: S12 | 7:56 | 7 9 → 7 0 | alle 40
 sperrung: 5 7 7:37 7:42 seite=S unfall
 fahrzeug: Tram 4 | Verkehrsbetriebe | | 7:59 | Frau Keller fährt die Linie 4 nach Seepark.
 fahrzeug: Tram 9 | Verkehrsbetriebe | | 7:54 | Herr Meier fährt die Linie 9 zum Westtor.

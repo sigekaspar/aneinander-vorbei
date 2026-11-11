@@ -105,8 +105,9 @@ function parseWorld(txt){
       W.blocks.push(o);}
     else if(key==="sichtwand"){const ax=(p[0]||"x").toLowerCase()==="y"?"y":"x",at=+p[1];if(!(at>0)){err(i,"sichtwand: x 3 (senkrecht) oder y 2 (waagrecht)");return;}W.wall={axis:ax,at};}
     else if(key==="zug"){const q=val.split("|").map(s=>s.trim()),dep=parseTime(q[1]||""),ends=(q[2]||"").split(/→|->/).map(s=>s.trim().split(/[\s,]+/).map(Number));
-      if(dep==null||ends.length!==2||ends.some(e=>e.length<2||!(e[0]>=0&&e[1]>=0))){err(i,"zug: Name | 7:36 | x y → x y");return;}
-      W.trainsRaw.push({name:q[0]||"Zug",dep,a:ends[0],b:ends[1],line:i});}
+      if(dep==null||ends.length!==2||ends.some(e=>e.length<2||!(e[0]>=0&&e[1]>=0))){err(i,"zug: Name | 7:36 | x y → x y [| alle 40]");return;}
+      const tk=(q[3]||"").match(/(\d+)/),takt=tk?+tk[1]:0;if(tk&&takt<10){err(i,"Takt: mindestens alle 10 Minuten");return;}
+      W.trainsRaw.push({name:q[0]||"Zug",dep,a:ends[0],b:ends[1],takt,line:i});}
     else err(i,`„${m[1]}“ kenne ich nicht`);
   });
   Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!STREETS[t.kind].c)W.errors.push(`Kachel ${t.x},${t.y}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
@@ -198,7 +199,7 @@ function buildTrain(W,r){
   const leg=legPath(W,a,b,null,railNeighbors);if(!leg||!leg.length)return{error:"Die Gleise sind nicht verbunden."};
   const segs=leg.map(x=>({...x}));segs.push({tile:b,entry:OPP[leg[leg.length-1].exit],exit:null});
   const R=geometry(W,segs,[],true),t=VT.zug;
-  const tr={name:r.name,key:"zug",t,W:t.W,L:t.L,pi:-1,line:null,dep:r.dep,route:R,sIn:-5,sOut:R.total,station:null,ref:-5,cross:[]};
+  const tr={name:r.name,key:"zug",t,W:t.W,L:t.L,pi:-1,line:null,dep:r.dep,takt:r.takt||0,route:R,sIn:-5,sOut:R.total,station:null,ref:-5,cross:[]};
   segs.forEach((sg,i)=>{const s0=i===0?-5:sg.s0,tl=sg.tile;
     if(tl.type==="gleis"&&tl.station&&i>0&&tr.station==null){tr.station=tl.station;tr.ref=s0+5;tr.stTile=tl;}
     if(tl.type==="strasse"){const cx=tl.x*TILE+TILE/2,cy=tl.y*TILE+TILE/2,ns=tl.rail==="NS";
@@ -206,11 +207,14 @@ function buildTrain(W,r){
       tr.cross.push({tile:tl,s:s0,zone:{cx,cy,ax:ns?0:1,ay:ns?1:0,poly:[[cx-hw,cy-hh],[cx+hw,cy-hh],[cx+hw,cy+hh],[cx-hw,cy+hh]]}});}});
   return tr;}
 /* Spitze des Zuges zur Uhrzeit c (ganze Minuten) */
-function trainS(tr,c){const k=c-tr.dep,V=TRAIN_V;let s;
+/* Takt: Mit «alle 40» fährt der Zug immer wieder, im Abstand von 40 Minuten. trainRun sagt, welche Fahrt zur Uhrzeit c unterwegs ist. */
+function trainRun(tr,c){if(!tr.takt)return 0;const lead=Math.ceil((tr.ref-tr.sIn+12)/TRAIN_V)+2;return Math.max(0,Math.floor((c-tr.dep+lead)/tr.takt));}
+const trainDep=(tr,n)=>tr.dep+(n||0)*(tr.takt||0);
+function trainS(tr,c,n){if(n==null)n=trainRun(tr,c);const k=c-trainDep(tr,n),V=TRAIN_V;let s;
   if(tr.station!=null)s=k<0?tr.ref+V*(k+1):k===0?tr.ref:tr.ref+V*k;else s=tr.ref+V*k;
   return Math.max(tr.sIn-12,Math.min(tr.sOut+tr.L/30+12,s));}
 const trainOn=(tr,a,b)=>Math.max(a,b)>tr.sIn&&Math.min(a,b)-tr.L/30<tr.sOut;
-function trainSp(W,tr,r){const c=W.start+r,a=trainS(tr,c),b=trainS(tr,c+1);return{a,sp:b-a,on:trainOn(tr,a,b)};}
+function trainSp(W,tr,r){const c=W.start+r,n=trainRun(tr,c),a=trainS(tr,c,n),b=trainS(tr,c+1,n);return{a,sp:b-a,on:trainOn(tr,a,b)};}
 function trainTicks(W,r){let T=0;(W.trains||[]).forEach(tr=>{const q=trainSp(W,tr,r);if(q.on)T=Math.max(T,Math.ceil(q.sp));});return T;}
 function trainsAt(W,r,t,T){return(W.trains||[]).map(tr=>{const q=trainSp(W,tr,r);return q.a+Math.min(q.sp,t*T);});}
 function crossClosed(tr,c,s){return s>=c.s-4&&s<=c.s+5+tr.L/30+.3;}
@@ -518,4 +522,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

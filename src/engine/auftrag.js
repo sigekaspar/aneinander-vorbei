@@ -116,8 +116,8 @@ linie: 4 | Linde, Rathaus, Seepark
 linie: 9 | Ostring, Marktplatz, Westtor
 linie: 13 | Sonnenhof, Spitalweg
 linie: 2 | Kirchweg, Fabrikstrasse, Ostende
-zug: S3 | 7:36 | 7 0 → 7 9
-zug: S12 | 7:56 | 7 9 → 7 0
+zug: S3 | 7:36 | 7 0 → 7 9 | alle 40
+zug: S12 | 7:56 | 7 9 → 7 0 | alle 40
 sperrung: 5 7 7:37 7:42 seite=S unfall
 ort: Pizzeria 4 6 E
 ort: Bahnhofplatz 9 1 W
@@ -128,7 +128,6 @@ verkehr: Auto | Spital → Lädeli | 7:40 | alle 20 bis 8:20
 verkehr: Töff | Fabrik → Mühle | 7:45
 verkehr: Auto | Kirche → Werkhof | 7:50 | alle 20 bis 8:20
 verkehr: Bus | Garage → Spital | 7:38 | alle 25 bis 8:20
-zug: S3 | 8:16 | 7 0 → 7 9
 fahrzeug: Pizzakurier | Pizza Roma | Pizzeria → Feuerwehr | | Zwei Pizza Margherita für die Feuerwehr.
 fahrzeug: Auto | Taxi Blitz | Bahnhofplatz → Grosi | | Ein Fahrgast mit Koffer will zu Grosi.
 fahrzeug: Lastwagen | Paketdienst | Post → Baustelle | | Ein Paket mit Werkzeug für die Baustelle.`;
@@ -155,15 +154,19 @@ export const TYP={
 export const typOf=v=>v.key==="pizza"?"pizza":v.key==="lastwagen"?"paket":"taxi";
 
 /* Alle Aufträge als Zustand */
-export function newJobs(W,until){
+/* Auswahl: welche Fahrzeugarten (pizza/taxi/paket) und welche Aufträge (ids) gespielt werden. Nicht gewählte Aufträge sind «aus». */
+export function filterText(txt,sel){if(!sel||!sel.typen)return txt;const keep=k=>sel.typen.includes(k==="pizzakurier"?"pizza":k==="lastwagen"?"paket":"taxi");
+  return txt.split("\n").filter(l=>{if(!l.startsWith("fahrzeug:"))return true;const k=l.slice(9).trim().split(/[\s|]/)[0].toLowerCase();return keep(k);}).join("\n");}
+export function newJobs(W,until,sel){
   const J=JOBS.map((j,k)=>({id:k,typ:j[0],at:parseTime(j[1]),from:j[2],to:j[3],until:until&&until[k]!=null?until[k]:parseTime(j[4]),text:j[5],state:"neu",veh:null,picked:false,doneAt:null,star:false}));
+  if(sel)J.forEach(j=>{if((sel.typen&&!sel.typen.includes(j.typ))||(sel.jobs&&!sel.jobs.includes(j.id)))j.state="aus";});
   // die ersten drei sind schon unterwegs
-  W.vehicles.forEach((v,i)=>{const j=J.find(q=>q.state==="neu"&&q.typ===typOf(v));if(j){j.state="unterwegs";j.veh=i;j.picked=true;v.job=j.id;}});
+  W.vehicles.forEach((v,i)=>{const j=J.find(q=>q.state==="neu"&&q.typ===typOf(v)&&q.at<=W.start);if(j){j.state="unterwegs";j.veh=i;j.picked=true;v.job=j.id;}});
   return J;}
 /* Nach dem Einlesen: Fahrzeuge bleiben am Ziel stehen, Namen anpassen */
 export function prepare(W,J){
   W.vehicles.forEach((v,i)=>{v.offS=null;if(v.key==="auto")v.label="Taxi";if(v.key==="lastwagen")v.label="Lastwagen";if(v.key==="pizza")v.label="Pizza-Töff";
-    const j=J.find(q=>q.veh===i&&q.state==="unterwegs");if(j){v.deadline=j.until;v.intent=j.text;}});}
+    const j=J.find(q=>q.veh===i&&q.state==="unterwegs");if(j){v.deadline=j.until;v.intent=j.text;}else{v.job=null;v.deadline=null;v.intent="Frei: wartet beim Start auf den nächsten Auftrag.";}});}
 
 export const offen=(J,clock)=>J.filter(j=>j.state==="neu"&&j.at<=clock);
 export const frei=(W,S,i)=>{const v=W.vehicles[i];return S[i].arrived&&!(v.job!=null);};
@@ -216,6 +219,6 @@ export function afterRound(W,before,S,N,J,clock){
       else if(nowArr)msgs.push({i,t:`${v.person}: ${r.error}`,kind:"wait"});}});
   return{S,msgs};}
 
-export function score(J){const done=J.filter(j=>j.state==="fertig"),stars=done.filter(j=>j.star).length;return{done:done.length,stars,all:J.length};}
-export function over(J,clock){return clock>=parseTime(END)||J.every(j=>j.state==="fertig");}
+export function score(J){const done=J.filter(j=>j.state==="fertig"),stars=done.filter(j=>j.star).length;return{done:done.length,stars,all:J.filter(j=>j.state!=="aus").length};}
+export function over(J,clock){const act=J.filter(j=>j.state!=="aus");return clock>=parseTime(END)||(act.length>0&&act.every(j=>j.state==="fertig"));}
 export {fmtTime};

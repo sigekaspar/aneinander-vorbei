@@ -176,6 +176,7 @@ export function start(root, OPTS) {
       $("kmh" + i).textContent = (plan[i] < 0 ? "R" : "") + Math.abs(plan[i]) * 10; if (st.gone) planLn[i] = 0;
       const pips = $("pips" + i); pips.innerHTML = ""; for (let k = 1; k <= v.t.max; k++) { const s = document.createElement("i"); s.className = k <= plan[i] ? "on" : k <= al.max ? "" : "off"; pips.appendChild(s); }
       const busy = !!anim || finished || st.gone || !NET.canCtl(i);
+      $("card" + i).classList.toggle("weg", !!st.gone && !anim);
       $("minus" + i).disabled = busy || al.list.indexOf(plan[i]) <= 0; $("plus" + i).disabled = busy || al.list.indexOf(plan[i]) >= al.list.length - 1;
       $("card" + i).classList.toggle("done", st.arrived);
       const cur = st.ln || 0, ob = $("ov" + i); if (ob) { const onL = cur === 1, act = onL ? planLn[i] !== 1 : planLn[i] === 1; ob.disabled = busy; ob.textContent = (onL ? "↩ Zurück nach rechts" : "⇆ Überholen") + (act ? " ✓" : ""); ob.classList.toggle("on", act); }
@@ -266,11 +267,19 @@ export function start(root, OPTS) {
       const box = $("card0") && $("card0").parentNode; if (box) { let n = box.querySelector(".verstecktinfo"); if (!n) { n = h("p", { class: "verstecktinfo hint" }); box.appendChild(n); }
         n.hidden = !hv.size; n.textContent = hv.size === 1 ? "Ein Fahrzeug ist auf der anderen Seite. Fragt nach, wo es ist!" : `${hv.size} Fahrzeuge sind auf der anderen Seite. Fragt nach, wo sie sind!`; } }
     return hv; }
+  /* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
+  const WARN = 5;
+  function soonWarn() { const c = L.start + round, list = (L.blocks || []).filter(b => b.from > c && b.from - c <= WARN); if (!list.length) return "";
+    return list.map(b => `⚠ Achtung: In ${b.from - c} ${b.from - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(b.from)}) kommt ${b.art === "baustelle" ? "eine Baustelle" : b.art === "brand" ? "ein Brand" : "ein Unfall"} auf der ${b.side > 0 ? "unteren" : b.side < 0 ? "oberen" : "ganzen"} Strasse bei Feld ${Math.round(b.x0 / FELD) + 1}–${Math.round(b.x1 / FELD)}. Plant schon jetzt!`).join(" "); }
   function drawBlocks() { gBlk.innerHTML = ""; const c = L.start + round, m = E.clearedMask(S);
     (L.blocks || []).forEach(b => { const on = b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id)), soon = c < b.from; if (!on && !soon) return; const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
       if (on && b.need) { const [z0, z1] = E.blauZone(b), zt = Math.min(E.topE(L, z0), E.topE(L, z1), E.topE(L, xm)) - 3, zb = Math.max(E.botE(L, z0), E.botE(L, z1), E.botE(L, xm)) + 3;
         el("rect", { x: z0, y: zt, width: z1 - z0, height: zb - zt, rx: 6, fill: "#2f6fc0", "fill-opacity": .09, stroke: "#2f6fc0", "stroke-width": 1.4, "stroke-dasharray": "6 4" }, gBlk);
         txt(gBlk, (z0 + z1) / 2, b.side > 0 ? zt - 5 : zb + 12, `${E.VT[b.need].n}: im blauen Bereich 1 Runde mit 0 km/h stehen`, { size: 9, fill: "#2f6fc0", halo: 2.4 }); }
+      if (soon && b.from - c <= WARN) { const wy = b.side > 0 ? bot + 3 : top - 3, sg = b.side > 0 ? 1 : -1;
+        el("rect", { x: b.x0, y: top, width: b.x1 - b.x0, height: bot - top, fill: "#ee8620", "fill-opacity": .12, stroke: "#ee8620", "stroke-width": 1.6, "stroke-dasharray": "5 3" }, gBlk);
+        el("path", { d: `M${xm} ${wy + sg * 2} l9 ${sg * 15} h-18 Z`, fill: "#ffd23a", stroke: C.ink, "stroke-width": .9 }, gBlk); txt(gBlk, xm, wy + sg * 12 + 3.5, "!", { size: 10, fill: C.ink });
+        txt(gBlk, xm, wy + sg * 26 + (sg > 0 ? 4 : 0), `ab ${E.fmtTime(b.from)} · noch ${b.from - c} Min.`, { size: 10, fill: "#b3560e", halo: 2.6 }); return; }
       el("rect", { x: b.x0, y: top, width: b.x1 - b.x0, height: bot - top, fill: on ? "#fff" : "none", stroke: C.tail, "stroke-width": on ? 1.6 : 1, "stroke-dasharray": on ? "4 3" : "2 3", opacity: on ? .95 : .6 }, gBlk);
       if (on) for (let k = 0; k < 4; k++) { const cx = b.x0 + (b.x1 - b.x0) * (k + .5) / 4, cy = (top + bot) / 2; el("path", { d: `M${cx} ${cy - 5} L${cx + 3.5} ${cy + 4} L${cx - 3.5} ${cy + 4} Z`, fill: C.org, stroke: INK, "stroke-width": .5 }, gBlk); }
       txt(gBlk, xm, b.side > 0 ? bot + 10 : top - 4, E.ARTN[b.art] + (on ? (b.to == null ? ` · ${E.VT[b.need].n} kommen lassen` : ` bis ${fmt(b.to)}`) : ` ab ${fmt(b.from)}`), { size: 9, fill: C.tail, halo: 2.4 }); }); }
@@ -300,7 +309,7 @@ export function start(root, OPTS) {
     if (S.every(s => s.arrived)) { finished = true; const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
       say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
         (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
-    else say(msgs.join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", msgs.length ? "good" : "");
+    else { const w = soonWarn(); say((msgs.concat(w ? [w] : [])).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", w ? "warn" : msgs.length ? "good" : ""); }
     update(); }
   function undo() { if (anim || !history.length) return; const hh = history.pop(); S = hh.S; round = hh.round; plan = hh.plan; planLn = hh.planLn; arrivedAt = hh.arrivedAt; finished = false; fx = []; say("Eine Runde zurück."); update(); }
 
