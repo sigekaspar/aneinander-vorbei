@@ -23,9 +23,9 @@ export function attachWeltBau(B, OPTS) {
   document.body.classList.toggle("bau-member", !!member);
 
   /* ---------- Bauleiste ---------- */
-  const BR = [["select", "Antippen"], ["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["ort", "Ort"], ["bild", "Zeichnung"], ["erase", "Radieren"]];
+  const BR = [["select", "Antippen"], ["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["ort", "Ort"], ["bild", "Zeichnung"], ["erase", "Radieren"]];
   const HINT = { select: "Kachel antippen: im Baukasten genau einstellen (Vortritt, Stopp, Haltestelle …). Zeichnungen ziehen oder antippen.", road: "Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.",
-    gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.",
+    gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
   const bar = bauBar({ brushes: BR, kinds: { road: B.streets() }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),

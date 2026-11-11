@@ -1,4 +1,4 @@
-/* Spielmotor «Eine Strasse» (aus Version 1, unverändert) */
+/* Spielmotor «Eine Strasse» (aus Version 1; neu: Spurwechsel zum besten Zeitpunkt) */
 const FELD=30, GAP=2, TAPER=10, BAYT=40, BAYD=30, BUSW=32, BUST=30;
 const STREETS={
   hauptstrasse:{n:"Hauptstrasse",w:70,v:60,c:1},
@@ -37,6 +37,7 @@ function parseLevel(txt){
     const m=line.match(/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/); if(!m){err(i,"nicht verstanden");return;}
     const key=m[1].toLowerCase(), val=m[2].trim(), parts=val.split(/\s+/);
     if(key==="name")L.name=val;
+    else if(key==="stufe")L.stufe=val;
     else if(key==="hinweis")L.hint=val;
     else if(key==="bild"){const p=val.split(/\s+/),x=+p[1],y=+p[2];L.pics=L.pics||[];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else L.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
     else if(key==="bilddaten"){const p=val.split(/\s+/);L.bilder=L.bilder||{};if(/^data:image\//.test(p[1]||""))L.bilder[p[0]]=p[1];}
@@ -142,23 +143,43 @@ function allowed(L,v,st,warned){
    t läuft von 0 bis 1 über alle Schritte (T = höchstes Tempo dieser Runde). */
 function ticksOf(states,speeds){let T=0;states.forEach((s,i)=>{if(!s.gone)T=Math.max(T,Math.abs(speeds[i]));});return Math.max(T,1);}
 function posAt(L,states,speeds,t){const T=ticksOf(states,speeds);return L.vehicles.map((v,i)=>states[i].gone?states[i].x:states[i].x+v.dir*FELD*Math.sign(speeds[i])*Math.min(Math.abs(speeds[i]),t*T));}
-/* Spur: Wechsel im ersten Schritt der Runde, nur wer vorwärts fährt */
+/* Spur: nur wer vorwärts fährt, wechselt. Der Wechsel dauert einen Schritt. Wann er beginnt (lt, in Schritten ab Rundenanfang),
+   sucht simulate selbst aus: am Anfang, am Ende oder dazwischen, so dass niemand zusammenstösst. */
 function laneTarget(states,sp,lp,i,L){const from=states[i].ln||0;let t=lp&&sp[i]>0&&lp[i]!=null?lp[i]:from;if(t<0&&L&&!L.vehicles[i].t.bus)t=0;return t;}
-function lanesAt(L,states,sp,t,lp){const T=ticksOf(states,sp);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,L);return a+(b-a)*Math.min(1,t*T);});}
+const easeL=u=>u*u*(3-2*u);
+function lanesAt(L,states,sp,t,lp,lt){const T=ticksOf(states,sp);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,L);if(a===b)return a;
+  const u=Math.max(0,Math.min(1,t*T-(lt&&lt[i]!=null?lt[i]:0)));return a+(b-a)*easeL(u);});}
+/* mögliche Startzeitpunkte für jeden Spurwechsel: 0, ½, 1 … bis einen Schritt vor dem Ende der eigenen Fahrt */
+function laneChoices(states,sp,lp,L){return states.map((st,i)=>{if(st.gone||(st.ln||0)===laneTarget(states,sp,lp,i,L))return null;const n=Math.abs(sp[i]),c=[];for(let s=0;s<=n-1+1e-9;s+=.5)c.push(s);return c.length?c:[0];});}
+function laneCombos(ch){const idx=[];ch.forEach((c,i)=>{if(c)idx.push(i);});if(!idx.length)return null;
+  let per=idx.map(i=>ch[i]);let n=per.reduce((a,c)=>a*c.length,1);
+  if(n>96)per=per.map(c=>c.length>3?[c[0],c[Math.floor(c.length/2)],c[c.length-1]]:c);
+  let out=[ch.map(()=>null)];idx.forEach((i,k)=>{out=out.flatMap(o=>per[k].map(s=>{const q=o.slice();q[i]=s;return q;}));});return out;}
 function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
 function activeBlocks(L,r,states){const c=L.start+r,m=clearedMask(states);return(L.blocks||[]).filter(b=>b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id)));}
 function clearsBlock(L,v,x,b){if(!b.need||v.key!==b.need)return false;const[a,c]=span(v,x);return c>b.x0-FELD&&a<b.x1+FELD;}
+/* Blaulicht: Das Fahrzeug muss mit irgendeinem Teil höchstens ein Feld vor oder hinter der Sperrung stehen (egal auf welcher Spur). */
+function blauZone(b){return[b.x0-FELD,b.x1+FELD];}
+/* Wie viele Felder noch bis dorthin? 0 = schon am richtigen Ort, positiv = vorwärts, negativ = zu weit (zurück). */
+function blauFelder(L,v,x,b){if(clearsBlock(L,v,x,b))return 0;for(let k=1;k<=60;k++){if(clearsBlock(L,v,x+v.dir*k*FELD,b))return k;if(clearsBlock(L,v,x-v.dir*k*FELD,b))return -k;}return null;}
 function hitsBlock(L,v,x,y,b){const[a,c]=span(v,x);if(!(c>b.x0&&a<b.x1))return false;const y0=y-v.W/2,y1=y+v.W/2;
   if(b.side<0)return y0<0;if(b.side>0)return y1>0;return true;}
-function simulate(L,states,speeds,N=10,r=0,lp=null){
+/* Probefahrt einer Runde. Ohne lt werden alle Zeitpunkte für Spurwechsel ausprobiert; zurück kommt der erste, der klappt
+   (sonst der, der am weitesten kommt). Das Ergebnis enthält lt, damit die Anzeige genau gleich fährt. */
+function simulate(L,states,speeds,N=10,r=0,lp=null,lt=null){
+  if(lt||!lp)return simulate1(L,states,speeds,N,r,lp,lt);
+  const C=laneCombos(laneChoices(states,speeds,lp,L));if(!C)return simulate1(L,states,speeds,N,r,lp,null);
+  let best=null;for(const c of C){const res=simulate1(L,states,speeds,N,r,lp,c);if(!res.fail)return res;if(!best||res.t>best.t+1e-9)best=res;}
+  return best;}
+function simulate1(L,states,speeds,N,r,lp,lt){
   const V=L.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,speeds),steps=T*N,x1=posAt(L,states,speeds,1),BL=activeBlocks(L,r,states);
-  for(let k=0;k<=steps;k++){const t=k/steps,xs=posAt(L,states,speeds,t),ov=lanesAt(L,states,speeds,t,lp),ys=V.map((v,i)=>placeY(L,v,xs[i],ov[i]));
-    for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1};
-    for(let i=0;i<V.length;i++)if(act[i]&&!ys[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1};
+  for(let k=0;k<=steps;k++){const t=k/steps,xs=posAt(L,states,speeds,t),ov=lanesAt(L,states,speeds,t,lp,lt),ys=V.map((v,i)=>placeY(L,v,xs[i],ov[i]));
+    for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1,lt};
+    for(let i=0;i<V.length;i++)if(act[i]&&!ys[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
-      if(act[i]&&act[j]&&touch(V[i],xs[i],ys[i].y,V[j],xs[j],ys[j].y))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1};
+      if(act[i]&&act[j]&&touch(V[i],xs[i],ys[i].y,V[j],xs[j],ys[j].y))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
   }
-  return{fail:null,t:1,x1};}
+  return{fail:null,t:1,x1,lt};}
 function applyMove(L,states,speeds,x1,lp,r){const BL=(L.blocks||[]).filter(b=>b.need),mask=clearedMask(states);
   return states.map((s,i)=>{const v=L.vehicles[i];if(s.gone)return{...s};const n={...s,x:x1[i],ln:laneTarget(states,speeds,lp,i,L)};
     if(!s.arrived){const stop=v.stops[s.stopIdx];
@@ -205,4 +226,4 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
-export {busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};
+export {blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};

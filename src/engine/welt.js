@@ -40,6 +40,7 @@ function parseWorld(txt){
     const m=line.match(/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/);if(!m){err(i,"nicht verstanden");return;}
     const key=m[1].toLowerCase(),val=m[2].trim(),p=val.split(/\s+/);
     if(key==="name")W.name=val;
+    else if(key==="stufe")W.stufe=val;
     else if(key==="geschichte")W.story=val;
     else if(key==="ende")W.outro=val;
     else if(key==="hinweis")W.hint=val;
@@ -51,7 +52,7 @@ function parseWorld(txt){
       const x=+p[0],y=+p[1],art=(p[2]||"").toLowerCase();
       if(!(x>=0&&y>=0)){err(i,"Kachel braucht x und y");return;}
       if(art==="wasser"){W.tiles[x+","+y]={x,y,type:"wasser",axis:/NS/i.test(p[3]||"NS")?"NS":"EW"};return;}
-      if(art==="wiese"||art==="park"||art==="wald"){W.tiles[x+","+y]={x,y,type:art};return;}
+      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"){W.tiles[x+","+y]={x,y,type:art};return;}
       if(art==="gleis"){const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
         if(arms.length!==2||arms[0]===arms[1]){err(i,"Gleis braucht zwei Richtungen, z.B. NS oder ES");return;}
         const t={x,y,type:"gleis",arms:arms.split(""),station:null};
@@ -339,24 +340,41 @@ function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return
 /* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
 function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const P=b.zone.poly,x0=P[0][0]-30,y0=P[0][1]-30,x1=P[2][0]+30,y1=P[2][1]+30;
   const Z={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};return touch(body,Z);}
-/* Spur: 0 rechts, 1 links (überholen). Gewechselt wird im ersten Schritt der Runde, nur wer fährt. */
+/* Blaulicht-Bereich: Sperrung plus ein Feld (30 mm) rundherum. Wie viele Felder entlang der eigenen Route bis dorthin? */
+function blauZone(b){const P=b.zone.poly;return{x0:P[0][0]-30,y0:P[0][1]-30,x1:P[2][0]+30,y1:P[2][1]+30};}
+function blauFelder(W,v,st,b){const ln=st.ln||0;if(clearsBlock(W,v,bodyAt(v,st.s,ln),b))return 0;
+  for(let k=1;k<=40;k++){if(st.s+k<=v.route.total+2&&clearsBlock(W,v,bodyAt(v,st.s+k,ln),b))return k;if(st.s-k>=-4&&clearsBlock(W,v,bodyAt(v,st.s-k,ln),b))return -k;}return null;}
+/* Spur: 0 rechts, 1 links (überholen), -1 Busspur. Nur wer fährt, wechselt. Der Wechsel dauert einen Schritt;
+   wann er beginnt (lt, in Schritten), sucht simulate selbst: am Anfang, am Ende oder dazwischen, so dass niemand zusammenstösst. */
 function laneTarget(states,sp,lp,i,W){const st=states[i],from=st.ln||0;let t=lp&&sp[i]>0&&lp[i]!=null?lp[i]:from;if(t<0&&W&&!W.vehicles[i].t.bus)t=0;return t;}
-function lanesAt(W,states,sp,t,r,lp){const T=ticksOf(states,sp,W,r);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,W);return a+(b-a)*Math.min(1,t*T);});}
-function simulate(W,states,sp,N=8,r=0,lp=null,npc=null){
+const easeL=u=>u*u*(3-2*u);
+function lanesAt(W,states,sp,t,r,lp,lt){const T=ticksOf(states,sp,W,r);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,W);if(a===b)return a;
+  const u=Math.max(0,Math.min(1,t*T-(lt&&lt[i]!=null?lt[i]:0)));return a+(b-a)*easeL(u);});}
+function laneChoices(states,sp,lp,W){return states.map((st,i)=>{if(st.gone||(st.ln||0)===laneTarget(states,sp,lp,i,W))return null;const n=Math.abs(sp[i]),c=[];for(let s=0;s<=n-1+1e-9;s+=.5)c.push(s);return c.length?c:[0];});}
+function laneCombos(ch){const idx=[];ch.forEach((c,i)=>{if(c)idx.push(i);});if(!idx.length)return null;
+  let per=idx.map(i=>ch[i]);const n=per.reduce((a,c)=>a*c.length,1);
+  if(n>96)per=per.map(c=>c.length>3?[c[0],c[Math.floor(c.length/2)],c[c.length-1]]:c);
+  let out=[ch.map(()=>null)];idx.forEach((i,k)=>{out=out.flatMap(o=>per[k].map(s=>{const q=o.slice();q[i]=s;return q;}));});return out;}
+function simulate(W,states,sp,N=8,r=0,lp=null,npc=null,lt=null){
+  if(lt||!lp)return simulate1(W,states,sp,N,r,lp,npc,lt);
+  const C=laneCombos(laneChoices(states,sp,lp,W));if(!C)return simulate1(W,states,sp,N,r,lp,npc,null);
+  let best=null;for(const c of C){const res=simulate1(W,states,sp,N,r,lp,npc,c);if(!res.fail)return res;if(!best||res.t>best.t+1e-9)best=res;}
+  return best;}
+function simulate1(W,states,sp,N,r,lp,npc,lt){
   const V=W.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
   const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
-  for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
+  for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp,lt),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
     if(TV.length){const ns=npcPos(npc.N,npc.sp,t,T);for(let j=0;j<TV.length;j++){if(!nact[j])continue;const BN=bodyAt(TV[j],ns[j]);
-      for(let i=0;i<V.length;i++)if(act[i]&&touch(BN,B[i]))return{fail:{type:"verkehr",ids:[i],npc:j,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1};}}
+      for(let i=0;i<V.length;i++)if(act[i]&&touch(BN,B[i]))return{fail:{type:"verkehr",ids:[i],npc:j,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};}}
     if(TR.length){const ts=trainsAt(W,r,t,T),tick=Math.max(1,Math.ceil(t*T-1e-9)),back=k?(k-1)/steps:0;
       for(let j=0;j<TR.length;j++){const tr=TR[j];if(!trainOn(tr,ts[j],ts[j]))continue;const BT=bodyAt(tr,ts[j]);
-        for(let i=0;i<V.length;i++)if(act[i]&&touch(BT,B[i]))return{fail:{type:"train",ids:[i],train:j,tick},t:back,s1};
-        for(const c of tr.cross)if(crossClosed(tr,c,ts[j]))for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],c.zone))return{fail:{type:"barrier",ids:[i],train:j,tile:c.tile,tick},t:back,s1};}}
-    if(BL.length)for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1};
-    for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1};
+        for(let i=0;i<V.length;i++)if(act[i]&&touch(BT,B[i]))return{fail:{type:"train",ids:[i],train:j,tick},t:back,s1,lt};
+        for(const c of tr.cross)if(crossClosed(tr,c,ts[j]))for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],c.zone))return{fail:{type:"barrier",ids:[i],train:j,tile:c.tile,tick},t:back,s1,lt};}}
+    if(BL.length)for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};
+    for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1,lt};
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
-      if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1};}
-  return{fail:null,t:1,s1};}
+      if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1,lt};}
+  return{fail:null,t:1,s1,lt};}
 function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
   return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;
   if(st.arrived){n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}
@@ -500,4 +518,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

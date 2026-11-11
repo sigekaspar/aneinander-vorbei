@@ -4,8 +4,8 @@
 - **Nur Einzelspiel:** `Aneinander vorbei.html` doppelklicken. Läuft offline in jedem Browser, ohne Installation.
 - **Einzel- und Mehrspiel:** «Spiel starten» doppelklicken (braucht Node.js). Die Startseite bietet beides an: *Einzelspiel* auf diesem Gerät oder *Mehrspiel* als Spielleitung mit QR-Code für die anderen Geräte.
 
-- **Eine Strasse**: 8 Levels aus Version 1.
-- **Die Kachelwelt**: 9 Welten aus Version 2, mit Verkehr aus Version 4 (Knopf «Verkehr: an/aus»).
+- **Eine Strasse**: 13 Levels, im Klappmenü nach Stufe geordnet (leicht, mittel, schwer, sehr schwer).
+- **Die Kachelwelt**: 13 Welten, ebenfalls nach Stufe, mit Verkehr aus Version 4 (Knopf «Verkehr: an/aus»). Die grosse Stadt gibt es dreimal: «Erster Schultag» (mittel), «Unfall am Ring» (schwer) und «Die grosse Stadt» (sehr schwer).
 - **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt. 12 Aufträge von 7:30 bis 8:45, mit Verkehr und Zügen.
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 
@@ -26,7 +26,7 @@ Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 Im Ordner `Druckvorlagen` neben dem Spiel liegen vier PDFs (A4). Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
 1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 8 Levels (je eine Seite mit Karte aus dem Spiel, Personen, Masse zum Zeichnen, Tipp, Profi-Ziel und Runden-Protokoll), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
 2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die 9 Welten mit Karte und Fahrplan, Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
-3. **Fahrzeuge und Karten zum Ausschneiden** (6 Seiten, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
+3. **Fahrzeuge und Karten zum Ausschneiden** (7 Seiten, mit einer Seite **Querstreifen zum Anzeichnen** wie in Version 1: pro Strassenbreite eine Zeile, blaue Mitte, Striche am Rand, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
 4. **Bastelbogen zum Falten** (11 Seiten): alle Fahrzeuge als Faltnetz mit Klebelaschen.
 
 Beim Drucken «Tatsächliche Grösse» (100 %) wählen. Unten auf den Bögen ist ein 10-cm-Strich zum Nachmessen.
@@ -49,8 +49,20 @@ Für alle Geräte stellt die Spielleitung ein:
 - **Verkehr** an oder aus (Kachelwelt). Die Welt startet dann neu.
 - **Speichern / Laden**: Spielstand mit Uhrzeit und Fahrzeugpositionen. Liegt im Ordner `spielstaende`. Beim Laden werden die Fahrzeuge neu zugeteilt.
 
-Im Tunnel und hinter der Sichtwand sieht jedes Gerät die andere Seite erst, wenn das eigene Fahrzeug im Tunnel ist.
+Tunnel und Sichtwand (gilt für Mitspielende auf ihrem eigenen Gerät, schon beim Einrichten):
+- **Eine Strasse:** Tunnel teilen die Strasse in Bereiche. Ein Gerät sieht nur die Bereiche, in denen eines seiner Fahrzeuge steht; wer im Tunnel ist, sieht beide Seiten dieses Tunnels. Mit zwei Tunnels gibt es drei Bereiche (Level «Zwei Tunnels»). Ohne eigenes Fahrzeug ist alles verdeckt.
+- **Kachelwelt:** Berg, Wald und Tunnel verdecken die Sicht. Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut; was dahinter liegt, bleibt weiss. Neue Kachel **Berg** (im Bau-Modus). Welt «Das Tal der zwei Tunnels».
+- Fahrzeuge auf der verdeckten Seite fehlen auch bei den Personenkarten und im Cockpit («… sind auf der anderen Seite. Fragt nach!»).
 Ohne Server (Datei doppelgeklickt) gibt es unten «Speichern» und «Laden …» als Datei.
+
+## Überholen und Blaulicht
+- **Überholen:** Der Spurwechsel dauert einen Schritt. Das Spiel sucht selbst den besten Moment: am Anfang, am Ende oder dazwischen (in halben Schritten), so dass niemand zusammenstösst. Erst wenn kein Moment passt, gibt es «Hup!». Gilt auch für «Zurück nach rechts» und die Busspur.
+- **Blaulicht:** Um jeden Unfall und Brand, der auf Polizei, Ambulanz oder Feuerwehr wartet, ist ein **blauer Bereich** gezeichnet: die Sperrung plus ein Feld rundherum. Das Blaulicht-Fahrzeug muss mit einem Stück darin stehen (Spur egal) und eine Runde 0 km/h fahren. Karte und Steuerleiste zeigen «noch 5 Felder bis zum blauen Bereich» bzw. «✓ hier richtig · 1 Runde stehen».
+
+## Levels prüfen
+- `node tools/level-check.mjs strasse 3 5` – Breitensuche (kürzeste Lösung), für kleine Levels.
+- `node tools/beam.mjs strasse 12 40 1 300` bzw. `welt 12 …` – Strahlsuche, findet bei grossen Levels eine Lösung und gibt den Plan Runde für Runde aus.
+- Neue Levels brauchen die Zeile `stufe: leicht | mittel | schwer | sehr schwer`.
 
 ## Kacheln: Breiten, Kreuzungen
 - Verschiedene Strassen dürfen direkt aneinanderstossen. Der Übergang ist die Kachelkante: Wer auf die schmalere Kachel fährt, muss schon in seiner Spur sein. `bis=…` (Übergangskachel) geht weiterhin.

@@ -213,6 +213,7 @@ def t_editor_strasse(dev, pg, base, touch):
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
+    pg.select_option("#lvsel", pg.eval_on_selector("#lvsel", "e=>[...e.options].find(o=>o.textContent.includes('Die Kreuzung')).value")); pg.wait_for_timeout(800)  # 5 × 5 Kacheln
     tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste und macht eine eigene Kopie", pg.is_visible("#mapbau") and "✎" in sel_label(pg), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
@@ -273,6 +274,9 @@ def t_bau_group(b, base, mode):
     dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt"}[mode]
     path = "/bauen-strasse" if mode == "strasse" else "/bauen"
     h = b.new_page(viewport={"width": 1280, "height": 900}); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500)
+    if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
+        v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
+        if v is not None: h.select_option("#lvsel", v); h.wait_for_timeout(1000)
     check(dev, A, "Spielleitung: QR-Code, Aufteilung, Bauleiste", h.is_visible("#bauqr svg") and h.is_visible("#bausplit") and h.is_visible("#mapbau"))
     ms = []
     for n in ["Rot", "Blau"]:

@@ -7,7 +7,19 @@ let bad=0;
 LS.forEach((t,i)=>{const L=S.parseLevel(t);if(L.errors.length){bad++;console.log("Strasse",i+1,L.errors);}else console.log("Strasse",i+1,L.name,"ok",L.vehicles.length,"Fahrzeuge");});
 LW.forEach((t,i)=>{const W=Wd.parseWorld(t);if(W.errors.length){bad++;console.log("Welt",i+1,W.errors);}else console.log("Welt",i+1,W.name,"ok",W.vehicles.length,"Fahrzeuge,",(W.traffic||[]).length,"Verkehr");});
 // Kurze Lösungssuche für die ersten Level jeder Art
-for(const i of [0,1]){const t0=Date.now();const r=S.solve(S.parseLevel(LS[i]),30,3e5);console.log("Strasse",i+1,"gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
+for(const i of [0,1,2]){const t0=Date.now(),L=S.parseLevel(LS[i]),ov=L.vehicles.map((v,k)=>k).filter(k=>!L.vehicles[k].t.fixed);const r=S.solve(L,30,3e5,ov);console.log("Strasse",i+1,"gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
+// Stufen: jedes Level hat eine
+[...LS.map(t=>S.parseLevel(t)),...LW.map(t=>Wd.parseWorld(t))].forEach(L=>{if(!["leicht","mittel","schwer","sehr schwer"].includes(L.stufe)){bad++;console.log("Stufe fehlt:",L.name);}});
+// Spurwechsel zum besten Zeitpunkt: zurück nach rechts erst, wenn das Velo hinten ist
+{const L=S.parseLevel(`name: t
+strasse: Dorfstrasse 900
+fahrzeug: Auto | A | a → b | rechts | 250
+fahrzeug: Velo | B | a → b | rechts | 400`);let st=S.newStates(L);st[0].x=250;st[1].x=230;st[0].ln=1;
+  const alt=S.simulate(L,st,[4,1],10,0,[0,0],[0,null]),neu=S.simulate(L,st,[4,1],10,0,[0,0]);
+  const ok=alt.fail&&!neu.fail&&neu.lt[0]>0;console.log("Spurwechsel später",ok?"ok":"FEHLER",neu.lt);if(!ok)bad++;}
+// Blaulicht: Felder bis zum blauen Bereich
+{const L=S.parseLevel(LS.find(t=>/^name: Blaulicht$/m.test(t)));const b=L.blocks[0],v=L.vehicles[0],k=S.blauFelder(L,v,v.x,b),z=S.blauZone(b);
+  const ok=k>0&&S.clearsBlock(L,v,v.x+k*S.FELD,b)&&!S.clearsBlock(L,v,v.x+(k-1)*S.FELD,b)&&z[0]<b.x0;console.log("Blaulicht-Bereich",ok?"ok":"FEHLER",k,"Felder");if(!ok)bad++;}
 for(const i of [0]){const t0=Date.now();const r=Wd.solveN(Wd.parseWorld(LW[i]),30,4e4);console.log("Welt",i+1,"mit Verkehr gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
 {const W=Wd.parseWorld(A.AUFTRAG_TEXT);if(W.errors.length){bad++;console.log("Aufträge",W.errors);}else{const J=A.newJobs(W);A.prepare(W,J);let S=Wd.newStates(W);const N=Wd.npcSpawn(W,S,Wd.newNpc(W),W.start);
   const bad0=J.filter(j=>!W.places[j.from]||!W.places[j.to]||j.until==null);if(bad0.length){bad++;console.log("Aufträge: Ort oder Zeit fehlt",bad0.map(j=>j.id));}

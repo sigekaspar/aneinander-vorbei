@@ -1,1 +1,1 @@
-{"strasse":[9,10,15,15,null,null,11,null],"welt":[5,null,null,13,null,null,13,null,null]}
+{"strasse": {"Erste Fahrt": 9, "Die Ausweichstelle": 10, "Linie 13": 15, "Die Brücke": 15, "Das Tram fährt zurück": 11}, "welt": {"Die Kreuzung": 5, "Der Bahnübergang": 13, "Der Tunnel": 13}}

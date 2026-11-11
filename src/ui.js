@@ -79,7 +79,8 @@ document.addEventListener("touchmove", e => { if (document.body.classList.contai
 export function levelSelect(cur, items, onPick, actions) {
   const nav = $("levels"); nav.innerHTML = "";
   const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
-  const groups = [["Levels", items.filter(x => !x.own)], ["Eigene", items.filter(x => x.own)]];
+  const ST = ["leicht", "mittel", "schwer", "sehr schwer"], base = items.filter(x => !x.own), cap = t => t[0].toUpperCase() + t.slice(1);
+  const groups = (base.some(x => x.stufe) ? ST.map(st => [cap(st), base.filter(x => (x.stufe || "mittel") === st)]).concat([["Weitere", base.filter(x => x.stufe && !ST.includes(x.stufe))]]) : [["Levels", base]]).concat([["Eigene", items.filter(x => x.own)]]);
   groups.forEach(([lab, list]) => { if (!list.length) return; const g = h("optgroup", { label: lab }); list.forEach(x => { const o = h("option", { value: x.i }); o.textContent = (x.own ? "✎ " : (x.i + 1) + " · ") + x.name; g.appendChild(o); }); s.appendChild(g); });
   s.value = String(cur); s.onchange = () => onPick(+s.value); nav.appendChild(s);
   (actions || []).forEach(([t, fn, id]) => { const b = h("button", { type: "button", class: "small" }); if (id) b.id = id; b.textContent = t; b.onclick = fn; nav.appendChild(b); });

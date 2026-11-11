@@ -48,15 +48,31 @@ export function bogenFlach() {
   { const s = svg(182, 236, "0 0 182 236");
     txt(s, 0, 5, "Tempo-Lineal: Nullstrich an die Fahrzeugfront", { size: 4, anchor: "start", cls: "num" }); lineal(s, 0, 8); lineal(s, 0, 26);
     txt(s, 0, 48, "Minutenleiste: Büroklammer auf die aktuelle Minute", { size: 4, anchor: "start", cls: "num" }); minuten(s, 0, 51, 450, 467); minuten(s, 0, 64, 468, 485); minuten(s, 0, 77, 486, 503); minuten(s, 0, 90, 504, 525);
-    txt(s, 0, 112, "Querstreifen: quer über die Strasse halten, Mitte auf die Mittellinie, beim Strich einen Punkt machen", { size: 4, anchor: "start", cls: "num" });
-    const qs = (y, lab, list) => { txt(s, 0, y - 1.5, lab, { size: 3.6, anchor: "start", cls: "num", bold: 1 }); P.el("rect", { x: 0, y, width: 182, height: 9, fill: "#fff", stroke: P.INK, "stroke-width": .4 }, s); const m = 91; P.line(s, m, y, m, y + 9, { sw: .9, stroke: P.C.blue });
-      list.forEach(([n, w], k) => { [-1, 1].forEach(d => P.line(s, m + d * w / 2, y + (k % 2 ? 4.5 : 0), m + d * w / 2, y + (k % 2 ? 9 : 4.5), { sw: .5 })); txt(s, m + w / 2 + 1, y + (k % 2 ? 8.4 : 3.6), n, { size: 2.6, anchor: "start", cls: "num" }); }); };
-    qs(120, "Eine Strasse", Object.values(ES.STREETS).map(t => [t.n + " " + t.w / 5 + " H", t.w])); qs(136, "Kachelwelt", Object.values(EW.STREETS).map(t => [t.n + " " + t.w / 5 + " H", t.w]));
+    txt(s, 0, 112, "Querstreifen zum Anzeichnen der Strassenbreite: auf der nächsten Seite", { size: 4, anchor: "start", cls: "num" });
     txt(s, 0, 156, "Sperrungen (eine Spur) und Schranken", { size: 4, anchor: "start", cls: "num" });
     [["Unfall", P.C.yel], ["Brand", P.C.org], ["Baustelle", "#fff"], ["Baustelle", "#fff"]].forEach(([n, col], k) => { const x = k * 46; P.el("rect", { x, y: 160, width: 40, height: 30, rx: 2, fill: col, stroke: P.C.tail, "stroke-width": 1.6, "stroke-dasharray": n === "Baustelle" ? "4 2" : null }, s); txt(s, x + 20, 178, n, { size: 6 }); });
     [0, 1].forEach(k => { P.el("rect", { x: k * 92, y: 197, width: 85, height: 5, fill: "#fff", stroke: P.INK, "stroke-width": .5 }, s); for (let q = 0; q < 85; q += 10) P.el("rect", { x: k * 92 + q, y: 197, width: 5, height: 5, fill: P.C.tail }, s); txt(s, k * 92 + 42, 207, "Schranke", { size: 3.4, cls: "num" }); });
     txt(s, 0, 216, "Tafeln zum Hinlegen", { size: 4, anchor: "start", cls: "num" });
     [["stop", 12], ["stop", 30], ["vortritt", 48], ["vortritt", 66], ["rechts", 84], ["frage", 102], ["halt", 120], ["halt", 138]].forEach(([k, x]) => { const gg = sign(s, k, x, 226, .7); if (k === "halt") { gg.querySelector("text").textContent = x === 120 ? "13" : "7"; } });
+    fig(c, s); }
+  c = page("Querstreifen zum Anzeichnen", "Ausschneiden, am besten auf dünnen Karton kleben. Den Streifen quer über das Papier legen, die blaue Mitte auf die Mittellinie. Bei eurer Strasse links und rechts am Strich einen Punkt machen. Ein paar Häuschen weiter wiederholen und die Punkte mit dem Lineal verbinden.", { mass: 1 });
+  { const s = svg(182, 204, "0 0 182 204"), H = w => (w / 5).toLocaleString("de-CH");
+    const rowsOf = (ST, extra) => Object.values(ST).filter(t => !t.bridge).map(t => [t.n, -t.w / 2, t.w / 2, H(t.w) + " H", 1]).concat([["Brücke", -20, 20, "8 H", 1]]).concat(extra);
+    const RS = rowsOf(ES.STREETS, [["Gasse mit Ausweichstelle", -17.5, 17.5 + 30, "+6 H", 0], ["Dorfstrasse mit Insel", -32.5 - 6, 32.5 + 6, "Insel 2,4 H", 0], ["Dorfstrasse mit Einengung", -32.5, 32.5 - 20, "−4 H", 0]]);
+    const RW = rowsOf(EW.STREETS, [["Gasse mit Ausweichstelle", -20, 20 + 30, "+6 H", 0], ["Hauptstrasse mit Busspur", -35, 35 + 32, "+6,4 H", 0]]);
+    const streifen = (x0, y0, title, rows) => { const W = 164, cx = x0 + W / 2, Hh = 10 + rows.length * 5.2 + 7;
+      P.el("rect", { x: x0, y: y0, width: W, height: Hh, fill: "#fff", stroke: P.INK, "stroke-width": .5 }, s);
+      P.line(s, cx, y0, cx, y0 + Hh, { sw: .5, stroke: P.C.blue, dash: "1.2 .8" }); txt(s, cx + 1.2, y0 + 3.6, "Mitte", { size: 2.6, fill: P.C.blue, bold: 1, anchor: "start" });
+      txt(s, x0 + 2, y0 + 3.8, title, { size: 3.2, anchor: "start", bold: 1 });
+      let y = y0 + 8.5; const main = [];
+      rows.forEach(([n, a, b, lab, isMain], k) => { const col = isMain ? PC[k % PC.length] : "#8a8a8a";
+        P.line(s, cx + a, y, cx + b, y, { sw: .8, stroke: col }); [a, b].forEach(e => P.line(s, cx + e, y - 1.3, cx + e, y + 1.3, { sw: .45, stroke: col }));
+        if (/Insel/.test(n)) P.el("rect", { x: cx - 6, y: y - 1.4, width: 12, height: 2.8, fill: "#cfe3c4", stroke: P.INK, "stroke-width": .2 }, s);
+        txt(s, x0 + 2, y + 1, n, { size: 2.6, anchor: "start" }); txt(s, x0 + W - 2, y + 1, lab, { size: 2.6, anchor: "end", bold: 1 });
+        if (isMain) main.push([a, b, col]); y += 5.2; });
+      main.forEach(([a, b, col], k) => [a, b].forEach(e => P.line(s, cx + e, y0 + Hh - 3 - (k % 3) * 1.5, cx + e, y0 + Hh, { sw: .45, stroke: col })));
+      return y0 + Hh; };
+    let y = 2; y = streifen(9, y, "Eine Strasse", RS) + 5; y = streifen(9, y, "Eine Strasse", RS) + 5; streifen(9, y, "Kachelwelt (Kacheln 15 × 15 cm)", RW);
     fig(c, s); }
   c = page("Auftragskarten", "Für das Spiel «Aufträge» (Spielheft Kachelwelt). Ausschneiden, verdeckt nach Uhrzeit sortieren.", {});
   { const d = add(c, `<div class="g3" style="grid-auto-rows:58mm;gap:3mm"></div>`), ICON = { pizza: "pizza", taxi: "auto", paket: "lastwagen" };

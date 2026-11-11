@@ -48,6 +48,8 @@ details.story{padding:8px 16px} details.story summary{cursor:pointer;font-family
 .players{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
 .card{border:2.2px solid var(--pc);border-radius:8px 14px 6px 12px;background:#fff;padding:12px 16px;display:grid;gap:7px;box-shadow:4px 4px 0 var(--pc)}
 .card.done{opacity:.6}
+.card.versteckt{display:none}
+.verstecktinfo{grid-column:1/-1;margin:0;color:#7b55c9;font-family:var(--f-hand,inherit);font-size:17px}
 .chead{display:flex;gap:10px;align-items:center} .chip{width:20px;height:20px;border-radius:50%;background:var(--pc);border:1.6px solid var(--ink);flex:none}
 .cname{flex:1;min-width:0} .who{display:block;font-family:var(--hand);font-size:24px;font-weight:400;line-height:1.1} .what{font-size:14px;color:var(--muted)}
 .intent{margin:0;font-family:var(--hand);font-size:18px;line-height:1.3}

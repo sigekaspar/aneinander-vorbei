@@ -84,7 +84,7 @@ export function heftWelt(K, PROFI) {
   zufall(c);
 
   /* Welten */
-  LEVELS.forEach((t, i) => { const W = E.parseWorld(t); weltSeite(K, W, i, t, PROFI && PROFI.welt ? PROFI.welt[i] : null); });
+  LEVELS.forEach((t, i) => { const W = E.parseWorld(t); weltSeite(K, W, i, t, PROFI && PROFI.welt ? PROFI.welt[W.name] : null); });
 
   /* Aufträge */
   auftraege(K);
