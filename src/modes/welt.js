@@ -552,7 +552,7 @@ $("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Meine Welt","Meine Wel
 $("copyLvl").onclick=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Welt löschen";},3500);return;}
   b.dataset.sure="";b.textContent="Welt löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();buildNav();loadLevel(Math.min(lvl,NB+customs.length-1));};
-function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],stufe:(t.match(/^stufe:\s*(.*)$/m)||[])[1],own:isCustom(i)})),i=>loadLevel(i),
+function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],stufe:(t.match(/^stufe:\s*(.*)$/m)||[])[1],kap:(t.match(/^kapitel:\s*(.*)$/m)||[])[1],own:isCustom(i)})),i=>loadLevel(i),
   AUF?[]:[["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["+ Neue Welt",()=>$("newLvl").click()],["⚄ Zufallswelt",()=>newRandomWorld()]]);}
 
 const atPlace=n=>kindOf(n)==="bahnhof"?"am "+n:"in "+n;

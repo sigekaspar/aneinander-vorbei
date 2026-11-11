@@ -1,7 +1,7 @@
 /* Baustein-Bibliothek: jedes grafische Element einzeln, 1:1 in mm (Massstab 1:87), für PNG/SVG-Export (#bausteine). */
 import { svg, g, veh, road, sign, hup, txt, lineal, minuten, P, PC, VT } from "./lib.js";
 import * as E from "../src/engine/strasse.js";
-import { net, HT, ZUG, WHITE } from "./bogen.js";
+import { net, netSize, segParts, ZUG, WHITE } from "./bogen.js";
 
 const FARBE = ["rot", "blau", "orange", "violett", "gruen", "gelb"];
 const FW = "#e5372a";
@@ -22,14 +22,14 @@ export function bausteine() {
     cols.forEach(([cn, c]) => item("Fahrzeuge von oben", `${name}${cn ? " " + cn : ""}`, w, h, `0 0 ${w} ${h}`, s => veh(s, k, w / 2, h / 2, 0, c, k === "bus" ? { line: "13" } : {}))); });
 
   /* Faltnetze */
-  const one = (key, col, label, o = {}) => { const t = key === "zug" ? ZUG : VT[key], H = HT[key], w = (o.L || t.L) + 2 * H + (o.tongL ? 12 : 0) + (o.tongR ? 12 : 0) + 4, h = t.W + 2 * H + 10;
+  const one = (key, col, label, o = {}) => { const z = netSize(key, o), w = z.w + 4, h = z.h + 10;
     item("Faltnetze", label, w, h, `0 0 ${w} ${h}`, s => net(s, key, 2, 7, col, { label, ...o })); };
   PC.forEach((c, i) => one("auto", c, "Auto " + FARBE[i])); one("auto", WHITE, "Auto Verkehr weiss");
   PC.forEach((c, i) => { one("velo", c, "Velo " + FARBE[i]); one("töff", c, "Töff " + FARBE[i]); });
   one("pizza", PC[2], "Pizzakurier"); one("polizei", WHITE, "Polizei"); one("ambulanz", WHITE, "Ambulanz"); one("feuerwehr", FW, "Feuerwehr");
-  PC.forEach((c, i) => { one("bus", c, "Bus " + FARBE[i], { top: { line: "13" } }); one("lastwagen", c, "Lastwagen " + FARBE[i]); });
-  const seg = (key, n, col, nm) => { const t = key === "zug" ? ZUG : VT[key], l = t.L / n;
-    for (let k = 0; k < n; k++) one(key, col, `${nm} ${k === 0 ? "vorne" : k === n - 1 ? "hinten" : "Teil " + (k + 1)}`, { L: l - .5, seg: { first: k === 0, last: k === n - 1, cab2: key !== "gelenkbus" }, tongR: k > 0, tongL: k < n - 1 }); };
+  one("neunplätzer", WHITE, "Neunplätzer"); one("kleinbus", WHITE, "Kleinbus", { top: { line: "4" } });
+  one("bus", WHITE, "Bus 2 Achsen", { top: { line: "13" } }); one("bus", WHITE, "Bus 3 Achsen", { axles: 3, top: { line: "8", axles: 3 } }); one("lastwagen", WHITE, "Lastwagen");
+  const seg = (key, n, col, nm) => segParts(key, n, nm).forEach(o => one(key, col, o.label, o));
   seg("gelenkbus", 2, PC[3], "Gelenkbus"); seg("tram", 5, PC[1], "Tram"); seg("zug", 4, PC[0], "Zug");
 
   /* Tafeln und Zeichen (Grösse wie im Spiel) */

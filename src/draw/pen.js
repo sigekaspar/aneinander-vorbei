@@ -109,8 +109,10 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
     el("rect", { x: l * .44, y: -w * .6, width: 3.6, height: w * 1.2, rx: 1, fill: "#3a7bff", stroke: INK, "stroke-width": .6, class: "blau" }, g); }
   else if (key === "feuerwehr") { vanTop(g, l, w, "#e5372a", { roof: "#f4f4f4" }); line(g, -l + 6, -4, l * .4, -4, { sw: .9 }); line(g, -l + 6, 4, l * .4, 4, { sw: .9 }); for (let x = -l + 9; x < l * .4; x += 6) line(g, x, -4, x, 4, { sw: .6 });
     el("rect", { x: l * .5, y: -w * .6, width: 3.6, height: w * 1.2, rx: 1, fill: "#3a7bff", stroke: INK, "stroke-width": .6, class: "blau" }, g); }
+  else if (key === "kleinbus") { vanTop(g, l, w, col, { roof: "#ffffff" }); for (let x = -l * .85; x < l * .45; x += 9) [-1, 1].forEach(s => el("rect", { x, y: s < 0 ? -w + .6 : w - 2.6, width: 6.5, height: 2, rx: .5, fill: C.glass, stroke: INK, "stroke-width": .4 }, g)); }
+  else if (key === "neunplätzer") { vanTop(g, l, w, col); [-1, 1].forEach(s => line(g, -l * .8, s * w * .55, l * .45, s * w * .55, { sw: .9 })); [-l * .5, -l * .05].forEach(x => line(g, x, -w * .55, x, w * .55, { sw: .6 })); }
   else if (key === "lastwagen") truckTop(g, l, w, col);
-  else if (key === "bus") busTop(g, l, w, col);
+  else if (key === "bus") busTop(g, l, w, col, o.axles === 3 ? { axles: [l * .64, -l * .44, -l * .72] } : {});
   else if (key === "gelenkbus") { busTop(g, l, w, col, { axles: [l * .78, l * .02, -l * .7] }); el("rect", { x: l * .08, y: -w, width: 5, height: w * 2, fill: "#3a3a3a" }, g); }
   else if (key === "tram") tramTop(g, l, w, col);
   else if (key === "seg") { body(g, rr(l, w, o.first ? 3 : 1, o.last ? 3 : 1), col);

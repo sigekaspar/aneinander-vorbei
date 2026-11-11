@@ -15,11 +15,11 @@ const SKY="#ffffff",GROUND="#f5f5f3",PENCIL="#1d1d1d",LIGHT="#8d8d8d",LAWN="#9cb
 const HAND="'Patrick Hand','Comic Sans MS',cursive";
 
 /* ---------- Fahrzeug-Masse fürs Cockpit (mm, H0) ---------- */
-const EYE={velo:19,"töff":17,pizza:17,auto:14,polizei:14,ambulanz:22,feuerwehr:28,bus:28,lastwagen:30,gelenkbus:28,tram:30,zug:32};
-const HGT={velo:20,"töff":18,pizza:18,auto:17,polizei:17,ambulanz:29,feuerwehr:36,bus:35,lastwagen:40,gelenkbus:35,tram:40,zug:45};
-const DRV={velo:13,"töff":12,pizza:12,auto:25,polizei:25,ambulanz:22,feuerwehr:14,bus:7,lastwagen:11,gelenkbus:7,tram:6,zug:8};
-const LAT={auto:.22,polizei:.22,ambulanz:.22,feuerwehr:.2,bus:.22,lastwagen:.2,gelenkbus:.22};
-const FRAME={velo:"bike","töff":"moto",pizza:"moto",auto:"car",polizei:"car",ambulanz:"van",feuerwehr:"big",bus:"big",lastwagen:"big",gelenkbus:"big",tram:"rail",zug:"rail"};
+const EYE={kleinbus:22,"neunplätzer":16,velo:19,"töff":17,pizza:17,auto:14,polizei:14,ambulanz:22,feuerwehr:28,bus:28,lastwagen:30,gelenkbus:28,tram:30,zug:32};
+const HGT={kleinbus:29,"neunplätzer":21,velo:20,"töff":18,pizza:18,auto:17,polizei:17,ambulanz:29,feuerwehr:36,bus:35,lastwagen:40,gelenkbus:35,tram:40,zug:45};
+const DRV={kleinbus:16,"neunplätzer":22,velo:13,"töff":12,pizza:12,auto:25,polizei:25,ambulanz:22,feuerwehr:14,bus:7,lastwagen:11,gelenkbus:7,tram:6,zug:8};
+const LAT={kleinbus:.22,"neunplätzer":.22,auto:.22,polizei:.22,ambulanz:.22,feuerwehr:.2,bus:.22,lastwagen:.2,gelenkbus:.22};
+const FRAME={kleinbus:"van","neunplätzer":"van",velo:"bike","töff":"moto",pizza:"moto",auto:"car",polizei:"car",ambulanz:"van",feuerwehr:"big",bus:"big",lastwagen:"big",gelenkbus:"big",tram:"rail",zug:"rail"};
 const BIKE={velo:1,"töff":1,pizza:1};
 const BLAU={polizei:"#2f6fd8",ambulanz:"#2f6fd8",feuerwehr:"#2f6fd8"};
 const KIND_DE={bahnhof:"Bahnhof",laden:"Lädeli",schule:"Schulhaus",spital:"Spital",post:"Post",grosi:"Grosi",bau:"Baustelle",kies:"Kiesgrube",sport:"Sportplatz"};
@@ -224,12 +224,31 @@ function bikeTex(key,col,front){const id="b|"+key+col+front;if(vCache[id])return
 function edgeLines(geo,g,y){const e=new THREE.EdgesGeometry(geo);const l=new THREE.LineSegments(e,lineMat);l.position.y=y||0;g.add(l);
   const l2=new THREE.LineSegments(e,lineMat2);l2.position.y=(y||0)+.35;l2.rotation.y=.004;l2.scale.set(1.006,1.01,1.012);g.add(l2);}
 
+/* Satteldach: First entlang der längeren Seite, Unterkante auf y = 0 */
+function gable(w,h,d){const along=w>=d,L=(along?w:d)/2,B=(along?d:w)/2,p=[];
+  const P=(u,y,v)=>along?[u,y,v]:[v,y,u];const A=P(-L,0,-B),B1=P(L,0,-B),C=P(L,0,B),D=P(-L,0,B),E=P(-L,h,0),F=P(L,h,0);
+  [[A,B1,F],[A,F,E],[D,E,F],[D,F,C],[A,E,D],[B1,C,F],[A,D,C],[A,C,B1]].forEach(t=>t.forEach(v=>p.push(...v)));
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+  const uv=[];for(let k=0;k<p.length/3;k++){const x=p[k*3],z=p[k*3+2];uv.push((x/(2*(along?L:B))+.5),(z/(2*(along?B:L))+.5));}g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g;}
+/* Fahrzeugform: Front (+x) oben schräg, Heck leicht schräg */
+const SLOPE={auto:[.34,.18],polizei:[.34,.18],"neunplätzer":[.14,.05],ambulanz:[.1,.02],kleinbus:[.1,.02],feuerwehr:[.05,0],bus:[.03,.02],gelenkbus:[.03,.02],lastwagen:[.04,0],tram:[.02,.02],zug:[.03,.03]};
+function shapeBox(geo,key,len,first,last){const sl=SLOPE[key];if(!sl)return;const p=geo.attributes.position;
+  for(let k=0;k<p.count;k++){const x=p.getX(k),y=p.getY(k);if(y<=0)continue;if(x>0&&first)p.setX(k,x-len*sl[0]);else if(x<0&&last)p.setX(k,x+len*sl[1]);}p.needsUpdate=true;}
+const wheelMat=new THREE.MeshBasicMaterial({color:"#3b3b3b"}),hubMat=new THREE.MeshBasicMaterial({color:"#d9d9d6"});
+function wheelsFor(g,key,len,W,H){if(key==="tram"||key==="zug")return;const r=Math.min(H*.17,9),us=len>150?[14,32,len-24]:len>80?[14,len-18]:[11,len-11];
+  const geo=new THREE.CylinderGeometry(r,r,2.4,14),hub=new THREE.CylinderGeometry(r*.45,r*.45,2.6,10);
+  us.forEach(u=>[-1,1].forEach(sd=>{const w=new THREE.Mesh(geo,wheelMat);w.rotation.x=Math.PI/2;w.position.set(len/2-u,r*.85,sd*(W/2+.6));g.add(w);
+    const h=new THREE.Mesh(hub,hubMat);h.rotation.x=Math.PI/2;h.position.copy(w.position);g.add(h);const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,40),lineMat);e.rotation.x=Math.PI/2;e.position.copy(w.position);g.add(e);}));}
+function extras(g,key,len,W,H,first){if(!first)return;
+  if(key==="auto"||key==="polizei"||key==="neunplätzer"){const mg=new THREE.BoxGeometry(2,2,2.4);[-1,1].forEach(sd=>{const m=new THREE.Mesh(mg,basic({color:"#fff"}));m.position.set(len*.2,H*.55,sd*(W/2+1.2));g.add(m);edgeLines(mg,m,0);});}
+  const bg=new THREE.BoxGeometry(1.6,H*.12,W*.96),b=new THREE.Mesh(bg,basic({color:"#e9e9e6"}));b.position.set(len/2+.6,H*.18,0);g.add(b);edgeLines(bg,b,0);}
 function makePart(info,len,first,last,col){
   const g=new THREE.Group(),key=info.key,H=hgt(key),W=info.W;
   if(BIKE[key]){const s=new THREE.Mesh(new THREE.PlaneGeometry(len,H),bikeTex(key,col,false));s.position.y=H/2;g.add(s);
     const f=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(W,8),H),bikeTex(key,col,true));f.rotation.y=Math.PI/2;f.position.y=H/2;g.add(f);return g;}
-  const geo=new THREE.BoxGeometry(len,H,W);const m=new THREE.Mesh(geo,vehMats(key,col,info.line||"",len,W,H,first,last));m.position.y=H/2;g.add(m);edgeLines(geo,g,H/2);
-  if(BLAU[key]&&first){const b=new THREE.Mesh(new THREE.BoxGeometry(5,3,W*.6),basic({color:BLAU[key]}));b.position.set(len/2-14,H+1.5,0);b.userData.blau=1;g.add(b);g.userData.blau=b;}
+  const geo=new THREE.BoxGeometry(len,H-2,W,1,2,1);shapeBox(geo,key,len,first,last);const m=new THREE.Mesh(geo,vehMats(key,col,info.line||"",len,W,H,first,last));m.position.y=H/2+1;g.add(m);edgeLines(geo,g,H/2+1);
+  wheelsFor(g,key,len,W,H);extras(g,key,len,W,H,first);
+  if(BLAU[key]&&first){const b=new THREE.Mesh(new THREE.BoxGeometry(5,3,W*.6),basic({color:BLAU[key]}));b.position.set(len/2-Math.max(14,len*((SLOPE[key]||[0])[0])+7),H+1.5,0);b.userData.blau=1;g.add(b);g.userData.blau=b;}
   return g;}
 
 /* ---------- Häuser, Bäume, Schilder ---------- */
@@ -274,8 +293,9 @@ function box(m,rx,ry,rw,rh,H,mat,roof){const s=Math.sqrt(Math.abs(m[0]*m[3]-m[1]
   const g=new THREE.Group();g.position.set(c[0],0,c[1]);g.rotation.y=-a;
   const geo=new THREE.BoxGeometry(w,hh,d);const mats=[wallMat(d,hh,mat),wallMat(d,hh,mat),flatMat(LIGHT),flatMat(LIGHT),wallMat(w,hh,mat),wallMat(w,hh,mat)];
   const b=new THREE.Mesh(geo,mats);b.position.y=hh/2;g.add(b);edgeLines(geo,g,hh/2);
-  if(roof){const rh2=roof*s,cg=new THREE.ConeGeometry(1,1,4,1,false,Math.PI/4);const r=new THREE.Mesh(cg,roofMat());r.scale.set(w*.74,rh2,d*.74);r.position.y=hh+rh2/2;g.add(r);
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(cg),lineMat);e.scale.copy(r.scale);e.position.copy(r.position);g.add(e);}
+  if(roof){const rh2=roof*s,cg=gable(w*1.08,rh2,d*1.08);const r=new THREE.Mesh(cg,roofMat());r.position.y=hh;g.add(r);
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(cg),lineMat);e.position.copy(r.position);g.add(e);
+    const ch=new THREE.BoxGeometry(Math.min(w,d)*.12,rh2*.9,Math.min(w,d)*.12),cm=new THREE.Mesh(ch,flatMat(RED));const along=w>=d;cm.position.set(along?w*.25:d*.18,hh+rh2*.75,along?d*.18:-d*.25);g.add(cm);edgeLines(ch,cm,0);}
   world.add(g);return{g,top:hh+(roof?roof*s:0),c,s};}
 
 function buildPlaces(){const svg=A.svg();

@@ -15,6 +15,8 @@ const VT={
   polizei:{n:"Polizei",W:21,L:52,max:6,rv:3,bus:1,blau:1},
   ambulanz:{n:"Ambulanz",W:24,L:62,max:6,rv:2,bus:1,blau:1},
   feuerwehr:{n:"Feuerwehr",W:29,L:100,max:6,rv:2,bus:1,blau:1},
+  "neunplätzer":{n:"Neunplätzer",W:22,L:58,max:6,rv:3},
+  kleinbus:{n:"Kleinbus",W:24,L:62,max:6,rv:2,bus:1},
   bus:{n:"Bus",W:29,L:115,max:6,rv:2,bus:1},
   lastwagen:{n:"Lastwagen",W:29,L:115,max:6,rv:2},
   gelenkbus:{n:"Gelenkbus",W:29,L:207,max:6,rv:2,bus:1},
@@ -22,7 +24,7 @@ const VT={
 const INSEL=12,ENG=20;
 /* Verkehrsinsel und Einengung: um die Mitte x, 160 mm mit Anlauf */
 function obstF(d){d=Math.abs(d);if(d<=20)return 1;if(d<40)return 1-(d-20)/20;return 0;}
-const VALIAS={toeff:"töff",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",feuerwehrauto:"feuerwehr"};
+const VALIAS={toeff:"töff",neunplaetzer:"neunplätzer",van:"neunplätzer",minibus:"kleinbus",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",feuerwehrauto:"feuerwehr"};
 const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
 
 function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?(+m[1])*60+(+m[2]):null;}

@@ -6,6 +6,7 @@
 
 - **Eine Strasse**: 13 Levels, im Klappmenü nach Stufe geordnet (leicht, mittel, schwer, sehr schwer).
 - **Die Kachelwelt**: 13 Welten, ebenfalls nach Stufe, mit Verkehr aus Version 4 (Knopf «Verkehr: an/aus»). Die grosse Stadt gibt es dreimal: «Erster Schultag» (mittel), «Unfall am Ring» (schwer) und «Die grosse Stadt» (sehr schwer).
+- **Kampagne «Unsere Stadt»** (Kachelwelt, oben im Klappmenü): eine Stadt mit 16 × 12 Kacheln und 20 Levels. Level 1 zeigt nur ein kleines Stück der Altstadt, jedes Level öffnet mehr (Kreuzung, Stopp, Sackgasse mit Wendeplatz, Gasse mit Ausweichstelle, Bus, Bahnübergang, Fluss mit Brücken, Tunnel, Veloweg, Blaulicht, Pizza, Baustelle mit Vorwarnung, Ostbrücken, Feuer, Polizei), ab Level 15 die ganze Stadt. Erzeugt mit `python3 tools/stadt.py && node tools/stadt.mjs` (setzt die Fristen; `PRUEFEN=1` löst zusätzlich jedes Level mit der Strahlsuche).
 - **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt. 12 Aufträge von 7:30 bis 8:45, mit Verkehr und Zügen.
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 
@@ -27,7 +28,7 @@ Im Ordner `Druckvorlagen` neben dem Spiel liegen vier PDFs (A4). Die Startseite 
 1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 8 Levels (je eine Seite mit Karte aus dem Spiel, Personen, Masse zum Zeichnen, Tipp, Profi-Ziel und Runden-Protokoll), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
 2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die 9 Welten mit Karte und Fahrplan, Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
 3. **Fahrzeuge und Karten zum Ausschneiden** (7 Seiten, mit einer Seite **Querstreifen zum Anzeichnen** wie in Version 1: pro Strassenbreite eine Zeile, blaue Mitte, Striche am Rand, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
-4. **Bastelbogen zum Falten** (11 Seiten): alle Fahrzeuge als Faltnetz mit Klebelaschen.
+4. **Bastelbogen zum Falten** (12 Seiten): alle Fahrzeuge als Faltnetz ohne Farbe (zum Ausmalen) mit Klebelaschen. Busse und Trams haben die Türen nur rechts, den Bus gibt es mit 2 und mit 3 Achsen, neu Kleinbus und Neunplätzer. Gelenkbus, Tram und Zug: lange runde Zungen unten an beiden Teilen, übereinander mit einer Musterklammer – 14 mm Abstand, damit das Fahrzeug weit abknicken kann.
 
 Beim Drucken «Tatsächliche Grösse» (100 %) wählen. Unten auf den Bögen ist ein 10-cm-Strich zum Nachmessen.
 
@@ -58,6 +59,9 @@ Ohne Server (Datei doppelgeklickt) gibt es unten «Speichern» und «Laden …»
 ## Überholen und Blaulicht
 - **Überholen:** Der Spurwechsel dauert einen Schritt. Das Spiel sucht selbst den besten Moment: am Anfang, am Ende oder dazwischen (in halben Schritten), so dass niemand zusammenstösst. Erst wenn kein Moment passt, gibt es «Hup!». Gilt auch für «Zurück nach rechts» und die Busspur.
 - **Blaulicht:** Um jeden Unfall und Brand, der auf Polizei, Ambulanz oder Feuerwehr wartet, ist ein **blauer Bereich** gezeichnet: die Sperrung plus ein Feld rundherum. Das Blaulicht-Fahrzeug muss mit einem Stück darin stehen (Spur egal) und eine Runde 0 km/h fahren. Karte und Steuerleiste zeigen «noch 5 Felder bis zum blauen Bereich» bzw. «✓ hier richtig · 1 Runde stehen».
+
+## Fahrzeuge
+Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbus 4 | …`) und **Neunplätzer** (grosses Auto, 22 × 58 mm). Lange Lastwagen kommen nicht durch Gassen und enge Kurven; dafür gibt es den Neunplätzer.
 
 ## Levels prüfen
 - `node tools/level-check.mjs strasse 3 5` – Breitensuche (kürzeste Lösung), für kleine Levels.

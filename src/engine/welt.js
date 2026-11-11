@@ -15,13 +15,15 @@ const VT={
   polizei:{n:"Polizei",W:21,L:52,max:6,rv:3,bus:1,blau:1},
   ambulanz:{n:"Ambulanz",W:24,L:62,max:6,rv:2,bus:1,blau:1},
   feuerwehr:{n:"Feuerwehr",W:29,L:100,max:6,rv:2,bus:1,blau:1},
+  "neunplätzer":{n:"Neunplätzer",W:22,L:58,max:6,rv:3},
+  kleinbus:{n:"Kleinbus",W:24,L:62,max:6,rv:2,bus:1},
   bus:{n:"Bus",W:29,L:115,max:6,rv:2,bus:1},
   lastwagen:{n:"Lastwagen",W:29,L:115,max:6,rv:2},
   gelenkbus:{n:"Gelenkbus",W:29,L:207,max:6,rv:2,bus:1},
   tram:{n:"Tram",W:27,L:345,max:3,fixed:3,rev:1,bus:1},
   zug:{n:"Zug",W:34,L:290,max:6,rail:1}};
 const TRAIN_V=6;
-const VALIAS={toeff:"töff",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",sanität:"ambulanz",feuerwehrauto:"feuerwehr"};
+const VALIAS={toeff:"töff",neunplaetzer:"neunplätzer",van:"neunplätzer",minibus:"kleinbus",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",sanität:"ambulanz",feuerwehrauto:"feuerwehr"};
 const BUSW=32,VELOW=14;
 /* Seitenspur: Busspur (32 mm, Bus, Tram, Blaulicht) oder Veloweg (14 mm, nur Velos, die ihn von selbst nehmen) */
 const sideW=t=>t.velo?VELOW:BUSW;
@@ -43,6 +45,7 @@ function parseWorld(txt){
     const key=m[1].toLowerCase(),val=m[2].trim(),p=val.split(/\s+/);
     if(key==="name")W.name=val;
     else if(key==="stufe")W.stufe=val;
+    else if(key==="kapitel")W.kapitel=val;
     else if(key==="geschichte")W.story=val;
     else if(key==="ende")W.outro=val;
     else if(key==="hinweis")W.hint=val;
@@ -99,7 +102,7 @@ function parseWorld(txt){
       W.vehicles.push({t,key:k,line:words[1]||null,label:t.n+(words[1]?" "+words[1]:""),person:q[1]||"Person",from:route[0],to:route[route.length-1]||route[0],via:route,
         deadline:q[3]?parseTime(q[3]):null,intent:q[4]||"",W:t.W,L:t.L});}
     else if(key==="verkehr"){const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0;
-      if(!VT[k]||!NPC_OK.includes(k)){err(i,`Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Lastwagen, Bus, Pizzakurier`);return;}
+      if(!VT[k]||!NPC_OK.includes(k)){err(i,`Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Neunplätzer, Kleinbus, Lastwagen, Bus, Pizzakurier`);return;}
       const pts=(q[1]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean).map(s=>{const m2=s.match(/^(\d+)\s+(\d+)$/);return m2?[+m2[1],+m2[2]]:s;});
       const from=parseTime(q[2]||"");if(pts.length<2||from==null){err(i,"verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");return;}
       const am=(q[3]||"").match(/alle\s+(\d+)/i),bm=(q[3]||"").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
@@ -447,7 +450,7 @@ function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Se
    3. Hält bei Stopp eine Runde an der Linie.
    4. Lässt Vortritt: Rechtsvortritt, Tafeln, und wer schon auf der Kreuzung ist.
    Die Absicht für die nächste Runde wird vorher grau angezeigt. */
-const NPC_OK=["velo","töff","auto","lastwagen","bus","pizza"];
+const NPC_OK=["velo","töff","auto","lastwagen","bus","pizza","neunplätzer","kleinbus"];
 function buildTraffic(W){
   W.traffic=[];
   const inMap=(x,y)=>x>=0&&y>=0&&x<=W.cols*TILE&&y<=W.rows*TILE;

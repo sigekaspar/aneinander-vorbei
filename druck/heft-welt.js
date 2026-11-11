@@ -7,7 +7,8 @@ import { material, wer, runde, tempoScheiben, digitalBox, bauenAnalog, zeichnung
 import { fahrzeugTabelle, regelBoxen } from "./heft-strasse.js";
 
 const T = 150;
-const tile = (K, w, x, y, wmm = 40) => crop(K.welt[w].svg, `${x * T - 3} ${y * T - 3} ${T + 6} ${T + 6}`, wmm);
+const STADT_I = LEVELS.length - 1; // «Unsere Stadt 20»: die ganze Stadt, Koordinaten wie in tools/stadt.py
+const tile = (K, w, x, y, wmm = 40) => crop(K.welt[w === "S" ? STADT_I : w].svg, `${x * T - 3} ${y * T - 3} ${T + 6} ${T + 6}`, wmm);
 const PT = p => Array.isArray(p) ? p.join(",") : (p && p.x != null ? p.x + "," + p.y : String(p));
 const SIDE = { N: "oben", S: "unten", E: "rechts", W: "links" };
 
@@ -16,7 +17,7 @@ export function heftWelt(K, PROFI) {
   /* 1 Titel */
   let c = page("Aneinander vorbei", "Die Kachelwelt · Spielheft zum Ausdrucken (doppelseitig, nichts ausschneiden)");
   add(c, `<p class="lead">Jede Person hat einen Plan: wohin, warum und bis wann. Die Wege kreuzen sich, die Strassen sind eng, Busse halten, Züge fahren nach Fahrplan, und graue Autos sind auch noch unterwegs. Niemand gewinnt allein. <b>Ihr sprecht euch ab, damit alle rechtzeitig ankommen.</b></p>`);
-  { const s = crop(K.welt[0].svg, `${-3} ${T - 3} ${5 * T + 6} ${3 * T + 6}`, 160); fig(c, s); }
+  { const s = crop(K.welt[STADT_I].svg, `${2 * T - 3} ${3 * T - 3} ${5 * T + 6} ${3 * T + 6}`, 160); fig(c, s); }
   material(c, "welt"); wer(c);
   add(c, `<p class="small">Für den Anfang reichen die Seiten 1 bis 4, eine Welt, eine Tempo-Scheibe pro Person und die Fahrzeuge. Die grosse Stadt mit 16 Fahrzeugen: Bogen 3 zweimal drucken.</p>`);
   digitalBox(c, "Die Kachelwelt");
@@ -28,11 +29,11 @@ export function heftWelt(K, PROFI) {
   /* 3 Kacheln */
   c = page("Die Kachelwelt", "Jede Kachel ist 15 × 15 cm (30 × 30 Häuschen). Strasse und Gleis liegen immer genau in der Mitte. Die Bilder sind aus dem Spiel, verkleinert.");
   { const d = add(c, `<div class="g4"></div>`);
-    [[0, 0, 2, "Gerade", "5 Felder, je 6 Häuschen"], [2, 0, 0, "Kurve", "4 Felder entlang der Mitte"], [1, 3, 1, "Einmündung", "hier mit Stopp-Tafel"], [0, 2, 2, "Kreuzung", "keine Tafel: Rechtsvortritt"],
-     [1, 3, 2, "Übergang", "breit zu schmal, 4 Häuschen schräg"], [3, 1, 2, "Ausweichstelle", "6 tief, 4 schräg"], [4, 4, 1, "Brücke", "über den Bach"], [2, 1, 2, "Kreuzung «?»", "ohne Regel: absprechen"],
-     [3, 3, 0, "Gleis", "5 Felder, Spur 16,5 mm"], [3, 3, 2, "Bahnübergang", "Schranken (Seite 6)"], [3, 3, 1, "Bahnhof", "Perron und Namensschild"], [6, 2, 1, "Kiesweg im Tunnel", "nur ein Auto, 20 km/h"],
-     [4, 1, 1, "Einengung", "eine Seite 4 Häuschen schmaler"], [5, 4, 1, "Verkehrsinsel", "jede Spur bleibt auf ihrer Seite"], [7, 1, 1, "Busspur", "nur Bus, Tram, Blaulicht"], [2, 2, 1, "Bach, Wald, Park", "leere Kacheln: Landschaft"]]
-      .forEach(([w, x, y, t, s]) => { const b = add(d, `<div class="box" style="padding:1.6mm;gap:.8mm;align-items:center"></div>`); b.appendChild(tile(K, w, x, y, 22)); add(b, `<b class="hand" style="font-size:12pt">${t}</b>`); add(b, `<span class="small" style="text-align:center">${s}</span>`); }); }
+    [[7, 4, "Gerade", "5 Felder, je 6 Häuschen"], [6, 1, "Kurve", "4 Felder entlang der Mitte"], [1, 6, "Einmündung", "Nebenstrasse: kein Vortritt"], [4, 4, "Kreuzung", "keine Tafel: Rechtsvortritt"],
+     [4, 3, "Übergang", "breit zu schmal, 4 Häuschen schräg"], [6, 2, "Ausweichstelle", "6 tief, 4 schräg"], [1, 8, "Brücke", "über den Fluss, einspurig"], [4, 6, "Kreuzung mit Stopp", "ganz anhalten, dann schauen"],
+     [9, 7, "Gleis", "5 Felder, Spur 16,5 mm"], [9, 4, "Bahnübergang", "Schranken (Seite 6)"], [9, 2, "Bahnhof", "Perron und Namensschild"], [1, 1, "Kiesweg im Tunnel", "nur ein Auto, 20 km/h"],
+     [2, 3, "Sackgasse", "Wendeplatz zum Kehren"], [7, 9, "Parkplatz", "wer hier ankommt, parkiert"], [8, 6, "Busspur", "nur Bus, Tram, Blaulicht"], [6, 10, "Veloweg", "grüne Spur nur für Velos"]]
+      .forEach(([x, y, t, s]) => { const b = add(d, `<div class="box" style="padding:1.6mm;gap:.8mm;align-items:center"></div>`); b.appendChild(tile(K, STADT_I, x, y, 22)); add(b, `<b class="hand" style="font-size:12pt">${t}</b>`); add(b, `<span class="small" style="text-align:center">${s}</span>`); }); }
   { const t = add(c, `<div class="box"><h3>Strassenbreiten</h3><div class="chips"></div></div>`).querySelector(".chips");
     ["hauptstrasse", "dorfstrasse", "quartierstrasse", "gasse", "brücke", "kiesweg"].forEach(k => { const st = E.STREETS[k]; t.insertAdjacentHTML("beforeend", `<span class="chip"><b>${st.n}</b> ${st.w / 5} H · ${st.v} km/h</span>`); }); }
   add(c, `<div class="g2"><div class="box"><div class="step"><span class="n">1</span><div><b>Quadrat</b>15 × 15 cm. Strasse mit dem Lineal: halb links, halb rechts der Mitte (Breiten oben).</div></div><div class="step"><span class="n">2</span><div><b>Kurven</b>mit dem Zirkel: Spitze in die Kachelecke, Radius 75 mm minus und plus die halbe Strassenbreite.</div></div></div>
@@ -41,14 +42,14 @@ export function heftWelt(K, PROFI) {
   /* 4 Vortritt und Engstellen */
   c = page("Wer darf zuerst?", "An Kreuzungen und Engstellen sprecht ihr euch ab. Die Regeln helfen dabei.");
   { const d = add(c, `<div class="g2"></div>`);
-    [["Rechtsvortritt", "Keine Tafel: Wer von rechts kommt, fährt zuerst.", 0, 2, 2], ["Stopp", "Ganz anhalten und die anderen zuerst lassen. Wer beim Stopp steht, wartet eine Runde mit 0 km/h, dann fährt er, wenn frei ist.", 1, 3, 1],
-     ["Kein Vortritt", "Dreieck mit roter Spitze nach unten: die anderen zuerst lassen. Ist frei, muss man nicht ganz anhalten.", 8, 4, 5], ["Kreuzung mit «?»", "Keine Regel. Ihr entscheidet gemeinsam, wer zuerst fährt. Erklärt euren Plan und hört den anderen zu.", 2, 1, 2]]
+    [["Rechtsvortritt", "Keine Tafel: Wer von rechts kommt, fährt zuerst.", "S", 4, 4], ["Stopp", "Ganz anhalten und die anderen zuerst lassen. Wer beim Stopp steht, wartet eine Runde mit 0 km/h, dann fährt er, wenn frei ist.", "S", 4, 6],
+     ["Kein Vortritt", "Dreieck mit roter Spitze nach unten: die anderen zuerst lassen. Ist frei, muss man nicht ganz anhalten.", "S", 1, 6], ["Kreuzung mit «?»", "Keine Regel. Ihr entscheidet gemeinsam, wer zuerst fährt. Erklärt euren Plan und hört den anderen zu.", 2, 1, 2]]
       .forEach(([t, x, w, a, b]) => { const bx = add(d, `<div class="box"><div class="row"></div></div>`), r = bx.querySelector(".row"); { const t = tile(K, w, a, b, 34); t.style.flex = "0 0 auto"; r.appendChild(t); } r.insertAdjacentHTML("beforeend", `<div><h3>${t}</h3><p>${x}</p></div>`); }); }
   add(c, `<div class="box"><h3>Links abbiegen</h3><p>Wer links abbiegt, lässt den Gegenverkehr zuerst, auch wenn er sonst Vortritt hätte. Die Kreuzungsmitte hat vier Viertel: rechts abbiegen braucht 1, geradeaus 2, links 3. Wer verschiedene Viertel braucht, darf gleichzeitig hinein. Kreuzt eine schmale Strasse eine breite, hat die breite Vortritt.</p></div>`);
   add(c, `<h2>Engstellen</h2>`);
   { const d = add(c, `<div class="g2"></div>`);
-    [["Gasse und Brücke", "Nur 8 Häuschen breit. Auto und Velo kommen knapp aneinander vorbei, zwei Autos nicht. Wer wartet vor der Engstelle?", 4, 4, 1], ["Ausweichstelle", "Eine Bucht von 6 Häuschen auf einer Seite. Wer auf dieser Seite fährt, kann dort warten und die anderen vorbeilassen.", 3, 1, 2],
-     ["Quartierstrasse", "Zwei Autos kommen aneinander vorbei, Auto und Bus oder Lastwagen nicht.", 1, 0, 3], ["Kiesweg", "Nur 6 Häuschen breit und 20 km/h. Ein Auto hat Platz. Velo und Töff kreuzen sich gerade noch.", 6, 3, 1]]
+    [["Gasse und Brücke", "Nur 8 Häuschen breit. Auto und Velo kommen knapp aneinander vorbei, zwei Autos nicht. Wer wartet vor der Engstelle?", "S", 1, 8], ["Ausweichstelle", "Eine Bucht von 6 Häuschen auf einer Seite. Wer auf dieser Seite fährt, kann dort warten und die anderen vorbeilassen.", "S", 6, 2],
+     ["Quartierstrasse", "Zwei Autos kommen aneinander vorbei, Auto und Bus oder Lastwagen nicht.", "S", 4, 9], ["Kiesweg", "Nur 6 Häuschen breit und 20 km/h. Ein Auto hat Platz. Velo und Töff kreuzen sich gerade noch.", "S", 3, 1]]
       .forEach(([t, x, w, a, b]) => { const bx = add(d, `<div class="box"><div class="row"></div></div>`), r = bx.querySelector(".row"); { const t = tile(K, w, a, b, 30); t.style.flex = "0 0 auto"; r.appendChild(t); } r.insertAdjacentHTML("beforeend", `<div><h3>${t}</h3><p>${x}</p></div>`); }); }
 
   /* 5 Regeln */
@@ -77,7 +78,7 @@ export function heftWelt(K, PROFI) {
 
   /* 7 Fahrzeuge */
   c = page("Fahrzeuge", "Von oben gesehen, Front nach rechts. Zum Ausschneiden: Bogen 3 (flach) oder Bogen 4 (zum Falten).");
-  fahrzeugTabelle(c, ["velo", "töff", "pizza", "auto", "polizei", "ambulanz", "feuerwehr", "bus", "lastwagen", "gelenkbus", "tram", "zug"]);
+  fahrzeugTabelle(c, ["velo", "töff", "pizza", "auto", "neunplätzer", "kleinbus", "polizei", "ambulanz", "feuerwehr", "bus", "lastwagen", "gelenkbus", "tram", "zug"]);
 
   /* 8 Zufallswelt */
   c = page("Zufallswelt würfeln", "Mit einem Würfel entsteht jedes Mal eine neue Welt. Würfelt Schritt für Schritt und zeichnet gleich mit. Im Spiel: «⚄ Zufallswelt».");

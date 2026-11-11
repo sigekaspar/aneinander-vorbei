@@ -1,3 +1,4 @@
+import {STADT} from "./stadt.js";
 const LEVELS=[
 `name: Erste Kurve
 stufe: leicht
@@ -734,4 +735,5 @@ verkehr: Auto | Kirche → Werkhof | 7:50`];
 const CUSTOM_TEMPLATE=`name: Meine Welt
 start: 7:30
 karte: 6 4`;
+LEVELS.push(...STADT);
 export {LEVELS,CUSTOM_TEMPLATE};

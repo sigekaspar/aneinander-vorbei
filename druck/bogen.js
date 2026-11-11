@@ -29,12 +29,12 @@ export function bogenFlach() {
     row(s, [["auto", WHITE, "Verkehr"], ["auto", WHITE, "Verkehr"], ["auto", WHITE, "Verkehr"]], 0, 70);
     txt(s, 0, 104, "Velos und Töffs", { size: 6, anchor: "start" }); row(s, PC.map((col, k) => ["velo", col, "Velo " + (k + 1)]).concat([["velo", WHITE, "Verkehr"], ["velo", WHITE, "Verkehr"]]), 0, 108, 2);
     row(s, PC.slice(0, 4).map((col, k) => ["töff", col, "Töff " + (k + 1)]).concat([["pizza", PC[2], "Pizzakurier"], ["pizza", PC[4], "Pizzakurier"]]), 0, 126, 4);
-    txt(s, 0, 156, "Blaulicht", { size: 6, anchor: "start" }); row(s, [["polizei", WHITE, "Polizei"], ["ambulanz", WHITE, "Ambulanz"], ["polizei", WHITE, "Polizei"]], 0, 160);
-    row(s, [["feuerwehr", "#e5372a", "Feuerwehr"]], 0, 194);
+    txt(s, 0, 156, "Blaulicht und Kleinbus", { size: 6, anchor: "start" }); row(s, [["polizei", WHITE, "Polizei"], ["ambulanz", WHITE, "Ambulanz"], ["polizei", WHITE, "Polizei"]], 0, 160);
+    row(s, [["feuerwehr", "#e5372a", "Feuerwehr"], ["kleinbus", PC[5], "Kleinbus", { line: "4" }]], 0, 194);
     fig(c, s); }
   c = page("Busse und Lastwagen", "Liniennummer oder Ladung auf die grosse Fläche schreiben. Gelenkbus: die runde Zunge unter das vordere Teil, eine Musterklammer durch beide Löcher.", { mass: 1 });
   { const s = svg(182, 232, "0 0 182 232");
-    row(s, [["bus", PC[1], "Bus", { line: "13" }]], 0, 4); row(s, [["bus", PC[0], "Bus", { line: "7" }]], 0, 42);
+    row(s, [["bus", PC[1], "Bus (2 Achsen)", { line: "13" }], ["neunplätzer", PC[2], "Neunplätzer"]], 0, 4); row(s, [["bus", PC[0], "Bus (3 Achsen)", { line: "7", axles: 3 }], ["neunplätzer", WHITE, "Neunplätzer (Verkehr)"]], 0, 42);
     row(s, [["lastwagen", PC[4], "Lastwagen"]], 0, 80); row(s, [["lastwagen", WHITE, "Lastwagen (Verkehr)"]], 0, 118);
     row(s, [["bus", WHITE, "Bus (Verkehr)"]], 0, 156); parts(s, "gelenkbus", 2, 0, 194, PC[3], "Gelenkbus");
     fig(c, s); }
@@ -86,71 +86,107 @@ export function bogenFlach() {
 }
 
 /* ---------- Bastelbogen (Netze) ---------- */
-export const HT = { velo: 14, "töff": 14, pizza: 16, auto: 16, polizei: 16, ambulanz: 26, feuerwehr: 33, bus: 36, lastwagen: 36, gelenkbus: 36, tram: 38, zug: 42 };
-function side(gg, key, L, H, col) { // Seitenansicht, Front rechts, Boden unten (y = H)
-  const white = col === WHITE;
-  if (key === "velo" || key === "töff" || key === "pizza") { P.el("rect", { x: 0, y: 0, width: L, height: H, fill: "#fff" }, gg);
-    [L * .2, L * .8].forEach(x => P.el("circle", { cx: x, cy: H - 3.4, r: 3.2, fill: "none", stroke: P.INK, "stroke-width": .7 }, gg)); P.line(gg, L * .2, H - 3.4, L * .5, H - 6.5, { sw: .7 }); P.line(gg, L * .5, H - 6.5, L * .8, H - 3.4, { sw: .7 });
-    P.el("circle", { cx: L * .5, cy: H - 11, r: 2, fill: "#f2c9a0", stroke: P.INK, "stroke-width": .5 }, gg); P.hatch(gg, "rectangle", [L * .38, H - 9, L * .24, 4], col === WHITE ? "#ddd" : col, { off: 0 });
-    if (key === "pizza") P.el("rect", { x: 1, y: H - 10, width: 5, height: 4, fill: P.C.yel, stroke: P.INK, "stroke-width": .4 }, gg); return; }
-  if (!white) P.hatch(gg, "rectangle", [0, 0, L, H], col, { off: .5, gap: 1.8, fw: 1.6 }); else P.el("rect", { x: 0, y: 0, width: L, height: H, fill: "#fff" }, gg);
-  const win = (x, y, w, h) => P.el("rect", { x, y, width: w, height: h, rx: .8, fill: P.C.glass, stroke: P.INK, "stroke-width": .5 }, gg);
-  const wheel = x => P.el("path", { d: `M${x - H * .2} ${H} A${H * .2} ${H * .2} 0 0 1 ${x + H * .2} ${H} Z`, fill: "#2a2a2a" }, gg);
-  if (key === "auto" || key === "polizei") { win(L * .22, H * .12, L * .26, H * .38); win(L * .5, H * .12, L * .26, H * .38); [L * .2, L * .8].forEach(wheel); if (key === "polizei") { P.el("rect", { x: 0, y: H * .58, width: L, height: H * .14, fill: "#2f6fd8" }, gg); txt(gg, L / 2, H * .9, "POLIZEI", { size: 3, cls: "num", bold: 1 }); } }
-  else if (key === "lastwagen") { P.el("rect", { x: 0, y: 0, width: L * .72, height: H * .82, fill: "#fff", stroke: P.INK, "stroke-width": .6 }, gg); win(L * .8, H * .1, L * .16, H * .32); [L * .15, L * .3, L * .86].forEach(wheel); }
+export const HT = { velo: 14, "töff": 14, pizza: 16, auto: 16, polizei: 16, "neunplätzer": 20, kleinbus: 26, ambulanz: 26, feuerwehr: 33, bus: 36, lastwagen: 36, gelenkbus: 36, tram: 38, zug: 42 };
+export const GELENK = 14, ZUNGE = 13; // Abstand zwischen zwei Teilen (mm) und Länge der Gelenkzunge
+const DOORS_R = ["bus", "gelenkbus", "kleinbus", "tram"]; // Busse und Trams: Türen nur rechts
+const NOFILL = "#ffffff";
+function side(gg, key, L, H, col, o = {}) { // Seitenansicht, Front rechts, Boden unten (y = H). o.right: rechte Seite, o.axles, o.seg
+  const ln = (x1, y1, x2, y2, sw = .5) => P.line(gg, x1, y1, x2, y2, { sw });
+  if (key === "velo" || key === "töff" || key === "pizza") { P.el("rect", { x: 0, y: 0, width: L, height: H, fill: NOFILL }, gg);
+    [L * .2, L * .8].forEach(x => P.el("circle", { cx: x, cy: H - 3.4, r: 3.2, fill: "none", stroke: P.INK, "stroke-width": .7 }, gg)); ln(L * .2, H - 3.4, L * .5, H - 6.5, .7); ln(L * .5, H - 6.5, L * .8, H - 3.4, .7);
+    P.el("circle", { cx: L * .5, cy: H - 11, r: 2, fill: NOFILL, stroke: P.INK, "stroke-width": .5 }, gg); P.el("rect", { x: L * .38, y: H - 9, width: L * .24, height: 4, fill: NOFILL, stroke: P.INK, "stroke-width": .4 }, gg);
+    if (key === "pizza") P.el("rect", { x: 1, y: H - 10, width: 5, height: 4, fill: NOFILL, stroke: P.INK, "stroke-width": .4 }, gg); return; }
+  P.el("rect", { x: 0, y: 0, width: L, height: H, fill: NOFILL }, gg);
+  const win = (x, y, w, h) => P.el("rect", { x, y, width: w, height: h, rx: .8, fill: NOFILL, stroke: P.INK, "stroke-width": .5 }, gg);
+  const wheel = x => { const r = Math.min(H * .2, 6.5); P.el("path", { d: `M${x - r} ${H} A${r} ${r} 0 0 1 ${x + r} ${H}`, fill: NOFILL, stroke: P.INK, "stroke-width": .6 }, gg); P.el("circle", { cx: x, cy: H - .2, r: r * .35, fill: "none", stroke: P.INK, "stroke-width": .4 }, gg); };
+  const door = (x, w = 7) => { P.el("rect", { x, y: H * .1, width: w, height: H * .9 - .4, fill: NOFILL, stroke: P.INK, "stroke-width": .55 }, gg); ln(x + w / 2, H * .1, x + w / 2, H - .4, .4);
+    win(x + .8, H * .16, w / 2 - 1.3, H * .32); win(x + w / 2 + .5, H * .16, w / 2 - 1.3, H * .32); };
+  const doorsHere = !DOORS_R.includes(key) || o.right;
+  if (key === "auto" || key === "polizei") { win(L * .22, H * .12, L * .26, H * .38); win(L * .5, H * .12, L * .26, H * .38); [L * .2, L * .8].forEach(wheel);
+    if (key === "polizei") { ln(0, H * .58, L, H * .58); ln(0, H * .72, L, H * .72); txt(gg, L / 2, H * .69, "POLIZEI", { size: 3, cls: "num", bold: 1 }); } }
+  else if (key === "neunplätzer") { win(L * .66, H * .12, L * .22, H * .36); win(L * .42, H * .12, L * .22, H * .36); win(L * .18, H * .12, L * .22, H * .36); win(L * .03, H * .12, L * .13, H * .36); [L * .2, L * .8].forEach(wheel); ln(L * .41, H * .5, L * .41, H * .85, .4); ln(L * .65, H * .5, L * .65, H * .85, .4); }
+  else if (key === "kleinbus") { win(L * .8, H * .1, L * .16, H * .34); for (let x = 3; x < L * .62; x += 9) win(x, H * .12, 7, H * .3); [L * .18, L * .82].forEach(wheel);
+    if (doorsHere) door(L * .64, 9); ln(0, H * .58, L, H * .58, .4); }
+  else if (key === "lastwagen") { P.el("rect", { x: 0, y: 0, width: L * .72, height: H * .82, fill: NOFILL, stroke: P.INK, "stroke-width": .6 }, gg); win(L * .8, H * .1, L * .16, H * .32); [L * .15, L * .3, L * .86].forEach(wheel); }
   else if (key === "ambulanz" || key === "feuerwehr") { win(L * .78, H * .1, L * .18, H * .32); for (let x = 3; x < L * .7; x += 10) win(x, H * .14, 7, H * .24); [L * .2, L * .82].forEach(wheel);
-    if (key === "ambulanz") P.el("path", { d: `M${L * .4} ${H * .5} h4 v-4 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 z`, fill: P.C.tail }, gg); else for (let x = 4; x < L * .7; x += 6) P.line(gg, x, 1, x, H * .1, { sw: .4 }); }
-  else { for (let x = 3; x < L - 6; x += 11) win(x, H * .12, 8.5, H * .34); win(L - 5, H * .1, 4, H * .6); if (key === "bus" || key === "gelenkbus") [L * .18, L * .82].forEach(wheel); else [L * .2, L * .8].forEach(wheel); }
+    if (key === "ambulanz") P.el("path", { d: `M${L * .4} ${H * .5} h4 v-4 h4 v4 h4 v4 h-4 v4 h-4 v-4 h-4 z`, fill: NOFILL, stroke: P.INK, "stroke-width": .5 }, gg); else for (let x = 4; x < L * .7; x += 6) ln(x, 1, x, H * .1, .4); }
+  else { // Bus, Gelenkbus, Tram, Zug (auch Teile)
+    const sg = o.seg, front = !sg || sg.first, back = !sg || sg.last;
+    for (let x = 3; x < L - (front ? 9 : 4); x += 11) win(x, H * .12, 8.5, H * .34);
+    if (front) win(L - 5, H * .1, 4, H * .6); if (sg && back && sg.cab2) win(1, H * .1, 4, H * .6);
+    if (key === "bus") (o.axles === 3 ? [L * .14, L * .27, L * .8] : [L * .18, L * .8]).forEach(wheel);
+    else if (sg) { if (key === "zug" || key === "tram") [L * .2, L * .8].forEach(wheel); else if (front) [L * .72].forEach(wheel); else [L * .3, L * .7].forEach(wheel); }
+    else [L * .2, L * .8].forEach(wheel);
+    if (doorsHere && key !== "zug") { const ds = key === "bus" ? [L - 15, L * .42] : front ? [L - 15, L * .2] : [L * .5]; ds.forEach(x => door(x, 8)); }
+    if (key === "zug") [L * .3, L * .65].forEach(x => door(x, 7)); }
   P.el("rect", { x: 0, y: 0, width: L, height: H, fill: "none", stroke: P.INK, "stroke-width": .6 }, gg);
 }
 function end(gg, W, H, col, front, key) { // Front- oder Heckansicht, Boden unten
-  if (col !== WHITE && !["velo", "töff", "pizza"].includes(key)) P.hatch(gg, "rectangle", [-W / 2, -H / 2, W, H], col, { off: .4, gap: 1.8, fw: 1.4 }); else P.el("rect", { x: -W / 2, y: -H / 2, width: W, height: H, fill: "#fff" }, gg);
-  if (["velo", "töff", "pizza"].includes(key)) { P.el("circle", { cx: 0, cy: H / 2 - 3, r: 1.6, fill: "#2a2a2a" }, gg); return; }
-  P.el("rect", { x: -W / 2 + 2, y: -H / 2 + H * .1, width: W - 4, height: H * .36, rx: .8, fill: P.C.glass, stroke: P.INK, "stroke-width": .5 }, gg);
-  [-1, 1].forEach(sx => P.el("circle", { cx: sx * (W / 2 - 3), cy: H / 2 - 4, r: 1.5, fill: front ? P.C.light : P.C.tail, stroke: P.INK, "stroke-width": .4 }, gg));
+  P.el("rect", { x: -W / 2, y: -H / 2, width: W, height: H, fill: NOFILL }, gg);
+  if (["velo", "töff", "pizza"].includes(key)) { P.el("circle", { cx: 0, cy: H / 2 - 3, r: 1.6, fill: "none", stroke: P.INK, "stroke-width": .5 }, gg); return; }
+  P.el("rect", { x: -W / 2 + 2, y: -H / 2 + H * .1, width: W - 4, height: H * .36, rx: .8, fill: NOFILL, stroke: P.INK, "stroke-width": .5 }, gg);
+  [-1, 1].forEach(sx => P.el("circle", { cx: sx * (W / 2 - 3), cy: H / 2 - 4, r: 1.5, fill: NOFILL, stroke: P.INK, "stroke-width": .4 }, gg));
 }
+/* alles ohne Farbe: Flächen weiss, Linien schwarz (wie Bogen «einseitig») */
+export function mono(root) {
+  const keep = v => !v || v === "none" || /^#?f{3,6}$/i.test(v.replace("#", "#")) || /^(white|#fff|#ffffff|transparent)$/i.test(v);
+  root.querySelectorAll("[opacity]").forEach(e => e.remove()); // Schraffur (Farbe) weg
+  root.querySelectorAll("*").forEach(e => { if (e.closest("text")) return; const f = e.getAttribute("fill"), st = e.getAttribute("stroke");
+    if (e.getAttribute("class") === "blau") { e.setAttribute("fill", "#fff"); e.setAttribute("stroke", P.INK); return; }
+    if (f && !keep(f)) { e.setAttribute("fill", "#fff"); if (!st || st === "none") { e.setAttribute("stroke", P.INK); e.setAttribute("stroke-width", ".35"); } }
+    if (st && !keep(st) && !/^#(1d1d1d|111|000|222|2a2a2a|333|555|444|666)/i.test(st)) e.setAttribute("stroke", P.INK);
+  });
+}
+export function netSize(key, o = {}) { const t = key === "zug" ? ZUG : VT[key], H = HT[key]; return { w: (o.L || t.L) + 2 * H + (o.tongL ? ZUNGE + 1 : 0) + (o.tongR ? ZUNGE + 1 : 0), h: 2 * H + t.W }; }
+/* Teile eines langen Fahrzeugs: zusammen so lang wie im Spiel, dazwischen GELENK mm */
+export function segParts(key, n, nm) { const t = key === "zug" ? ZUG : VT[key], l = (t.L - GELENK * (n - 1)) / n;
+  return [...Array(n)].map((_, k) => ({ L: l, label: `${nm} ${k === 0 ? "vorne" : k === n - 1 ? "hinten" : "Teil " + (k + 1)}`, seg: { first: k === 0, last: k === n - 1, cab2: key !== "gelenkbus" }, tongL: k < n - 1, tongR: k > 0 })); }
 export function net(s, key, x, y, col, o = {}) {
   const t = key === "zug" ? ZUG : VT[key], L = o.L || t.L, W = t.W, H = HT[key], tab = 5;
-  const gg = g(s, `translate(${x} ${y})`), X = o.tongL ? 12 : 0; // Platz links für Zunge
+  const gg = g(s, `translate(${x} ${y})`), X = o.tongL ? ZUNGE + 1 : 0; // Platz links für Zunge
   const top = { x: X + H, y: H };
-  // Flächen
   const outline = `M${X + H} 0 H${X + H + L} V${H} H${X + 2 * H + L} V${H + W} H${X + H + L} V${2 * H + W} H${X + H} V${H + W} H${X} V${H} H${X + H} Z`;
   P.el("path", { d: outline, fill: "#fff" }, gg);
-  // Seiten
-  { const a = g(gg, `translate(${X + H} ${H + W})`); side(a, key, L, H, col); }
-  { const a = g(gg, `translate(${X + H} ${H}) scale(1 -1)`); side(a, key, L, H, col); }
-  { const a = g(gg, `translate(${X + 1.5 * H + L} ${H + W / 2}) rotate(-90)`); end(a, W, H, col, true, key); }
+  // Seiten: unten = rechte Seite (Front zeigt nach rechts), oben = linke Seite
+  { const a = g(gg, `translate(${X + H} ${H + W})`); side(a, key, L, H, col, { ...o, right: true }); }
+  { const a = g(gg, `translate(${X + H} ${H}) scale(1 -1)`); side(a, key, L, H, col, { ...o, right: false }); }
+  { const a = g(gg, `translate(${X + 1.5 * H + L} ${H + W / 2}) rotate(-90)`); end(a, W, H, col, !o.seg || o.seg.first, key); }
   { const a = g(gg, `translate(${X + H / 2} ${H + W / 2}) rotate(90)`); end(a, W, H, col, false, key); }
   // Dach
-  { const a = g(gg, `translate(${top.x + L / 2} ${top.y + W / 2})`); if (o.seg) P.vehicleTop(a, "seg", L, W, col, o.seg); else P.vehicleTop(a, key, L, W, col, o.top || {}); }
+  { const a = g(gg, `translate(${top.x + L / 2} ${top.y + W / 2})`); if (o.seg) P.vehicleTop(a, "seg", L, W, WHITE, o.seg); else P.vehicleTop(a, key, L, W, WHITE, o.top || {}); }
   // Laschen an den Stirnseiten
-  [[X + 2 * H + L, 1], [X, -1]].forEach(([ex, d]) => { const x0 = d > 0 ? X + H + L : X, x1 = x0 + H;
-    [[H, -1], [H + W, 1]].forEach(([yy, dy]) => P.el("path", { d: `M${x0 + .8} ${yy} L${x0 + 2.4} ${yy + dy * tab} H${x1 - 2.4} L${x1 - .8} ${yy} Z`, fill: "#d9d9d9", stroke: P.INK, "stroke-width": .4 }, gg)); void ex; });
-  // Zungen fürs Gelenk
-  const tongue = (ex, dir) => { const r = W * .32; P.el("path", { d: `M${ex} ${H + W / 2 - r} a${r} ${r} 0 0 ${dir > 0 ? 1 : 0} 0 ${2 * r} Z`, fill: "#d9d9d9", stroke: P.INK, "stroke-width": .5 }, gg); P.el("circle", { cx: ex + dir * r * .5, cy: H + W / 2, r: 1.2, fill: "#fff", stroke: P.INK, "stroke-width": .4 }, gg); };
+  [X + H + L, X].forEach(x0 => { const x1 = x0 + H;
+    [[H, -1], [H + W, 1]].forEach(([yy, dy]) => P.el("path", { d: `M${x0 + .8} ${yy} L${x0 + 2.4} ${yy + dy * tab} H${x1 - 2.4} L${x1 - .8} ${yy} Z`, fill: "#fff", stroke: P.INK, "stroke-width": .4, "stroke-dasharray": "1.2 .8" }, gg)); });
+  // Gelenkzungen: unten an der Stirnseite, waagrecht nach aussen falten; zwei Zungen liegen übereinander, Musterklammer durch beide Löcher
+  const tongue = (ex, dir) => { const r = W * .3, len = ZUNGE, y0 = H + W / 2;
+    P.el("path", { d: `M${ex} ${y0 - r} H${ex + dir * (len - r)} A${r} ${r} 0 0 ${dir > 0 ? 1 : 0} ${ex + dir * (len - r)} ${y0 + r} H${ex} Z`, fill: "#fff", stroke: P.INK, "stroke-width": .5 }, gg);
+    P.el("circle", { cx: ex + dir * GELENK / 2, cy: y0, r: 1.2, fill: "#fff", stroke: P.INK, "stroke-width": .45 }, gg);
+    P.line(gg, ex, y0 - r, ex, y0 + r, { sw: .45, dash: "2.4 1.6", stroke: "#555" }); };
   if (o.tongR) tongue(X + 2 * H + L, 1); if (o.tongL) tongue(X, -1);
   // Kontur und Falzlinien
   P.el("path", { d: outline, fill: "none", stroke: P.INK, "stroke-width": .7 }, gg);
   [[X + H, H, X + H + L, H], [X + H, H + W, X + H + L, H + W], [X + H, H, X + H, H + W], [X + H + L, H, X + H + L, H + W]].forEach(([a, b, c2, d]) => P.line(gg, a, b, c2, d, { sw: .45, dash: "2.4 1.6", stroke: "#555" }));
   txt(gg, X + H + L / 2, -2, o.label || t.n, { size: 3.6, cls: "num", bold: 1 });
-  return { w: X + 2 * H + L + (o.tongR ? 12 : 0), h: 2 * H + W };
+  if (DOORS_R.includes(key)) txt(gg, X + H + L / 2, 2 * H + W + 3.6, "rechte Seite (Türen)", { size: 2.6, cls: "num", fill: "#555" });
+  mono(gg);
+  return netSize(key, o);
 }
 export function bogenBastel() {
   setDoc("Bogen 4 · Bastelbogen zum Falten");
   const list = [];
-  const one = (key, col, label, o = {}) => list.push({ key, col, o: { label, ...o } });
-  one("auto", PC[0], "Auto"); one("auto", PC[1], "Auto"); one("auto", WHITE, "Auto (Verkehr)"); one("velo", PC[2], "Velo"); one("töff", PC[3], "Töff"); one("pizza", PC[2], "Pizzakurier");
-  one("polizei", WHITE, "Polizei"); one("ambulanz", WHITE, "Ambulanz"); one("feuerwehr", "#e5372a", "Feuerwehr");
-  one("bus", PC[1], "Bus", { top: { line: "13" } }); one("lastwagen", PC[4], "Lastwagen");
-  const seg = (key, n, col, nm) => { const t = key === "zug" ? ZUG : VT[key], l = t.L / n; for (let k = 0; k < n; k++) list.push({ key, col, o: { L: l - .5, label: `${nm} ${k === 0 ? "vorne" : k === n - 1 ? "hinten" : "Teil " + (k + 1)}`, seg: { first: k === 0, last: k === n - 1, cab2: key !== "gelenkbus" }, tongL: k > 0 } }); };
-  seg("gelenkbus", 2, PC[3], "Gelenkbus"); seg("tram", 5, PC[1], "Tram"); seg("zug", 4, PC[0], "Zug");
+  const one = (key, label, o = {}) => list.push({ key, o: { label, ...o } });
+  one("auto", "Auto"); one("auto", "Auto"); one("auto", "Auto (Verkehr)"); one("neunplätzer", "Neunplätzer"); one("velo", "Velo"); one("töff", "Töff"); one("pizza", "Pizzakurier");
+  one("polizei", "Polizei"); one("ambulanz", "Ambulanz"); one("feuerwehr", "Feuerwehr"); one("kleinbus", "Kleinbus", { top: { line: "4" } });
+  one("bus", "Bus (2 Achsen)", { top: { line: "13" } }); one("bus", "Bus (3 Achsen)", { axles: 3, top: { line: "8", axles: 3 } }); one("lastwagen", "Lastwagen");
+  const seg = (key, n, nm) => segParts(key, n, nm).forEach(o => list.push({ key, o }));
+  seg("gelenkbus", 2, "Gelenkbus"); seg("tram", 5, "Tram"); seg("zug", 4, "Zug");
   // auf Seiten verteilen (Regale)
   const PW = 190, PH = 236; let pages = [[]], x = 0, y = 4, rowH = 0;
-  list.forEach(it => { const t = it.key === "zug" ? ZUG : VT[it.key], H = HT[it.key], w = (it.o.L || t.L) + 2 * H + (it.o.tongL ? 12 : 0) + 4, h = t.W + 2 * H + 8;
+  list.forEach(it => { const z = netSize(it.key, it.o), w = z.w + 4, h = z.h + 10;
     if (x + w > PW) { x = 0; y += rowH; rowH = 0; } if (y + h > PH) { pages.push([]); x = 0; y = 4; rowH = 0; }
     pages[pages.length - 1].push({ ...it, x, y }); x += w + 2; rowH = Math.max(rowH, h); });
   pages.forEach((pl, k) => {
-    const c = page(k === 0 ? "Bastelbogen zum Falten" : "", k === 0 ? "1:87. Ausschneiden, an den gestrichelten Linien nach unten falten, graue Laschen innen ankleben. Unten bleibt offen. Gelenk: runde Zunge unter das nächste Teil, Musterklammer durch beide Löcher. Dünner Karton (160 g/m²) geht gut." : "", { mass: 1, wide: 1 });
-    const s = svg(PW, PH, `0 0 ${PW} ${PH}`); pl.forEach(it => net(s, it.key, it.x, it.y + 4, it.col, it.o)); fig(c, s); });
+    const c = page(k === 0 ? "Bastelbogen zum Falten" : "", k === 0 ? `1:87, ohne Farbe – zum Anmalen. Ausschneiden, an den gestrichelten Linien nach unten falten, Laschen innen ankleben. Unten bleibt offen. Busse und Trams haben die Türen rechts. Gelenk: die runden Zungen unten waagrecht nach aussen falten, übereinanderlegen und eine Musterklammer durch beide Löcher stecken. Zwischen zwei Teilen bleiben ${GELENK} mm Platz, so lässt sich das Fahrzeug weit abwinkeln. Dünner Karton (160 g/m²) geht gut.` : "", { mass: 1, wide: 1 });
+    const s = svg(PW, PH, `0 0 ${PW} ${PH}`); pl.forEach(it => net(s, it.key, it.x, it.y + 4, WHITE, it.o)); fig(c, s); });
   numberPages(false);
 }

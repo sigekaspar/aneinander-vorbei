@@ -48,14 +48,14 @@ export function heftStrasse(K, PROFI) {
 
   /* 4 Fahrzeuge */
   c = page("Fahrzeuge", "Von oben gesehen, Front nach rechts. Zum Ausschneiden: Bogen 3 (flach) oder Bogen 4 (zum Falten).");
-  fahrzeugTabelle(c, ["velo", "töff", "pizza", "auto", "polizei", "ambulanz", "feuerwehr", "bus", "lastwagen", "gelenkbus", "tram"]);
+  fahrzeugTabelle(c, ["velo", "töff", "pizza", "auto", "neunplätzer", "kleinbus", "polizei", "ambulanz", "feuerwehr", "bus", "lastwagen", "gelenkbus", "tram"]);
   add(c, `<div class="box y"><p><b>Mindestabstand 2 mm.</b> Zwischen zwei Fahrzeugen braucht es mindestens 2 mm Platz, vorne, hinten und seitlich. Sonst berühren sie sich: Hup!</p></div>`);
 
   /* 5–6 Regeln */
   c = page("Regeln im Detail", "Lest nur, was im Level vorkommt. Im ersten Level reichen Rechts fahren und Abstand.");
-  regeln(c, R1);
+  regeln(c, R1.concat(R2.filter(r => r[0] === "Tram")));
   c = page("Noch mehr Regeln", "Busse, Blaulicht, Pizza und alles, was die Strasse sperrt.");
-  regeln(c, R2, true);
+  regeln(c, R2.filter(r => r[0] !== "Tram"), true);
 
   /* Levels, zwei pro Seite */
   LEVELS.forEach((t, i) => { const L = E.parseLevel(t); c = page(`Level ${i + 1} · ${esc(L.name)}`, `Start ${fmt(L.start)} · Strasse ${Math.round(L.length / 10)} cm lang`); levelBlock(c, L, i, K.strasse[i].svg, PROFI && PROFI.strasse ? PROFI.strasse[L.name] : null); });
@@ -74,7 +74,7 @@ export function heftStrasse(K, PROFI) {
 
 export function fahrzeugTabelle(c, keys) {
   const t = add(c, `<table><thead><tr><th style="width:74mm">Bild (1:2, Tram und Zug 1:4)</th><th>Fahrzeug</th><th>B × L</th><th>km/h</th><th>rückwärts</th><th>Besonderes</th></tr></thead><tbody></tbody></table>`).querySelector("tbody");
-  const BES = { pizza: "hält bei jeder Lieferung", polizei: "Blaulicht, Busspur", ambulanz: "Blaulicht, Busspur", feuerwehr: "Blaulicht, Busspur", bus: "Haltestelle, Busspur", gelenkbus: "Gelenk, Haltestelle, Busspur", tram: "vor und zurück, Busspur, nur 0 oder 30", zug: "nach Fahrplan, immer 60" };
+  const BES = { pizza: "hält bei jeder Lieferung", polizei: "Blaulicht, Busspur", ambulanz: "Blaulicht, Busspur", feuerwehr: "Blaulicht, Busspur", bus: "Haltestelle, Busspur", kleinbus: "Haltestelle, Busspur", "neunplätzer": "grosses Auto, 9 Plätze", gelenkbus: "Gelenk, Haltestelle, Busspur", tram: "vor und zurück, Busspur, nur 0 oder 30", zug: "nach Fahrplan, immer 60" };
   const RV = { velo: "10", auto: "30", polizei: "30", tram: "0 oder 30", zug: "–" };
   keys.forEach((k, i) => { const v = VT[k] || { n: "Zug", W: 34, L: 290, max: 6 }, sc = v.L > 220 ? 4 : 2, tr = document.createElement("tr");
     const s = svg(72, Math.max(7, v.W / sc + 3), `${-v.L / 2 - 4} ${-v.W / 2 - 3} ${72 * sc} ${(Math.max(7, v.W / sc + 3)) * sc}`); veh(s, k, 0, 0, 0, k === "zug" ? "#e7e7e7" : PC[i % 4], k === "bus" ? { line: "13" } : {});
@@ -100,7 +100,7 @@ const R2 = [
   ["Verkehrsinsel", "Eine Insel in der Mitte, die Strasse wird links und rechts etwas breiter. Jedes Fahrzeug bleibt auf seiner Seite, überholen geht nicht.", s => { road(s, 0, 300, 48, 65); P.el("path", { d: "M110 48 Q150 36 190 48 Q150 60 110 48 Z", fill: "#fff", stroke: P.INK, "stroke-width": 1.2 }, s); P.tree(s, 150, 48, .3); veh(s, "auto", 60, 66, 0, PC[0]); veh(s, "auto", 240, 30, 180, PC[1]); }],
   ["Einengung", "Ein Pflanztrog macht eine Seite 4 Häuschen schmaler. Wer auf dieser Seite fährt, muss ausweichen. Der Gegenverkehr wartet, oder umgekehrt.", s => { road(s, 0, 300, 48, 65); P.el("rect", { x: 130, y: 61, width: 50, height: 20, rx: 3, fill: "#c9a77a", stroke: P.INK, "stroke-width": 1.1 }, s); P.tree(s, 155, 71, .4); veh(s, "auto", 80, 64, 0, PC[0]); }],
   ["Unfall, Brand, Baustelle", "Eine Spur oder die ganze Strasse ist gesperrt: einen Radiergummi hinlegen. Eine Baustelle bleibt eine bestimmte Zeit. Unfall und Brand bleiben, bis Polizei, Ambulanz oder Feuerwehr da war.", s => { road(s, 0, 300, 48, 65); P.el("rect", { x: 130, y: 16, width: 70, height: 32, fill: "#fff", stroke: P.C.tail, "stroke-width": 2, "stroke-dasharray": "6 4" }, s); txt(s, 165, 37, "Baustelle", { size: 10 }); veh(s, "auto", 230, 32, 180, PC[1]); }],
-  ["Tunnel und Sichtwand", "Im Tunnel sieht man nicht hinein. Ein aufgestelltes Buch ist die Sichtwand: Jede Seite sieht die andere erst, wenn ihr Fahrzeug im Tunnel ist. Bei zwei Tunnels braucht es zwei Bücher: Wer im Tal dazwischen fährt, sitzt in der Mitte und sieht keine Seite draussen. In der Kachelwelt verdecken auch Berg und Wald. Sagt laut, wann ihr hineinfahrt.", s => { road(s, 0, 300, 48, 45, { dash: false }); P.el("rect", { x: 100, y: 14, width: 100, height: 68, fill: "#7a7a7a", opacity: .55, stroke: P.INK, "stroke-width": 1.2 }, s); P.el("rect", { x: 147, y: 0, width: 6, height: 96, fill: "#3a3a3a" }, s); veh(s, "auto", 60, 56, 0, PC[0]); veh(s, "velo", 250, 40, 180, PC[2]); }],
+  ["Tunnel und Sichtwand", "Im Tunnel sieht man nicht hinein. Ein aufgestelltes Buch ist die Sichtwand: Jede Seite sieht die andere erst, wenn ihr Fahrzeug im Tunnel ist. Bei zwei Tunnels braucht es zwei Bücher: Wer im Tal dazwischen fährt, sitzt in der Mitte und sieht keine Seite draussen. In der Kachelwelt verdecken auch Berg und Wald.", s => { road(s, 0, 300, 48, 45, { dash: false }); P.el("rect", { x: 100, y: 14, width: 100, height: 68, fill: "#7a7a7a", opacity: .55, stroke: P.INK, "stroke-width": 1.2 }, s); P.el("rect", { x: 147, y: 0, width: 6, height: 96, fill: "#3a3a3a" }, s); veh(s, "auto", 60, 56, 0, PC[0]); veh(s, "velo", 250, 40, 180, PC[2]); }],
   ["Tram", "Das Tram hat vorne und hinten einen Führerstand. Es fährt immer 0 oder 30 km/h, vorwärts wie rückwärts, und überholt nie.", s => { road(s, 0, 300, 48, 65); veh(s, "tram", 150, 62, 0, PC[3]); }],
 ];
 function regeln(c, list, compact) { const d = add(c, `<div class="g2"></div>`);
