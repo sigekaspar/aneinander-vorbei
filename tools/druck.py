@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = "file://" + os.path.join(ROOT, "dist-druck", "index.html")
 OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
-DOCS = [("strasse", "1 Spielheft Eine Strasse.pdf"), ("welt", "2 Spielheft Kachelwelt.pdf"), ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden.pdf"), ("bastel", "4 Bastelbogen zum Falten.pdf")]
+DOCS = [("strasse", "1 Spielheft Eine Strasse.pdf"), ("welt", "2 Spielheft Kachelwelt.pdf"), ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden.pdf"), ("bastel", "4 Bastelbogen zum Falten.pdf"), ("sortiment", "5 Kachel-Sortiment.pdf")]
 only = [a for a in sys.argv[1:] if not a.startswith("--")]
 with sync_playwright() as p:
     b = p.chromium.launch()

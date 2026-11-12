@@ -223,7 +223,7 @@ function drawRoad(gF,gL,t){
     const m1=[cx+Math.cos(aa)*Ro*Math.cos(dl)-Math.sin(aa)*h,cy+Math.sin(aa)*Ro*Math.cos(dl)+Math.cos(aa)*h],m2=[cx+Math.cos(aa)*Ro*Math.cos(dl)+Math.sin(aa)*h,cy+Math.sin(aa)*Ro*Math.cos(dl)-Math.cos(aa)*h];
     [m1,m2].forEach(q=>el("line",{x1:q[0],y1:q[1],x2:q[0]+DIR[d][0]*(HT-Ro*Math.cos(dl)),y2:q[1]+DIR[d][1]*(HT-Ro*Math.cos(dl)),stroke:C.pencil,"stroke-width":2},gL));
     el("circle",{cx,cy,r:Ri,fill:C.lawn,stroke:C.pencil,"stroke-width":2},gL);tree(gL,cx,cy,1,.55);
-    el("text",{x:cx-DIR[d][0]*(Ro+8),y:cy-DIR[d][1]*(Ro+8)+3,"text-anchor":"middle",class:"hand","font-size":8,fill:C.muted},gL).textContent="Wendeplatz";}
+    el("text",{x:cx-DIR[d][0]*(Ri+(Ro-Ri)/2),y:cy-DIR[d][1]*(Ri+(Ro-Ri)/2)+3,"text-anchor":"middle",class:"hand","font-size":8,fill:C.muted},gL).textContent="Wendeplatz";}
 }
 /* Wasser in der Kurve: Viertelkreis um die Ecke zwischen den zwei Seiten (z.B. «NE») */
 function waterCurve(g,x0,y0,axis,w){const ns=axis[0],ew=axis[1],cx=x0+(ew==="E"?T:0),cy=y0+(ns==="S"?T:0);

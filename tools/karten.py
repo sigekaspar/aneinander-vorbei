@@ -24,6 +24,13 @@ with sync_playwright() as pw:
             pg.select_option("#lvsel", str(i)); pg.wait_for_timeout(500)
             out[mode].append({"name": pg.text_content("#lvname"), "svg": prefix(pg.evaluate(CLEAN), f"{mode[0]}{i}")})
             print(mode, i + 1, out[mode][-1]["name"], len(out[mode][-1]["svg"]))
+    # Kachel-Sortiment: eigene Welt aus druck/sortiment-liste.js
+    import subprocess
+    st = subprocess.run(["node", "-e", 'import("./druck/sortiment-liste.js").then(S=>process.stdout.write(S.sortimentText()))'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    pg.goto(GAME + "#welt"); pg.wait_for_timeout(800); pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", st); pg.reload(); pg.wait_for_timeout(1200)
+    v = pg.evaluate("[...document.querySelectorAll('#lvsel option')].find(o=>o.textContent.includes('Kachel-Sortiment')).value"); pg.select_option("#lvsel", v); pg.wait_for_timeout(1200)
+    out["sortiment"] = {"name": "Kachel-Sortiment", "svg": prefix(pg.evaluate(CLEAN), "k")}
+    pg.evaluate("localStorage.removeItem('av4-custom')"); print("sortiment", len(out["sortiment"]["svg"]))
     pg.goto(GAME + "#auftrag"); pg.wait_for_timeout(1500)
     out["auftrag"] = {"name": "Aufträge", "svg": prefix(pg.evaluate(CLEAN), "a")}
     b.close()
