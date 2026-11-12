@@ -496,6 +496,9 @@ MEINE=meine({kind:"strasse",customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.matc
       out.hup = fx.some(f => f.type === "hup"); return out; },
     blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).concat(E.dynBlocks(L, c)).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
       return { poly: [[b.x0, top], [b.x1, top], [b.x1, bot], [b.x0, bot]], art: b.art }; }); },
+    dyn() { const c = L.start + round; return E.dynState(L, c).map(o => { const t = E.topE(L, o.x), bt = E.botE(L, o.x);
+      if (o.art === "schiff") { const out = [{ art: "schiff", x: o.x, y: t + (bt - t) * o.f, ang: 90 }]; if (o.open) out.push({ art: "brücke", x: (o.x0 + o.x1) / 2, y: 0, ang: 0, w: bt - t + 6, len: o.x1 - o.x0 }); return out; }
+      return [{ art: o.art, x: o.x, y: t + (bt - t) * o.f, ang: 90 }]; }).flat(); },
     goal(i) { const v = L.vehicles[i]; if (!v || S[i].arrived) return null; return { x: v.goal, y: E.placeY(L, v, v.goal, 0).y, name: v.to }; },
     stop(i) { const v = L.vehicles[i], st = S[i]; if (!v || st.arrived) return null; const sp = v.stops[st.stopIdx]; if (!sp) return null; const x = (sp.x0 + sp.x1) / 2;
       return { x, y: E.placeY(L, v, x, 0).y, name: sp.name || (v.key === "pizza" ? "Lieferung" : "Haltestelle"), deliver: v.key === "pizza" }; },

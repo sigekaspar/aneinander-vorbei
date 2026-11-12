@@ -175,7 +175,7 @@ function vehMats(key,col,line,len,W,H,first,last){
   const k=Math.min(5,1024/len),sw=len*k,sh=H*k,fw=W*k;
   const winTop=sh*.14,winBot=key==="auto"||key==="polizei"?sh*.5:sh*.47;
   const side=frontRight=>{const c=mk(sw,sh),x=c.getContext("2d");seed=7;x.fillStyle="#fff";x.fillRect(0,0,sw,sh);
-    const fill=key==="ambulanz"?"#ffffff":col;hatch(x,0,0,sw,sh,fill,key==="feuerwehr"?3.5:6,-40,1.4,.85);
+    const fill=key==="ambulanz"?"#ffffff":col;x.globalAlpha=.78;x.fillStyle=fill;x.fillRect(0,0,sw,sh);x.globalAlpha=1;hatch(x,0,0,sw,sh,fill,key==="feuerwehr"?3.5:6,-40,1.4,.85);
     const F=u=>frontRight?sw-u:u; // u: Abstand von vorne
     const wins=[];
     if(key==="bus"||key==="gelenkbus"||key==="tram"||key==="zug"){const n=Math.max(2,Math.round(len/16));for(let j=0;j<n;j++){const u0=(first?6*k:2*k)+j*(sw-(first?8:4)*k)/n;wins.push([u0,u0+(sw-(first?8:4)*k)/n-2*k]);}}
@@ -191,13 +191,13 @@ function vehMats(key,col,line,len,W,H,first,last){
     const txt=key==="polizei"?"POLIZEI":key==="feuerwehr"?"118":key==="pizza"?"PIZZA":(key==="bus"||key==="gelenkbus"||key==="tram")&&line&&first?line:"";
     if(txt){x.font=`${Math.round(sh*.2)}px ${HAND}`;x.textAlign="center";x.textBaseline="middle";x.fillStyle="#fff";const cx=F(sw*(key==="bus"||key==="gelenkbus"||key==="tram"?.2:.6)),cy=sh*.68;const tw=x.measureText(txt).width+sh*.12;x.fillRect(cx-tw/2,cy-sh*.13,tw,sh*.26);prect(x,cx-tw/2,cy-sh*.13,tw,sh*.26,1);x.fillStyle=PENCIL;x.fillText(txt,cx,cy+1);}
     prect(x,1,1,sw-2,sh-2,2.2);return tx(c);};
-  const end=(front)=>{const c=mk(fw,sh),x=c.getContext("2d");seed=11;x.fillStyle="#fff";x.fillRect(0,0,fw,sh);hatch(x,0,0,fw,sh,key==="ambulanz"?"#fff":col,6,-40,1.4,.85);
+  const end=(front)=>{const c=mk(fw,sh),x=c.getContext("2d");seed=11;x.fillStyle="#fff";x.fillRect(0,0,fw,sh);x.globalAlpha=.78;x.fillStyle=key==="ambulanz"?"#fff":col;x.fillRect(0,0,fw,sh);x.globalAlpha=1;hatch(x,0,0,fw,sh,key==="ambulanz"?"#fff":col,6,-40,1.4,.85);
     if((front&&first)||(!front&&last)){const t=front?sh*.12:sh*.16,b=front?sh*.52:sh*.45,m=fw*(front?.06:.14);x.fillStyle="#eef3f6";x.fillRect(m,t,fw-2*m,b-t);prect(x,m,t,fw-2*m,b-t,1.6);
       const ly=sh*.7,lr=Math.min(fw,sh)*.07;[fw*.18,fw*.82].forEach(lx=>pcircle(x,lx,ly,lr,front?"#fff8d8":RED));
       if(front&&line&&(key==="bus"||key==="gelenkbus"||key==="tram")){x.font=`${Math.round(sh*.1)}px ${HAND}`;x.textAlign="center";x.fillStyle=PENCIL;x.fillText(line,fw/2,sh*.09);}}
     else{pline(x,fw*.1,sh*.2,fw*.9,sh*.2,1);for(let j=1;j<6;j++)pline(x,fw*.1,sh*(.2+j*.12),fw*.9,sh*(.2+j*.12),.7);}
     prect(x,1,1,fw-2,sh-2,2.2);return tx(c);};
-  const top=(()=>{const c=mk(sw,fw),x=c.getContext("2d");seed=13;x.fillStyle="#fff";x.fillRect(0,0,sw,fw);hatch(x,0,0,sw,fw,key==="ambulanz"?"#fff":col,5,40,1.2,.7);
+  const top=(()=>{const c=mk(sw,fw),x=c.getContext("2d");seed=13;x.fillStyle="#fff";x.fillRect(0,0,sw,fw);x.globalAlpha=.85;x.fillStyle=key==="ambulanz"?"#fff":col;x.fillRect(0,0,sw,fw);x.globalAlpha=1;hatch(x,0,0,sw,fw,key==="ambulanz"?"#fff":col,5,40,1.2,.7);
     if(key==="feuerwehr"){pline(x,sw*.3,fw*.35,sw*.95,fw*.35,1.6);pline(x,sw*.3,fw*.65,sw*.95,fw*.65,1.6);for(let u=sw*.32;u<sw*.95;u+=6*k)pline(x,u,fw*.35,u,fw*.65,1);}
     prect(x,1,1,sw-2,fw-2,2);return tx(c);})();
   const sR=side(true),sL=side(false);
@@ -400,11 +400,23 @@ function ensurePool(fr){
 /* Blockaden, Ziel, Plan-Schatten */
 let blockSig="",markSig="",ghostSig="";
 function updBlocks(){const bl=A.blocks()||[],sig=JSON.stringify(bl.map(b=>[b.poly,b.art]));if(sig===blockSig)return;blockSig=sig;disposeGroup(blockG);
-  bl.forEach(b=>{const P=b.poly,cx=(P[0][0]+P[2][0])/2,cy=(P[0][1]+P[2][1])/2,ew=Math.abs(P[1][0]-P[0][0])>=Math.abs(P[3][1]-P[0][1]);
+  bl.forEach(b=>{if(b.art==="fuss"||b.art==="fels"||b.art==="brücke")return;const P=b.poly,cx=(P[0][0]+P[2][0])/2,cy=(P[0][1]+P[2][1])/2,ew=Math.abs(P[1][0]-P[0][0])>=Math.abs(P[3][1]-P[0][1]);
     for(let k=0;k<5;k++){const f=(k+.5)/5,x=ew?P[0][0]+(P[1][0]-P[0][0])*f:cx,y=ew?cy:P[0][1]+(P[3][1]-P[0][1])*f;
       const c=new THREE.Mesh(new THREE.ConeGeometry(3.4,10,10),flatMat("#ee8620"));c.position.set(x,5,y);blockG.add(c);const e=new THREE.LineSegments(new THREE.EdgesGeometry(c.geometry,30),lineMat);e.position.copy(c.position);blockG.add(e);}
     if(b.art==="brand"){const f=label("🔥 Brand",{size:10,ink:RED,line:RED});f.position.set(cx,26,cy);blockG.add(f);}
     else{const l=label(b.art==="unfall"?"Unfall":"Baustelle",{size:8,ink:RED,line:RED});l.position.set(cx,22,cy);blockG.add(l);}});}
+/* Hindernisse im Takt in 3D: Fussgänger, Felsbrocken, Schiff, offene Klappbrücke */
+const dynG=new THREE.Group();scene.add(dynG);let dynSig="";
+function sk(m,geo){const e=new THREE.EdgesGeometry(geo,25),l=new THREE.LineSegments(e,lineMat);m.add(l);return m;}
+function updDyn(){const L=A.dyn?A.dyn():[],sig=JSON.stringify(L);if(sig===dynSig)return;dynSig=sig;disposeGroup(dynG);
+  L.forEach(o=>{const g=new THREE.Group();g.position.set(o.x,0,o.y);g.rotation.y=-(o.ang||0)*Math.PI/180;dynG.add(g);
+    if(o.art==="fuss"){const bg=new THREE.CylinderGeometry(2.3,3,13,8),b=sk(new THREE.Mesh(bg,inkMat("#a777ff",1)),bg);b.position.y=6.5;g.add(b);const hg=new THREE.IcosahedronGeometry(2.6,1),h=sk(new THREE.Mesh(hg,inkMat("#f2c9a0",0)),hg);h.position.y=16;g.add(h);}
+    else if(o.art==="fels"){const rg=new THREE.IcosahedronGeometry(11,0),r=sk(new THREE.Mesh(rg,inkMat("#b7ada0",1)),rg);r.position.y=10;r.rotation.set(.4,.8,.2);g.add(r);}
+    else if(o.art==="schiff"){const sh=new THREE.Shape();sh.moveTo(-34,-11);sh.lineTo(20,-11);sh.quadraticCurveTo(38,-8,40,0);sh.quadraticCurveTo(38,8,20,11);sh.lineTo(-34,11);sh.closePath();
+      const hg=new THREE.ExtrudeGeometry(sh,{depth:8,bevelEnabled:false});hg.rotateX(-Math.PI/2);const hull=sk(new THREE.Mesh(hg,inkMat("#ffffff",1)),hg);hull.position.y=-4;g.add(hull);
+      const cg=new THREE.BoxGeometry(28,12,14),cab=sk(new THREE.Mesh(cg,inkMat("#ffd23a",1)),cg);cab.position.set(-12,10,0);g.add(cab);const ch=new THREE.CylinderGeometry(2.5,2.5,10,8),c2=sk(new THREE.Mesh(ch,inkMat(RED,1)),ch);c2.position.set(10,8,0);g.add(c2);}
+    else if(o.art==="brücke"){const w=o.w||40,len=o.len||150;[-1,1].forEach(sd=>{const dg=new THREE.BoxGeometry(len/2-4,2,w),d=sk(new THREE.Mesh(dg,inkMat("#e6e1d8",1)),dg);const pivot=new THREE.Group();pivot.position.set(sd*len/2,6,0);pivot.rotation.z=sd*0.9;d.position.set(-sd*(len/4-2),0,0);pivot.add(d);g.add(pivot);});
+      const lb=label("Klappbrücke offen",{size:8,ink:"#2f6fc0",line:"#2f6fc0"});lb.position.set(0,44,0);g.add(lb);}});}
 function pole(x,y,txt,col,h){const g=new THREE.Group();const p=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,h,6),basic({color:PENCIL}));p.position.y=h/2;g.add(p);
   const l=label(txt,{size:9,line:col,ink:col});l.position.y=h+4;g.add(l);g.position.set(x,0,y);markG.add(g);}
 function updMarks(i){const gq=A.goal(i),sq=A.stop(i),sig=JSON.stringify([i,gq,sq]);if(sig===markSig)return;markSig=sig;disposeGroup(markG);if(i<0)return;
@@ -516,7 +528,7 @@ function frameLoop(now){requestAnimationFrame(frameLoop);if(!visible||document.h
     const t=f&&A.npcSay?A.npcSay(j):"",L0=nlab[j];if(!L0||L0.t!==t){if(L0&&L0.s){dyn.remove(L0.s);L0.s.material.map&&L0.s.material.map.dispose();L0.s.material.dispose();}
       const s=t?label(t,{size:7,bg:t.startsWith("wartet")?"#fbefc9":"#f1f1f1",line:"#6f6f6f",ink:t.startsWith("wartet")?"#8a5a00":"#333"}):null;if(s)dyn.add(s);nlab[j]={t,s};}
     const s=nlab[j].s;if(s&&f){const p=f.parts[0];s.position.set(p.cx,(HGT[(A.npcInfo(j)||{}).key]||20)+9,p.cy);s.visible=true;}else if(s)s.visible=false;});
-  updBlocks();updMarks(cur);updGhost(A.anim()?-1:cur);
+  updBlocks();updDyn();updMarks(cur);updGhost(A.anim()?-1:cur);
   const f=cur>=0?fr.vehs[cur]:null,inf=cur>=0?(infos[cur]||A.info(cur)):null;
   if(f&&inf){const a=f.ang,dx=Math.cos(a),dy=Math.sin(a),lx=dy,ly=-dx,key=inf.key,off=Math.min(DRV[key]||14,inf.L*.4),lat=(LAT[key]||0)*inf.W;
     let x=f.f.x-dx*off+lx*lat,y=f.f.y-dy*off+ly*lat,e=eye(key);

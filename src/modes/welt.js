@@ -1253,7 +1253,11 @@ CKo=createCockpit({
   npcSay(j){const v=(Wd.traffic||[])[j],st=NST[j];if(!v||!npcActive(st)||anim||finished)return"";const k=NP.sp[j]||0;
     if(k>0)return k*10+" km/h";if(npcWaiting(v,st))return"";const w=WHY_DE[NP.why[j]]||"";return"wartet"+(w?": "+w:"");},
   trafficCount:()=>(Wd.traffic||[]).length,
-  blocks(){const c=Wd.start+round,m=clearedMask(S);return(Wd.blocks||[]).filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art})).concat(E.dynBlocks(Wd,c).map(b=>({poly:b.zone.poly,art:b.art==="fels"?"unfall":"baustelle"})));},
+  blocks(){const c=Wd.start+round,m=clearedMask(S);return(Wd.blocks||[]).filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art})).concat(E.dynBlocks(Wd,c).map(b=>({poly:b.zone.poly,art:b.art})));},
+  dyn(){const c=Wd.start+round,ST=E.STREETS;return E.dynState(Wd,c).map(o=>{const cx=o.x*T+HT,cy=o.y*T+HT,t=tileAt(Wd,o.x,o.y),h=t&&ST[t.kind]?ST[t.kind].w/2:30;
+    if(o.art==="fuss"||o.art==="fels"){const ff=(o.from==="S"||o.from==="E")?1-o.f:o.f;return o.ns?{art:o.art,x:cx-h+2*h*ff,y:cy,ang:0}:{art:o.art,x:cx,y:cy-h+2*h*ff,ang:90};}
+    if(o.art==="schiff"){const P=o.path,a=P[Math.max(0,o.idx-1)],b=P[Math.min(P.length-1,o.idx+1)];return{art:"schiff",x:cx,y:cy,ang:Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI+(o.dir<0?180:0)};}
+    return{art:"brücke",x:cx,y:cy,ang:o.ns?90:0,w:h*2+6,len:T};});},
   goal(i){const v=Wd.vehicles[i];if(!v||S[i].arrived)return null;const q=lane(v,sample(v.route,v.goal),0);return{x:q.x,y:q.y,name:v.to};},
   stop(i){const v=Wd.vehicles[i],st=S[i];if(!v||st.arrived)return null;const sp=v.stops[st.stopIdx];if(!sp)return null;const q=lane(v,sample(v.route,(sp.s0+sp.s1)/2),0);return{x:q.x,y:q.y,name:sp.name,deliver:!!sp.deliver};},
   ghost(i){if(anim||finished||!S[i]||S[i].gone||!plan[i])return null;const v=Wd.vehicles[i],B=bodyAt(v,S[i].s+plan[i],planOv(i));
