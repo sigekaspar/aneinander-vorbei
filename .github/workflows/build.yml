@@ -188,7 +188,8 @@ jobs:
           mkdir -p files
           find alle -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.apk" -o -name "index.html" \) -exec cp {} files/ \;
           mv files/index.html "files/Aneinander-vorbei.html"
+          for f in Druckvorlagen/*.pdf; do cp "$f" "files/Druckvorlage $(basename "$f")"; done
           ls -la files
           gh release delete neuste --yes --cleanup-tag || true
           gh release create neuste files/* --prerelease --title "Neuste Version (Bau ${{ github.run_number }})" \
-            --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html»."
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html». Analog spielen: die Druckvorlagen (PDF), mit der Übersicht über alle möglichen Kacheln («5 Kachel-Sortiment»)."

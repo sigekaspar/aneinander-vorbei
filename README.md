@@ -4,10 +4,9 @@
 - **Nur Einzelspiel:** `Aneinander vorbei.html` doppelklicken. Läuft offline in jedem Browser, ohne Installation.
 - **Einzel- und Mehrspiel:** «Spiel starten» doppelklicken (braucht Node.js). Die Startseite bietet beides an: *Einzelspiel* auf diesem Gerät oder *Mehrspiel* als Spielleitung mit QR-Code für die anderen Geräte.
 
-- **Eine Strasse**: 13 Levels, im Klappmenü nach Stufe geordnet (leicht, mittel, schwer, sehr schwer).
-- **Die Kachelwelt**: 13 Welten, ebenfalls nach Stufe, mit Verkehr aus Version 4 (Knopf «Verkehr: an/aus»). Die grosse Stadt gibt es dreimal: «Erster Schultag» (mittel), «Unfall am Ring» (schwer) und «Die grosse Stadt» (sehr schwer).
-- **Kampagne «Unsere Stadt»** (Kachelwelt, oben im Klappmenü): eine Stadt mit 16 × 12 Kacheln und 20 Levels. Level 1 zeigt nur ein kleines Stück der Altstadt, jedes Level öffnet mehr (Kreuzung, Stopp, Sackgasse mit Wendeplatz, Gasse mit Ausweichstelle, Bus, Bahnübergang, Fluss mit Brücken, Tunnel, Veloweg, Blaulicht, Pizza, Baustelle mit Vorwarnung, Ostbrücken, Feuer, Polizei), ab Level 15 die ganze Stadt. Erzeugt mit `python3 tools/stadt.py && node tools/stadt.mjs` (setzt die Fristen; `PRUEFEN=1` löst zusätzlich jedes Level mit der Strahlsuche).
-- **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt. 12 Aufträge von 7:30 bis 8:45, mit Verkehr und Zügen.
+- **Eine Strasse**: 20 Levels (5 leicht, 6 mittel, 5 schwer, 4 sehr schwer), von «Gipfeli-Alarm» bis «Der grosse Morgen». Quelltext in `tools/strasse-roh.mjs`; `node tools/strasse-neu.mjs [Nummern]` löst jedes Level mit der Strahlsuche, setzt die Fristen (Ankunft in der Lösung + Reserve) und schreibt `src/levels/strasse.js` (Zwischenstand in `tools/strasse-fristen.json`).
+- **Die Kachelwelt**: 20 Levels in der Stadt **Seebach** (18 × 13 = 234 Kacheln). Level 1 zeigt nur ein Stück Dorfstrasse, jedes Level öffnet mehr (Zebrastreifen, Stopp, Sackgasse, Gasse mit Ausweichstelle, Steinschlag, Tunnel, Bus, Bahnübergang, Klappbrücke, Ostufer, langer Fluss, Veloweg und Pizza, Blaulicht, Baustelle, Feuer, Polizei, Umzug, Stadtfest), ab Level 16 die ganze Stadt. Erzeugt mit `python3 tools/stadt.py && node tools/stadt.mjs` (setzt die Fristen; `PRUEFEN=1` löst zusätzlich jedes Level mit der Strahlsuche).
+- **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch ganz Seebach. 12 Aufträge von 7:30 bis 9:00, mit Verkehr, Zügen, Zebrastreifen und Schiff. Die Karte kommt auch aus `tools/stadt.py` (`tools/auftrag-roh.txt`).
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 
 ## Programme: Spiel und Server mit einem Doppelklick
@@ -24,9 +23,9 @@ Alle Dateien baut GitHub automatisch bei jeder Änderung: Repository «aneinande
 Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 
 ## Analog spielen (Druckvorlagen)
-Im Ordner `Druckvorlagen` neben dem Spiel liegen vier PDFs (A4). Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
-1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 8 Levels (je eine Seite mit Karte aus dem Spiel, Personen, Masse zum Zeichnen, Tipp, Profi-Ziel und Runden-Protokoll), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
-2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die 9 Welten mit Karte und Fahrplan, Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
+Im Ordner `Druckvorlagen` neben dem Spiel liegen fünf PDFs (A4). Sie sind auch einzeln bei «Neuste Version» zum Herunterladen. Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
+1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 20 Levels als kompakte Karten (A6, vier pro A4-Blatt zum Ausschneiden: Karte, wer will wohin bis wann, was zeichnen, Tipp), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
+2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die ganze Stadt Seebach auf einer Seite (keine Level-Beschriebe mehr: Kacheln aus dem Kachel-Sortiment legen und selbst Pläne erfinden), Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
 3. **Fahrzeuge und Karten zum Ausschneiden** (7 Seiten, mit einer Seite **Querstreifen zum Anzeichnen** wie in Version 1: pro Strassenbreite eine Zeile, blaue Mitte, Striche am Rand, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
 4. **Bastelbogen zum Falten** (12 Seiten): alle Fahrzeuge als Faltnetz ohne Farbe (zum Ausmalen) mit Klebelaschen. Busse und Trams haben die Türen nur rechts, den Bus gibt es mit 2 und mit 3 Achsen, neu Kleinbus und Neunplätzer. Gelenkbus, Tram und Zug: lange runde Zungen unten an beiden Teilen, übereinander mit einer Musterklammer – 14 mm Abstand, damit das Fahrzeug weit abknicken kann.
 5. **Kachel-Sortiment** (67 Seiten): alle 66 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm) – alle Strassenarten als Gerade, Kurve, Einmündung, Kreuzung und Sackgasse, Kiesweg mit Tunnel, Brücke, Verkehrsinsel, Busspur und Veloweg (durchgehend), Blumentopf, Ausweichstelle, 14 Kreuzungen/Einmündungen mit verschiedenen Breiten, Bahnübergänge, Gleis, Bahnhof, Eisenbahnbrücke, Fluss, Parkplatz, Wald, Berg, Park, Wiese. Mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
@@ -68,8 +67,10 @@ Jede Runde (Minute) ein Schritt, immer wieder, mit Vorwarnung 3 Minuten vorher:
 - **Schiff und Klappbrücke**: `schiff: 7:34 alle=12` (Strasse mit Stück «Brücke») bzw. `schiff: x y → x y 7:31 pause=4` (Kachelwelt, Weg auf dem Wasser). Die Brücke ist 1 Runde vor, während und nach dem Durchfahren offen.
 Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: Hindernis; Kachelwelt: Stufe 4, «Im Takt»), analog im Spielheft und auf Bogen 3.
 
-## Meine Levels und Spielstände
-«📁 Meine» zeigt eigene Levels/Welten (spielen, umbenennen, löschen) und angefangene Spiele (weiterspielen, löschen). Ein Spiel speichert sich von selbst beim Wechseln oder Verlassen; als Datei sichern und laden geht dort auch.
+## Meine Levels, Spielstände und «Alle Karten»
+«📁 Meine» zeigt eigene Levels/Welten (spielen, ✎ bauen, umbenennen, löschen), **Alle Karten** und angefangene Spiele (weiterspielen, löschen). Ein Spiel speichert sich von selbst beim Wechseln oder Verlassen; als Datei sichern und laden geht dort auch.
+- **✎ Bauen beginnt immer mit einer leeren Strasse bzw. Welt.** Es gibt keine Startkarten mehr. Eine eigene Karte weiterbauen: in «📁 Meine» bei der Karte «✎ Bauen».
+- **Alle Karten (online):** Jede eigene Karte geht automatisch in eine gemeinsame Sammlung (Supabase-Projekt «aneinander-vorbei», Tabelle `karten`). Alle Apps (Browser, Windows, Mac, Linux, Android) sehen dieselben Karten. Ohne Internet bleibt alles auf dem Gerät und wird später hochgeladen. Ändern und löschen kann nur das Gerät, das die Karte gemacht hat (geheimer Schlüssel pro Gerät, Zeile `x-schluessel`). Wer eine fremde Karte verändert, macht daraus eine eigene Kopie. Code: `src/sammlung.js`.
 
 ## Fahrzeuge
 Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbus 4 | …`) und **Neunplätzer** (grosses Auto, 22 × 58 mm). Lange Lastwagen kommen nicht durch Gassen und enge Kurven; dafür gibt es den Neunplätzer.

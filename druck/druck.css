@@ -52,3 +52,20 @@ tr:last-child td{border-bottom:0}
 .card{border:.4mm solid var(--ink);border-radius:3mm;padding:3mm;display:flex;flex-direction:column;gap:1.2mm;height:100%}
 .qr{font-size:8pt}
 table.proto td{border-bottom:.25mm solid #bbb;border-right:.25mm dotted #bbb}
+
+/* Level-Karten A6, 4 pro A4 */
+.page.cardpage{padding:0}
+.page.cardpage>.pc>header{display:none}
+.page.cardpage>.foot{display:none}
+.cards{display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148.5mm 148.5mm;width:210mm;height:297mm}
+.card{box-sizing:border-box;padding:6mm 6mm 5mm;border-right:.3mm dashed #aaa;border-bottom:.3mm dashed #aaa;display:flex;flex-direction:column;gap:1.4mm;overflow:hidden;font-size:7.6pt;line-height:1.25}
+.card:nth-child(2n){border-right:none}.card:nth-child(n+3){border-bottom:none}
+.card .ch{display:flex;align-items:baseline;gap:2mm;border-bottom:.5mm solid #222;padding-bottom:1mm}
+.card .ch b{font-size:16pt;line-height:1}.card .ch span{font-size:11pt;font-weight:700;flex:1}.card .ch i{font-style:normal;font-size:7pt;border:.3mm solid #222;border-radius:2mm;padding:.2mm 1.5mm}
+.card .cs{margin:0;font-size:7.4pt}
+.card .map{display:flex;justify-content:center}.card .map svg{width:100%;height:auto}
+.card table.ct{width:100%;border-collapse:collapse;font-size:7pt}
+.card table.ct th,.card table.ct td{border-bottom:.2mm solid #ccc;padding:.5mm .8mm;text-align:left;vertical-align:top}
+.card .cb,.card .cp{margin:0;font-size:7pt}
+.card .cp{background:#fff6cf;padding:1mm 1.5mm;border-radius:1mm}
+.card .cf{margin:auto 0 0;font-size:6.2pt;color:#666}

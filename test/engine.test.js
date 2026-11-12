@@ -18,7 +18,7 @@ fahrzeug: Velo | B | a → b | rechts | 400`);let st=S.newStates(L);st[0].x=250;
   const alt=S.simulate(L,st,[4,1],10,0,[0,0],[0,null]),neu=S.simulate(L,st,[4,1],10,0,[0,0]);
   const ok=alt.fail&&!neu.fail&&neu.lt[0]>0;console.log("Spurwechsel später",ok?"ok":"FEHLER",neu.lt);if(!ok)bad++;}
 // Blaulicht: Felder bis zum blauen Bereich
-{const L=S.parseLevel(LS.find(t=>/^name: Blaulicht$/m.test(t)));const b=L.blocks[0],v=L.vehicles[0],k=S.blauFelder(L,v,v.x,b),z=S.blauZone(b);
+{const L=S.parseLevel(LS.find(t=>/^name: Blaulicht!$/m.test(t)));const b=L.blocks[0],v=L.vehicles[0],k=S.blauFelder(L,v,v.x,b),z=S.blauZone(b);
   const ok=k>0&&S.clearsBlock(L,v,v.x+k*S.FELD,b)&&!S.clearsBlock(L,v,v.x+(k-1)*S.FELD,b)&&z[0]<b.x0;console.log("Blaulicht-Bereich",ok?"ok":"FEHLER",k,"Felder");if(!ok)bad++;}
 for(const i of [0]){const t0=Date.now();const r=Wd.solveN(Wd.parseWorld(LW[i]),30,4e4);console.log("Welt",i+1,"mit Verkehr gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
 {const W=Wd.parseWorld(A.AUFTRAG_TEXT);if(W.errors.length){bad++;console.log("Aufträge",W.errors);}else{const J=A.newJobs(W);A.prepare(W,J);let S=Wd.newStates(W);const N=Wd.npcSpawn(W,S,Wd.newNpc(W),W.start);

@@ -7,7 +7,7 @@ import { material, wer, runde, tempoScheiben, digitalBox, bauenAnalog, zeichnung
 import { fahrzeugTabelle, regelBoxen, regelnTakt } from "./heft-strasse.js";
 
 const T = 150;
-const STADT_I = LEVELS.length - 1; // «Unsere Stadt 20»: die ganze Stadt, Koordinaten wie in tools/stadt.py
+const STADT_I = LEVELS.length - 1; // «Seebach 20»: die ganze Stadt, Koordinaten wie in tools/stadt.py
 const tile = (K, w, x, y, wmm = 40) => crop(K.welt[w === "S" ? STADT_I : w].svg, `${x * T - 3} ${y * T - 3} ${T + 6} ${T + 6}`, wmm);
 const PT = p => Array.isArray(p) ? p.join(",") : (p && p.x != null ? p.x + "," + p.y : String(p));
 const SIDE = { N: "oben", S: "unten", E: "rechts", W: "links" };
@@ -17,9 +17,9 @@ export function heftWelt(K, PROFI) {
   /* 1 Titel */
   let c = page("Aneinander vorbei", "Die Kachelwelt · Spielheft zum Ausdrucken (doppelseitig, nichts ausschneiden)");
   add(c, `<p class="lead">Jede Person hat einen Plan: wohin, warum und bis wann. Die Wege kreuzen sich, die Strassen sind eng, Busse halten, Züge fahren nach Fahrplan, und graue Autos sind auch noch unterwegs. Niemand gewinnt allein. <b>Ihr sprecht euch ab, damit alle rechtzeitig ankommen.</b></p>`);
-  { const s = crop(K.welt[STADT_I].svg, `${2 * T - 3} ${3 * T - 3} ${5 * T + 6} ${3 * T + 6}`, 160); fig(c, s); }
+  { const s = crop(K.welt[STADT_I].svg, `${2 * T - 3} ${2 * T - 3} ${5 * T + 6} ${3 * T + 6}`, 160); fig(c, s); }
   material(c, "welt"); wer(c);
-  add(c, `<p class="small">Für den Anfang reichen die Seiten 1 bis 4, eine Welt, eine Tempo-Scheibe pro Person und die Fahrzeuge. Die grosse Stadt mit 16 Fahrzeugen: Bogen 3 zweimal drucken.</p>`);
+  add(c, `<p class="small">Für den Anfang reichen die Seiten 1 bis 4, eine Welt, eine Tempo-Scheibe pro Person und die Fahrzeuge. Für Seebach mit vielen Fahrzeugen: Bogen 3 zweimal drucken.</p>`);
   digitalBox(c, "Die Kachelwelt");
 
   /* 2 Runde */
@@ -29,10 +29,10 @@ export function heftWelt(K, PROFI) {
   /* 3 Kacheln */
   c = page("Die Kachelwelt", "Jede Kachel ist 15 × 15 cm (30 × 30 Häuschen). Strasse und Gleis liegen immer genau in der Mitte. Die Bilder sind aus dem Spiel, verkleinert.");
   { const d = add(c, `<div class="g4"></div>`);
-    [[7, 4, "Gerade", "5 Felder, je 6 Häuschen"], [6, 1, "Kurve", "4 Felder entlang der Mitte"], [1, 6, "Einmündung", "Nebenstrasse: kein Vortritt"], [4, 4, "Kreuzung", "keine Tafel: Rechtsvortritt"],
-     [4, 3, "Übergang", "breit zu schmal, 4 Häuschen schräg"], [6, 2, "Ausweichstelle", "6 tief, 4 schräg"], [1, 8, "Brücke", "über den Fluss, einspurig"], [4, 6, "Kreuzung mit Stopp", "ganz anhalten, dann schauen"],
-     [9, 7, "Gleis", "5 Felder, Spur 16,5 mm"], [9, 4, "Bahnübergang", "Schranken (Seite 6)"], [9, 2, "Bahnhof", "Perron und Namensschild"], [1, 1, "Kiesweg im Tunnel", "nur ein Auto, 20 km/h"],
-     [2, 3, "Sackgasse", "Wendeplatz zum Kehren"], [7, 9, "Parkplatz", "wer hier ankommt, parkiert"], [8, 6, "Busspur", "nur Bus, Tram, Blaulicht"], [6, 10, "Veloweg", "grüne Spur nur für Velos"]]
+    [[13, 6, "Gerade", "5 Felder, je 6 Häuschen"], [5, 1, "Kurve", "4 Felder entlang der Mitte"], [2, 6, "Einmündung", "Nebenstrasse: kein Vortritt"], [5, 3, "Kreuzung", "keine Tafel: Rechtsvortritt"],
+     [4, 1, "Übergang", "breit zu schmal, 4 Häuschen schräg"], [5, 2, "Ausweichstelle", "6 tief, 4 schräg"], [2, 8, "Brücke", "über den Fluss, einspurig"], [5, 6, "Einmündung mit Stopp", "ganz anhalten, dann schauen"],
+     [9, 7, "Gleis", "5 Felder, Spur 16,5 mm"], [9, 3, "Bahnübergang", "Schranken (Seite 6)"], [9, 5, "Bahnhof", "Perron und Namensschild"], [1, 1, "Kiesweg im Tunnel", "nur ein Auto, 20 km/h"],
+     [3, 4, "Sackgasse", "Wendeplatz zum Kehren"], [8, 4, "Parkplatz", "wer hier ankommt, parkiert"], [8, 6, "Busspur", "nur Bus, Tram, Blaulicht"], [6, 10, "Veloweg", "grüne Spur nur für Velos"]]
       .forEach(([x, y, t, s]) => { const b = add(d, `<div class="box" style="padding:1.6mm;gap:.8mm;align-items:center"></div>`); b.appendChild(tile(K, STADT_I, x, y, 22)); add(b, `<b class="hand" style="font-size:12pt">${t}</b>`); add(b, `<span class="small" style="text-align:center">${s}</span>`); }); }
   { const t = add(c, `<div class="box"><h3>Strassenbreiten</h3><div class="chips"></div></div>`).querySelector(".chips");
     ["hauptstrasse", "dorfstrasse", "quartierstrasse", "gasse", "brücke", "kiesweg"].forEach(k => { const st = E.STREETS[k]; t.insertAdjacentHTML("beforeend", `<span class="chip"><b>${st.n}</b> ${st.w / 5} H · ${st.v} km/h</span>`); }); }
@@ -88,7 +88,7 @@ export function heftWelt(K, PROFI) {
   zufall(c);
 
   /* Welten */
-  LEVELS.forEach((t, i) => { const W = E.parseWorld(t); weltSeite(K, W, i, t, PROFI && PROFI.welt ? PROFI.welt[W.name] : null); });
+  stadtSeite(K);
 
   /* Aufträge */
   auftraege(K);
@@ -107,6 +107,14 @@ export function heftWelt(K, PROFI) {
 
 function koords(s, W) { const gg = P.el("g", {}, s);
   for (let y = 0; y < W.rows; y++) for (let x = 0; x < W.cols; x++) txt(gg, x * T + 4, y * T + 12, `${x},${y}`, { size: 10, anchor: "start", cls: "num", fill: "#8a8a8a", halo: 2.6 }); }
+/* Statt Level-Beschreibungen: die ganze Stadt Seebach auf einer Seite. Die 20 Levels spielt ihr im Spiel, jedes zeigt einen grösseren Ausschnitt. */
+function stadtSeite(K) {
+  const W = E.parseWorld(LEVELS[STADT_I]);
+  const c = page("Die Stadt Seebach", `${W.cols} × ${W.rows} Kacheln. Im Spiel wächst die Stadt von Level zu Level, bis ihr alles kennt.`);
+  mapBox(c, K.welt[STADT_I].svg, 170);
+  add(c, `<div class="g2"><div class="box"><h3>Analog spielen</h3><p>Zeichnet die Kacheln, die ihr braucht, mit dem <b>Kachel-Sortiment</b> (Druckvorlage 5): Es zeigt alle möglichen Kacheln zum Ausschneiden. Legt einen Ausschnitt der Stadt aus und erfindet selbst, wer wohin will. Oder würfelt eine Welt (Seite «Zufallswelt würfeln»).</p></div>
+    <div class="box y"><h3>Orte in Seebach</h3><p class="small">${Object.values(W.places).filter(p => p.kind === "ort").map(p => esc(p.name)).join(" · ")}</p></div></div>`);
+}
 function weltSeite(K, W, i, text, profi) {
   const big = W.cols * W.rows > 50;
   let c = page(`Welt ${i + 1} · ${W.name}`, esc(W.story || ""));
@@ -142,14 +150,14 @@ function zufall(c) {
 
 function auftraege(K) {
   const W = E.parseWorld(AU.AUFTRAG_TEXT);
-  let c = page("Aufträge", "Ein Spiel für eine Person (oder ein Team): Taxi, Pizza und Pakete in der grossen Stadt, bis Feierabend um 8:45.");
-  add(c, `<p class="lead">Ihr seid die Zentrale. Drei Fahrzeuge warten auf Aufträge: der <b>Pizza-Töff</b> bei der Pizzeria, das <b>Taxi</b> am Bahnhofplatz und der <b>Lastwagen</b> bei der Post. Über den Morgen kommen 12 Aufträge herein. Wer schafft am meisten rechtzeitig?</p>`);
+  let c = page("Aufträge", "Ein Spiel für eine Person (oder ein Team): Taxi, Pizza und Pakete in Seebach, bis Feierabend um 9:00.");
+  add(c, `<p class="lead">Ihr seid die Zentrale. Drei Fahrzeuge warten auf Aufträge: der <b>Pizza-Töff</b> bei der Pizzeria, das <b>Taxi</b> am Bahnhof und der <b>Lastwagen</b> bei der Post. Über den Morgen kommen 12 Aufträge herein. Wer schafft am meisten rechtzeitig?</p>`);
   mapBox(c, K.auftrag.svg, 118);
   add(c, `<div class="g3">
     <div class="box"><div class="step"><span class="n">1</span><div><b>Auftrag nehmen</b>Ist ein Fahrzeug frei, legt ihr eine passende Auftragskarte daneben (Bogen 3): Pizza nur für den Töff, Fahrgäste nur fürs Taxi, Pakete nur für den Lastwagen.</div></div></div>
     <div class="box"><div class="step"><span class="n">2</span><div><b>Abholen, bringen</b>Zuerst zum Abholort, dort eine Runde mit 0 km/h stehen (einladen). Dann zum Ziel, wieder eine Runde stehen. Ein stehendes Fahrzeug darf dafür wenden.</div></div></div>
-    <div class="box"><div class="step"><span class="n">3</span><div><b>Sterne</b>Wer vor der Zeit auf der Karte ankommt, bekommt einen Stern. Zu spät: Auftrag trotzdem fertig machen, aber ohne Stern. Feierabend um 8:45.</div></div></div></div>`);
-  add(c, `<p class="small">Gleiche Regeln wie in den Welten: Tempo-Scheibe für jedes Fahrzeug, graue Fahrzeuge und der Zug fahren nach Fahrplan (nächste Seite), Unfall 7:37–7:42. Mit mehreren Kindern: jedes Kind ein Fahrzeug, die Zentrale verteilt die Aufträge.</p>`);
+    <div class="box"><div class="step"><span class="n">3</span><div><b>Sterne</b>Wer vor der Zeit auf der Karte ankommt, bekommt einen Stern. Zu spät: Auftrag trotzdem fertig machen, aber ohne Stern. Feierabend um 9:00.</div></div></div></div>`);
+  add(c, `<p class="small">Gleiche Regeln wie in den Welten: Tempo-Scheibe für jedes Fahrzeug, graue Fahrzeuge und der Zug fahren nach Fahrplan (nächste Seite), Unfall 7:37–7:44, Kinder auf dem Zebrastreifen ab 7:33, Schiff ab 7:41. Mit mehreren Kindern: jedes Kind ein Fahrzeug, die Zentrale verteilt die Aufträge.</p>`);
   c = page("Aufträge · Liste und Fahrplan", "Die Spielleitung liest jeden Auftrag ab seiner Uhrzeit vor. Die ersten drei haben die Fahrzeuge schon beim Start.");
   const rows = AU.JOBS.map((j, k) => `<tr><td>${k + 1}</td><td>${j[1]}</td><td>${AU.TYP[j[0]].n}</td><td>${esc(j[2])} → ${esc(j[3])}</td><td>bis ${j[4]}</td><td class="small">${esc(j[5])}</td></tr>`).join("");
   add(c, `<table><thead><tr><th>Nr</th><th>ab</th><th>Was</th><th>von → nach</th><th>Zeit</th><th>Geschichte</th></tr></thead><tbody>${rows}</tbody></table>`);

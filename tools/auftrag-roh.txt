@@ -1,0 +1,227 @@
+name: Aufträge in Seebach
+start: 7:30
+geschichte: Du arbeitest allein in Seebach. Mit dem Töff bringst du Pizzas, mit dem Taxi Fahrgäste und mit dem Lastwagen Pakete. Neue Aufträge kommen laufend dazu, manche sind ziemlich seltsam. Der graue Verkehr fährt von selbst.
+hinweis: Wähle für jedes Fahrzeug ein Tempo und drücke «Los». Kommt ein Fahrzeug am Abholort an, lädt es ein und fährt zum Ziel weiter. Ist es frei, wählst du bei «Aufträge» den nächsten Auftrag.
+karte: 18 13
+kachel: 0 0 Berg
+kachel: 1 0 Berg
+kachel: 2 0 Berg
+kachel: 3 0 Berg
+kachel: 4 0 Berg
+kachel: 5 0 Berg
+kachel: 6 0 Wald
+kachel: 9 0 Gleis NS
+kachel: 12 0 Wasser NS
+kachel: 16 0 Berg
+kachel: 17 0 Berg
+kachel: 0 1 Kiesweg EW tunnel
+kachel: 1 1 Kiesweg EW tunnel
+kachel: 2 1 Kiesweg EW
+kachel: 3 1 Kiesweg EW
+kachel: 4 1 Kiesweg EW bis=Gasse
+kachel: 5 1 Gasse SW
+kachel: 9 1 Gleis NS
+kachel: 12 1 Wasser NS
+kachel: 15 1 Quartierstrasse S
+kachel: 16 1 Berg
+kachel: 17 1 Berg
+kachel: 0 2 Berg
+kachel: 1 2 Berg
+kachel: 2 2 Berg
+kachel: 5 2 Gasse NS ausweichstelle=E bis=Dorfstrasse
+kachel: 7 2 Park
+kachel: 9 2 Gleis NS
+kachel: 12 2 Wasser NS
+kachel: 15 2 Quartierstrasse NS bis=Dorfstrasse
+kachel: 17 2 Wald
+kachel: 0 3 Dorfstrasse EW
+kachel: 1 3 Dorfstrasse ESW quer=Quartierstrasse
+kachel: 2 3 Dorfstrasse EW
+kachel: 3 3 Dorfstrasse ESW quer=Quartierstrasse
+kachel: 4 3 Dorfstrasse EW
+kachel: 5 3 Dorfstrasse NESW
+kachel: 6 3 Dorfstrasse EW
+kachel: 7 3 Dorfstrasse EW
+kachel: 8 3 Dorfstrasse EW
+kachel: 9 3 Dorfstrasse EW bahn=NS
+kachel: 10 3 Dorfstrasse EW
+kachel: 11 3 Dorfstrasse EW
+kachel: 12 3 Brücke EW
+kachel: 13 3 Dorfstrasse EW
+kachel: 14 3 Dorfstrasse EW
+kachel: 15 3 Dorfstrasse NESW quer=Quartierstrasse
+kachel: 16 3 Dorfstrasse EW
+kachel: 17 3 Dorfstrasse EW
+kachel: 1 4 Quartierstrasse NS
+kachel: 3 4 Quartierstrasse N
+kachel: 5 4 Dorfstrasse NS
+kachel: 8 4 Parkplatz
+kachel: 9 4 Gleis NS
+kachel: 12 4 Wasser NS
+kachel: 15 4 Quartierstrasse NS
+kachel: 1 5 Quartierstrasse NS bis=Hauptstrasse
+kachel: 3 5 Park
+kachel: 5 5 Dorfstrasse NS bis=Hauptstrasse
+kachel: 8 5 Wald
+kachel: 9 5 Gleis NS bahnhof=Seebach
+kachel: 12 5 Wasser NS
+kachel: 15 5 Quartierstrasse NS bis=Hauptstrasse
+kachel: 17 5 Parkplatz
+kachel: 0 6 Hauptstrasse EW
+kachel: 1 6 Hauptstrasse NEW stop=N quer=Quartierstrasse
+kachel: 2 6 Hauptstrasse ESW quer=Quartierstrasse
+kachel: 3 6 Hauptstrasse EW busspur=S
+kachel: 4 6 Hauptstrasse EW busspur=S
+kachel: 5 6 Hauptstrasse NEW stop=N quer=Dorfstrasse
+kachel: 6 6 Hauptstrasse ESW quer=Gasse
+kachel: 7 6 Hauptstrasse EW busspur=S
+kachel: 8 6 Hauptstrasse EW busspur=S
+kachel: 9 6 Hauptstrasse EW bahn=NS
+kachel: 10 6 Hauptstrasse EW
+kachel: 11 6 Hauptstrasse EW
+kachel: 12 6 Brücke EW
+kachel: 13 6 Hauptstrasse EW
+kachel: 14 6 Hauptstrasse ESW quer=Quartierstrasse
+kachel: 15 6 Hauptstrasse NEW quer=Quartierstrasse
+kachel: 16 6 Hauptstrasse EW
+kachel: 17 6 Hauptstrasse EW
+kachel: 2 7 Quartierstrasse NS
+kachel: 6 7 Gasse NS
+kachel: 9 7 Gleis NS
+kachel: 12 7 Wasser NS
+kachel: 14 7 Quartierstrasse NS
+kachel: 16 7 Park
+kachel: 0 8 Wasser EW
+kachel: 1 8 Wasser EW
+kachel: 2 8 Brücke NS
+kachel: 3 8 Wasser EW
+kachel: 4 8 Wasser EW
+kachel: 5 8 Wasser EW
+kachel: 6 8 Brücke NS
+kachel: 7 8 Wasser EW
+kachel: 8 8 Wasser EW
+kachel: 9 8 Gleis NS brücke
+kachel: 10 8 Wasser EW
+kachel: 11 8 Wasser EW
+kachel: 12 8 Wasser NW
+kachel: 14 8 Quartierstrasse NS
+kachel: 16 8 Wald
+kachel: 2 9 Quartierstrasse NS
+kachel: 6 9 Gasse NS bis=Quartierstrasse
+kachel: 9 9 Gleis NS
+kachel: 14 9 Quartierstrasse NS
+kachel: 0 10 Quartierstrasse EW
+kachel: 1 10 Quartierstrasse EW
+kachel: 2 10 Quartierstrasse NEW veloweg=N
+kachel: 3 10 Quartierstrasse EW veloweg=N
+kachel: 4 10 Quartierstrasse EW veloweg=N
+kachel: 5 10 Quartierstrasse EW veloweg=N
+kachel: 6 10 Quartierstrasse NEW veloweg=N quer=Gasse
+kachel: 7 10 Quartierstrasse EW veloweg=N
+kachel: 8 10 Quartierstrasse EW veloweg=N
+kachel: 9 10 Quartierstrasse EW bahn=NS
+kachel: 10 10 Quartierstrasse EW
+kachel: 11 10 Quartierstrasse EW
+kachel: 12 10 Quartierstrasse EW
+kachel: 13 10 Quartierstrasse EW
+kachel: 14 10 Quartierstrasse NEW
+kachel: 15 10 Quartierstrasse EW
+kachel: 16 10 Quartierstrasse EW
+kachel: 17 10 Quartierstrasse EW
+kachel: 1 11 Park
+kachel: 4 11 Parkplatz
+kachel: 7 11 Wald
+kachel: 9 11 Gleis NS
+kachel: 11 11 Parkplatz
+kachel: 15 11 Park
+kachel: 17 11 Wald
+kachel: 3 12 Wald
+kachel: 9 12 Gleis NS
+kachel: 14 12 Wald
+kachel: 15 12 Wald
+ort: Bauer Moser 0 3 N
+ort: Bäckerei Krümel 2 3 N
+ort: Lädeli 2 3 S
+ort: Kirche 4 3 N
+ort: Coiffeur Locke 4 3 S
+ort: Pfarrhaus 6 3 N
+ort: Zuhause Huber 6 3 S
+ort: Schulhaus 7 3 S
+ort: Turnhalle 7 3 N
+ort: Parkplatz Schule 8 3 S
+ort: Velogeschäft 10 3 N
+ort: Café Seeblick 11 3 N
+ort: Bootshaus 13 3 S
+ort: Hotel Krone 14 3 N
+ort: Zoo 16 3 S
+ort: Bauernhof Sonnenhang 17 3 N
+ort: Mühle 5 1 E
+ort: Steinbruch 3 1 S
+ort: Kiesgrube 4 1 S
+ort: Bergbeiz 0 1 S
+ort: Gärtnerei 1 4 E
+ort: Tankstelle 1 5 W
+ort: Grosi 3 4 W
+ort: Post 5 4 W
+ort: Kiosk 5 4 E
+ort: Polizeiposten 5 5 E
+ort: Garage 0 6 S
+ort: Spital 3 6 N
+ort: Rathaus 4 6 S
+ort: Fabrik 7 6 N
+ort: Bahnhof 8 6 N
+ort: Kino 10 6 S
+ort: Feuerwehr 11 6 N
+ort: Rettungswache 13 6 S
+ort: Werkhof 16 6 N
+ort: Parkplatz Ost 17 6 N
+ort: Freibad 2 7 E
+ort: Zuhause Keller 2 9 W
+ort: Wasserwerk 6 7 W
+ort: Gemüsegarten 6 9 E
+ort: Minigolf 14 7 E
+ort: Altersheim 14 9 W
+ort: Campingplatz 15 1 W
+ort: Sternwarte 15 2 E
+ort: Museum 15 4 W
+ort: Bibliothek 15 5 E
+ort: Pizzeria 1 10 S
+ort: Kindergarten 3 10 S
+ort: Parkplatz Süd 4 10 S
+ort: Einkaufszentrum 7 10 N
+ort: Spielplatz 8 10 S
+ort: Parkplatz Stadion 11 10 S
+ort: Hallenbad 12 10 N
+ort: Stadion 13 10 S
+ort: Zuhause Meier 16 10 N
+ort: Tierheim 17 10 S
+haltestelle: Westtor 3 0 6
+haltestelle: Spitalplatz 3 4 6
+haltestelle: Stadthaus 3 7 6
+haltestelle: Bahnhofplatz 3 10 6
+haltestelle: Ostend 3 16 6
+haltestelle: Bergli 8 0 3
+haltestelle: Lindenplatz 8 4 3
+haltestelle: Schule 8 8 3
+haltestelle: Seeblick 8 11 3
+haltestelle: Zoo Eingang 8 16 3
+haltestelle: Westend 5 0 10
+haltestelle: Hallenbad 5 11 10
+haltestelle: Tierheim Halt 5 16 10
+linie: 3 | Westtor, Spitalplatz, Stadthaus, Bahnhofplatz, Ostend
+linie: 8 | Bergli, Lindenplatz, Schule, Seeblick, Zoo Eingang
+linie: 5 | Westend, Hallenbad, Tierheim Halt
+zug: S3 | 7:36 | 9 0 → 9 12 | alle 40
+zug: S12 | 7:56 | 9 12 → 9 0 | alle 40
+verkehr: Velo | Kiosk → Bahnhof | 7:32
+verkehr: Auto | Bäckerei Krümel → Kino | 7:35 | alle 20 bis 8:20
+verkehr: Auto | Spital → Zoo | 7:40 | alle 20 bis 8:20
+verkehr: Töff | Fabrik → Zoo | 7:45
+verkehr: Auto | Kirche → Werkhof | 7:50 | alle 20 bis 8:20
+verkehr: Bus | Garage → Rettungswache | 7:38 | alle 25 bis 8:20
+sperrung: 4 10 7:37 7:44 seite=S unfall
+fussgänger: 7 3 7:33 schritte=5 pause=7
+schiff: 12 0 → 0 8 7:41 pause=8
+fahrzeug: Pizzakurier | Pizza Napoli | Pizzeria → Freibad | | Zwei Pizzas für den Bademeister.
+fahrzeug: Auto | Taxi Blitz | Bahnhof → Hotel Krone | | Ein Gast mit drei Koffern und einem Papagei.
+fahrzeug: Lastwagen | Paketdienst | Post → Zoo | | Ein Paket mit 100 Bananen für die Affen.

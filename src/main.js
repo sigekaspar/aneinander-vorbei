@@ -11,13 +11,13 @@ export const options = { verkehr: store.get("verkehr", "1") === "1" };
 function startPage() {
   document.title = "Aneinander vorbei";
   const go = (k) => `#${k}`;
-  const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"]];
+  const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"]];
   root.innerHTML = `
   <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Alle Pläne gemeinsam durchbringen.</span></header>
   <div class="doors">
     <section class="door box"><h2>Einzelspiel</h2><p class="meta">Ein Gerät für alle. Ihr sprecht euch ab und gebt das Gerät weiter.</p>
       <div class="opts"><a class="btnlink" href="${go("strasse")}">Eine Strasse</a><a class="btnlink" href="${go("welt")}">Die Kachelwelt</a></div>
-      <p class="meta" style="margin-top:12px">Allein: mit Töff, Taxi und Lastwagen Aufträge durch die grosse Stadt fahren.</p>
+      <p class="meta" style="margin-top:12px">Allein: mit Töff, Taxi und Lastwagen Aufträge durch Seebach fahren.</p>
       <div class="opts"><a class="btnlink" href="${go("auftrag")}">Aufträge</a></div></section>
     <section class="door box"><h2>Mehrspiel</h2>
       <div id="multi"><p class="meta">Jedes Kind mit eigenem Gerät, im gleichen WLAN. Dafür auf dem Gerät der Spielleitung «Spiel starten» doppelklicken. Dann öffnet sich diese Seite mit dem Mehrspiel.</p></div></section>

@@ -61,8 +61,9 @@ export function heftStrasse(K, PROFI) {
   regeln(c, R3, true);
   add(c, `<div class="box y"><p><b>Vorwarnung:</b> Die Spielleitung sagt 3 Runden vorher an, wann der Fussgänger losgeht, der Felsbrocken kommt oder die Brücke aufgeht. Figuren zum Ausschneiden: Bogen 3.</p></div>`);
 
-  /* Levels, zwei pro Seite */
-  LEVELS.forEach((t, i) => { const L = E.parseLevel(t); c = page(`Level ${i + 1} · ${esc(L.name)}`, `Start ${fmt(L.start)} · Strasse ${Math.round(L.length / 10)} cm lang`); levelBlock(c, L, i, K.strasse[i].svg, PROFI && PROFI.strasse ? PROFI.strasse[L.name] : null); });
+  /* Levels: kompakte Karten, 4 pro A4-Blatt (A6, an den Linien ausschneiden) */
+  LEVELS.forEach((t, i) => { if (i % 4 === 0) { const pg = page("", "", { cards: true }); c = add(pg, `<div class="cards"></div>`); }
+    levelKarte(c, E.parseLevel(t), i, K.strasse[i].svg, PROFI && PROFI.strasse ? PROFI.strasse[E.parseLevel(t).name] : null); });
 
   /* Bauen */
   c = page("Eigenes Level bauen", "Erfindet eine eigene Strasse, mit eigenen Personen und eigenen Zeichnungen.");
@@ -111,6 +112,28 @@ function regeln(c, list, compact) { const d = add(c, `<div class="g2"></div>`);
   list.forEach(([t, x, draw]) => { const b = add(d, `<div class="box"${compact ? ' style="padding:2mm 3mm;gap:1mm"' : ""}><h3>${t}</h3></div>`); fig(b, scene(draw, compact)); add(b, `<p${compact ? ' style="font-size:8.4pt"' : ""}>${x}</p>`); }); }
 
 /* ---------- ein Level ---------- */
+/* Eine Level-Karte (A6): Name, Karte, wer will wohin bis wann, was zeichnen, Tipp */
+function levelKarte(c, L, i, svgText, profi) {
+  const k = add(c, `<div class="card"><div class="ch"><b>${i + 1}</b><span>${esc(L.name)}</span><i>${esc(L.stufe || "")}</i></div></div>`);
+  add(k, `<p class="cs">${esc(L.story || "")}</p>`);
+  mapBox(k, svgText, 50);
+  const rows = L.vehicles.map(v => `<tr><td><span class="dot" style="background:${PC[v.pi % PC.length]}"></span>${esc(v.person)}</td><td>${esc(v.label || v.t.n)}</td><td>${esc(v.from)} → ${esc(v.to)}</td><td>F ${F(v.x)} ${v.dir > 0 ? "→" : "←"}</td><td><b>${v.deadline != null ? fmt(v.deadline) : "–"}</b></td></tr>`).join("");
+  add(k, `<table class="ct"><thead><tr><th>Wer</th><th>Fahrzeug</th><th>will wohin</th><th>Start</th><th>bis</th></tr></thead><tbody>${rows}</tbody></table>`);
+  const bau = [L.sections.map(s => `${s.n} ${H(s.x1 - s.x0)}`).join(" + ") + " H"];
+  L.bays.forEach(o => bau.push(`Ausweichstelle ${SEITE(o.side)} H ${H(o.x0)}–${H(o.x1)}`));
+  (L.buses || []).forEach(o => bau.push(`Busspur ${SEITE(o.side)} H ${H(o.x0)}–${H(o.x1)}`));
+  L.stops.forEach(o => bau.push(`Halt ${esc(o.line)} H ${H(o.x0)}`));
+  (L.islands || []).forEach(o => bau.push(`Insel H ${H(o.x)}`));
+  (L.narrows || []).forEach(o => bau.push(`Einengung ${SEITE(o.side)} H ${H(o.x)}`));
+  (L.tunnels || []).forEach(o => bau.push(`Tunnel H ${H(o.x0)}–${H(o.x1)}`));
+  if (L.wall) bau.push(`Sichtwand H ${H(L.wall.x)}`);
+  (L.deliveries || []).forEach(o => bau.push(`Lieferung «${esc(o.name)}» H ${H(o.x0)}`));
+  (L.blocks || []).forEach(o => bau.push(`${E.ARTN[o.art] || o.art} ${SEITE(o.side)} H ${H(o.x0)}–${H(o.x1)} ab ${fmt(o.from)} ${o.to == null ? "bis " + (VT[o.need] ? VT[o.need].n : "Blaulicht") + " da" : "bis " + fmt(o.to)}`));
+  (L.dyn || []).forEach(o => bau.push(o.art === "fuss" ? `Zebrastreifen H ${H(o.x)}, ab ${fmt(o.t0)}, ${o.n} Schritte, Pause ${o.p}` : o.art === "fels" ? `Felsbrocken H ${H(o.x)}, ab ${fmt(o.t0)}, alle ${o.every} Min.` : `Schiff ab ${fmt(o.t0)}, alle ${o.every} Min.`));
+  add(k, `<p class="cb"><b>Zeichnen:</b> ${bau.join(" · ")}</p>`);
+  add(k, `<p class="cp"><b>Tipp:</b> ${esc(L.hint || "Besprecht zuerst eure Pläne.")}${profi ? ` <b>Profi:</b> alle da um ${fmt(L.start + profi)}.` : ""}</p>`);
+  add(k, `<p class="cf">Start ${fmt(L.start)} · H = Häuschen (5 mm), F = Feld (3 cm)</p>`);
+}
 function levelBlock(c, L, i, svgText, profi) {
   const b = c; add(b, `<p class="lead">${esc(L.story || "")}</p>`);
   mapBox(b, svgText, 95);
