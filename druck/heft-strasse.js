@@ -3,6 +3,7 @@ import { page, add, svg, fig, g, veh, road, arrow, hup, sign, txt, mapBox, linea
 import * as E from "../src/engine/strasse.js";
 import { LEVELS } from "../src/levels/strasse.js";
 import { material, wer, runde, tempoScheiben, digitalBox, bauenAnalog, zeichnungen } from "./gemeinsam.js";
+import { zebra, person, rock, ship, openBridge } from "../src/draw/dyn.js";
 
 const H = mm => Math.round(mm / 5 * 10) / 10;     // Häuschen
 const F = mm => Math.round(mm / 30 * 10) / 10;    // Felder
@@ -56,6 +57,9 @@ export function heftStrasse(K, PROFI) {
   regeln(c, R1.concat(R2.filter(r => r[0] === "Tram")));
   c = page("Noch mehr Regeln", "Busse, Blaulicht, Pizza und alles, was die Strasse sperrt.");
   regeln(c, R2.filter(r => r[0] !== "Tram"), true);
+  c = page("Hindernisse im Takt", "Fussgänger, Felsbrocken und Schiff kommen immer wieder, jede Runde einen Schritt weiter. Ein paar Runden vorher wird gewarnt.");
+  regeln(c, R3, true);
+  add(c, `<div class="box y"><p><b>Vorwarnung:</b> Die Spielleitung sagt 3 Runden vorher an, wann der Fussgänger losgeht, der Felsbrocken kommt oder die Brücke aufgeht. Figuren zum Ausschneiden: Bogen 3.</p></div>`);
 
   /* Levels, zwei pro Seite */
   LEVELS.forEach((t, i) => { const L = E.parseLevel(t); c = page(`Level ${i + 1} · ${esc(L.name)}`, `Start ${fmt(L.start)} · Strasse ${Math.round(L.length / 10)} cm lang`); levelBlock(c, L, i, K.strasse[i].svg, PROFI && PROFI.strasse ? PROFI.strasse[L.name] : null); });
@@ -156,4 +160,11 @@ function levelBogen(c) {
   add(c, `<div class="box"><h3>Personen und Fahrzeuge</h3><table><thead><tr><th>Name</th><th>Fahrzeug</th><th>von → nach</th><th>Start (Feld)</th><th>bis</th><th>Warum?</th></tr></thead><tbody>${[1, 2, 3, 4, 5].map(() => `<tr style="height:10mm"><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join("")}</tbody></table></div>`);
   add(c, `<div class="box fill"><h3>Skizze</h3></div>`);
 }
+/* Hindernisse im Takt: jede Minute (Runde) ein Schritt */
+const R3 = [
+  ["Fussgänger", "Auf dem Zebrastreifen geht ein Fussgänger über die Strasse: jede Runde 1 Schritt, 5 Schritte bis hinüber. Mit Verkehrsinsel in der Mitte ist nur die Strassenhälfte zu, auf der er gerade geht, ohne Insel die ganze Strasse. Drüben ist er 5 Runden weg, dann kommt er zurück. Wer schon auf dem Zebrastreifen steht, darf weiterfahren. Analog: Figur jede Runde einen Schritt weiterschieben.", s => { road(s, 0, 300, 48, 65); zebra(s, 135, 18, 165, 78, false); person(s, 150, 34); veh(s, "auto", 100, 64, 0, PC[0]); txt(s, 150, 94, "1 Schritt pro Runde", { size: 10 }); }],
+  ["Felsbrocken", "Am Berg rollt immer wieder ein Felsbrocken auf die Strasse, an einer festen Stelle: 1 Runde vorher ist er am Rand zu sehen, dann sperrt er 1 Runde die obere, dann 1 Runde die untere Spur und ist weg. Wann er wieder kommt, steht im Level («alle 12 Minuten»).", s => { road(s, 0, 300, 48, 65); rock(s, 150, 30, 0, 1); P.el("path", { d: "M150 2 v10", stroke: P.INK, "stroke-width": 1, "stroke-dasharray": "3 2" }, s); veh(s, "lastwagen", 230, 32, 180, PC[3]); }],
+  ["Schiff und Klappbrücke", "Ein Schiff fährt auf dem Fluss hin und her, jede Runde ein Stück. Kommt es zur Brücke, wird sie aufgeklappt: 1 Runde vorher, wenn es darunter durchfährt, und 1 Runde danach (3 Runden) kommt niemand über die Brücke. Wer schon auf der Brücke ist, darf noch hinüber. Dann ist das Schiff 5 Runden im Hafen und fährt zurück.", s => { P.el("rect", { x: 120, y: 0, width: 60, height: 96, fill: "#bfe2ff" }, s); road(s, 0, 300, 48, 45, { dash: false }); openBridge(s, 118, 24, 182, 72, true); ship(s, 150, 84, 90); veh(s, "auto", 70, 58, 0, PC[1]); }],
+];
+export function regelnTakt(c) { regeln(c, R3, true); }
 export function regelBoxen(c, names, compact) { const all = [...R1, ...R2]; regeln(c, names.map(n => all.find(r => r[0] === n)).filter(Boolean), compact); }

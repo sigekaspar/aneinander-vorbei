@@ -165,8 +165,8 @@ body.bau-member #ed .frow:has(#bColsM),body.bau-member #ed #addLine,body.bau-mem
 .bar .levels{flex-wrap:wrap;overflow:visible}
 .bar .levels button{white-space:nowrap;min-height:38px;padding:0 12px;font-size:15px}
 body.bauen #bauBtn{background:var(--ink);color:#fff}
-@media (max-width:600px){.bar{gap:6px 8px}.bar h1{font-size:28px}.bar .levels{order:3;flex:1 1 100%}.bar .levels #lvsel{flex:1 1 100%;max-width:none}
- .bar .levels button{flex:1 1 auto;padding:0 8px;font-size:14px}.clockbox{padding:2px 8px}.clockbox b{font-size:20px}}
+@media (max-width:600px){.bar{gap:6px 8px}.bar h1{font-size:25px}.bar .levels{order:3;flex:1 1 100%;flex-wrap:nowrap}.bar .levels #lvsel{flex:1 1 auto;min-width:0;max-width:none}
+ .bar .levels button{flex:none;min-width:40px;padding:0 8px;font-size:15px}.clockbox{padding:2px 8px}.clockbox b{font-size:20px}}
 /* Bauleiste kompakt; beim Bauen braucht es die Steuerleiste nicht */
 body.bauen #dock{display:none!important}
 body.bauen{padding-bottom:0}

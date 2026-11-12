@@ -61,6 +61,16 @@ Ohne Server (Datei doppelgeklickt) gibt es unten «Speichern» und «Laden …»
 - **Überholen:** Der Spurwechsel dauert einen Schritt. Das Spiel sucht selbst den besten Moment: am Anfang, am Ende oder dazwischen (in halben Schritten), so dass niemand zusammenstösst. Erst wenn kein Moment passt, gibt es «Hup!». Gilt auch für «Zurück nach rechts» und die Busspur.
 - **Blaulicht:** Um jeden Unfall und Brand, der auf Polizei, Ambulanz oder Feuerwehr wartet, ist ein **blauer Bereich** gezeichnet: die Sperrung plus ein Feld rundherum. Das Blaulicht-Fahrzeug muss mit einem Stück darin stehen (Spur egal) und eine Runde 0 km/h fahren. Karte und Steuerleiste zeigen «noch 5 Felder bis zum blauen Bereich» bzw. «✓ hier richtig · 1 Runde stehen».
 
+## Hindernisse im Takt
+Jede Runde (Minute) ein Schritt, immer wieder, mit Vorwarnung 3 Minuten vorher:
+- **Fussgänger** auf dem Zebrastreifen: `fussgänger: 450 7:32 schritte=5 pause=5` (Strasse) bzw. `fussgänger: x y 7:32` (Kachelwelt, gerade Strasse). Mit Verkehrsinsel ist nur die Hälfte zu, auf der er geht, sonst die ganze Strasse.
+- **Felsbrocken**: `fels: 660 7:31 alle=9 [von=unten]` bzw. `fels: x y 7:33 alle=10 [von=N]` – 1 Runde am Rand, dann 1 Runde obere, 1 Runde untere Spur.
+- **Schiff und Klappbrücke**: `schiff: 7:34 alle=12` (Strasse mit Stück «Brücke») bzw. `schiff: x y → x y 7:31 pause=4` (Kachelwelt, Weg auf dem Wasser). Die Brücke ist 1 Runde vor, während und nach dem Durchfahren offen.
+Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: Hindernis; Kachelwelt: Stufe 4, «Im Takt»), analog im Spielheft und auf Bogen 3.
+
+## Meine Levels und Spielstände
+«📁 Meine» zeigt eigene Levels/Welten (spielen, umbenennen, löschen) und angefangene Spiele (weiterspielen, löschen). Ein Spiel speichert sich von selbst beim Wechseln oder Verlassen; als Datei sichern und laden geht dort auch.
+
 ## Fahrzeuge
 Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbus 4 | …`) und **Neunplätzer** (grosses Auto, 22 × 58 mm). Lange Lastwagen kommen nicht durch Gassen und enge Kurven; dafür gibt es den Neunplätzer.
 

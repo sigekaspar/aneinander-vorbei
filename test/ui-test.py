@@ -167,7 +167,11 @@ def t_mode(dev, pg, base, mode, touch):
     tap_el(pg, '#viewsw button[data-v="beides"]', touch); pg.wait_for_timeout(500); check(dev, A, "Sicht «beides»", pg.is_visible("#ck") and pg.is_visible("#mapbox"))
     tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(300); check(dev, A, "Sicht «Draufsicht»", not pg.is_visible("#ck") and pg.is_visible("#mapbox"))
     # Speichern und Laden als Datei
-    with pg.expect_download() as dl: tap_el(pg, "#solosave", touch)
+    if pg.query_selector("#meineBtn"):
+        tap_el(pg, "#meineBtn", touch); pg.wait_for_timeout(200); check(dev, A, "«📁 Meine» zeigt eigene Levels und angefangene Spiele", pg.is_visible("#meine") and "Angefangene Spiele" in pg.text_content("#meine"))
+        with pg.expect_download() as dl: tap_el(pg, '#meine [data-m="file"]', touch)
+    else:
+        with pg.expect_download() as dl: pg.evaluate("document.getElementById('solosave').click()")
     path = dl.value.path(); data = json.load(open(path)); check(dev, A, "Speichern als Datei", data.get("kind") in ("strasse", "welt"), data.get("kind"))
     tap_el(pg, "#restart", touch); pg.wait_for_timeout(200)
     pg.set_input_files("#extra input[type=file]", path); pg.wait_for_timeout(600); check(dev, A, "Laden aus Datei", "geladen" in pg.text_content("#msg").lower(), pg.text_content("#msg")[:80])

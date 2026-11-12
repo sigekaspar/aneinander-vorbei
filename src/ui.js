@@ -22,10 +22,10 @@ export function shell(root, title) {
   <div class="msg box" id="msg" role="status"></div>
   <div class="mapbox" id="mapbox"><div class="mapwrap box" id="mapwrap"></div></div>
   <div class="toolbar">
-    <button id="undo" type="button">Runde zurück</button><button id="restart" type="button">Neu starten</button>
+    <button id="undo" type="button" aria-label="Runde zurück" title="Runde zurück">↶<span class="lb"> Runde zurück</span></button><button id="restart" type="button" aria-label="Neu starten" title="Neu starten">⟲<span class="lb"> Neu starten</span></button>
     <span class="sp"></span><span id="extra" class="extra"></span>
     <button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
-    <button id="snd" type="button">Ton: an</button>
+    <button id="snd" type="button" aria-label="Ton an oder aus" title="Ton an oder aus">🔊<span class="lb"> Ton</span></button>
   </div>
   <details class="box people" id="people" open><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
   <div id="bauslot"></div>
@@ -36,6 +36,8 @@ export function shell(root, title) {
     <p class="dnote" id="dnote"></p>
   </div>`;
   const face = clockSvg(19); $("clockface").appendChild(face);
+  /* Platz unten für die Steuerleiste, damit nichts darunter verschwindet */
+  try { new ResizeObserver(() => { const d = $("dock"); document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : ""; }).observe($("dock")); } catch (e) { /* alt */ }
   if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;
   $("back").addEventListener("click", e => { if (location.hash) { e.preventDefault(); location.hash = "start"; } });
   dock();
@@ -86,7 +88,8 @@ export function levelSelect(cur, items, onPick, actions) {
   kaps.reverse().forEach(k => groups.unshift([k, items.filter(x => !x.own && x.kap === k), 1]));
   groups.forEach(([lab, list, kap]) => { if (!list.length) return; const g = h("optgroup", { label: lab }); list.forEach(x => { const o = h("option", { value: x.i }); o.textContent = x.own ? "✎ " + x.name : kap ? x.name.replace(/^(.*?) (\d+): /, "$2 · ") : (x.i + 1) + " · " + x.name; g.appendChild(o); }); s.appendChild(g); });
   s.value = String(cur); s.onchange = () => onPick(+s.value); nav.appendChild(s);
-  (actions || []).forEach(([t, fn, id]) => { const b = h("button", { type: "button", class: "small" }); if (id) b.id = id; b.textContent = t; b.onclick = fn; nav.appendChild(b); });
+  (actions || []).forEach(([t, fn, id]) => { const b = h("button", { type: "button", class: "small", "aria-label": t.replace(/^\S+\s/, ""), title: t.replace(/^\S+\s/, "") }); if (id) b.id = id;
+    const m = t.match(/^(\S+)\s(.+)$/); if (m) { b.append(m[1]); const l = h("span", { class: "lb" }); l.textContent = " " + m[2]; b.appendChild(l); } else b.textContent = t; b.onclick = fn; nav.appendChild(b); });
 }
 export function say(t, kind, btns) {
   const m = $("msg"); m.className = "msg box" + (kind ? " " + kind : ""); m.innerHTML = "";

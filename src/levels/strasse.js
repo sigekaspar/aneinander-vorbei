@@ -175,7 +175,48 @@ fahrzeug: Gelenkbus 2 | Nico | Depot → Markt | rechts | 230 | 8:00 | Hält am 
 fahrzeug: Lastwagen | Sara | Baustelle → Kiesgrube | links | 1250 | 7:57 | Holt Kies, die Baustelle wartet.
 fahrzeug: Auto | Mira | Bauernhof → Markt | links | 1420 | 7:55 | Bringt Gemüse an den Markt.
 fahrzeug: Velo | Tim | Mühle → Schulhaus | rechts | 650 | 7:58 | Will vor dem Läuten in der Schule sein.
-fahrzeug: Töff | Luca | Bäckerei → Dorfplatz | links | 1120 | 7:52 | Bringt frische Brötchen.`];
+fahrzeug: Töff | Luca | Bäckerei → Dorfplatz | links | 1120 | 7:52 | Bringt frische Brötchen.`,
+`name: Der Zebrastreifen
+stufe: leicht
+start: 7:30
+geschichte: Vor dem Schulhaus ist ein Zebrastreifen mit einer Verkehrsinsel. Frau Meier geht immer wieder über die Strasse, ganz langsam, Schritt für Schritt.
+ende: Frau Meier ist sicher hinüber gekommen, und alle sind angekommen.
+hinweis: Der Fussgänger macht jede Runde einen Schritt. Mit Verkehrsinsel ist nur die Seite zu, auf der er gerade geht. Steht er auf der Insel, ist alles frei.
+strasse: Dorfstrasse 900
+insel: 450
+fussgänger: 450 7:31 schritte=5 pause=5
+fahrzeug: Auto | Mira | Zuhause → Schulhaus | rechts | 90 | 7:41 | Bringt Tim zur Schule.
+fahrzeug: Velo | Lea | Kiosk → Bäckerei | links | 840 | 7:49 | Holt die Gipfeli.
+fahrzeug: Auto | Jonas | Garage → Bahnhof | rechts | 240 | 7:40 | Muss den Zug erwischen.`,
+`name: Die Klappbrücke
+stufe: mittel
+start: 7:30
+geschichte: Über den Fluss führt eine Klappbrücke. Wenn ein Schiff kommt, wird sie aufgeklappt, und niemand kommt hinüber.
+ende: Das Schiff ist durchgefahren, und alle sind auf der anderen Seite.
+hinweis: Die Brücke ist offen, wenn das Schiff 1 Runde davor, darunter oder 1 Runde danach ist. Wer schon auf der Brücke ist, darf noch hinüber. Auf der Brücke hat nur ein grosses Fahrzeug Platz.
+strasse: Dorfstrasse 390
+strasse: Brücke 150
+strasse: Dorfstrasse 390
+schiff: 7:34 alle=12
+fahrzeug: Bus 13 | Nico | Bahnhof → Dorfplatz | rechts | 240 | 7:42 | Fährt die Linie 13.
+fahrzeug: Lastwagen | Sara | Kieswerk → Baustelle | links | 810 | 7:42 | Bringt Kies.
+fahrzeug: Auto | Mira | Zuhause → Laden | rechts | 90 | 7:42 | Kauft ein.
+fahrzeug: Velo | Tim | Fluss → Schule | links | 720 | 7:47 | Hat Schule.
+haltestelle: 13 600 660`,
+`name: Steinschlag am Berg
+stufe: schwer
+start: 7:30
+geschichte: Unter dem Berg rollen immer wieder Felsbrocken auf die Strasse. Im Dorf geht ein Kind über den Zebrastreifen, dort gibt es keine Insel.
+ende: Kein Fels hat jemanden getroffen. Alle sind angekommen.
+hinweis: Der Felsbrocken ist 1 Runde vorher am Rand zu sehen. Dann sperrt er 1 Runde oben und 1 Runde unten. Ohne Insel ist beim Zebrastreifen die ganze Strasse zu, solange das Kind auf der Strasse ist.
+strasse: Quartierstrasse 360
+strasse: Dorfstrasse 600
+fussgänger: 180 7:32 schritte=4 pause=5
+fels: 660 7:31 alle=9
+fahrzeug: Lastwagen | Sara | Steinbruch → Dorf | links | 840 | 7:43 | Bringt Steine.
+fahrzeug: Auto | Mira | Dorf → Berghof | rechts | 120 | 7:41 | Besucht Grosi.
+fahrzeug: Töff | Luca | Garage → Berghof | rechts | 300 | 7:40 | Holt Käse.
+fahrzeug: Velo | Lea | Berghof → Schule | links | 780 | 7:48 | Hat Schule.`];
 const CUSTOM_TEMPLATE=`name: Mein Level
 start: 7:30
 strasse: Dorfstrasse 900`;

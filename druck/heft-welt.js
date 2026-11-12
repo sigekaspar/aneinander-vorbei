@@ -4,7 +4,7 @@ import * as E from "../src/engine/welt.js";
 import * as AU from "../src/engine/auftrag.js";
 import { LEVELS } from "../src/levels/welt.js";
 import { material, wer, runde, tempoScheiben, digitalBox, bauenAnalog, zeichnungen } from "./gemeinsam.js";
-import { fahrzeugTabelle, regelBoxen } from "./heft-strasse.js";
+import { fahrzeugTabelle, regelBoxen, regelnTakt } from "./heft-strasse.js";
 
 const T = 150;
 const STADT_I = LEVELS.length - 1; // «Unsere Stadt 20»: die ganze Stadt, Koordinaten wie in tools/stadt.py
@@ -75,6 +75,9 @@ export function heftWelt(K, PROFI) {
     <div class="box"><h3>Linie und Rundkurs</h3><p>Eine Linie fährt ihre Haltestellen der Reihe nach ab. Ein Rundkurs endet dort, wo er begonnen hat.</p></div></div>`);
   add(c, `<div class="box"><h3>Um die Kurve</h3><p>In Kurven und auf Kreuzungen höchstens 30 km/h. Auto, Velo und Töff bleiben in ihrer Spur. Bus, Lastwagen und Feuerwehr holen aus und brauchen Platz auf der Gegenspur: Wer entgegenkommt, wartet vor der Kurve. Gelenkbus, Tram und Zug knicken: Jeder Teil folgt der Strasse. Der Bus passt geradeaus durch die Gasse, aber nicht um ihre Kurve.</p></div>`);
   regelBoxen(c, ["Tunnel und Sichtwand", "Tram"], true);
+  c = page("Hindernisse im Takt", "Fussgänger auf dem Zebrastreifen, Felsbrocken am Berg und das Schiff unter der Klappbrücke kommen immer wieder. Jede Runde gehen sie einen Schritt (eine Kachel beim Schiff) weiter.");
+  regelnTakt(c);
+  add(c, `<div class="box y"><p><b>Vorwarnung:</b> Die Spielleitung sagt 3 Runden vorher an, wann es losgeht. In der Kachelwelt fährt das Schiff jede Runde eine Kachel weit. Die Klappbrücke ist offen, wenn das Schiff auf der Kachel davor, darunter oder danach ist. Figuren zum Ausschneiden: Bogen 3.</p></div>`);
 
   /* 7 Fahrzeuge */
   c = page("Fahrzeuge", "Von oben gesehen, Front nach rechts. Zum Ausschneiden: Bogen 3 (flach) oder Bogen 4 (zum Falten).");

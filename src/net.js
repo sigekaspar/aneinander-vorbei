@@ -75,7 +75,7 @@ export function createNet(G) {
     const ex = $("extra"); if (!ex) return;
     const s = h("button", { type: "button", id: "solosave" }); s.textContent = "Speichern"; const l = h("button", { type: "button", id: "soloload" }); l.textContent = "Laden …";
     const f = h("input", { type: "file", accept: ".json,application/json", hidden: "" });
-    ex.prepend(s, l, f); s.onclick = save; l.onclick = () => f.click(); f.onchange = () => { const file = f.files[0]; if (file) file.text().then(t => loadData(JSON.parse(t))).catch(() => G.say("Diese Datei kann ich nicht lesen.", "bad")); f.value = ""; };
+    s.hidden = true; l.hidden = true; ex.prepend(s, l, f); /* erreichbar über «📁 Meine» */ s.onclick = save; l.onclick = () => f.click(); f.onchange = () => { const file = f.files[0]; if (file) file.text().then(t => loadData(JSON.parse(t))).catch(() => G.say("Diese Datei kann ich nicht lesen.", "bad")); f.value = ""; };
   }
   function renderPanel() {
     if (N.mode !== "host" || !$("netpanel")) return;

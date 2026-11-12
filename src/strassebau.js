@@ -6,10 +6,10 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
 export const PIC = 90;
 export const drawPics = (svg, L, before) => drawPicsG(svg, L.pics, L.bilder, 1, PIC, before);
-const LISTS = ["bays", "stops", "islands", "narrows", "tunnels", "blocks", "buses", "deliveries", "pics", "vehicles"];
-const NAME = { bays: "Ausweichstelle", stops: "Haltestelle", islands: "Verkehrsinsel", narrows: "Einengung", tunnels: "Tunnel", blocks: "Sperrung", buses: "Busspur", deliveries: "Lieferung", pics: "Zeichnung", wall: "Sichtwand", vehicles: "Fahrzeug" };
-const HIN = [["insel", "Verkehrsinsel"], ["einengung", "Einengung"], ["unfall", "Unfall"], ["baustelle", "Baustelle"], ["tunnel", "Tunnel"], ["busspur", "Busspur"], ["lieferung", "Pizza-Lieferung"], ["sichtwand", "Sichtwand"]];
-const cx = o => o.x != null ? o.x : (o.x0 + o.x1) / 2;
+const LISTS = ["bays", "stops", "islands", "narrows", "tunnels", "blocks", "dyn", "buses", "deliveries", "pics", "vehicles"];
+const NAME = { bays: "Ausweichstelle", stops: "Haltestelle", islands: "Verkehrsinsel", narrows: "Einengung", tunnels: "Tunnel", blocks: "Sperrung", dyn: "Hindernis im Takt", buses: "Busspur", deliveries: "Lieferung", pics: "Zeichnung", wall: "Sichtwand", vehicles: "Fahrzeug" };
+const HIN = [["insel", "Verkehrsinsel"], ["einengung", "Einengung"], ["unfall", "Unfall"], ["baustelle", "Baustelle"], ["tunnel", "Tunnel"], ["busspur", "Busspur"], ["lieferung", "Pizza-Lieferung"], ["sichtwand", "Sichtwand"], ["fussgänger", "Fussgänger (Zebrastreifen)"], ["fels", "Felsbrocken"], ["schiff", "Schiff (Klappbrücke)"]];
+const cx = o => o.x != null ? o.x : o.x0 != null ? (o.x0 + o.x1) / 2 : 0;
 
 export function attachStrasseBau(B, OPTS) {
   const E = B.E, group = OPTS && OPTS.bauen;
@@ -63,6 +63,8 @@ export function attachStrasseBau(B, OPTS) {
     (M.deliveries || []).forEach((o, i) => out.push({ list: "deliveries", i, ...half(o, o.x0, o.x1, 0), pri: 2 }));
     (M.buses || []).forEach((o, i) => out.push({ list: "buses", i, ...half(o, o.x0, o.x1, o.side), pri: 4 }));
     (M.tunnels || []).forEach((o, i) => out.push({ list: "tunnels", i, ...half(o, o.x0, o.x1, 0), pri: 5 }));
+    (M.dyn || []).forEach((o, i) => { let x = o.x; if (o.art === "schiff") { const L2 = B.L(), sc = (L2.sections || []).find(q => q.key === "brücke"); if (!sc) return; x = (sc.x0 + sc.x1) / 2; }
+      out.push({ list: "dyn", i, x0: x - 22, x1: x + 22, y0: topE(x) - 30, y1: botE(x) + 30, pri: 1 }); });
     if (M.wall) { const V = B.vb(); out.push({ list: "wall", i: 0, x0: M.wall.x - 8, x1: M.wall.x + 8, y0: V.y, y1: V.y + V.h, pri: 1 }); }
     return out; }
   const objOf = it => it.list === "wall" ? B.M().wall : B.M()[it.list][it.i];
@@ -85,7 +87,10 @@ export function attachStrasseBau(B, OPTS) {
   }
   const pt = e => { const svg = B.svg(), P = svg.createSVGPoint(); P.x = e.clientX; P.y = e.clientY; return P.matrixTransform(svg.getScreenCTM().inverse()); };
   const otherPart = () => B.say("Hier baut eine andere Gruppe. Du baust im Teil " + PART_N[NET.myPart] + ".", "bad");
-  const r10 = v => Math.round(v / 10) * 10;
+  const r10 = v => Math.round(v / 30) * 30; // 3-cm-Raster: 1 Feld
+  const ok = () => !E.parseLevel(E.toText(B.M())).errors.length;
+  /* Fahrzeug nie übereinander: vom gewünschten Ort aus den nächsten freien Platz suchen (in ganzen Feldern) */
+  function freePlace(v, x0) { const l = len(); for (let k = 0; k <= 2 * Math.ceil(l / 30); k++) { const d = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 30, x = x0 + d; if (x < 10 || x > l) continue; v.x = x; if (ok()) return true; } v.x = x0; return false; }
   /* Änderung prüfen: passt das Level nicht mehr, alles zurück */
   function tryCommit(before, what) { const M = B.M(), errs = E.parseLevel(E.toText(M)).errors;
     if (errs.length) { B.restoreModel(before); B.say(`${what} passt dort nicht: ${errs[0].replace(/^Zeile \d+: /, "")}`, "bad"); return false; }
@@ -110,15 +115,19 @@ export function attachStrasseBau(B, OPTS) {
       else if (k === "lieferung") { (M.deliveries = M.deliveries || []).push({ x0: c - 20, x1: c + 20, name: "Kunde " + ((M.deliveries || []).length) });
         if (!M.vehicles.some(v => v.key === "pizza") && !member) M.vehicles.push({ key: "pizza", line: "", person: "Pizzakurier", from: "Pizzeria", to: "Kunde", dir: 1, x: 60, deadline: null, intent: "Bringt die Pizzas." }); }
       else if (k === "sichtwand") M.wall = { x: c };
+      else if (k === "fussgänger") { (M.dyn = M.dyn || []).push({ art: "fuss", x: c, t0: M.start + 1, n: 5, p: 5 }); if (!(M.islands || []).some(o => Math.abs(o.x - c) < 45)) (M.islands = M.islands || []).push({ x: c }); }
+      else if (k === "fels") (M.dyn = M.dyn || []).push({ art: "fels", x: c, t0: M.start + 2, every: 12, up: side > 0 });
+      else if (k === "schiff") { if (!M.sections.some(q => q.key === "brücke")) { B.say("Für das Schiff braucht es ein Strassenstück «Brücke» über den Fluss.", "bad"); return; } if ((M.dyn || []).some(q => q.art === "schiff")) { B.say("Es gibt schon ein Schiff.", "bad"); return; } (M.dyn = M.dyn || []).push({ art: "schiff", t0: M.start + 3, every: 10 }); }
       tryCommit(before, HIN.find(h => h[0] === k)[1]); return; }
     if (brush === "fahrzeug") { const k = kinds.fahrzeug, t = E.VT[k], dir = side > 0 ? 1 : -1, n = M.vehicles.length;
       const fx = Math.max(dir > 0 ? t.L + 10 : 10, Math.min(len() - 10, dir > 0 ? r10(x + t.L / 2) : r10(x - t.L / 2)));
-      M.vehicles.push({ key: k, line: /bus|tram/.test(k) ? (k === "tram" ? "2" : "13") : "", person: "Person " + String.fromCharCode(65 + n), from: dir > 0 ? "Zuhause" : "Schulhaus", to: dir > 0 ? "Lädeli" : "Bahnhof", dir, x: fx, deadline: M.start + 20, intent: "" });
+      const nv = { key: k, line: /bus|tram/.test(k) ? (k === "tram" ? "2" : "13") : "", person: "Person " + String.fromCharCode(65 + n), from: dir > 0 ? "Zuhause" : "Schulhaus", to: dir > 0 ? "Lädeli" : "Bahnhof", dir, x: fx, deadline: M.start + 20, intent: "" };
+      M.vehicles.push(nv); freePlace(nv, fx);
       if (tryCommit(before, t.n)) B.say(`${t.n} gesetzt. Person, Ziel und Zeit stellst du im Baukasten ein (antippen).`, "good"); return; }
     if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
       M.pics.push({ id: curPic, x: Math.round(p.x), y: Math.round(p.y), s: 1, name: (M._names || {})[curPic] || "" }); B.commit(true); return; }
   }
-  document.addEventListener("pointermove", e => { if (!drag) return; const p = pt(e), dx = r10(p.x - drag.x0), o = objOf(drag.it); if (!o) return;
+  document.addEventListener("pointermove", e => { if (!drag) return; const p = pt(e), dx = drag.it.list === "pics" ? Math.round(p.x - drag.x0) : r10(p.x - drag.x0), o = objOf(drag.it); if (!o) return;
     if (!drag.moved && Math.abs(p.x - drag.x0) < 6 && (drag.it.list !== "pics" || Math.abs(p.y - (drag.y0 = drag.y0 == null ? p.y : drag.y0)) < 6)) return;
     drag.moved = true; const O = JSON.parse(drag.orig), l = len(), nx = cx(O) + dx;
     if (!mayEdit(nx)) return;
@@ -127,24 +136,28 @@ export function attachStrasseBau(B, OPTS) {
     if (drag.it.list === "pics") o.y = Math.round(O.y + (p.y - (drag.y0 == null ? p.y : drag.y0)));
     B.quickMap(); }, true);
   const endDrag = () => { if (!drag) return; const d = drag; drag = null;
-    if (d.moved) tryCommit(d.before, NAME[d.it.list]); else itemMenu(d.it, d.e); if (NET) NET.flushPending(); };
+    if (d.moved) { const o = objOf(d.it); if (d.it.list === "vehicles" && o && !ok()) freePlace(o, o.x); tryCommit(d.before, NAME[d.it.list]); } else itemMenu(d.it, d.e); if (NET) NET.flushPending(); };
   ["pointerup", "pointercancel", "touchend"].forEach(ev => document.addEventListener(ev, endDrag, true));
   /* Menüs */
-  function itemMenu(it, e) { const M = B.M(), o = objOf(it); if (!o) return; const nm = NAME[it.list], before = snap();
+  function itemMenu(it, e) { const M = B.M(), o = objOf(it); if (!o) return; const nm = it.list === "dyn" ? ({ fuss: "Fussgänger", fels: "Felsbrocken", schiff: "Schiff" })[o.art] : NAME[it.list], before = snap();
     const sideBtns = o.side !== undefined ? `<span class="seg"><button type="button" data-s="-1" aria-pressed="${o.side < 0}">oben</button><button type="button" data-s="1" aria-pressed="${o.side > 0}">unten</button>${it.list === "blocks" ? `<button type="button" data-s="0" aria-pressed="${o.side === 0}">ganz</button>` : ""}</span>` : "";
     const extra = it.list === "pics" ? `<button type="button" data-a="+">Grösser</button><button type="button" data-a="-">Kleiner</button>`
       : it.list === "vehicles" ? `<button type="button" data-a="dir">Richtung wechseln</button><button type="button" data-a="det">Person, Ziel, Zeit …</button>`
       : it.list === "stops" ? `<label>Linie <input data-line value="${esc(o.line)}" size="3"></label>`
-      : it.list === "deliveries" ? `<label>für <input data-name value="${esc(o.name)}" size="10"></label>` : "";
+      : it.list === "deliveries" ? `<label>für <input data-name value="${esc(o.name)}" size="10"></label>`
+      : it.list === "dyn" ? `<label>ab <input data-t0 value="${E.fmtTime(o.t0)}" size="4"></label>${o.art === "fuss" ? `<label>Schritte <input data-n type="number" min="2" max="9" value="${o.n}" style="width:3.2em"></label><label>Pause <input data-p type="number" min="1" max="20" value="${o.p}" style="width:3.2em"></label>` : `<label>alle <input data-e type="number" min="5" max="40" value="${o.every}" style="width:3.4em"> Min.</label>`}${o.art === "fels" ? `<button type="button" data-a="up">${o.up ? "von unten" : "von oben"}</button>` : ""}` : "";
     pop(e, `<b>${it.list === "vehicles" ? esc(o.person) + " · " + E.VT[o.key].n : nm}</b><div class="opts">${sideBtns}${extra}<button type="button" data-a="x">Löschen</button></div>`, d => {
       d.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { o.side = +b.dataset.s; closePop(); tryCommit(before, nm); });
       const ln = d.querySelector("[data-line]"); if (ln) ln.onchange = () => { o.line = ln.value.trim() || "1"; tryCommit(before, nm); };
       const na = d.querySelector("[data-name]"); if (na) na.onchange = () => { o.name = na.value.trim() || "Kunde"; tryCommit(before, nm); };
+      const t0 = d.querySelector("[data-t0]"); if (t0) t0.onchange = () => { const t = E.parseTime(t0.value.trim()); if (t != null) { o.t0 = t; tryCommit(before, nm); } };
+      [["n", "n"], ["p", "p"], ["e", "every"]].forEach(([q, f]) => { const inp = d.querySelector("[data-" + q + "]"); if (inp) inp.onchange = () => { const v = +inp.value; if (v > 0) { o[f] = v; tryCommit(before, nm); } }; });
       d.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const a = b.dataset.a; closePop();
         if (a === "x") { if (it.list === "wall") M.wall = null; else M[it.list].splice(it.i, 1); tryCommit(before, nm); }
         else if (a === "+" || a === "-") { o.s = Math.max(.4, Math.min(3, (o.s || 1) * (a === "+" ? 1.25 : .8))); B.commit(true); }
         else if (a === "dir") { const t = E.VT[o.key]; o.dir = -o.dir; o.x = o.dir > 0 ? Math.min(len(), o.x + t.L) : Math.max(10, o.x - t.L); const f = o.from; o.from = o.to; o.to = f; tryCommit(before, nm); }
-        else if (a === "det") B.vehPanel(it.i); }); }); }
+        else if (a === "det") B.vehPanel(it.i);
+        else if (a === "up") { o.up = !o.up; tryCommit(before, nm); } }); }); }
   function sectionMenu(s, e) { const M = B.M(), sec = M.sections[s.i], before = snap();
     pop(e, `<b>Strassenstück ${s.i + 1}: ${esc(E.STREETS[sec.key].n)}, ${(sec.len / 10).toLocaleString("de-CH")} cm</b>
       <select data-k aria-label="Strassenart">${Object.entries(E.STREETS).map(([k, t]) => `<option value="${k}"${k === sec.key ? " selected" : ""}>${t.n}</option>`).join("")}</select>

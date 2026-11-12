@@ -6,6 +6,8 @@ import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCa
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
+import { meine } from "../meine.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
 
 const FELD = E.FELD, BAYD = 30;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36,7 +38,8 @@ export function start(root, OPTS) {
     auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
   function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], own: isCustom(i) })), (i) => load(i),
-    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["+ Neues Level", () => $("newLvl").click()]]); }
+    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"]]); if (MEINE) MEINE.render(); }
+  let MEINE = null;
   let CK = null, VIEWQ = null; const CK_PL = [], CK_TR = []; let CK_BUILD = 0;
   const ckPlace = (g, kind, x, y, up) => { CK_PL.push({ g, kind, x, y, up }); place(g, kind, x, y, up); };
   const ckTree = (g, x, y, s = 1, kind = 0) => { CK_TR.push({ g, x, y, kind, s }); tree(g, x, y, s, kind); };
@@ -57,6 +60,7 @@ export function start(root, OPTS) {
   const NET = createNet(G);
 
   function load(i, keep) {
+    if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = E.parseLevel(getText(i)); showErrors(P.errors);
     if (i !== lvl) { undoS = []; redoS = []; }
     if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Siehe unten beim Baukasten.", "bad");
@@ -65,7 +69,7 @@ export function start(root, OPTS) {
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
     nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
-    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(L.hint || "Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); return true;
+    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(L.hint || "Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); if (MEINE && !keep) MEINE.offer(); return true;
   }
 
   /* ---------- Karte (einmal pro Level) ---------- */
@@ -269,9 +273,20 @@ export function start(root, OPTS) {
     return hv; }
   /* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
   const WARN = 5;
-  function soonWarn() { const c = L.start + round, list = (L.blocks || []).filter(b => b.from > c && b.from - c <= WARN); if (!list.length) return "";
-    return list.map(b => `⚠ Achtung: In ${b.from - c} ${b.from - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(b.from)}) kommt ${b.art === "baustelle" ? "eine Baustelle" : b.art === "brand" ? "ein Brand" : "ein Unfall"} auf der ${b.side > 0 ? "unteren" : b.side < 0 ? "oberen" : "ganzen"} Strasse bei Feld ${Math.round(b.x0 / FELD) + 1}–${Math.round(b.x1 / FELD)}. Plant schon jetzt!`).join(" "); }
-  function drawBlocks() { gBlk.innerHTML = ""; const c = L.start + round, m = E.clearedMask(S);
+  function soonWarn() { const c = L.start + round, list = (L.blocks || []).filter(b => b.from > c && b.from - c <= WARN);
+    const dy = E.dynSoon(L, c, 3).map(d => `⚠ In ${d.at - c} ${d.at - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(d.at)}) kommt ${DYN_NAME[d.art]} bei Feld ${Math.round(d.x0 / FELD) + 1}${d.side ? (d.side > 0 ? ", untere Seite" : ", obere Seite") : ""}.`).join(" ");
+    if (!list.length) return dy;
+    return (dy ? dy + " " : "") + list.map(b => `⚠ Achtung: In ${b.from - c} ${b.from - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(b.from)}) kommt ${b.art === "baustelle" ? "eine Baustelle" : b.art === "brand" ? "ein Brand" : "ein Unfall"} auf der ${b.side > 0 ? "unteren" : b.side < 0 ? "oberen" : "ganzen"} Strasse bei Feld ${Math.round(b.x0 / FELD) + 1}–${Math.round(b.x1 / FELD)}. Plant schon jetzt!`).join(" "); }
+  function drawDyn() { const c = L.start + round;
+    (L.dyn || []).forEach(d => { if (d.art === "fuss") { const t = E.topE(L, d.x), bt = E.botE(L, d.x); zebra(gBlk, d.x - 16, t + 1, d.x + 16, bt - 1, false); } });
+    E.dynSoon(L, c, 3).forEach(d => { const xm = (d.x0 + d.x1) / 2, t = E.topE(L, xm); warnMark(gBlk, xm, t - 14, `${E.fmtTime(d.at)} · noch ${d.at - c} Min.`); });
+    E.dynState(L, c).forEach(o => { const t = E.topE(L, o.x), bt = E.botE(L, o.x), y = t + (bt - t) * o.f;
+      if (o.art === "fuss") person(gBlk, o.x, y, o.down ? 0 : 180);
+      else if (o.art === "fels") rock(gBlk, o.x, y, 0, (L.dyn[o.k] || {}).up ? -1 : 1);
+      else if (o.art === "schiff") { if (o.open) { const t2 = Math.min(E.topE(L, o.x0), E.topE(L, o.x1)) - 2, b2 = Math.max(E.botE(L, o.x0), E.botE(L, o.x1)) + 2; openBridge(gBlk, o.x0 - 2, t2, o.x1 + 2, b2, true);
+          txt(gBlk, (o.x0 + o.x1) / 2, t2 - 5, "Klappbrücke offen", { size: 9, fill: "#2f6fc0", halo: 2.4 }); }
+        const yy = t + (bt - t) * o.f; ship(gBlk, o.x, yy, 90); } }); }
+  function drawBlocks() { gBlk.innerHTML = ""; const c = L.start + round, m = E.clearedMask(S); drawDyn();
     (L.blocks || []).forEach(b => { const on = b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id)), soon = c < b.from; if (!on && !soon) return; const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
       if (on && b.need) { const [z0, z1] = E.blauZone(b), zt = Math.min(E.topE(L, z0), E.topE(L, z1), E.topE(L, xm)) - 3, zb = Math.max(E.botE(L, z0), E.botE(L, z1), E.botE(L, xm)) + 3;
         el("rect", { x: z0, y: zt, width: z1 - z0, height: zb - zt, rx: 6, fill: "#2f6fc0", "fill-opacity": .09, stroke: "#2f6fc0", "stroke-width": 1.4, "stroke-dasharray": "6 4" }, gBlk);
@@ -306,7 +321,7 @@ export function start(root, OPTS) {
       if (s.stopIdx > before[i].stopIdx) { const st0 = v.stops[before[i].stopIdx]; fx.push({ type: "text", t: st0.deliver ? "Pizza ✓" : "Halt ✓", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 22, c: pcol(v.pi), t0: now, life: 1300 }); msgs.push(st0.deliver ? `${v.person} hat die Pizza bei ${st0.name} abgegeben.` : `${v.person} hat an der Haltestelle gehalten.`); }
       if (s.arrived && !before[i].arrived) { arrivedAt[i] = L.start + round; fx.push({ type: "stars", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y, c: pcol(v.pi), t0: now, life: 1100 }); ding();
         msgs.push(`${v.person} ist in ${v.to} angekommen${v.deadline != null ? (arrivedAt[i] <= v.deadline ? ", rechtzeitig." : ", aber zu spät.") : "."}`); } });
-    if (S.every(s => s.arrived)) { finished = true; const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
+    if (S.every(s => s.arrived)) { finished = true; if (MEINE) MEINE.forget(curText); const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
       say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
         (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
     else { const w = soonWarn(); say((msgs.concat(w ? [w] : [])).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", w ? "warn" : msgs.length ? "good" : ""); }
@@ -324,7 +339,7 @@ export function start(root, OPTS) {
 
   $("go").onclick = go; $("undo").onclick = undo; $("restart").onclick = () => load(lvl);
   $("zoomIn").onclick = () => setZoom(zoom * 1.25); $("zoomOut").onclick = () => setZoom(zoom / 1.25);
-  $("snd").onclick = () => { sound.on = !sound.on; $("snd").textContent = "Ton: " + (sound.on ? "an" : "aus"); };
+  $("snd").onclick = () => { sound.on = !sound.on; $("snd").firstChild.textContent = sound.on ? "🔊" : "🔇"; };
   $("bauslot").innerHTML = BAU_HTML;
   /* ---------- Baukasten (aus Version 1) ---------- */
 /* ---------- Baukasten ---------- */
@@ -457,6 +472,10 @@ const copyCur=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${
 $("copyLvl").onclick=copyCur;$("copyLvl2").onclick=copyCur;
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Level löschen";},3500);return;}
   b.dataset.sure="";b.textContent="Level löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();nav();load(Math.min(lvl,NB+customs.length-1));};
+MEINE=meine({kind:"strasse",customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Level"])[1]})),load:i=>load(i),
+  rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();nav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
+  del:i=>{customs.splice(i-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();nav();if(lvl>=i)load(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
+  add:()=>$("newLvl").click(),snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
 
   /* ---------- Cockpit-Anschluss ---------- */
   CK = createCockpit({
@@ -475,7 +494,7 @@ $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.datas
         const y = E.placeY(L, v, xs[i], ovs[i]).y, ang = v.dir > 0 ? 0 : Math.PI;
         out.vehs.push({ f: { x: xs[i], y }, ang, parts: [{ cx: xs[i] - v.dir * v.L / 2, cy: y, ang, len: v.L }], shake: fx.some(f => f.type === "shake" && f.ids && f.ids.includes(i)) }); });
       out.hup = fx.some(f => f.type === "hup"); return out; },
-    blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
+    blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).concat(E.dynBlocks(L, c)).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
       return { poly: [[b.x0, top], [b.x1, top], [b.x1, bot], [b.x0, bot]], art: b.art }; }); },
     goal(i) { const v = L.vehicles[i]; if (!v || S[i].arrived) return null; return { x: v.goal, y: E.placeY(L, v, v.goal, 0).y, name: v.to }; },
     stop(i) { const v = L.vehicles[i], st = S[i]; if (!v || st.arrived) return null; const sp = v.stops[st.stopIdx]; if (!sp) return null; const x = (sp.x0 + sp.x1) / 2;

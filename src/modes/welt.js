@@ -2,6 +2,8 @@
    Erzeugt von tools/port-welt.py aus der bewährten Oberfläche; die Regeln kommen unverändert aus engine/welt.js. */
 import * as E from "../engine/welt.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
+import { meine } from "../meine.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
 import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
 import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
@@ -22,7 +24,7 @@ const stub=document.createElement("div");stub.hidden=true;stub.innerHTML='<div i
 root.appendChild(stub);
 document.getElementById("bauslot").innerHTML="<details class=\"box bau\" id=\"ed\">\n      <summary class=\"hand\">Baukasten: Welt bauen</summary>\n      <div id=\"edlocked\"><p class=\"hintline\">Die eingebauten Welten bleiben, wie sie sind. Beginne eine neue, leere Welt oder kopiere diese.</p>\n        <div class=\"palette\"><button type=\"button\" onclick=\"document.getElementById('newLvl').click()\">+ Neue leere Welt</button><button type=\"button\" id=\"copyLvl\">Diese Welt als Vorlage kopieren</button></div></div>\n      <div id=\"edbox\" data-step=\"1\">\n        <div class=\"bausteps\" id=\"bSteps\" role=\"tablist\"></div>\n        <div class=\"bauhead\"><button type=\"button\" id=\"undoB\">↶ Rückgängig</button><button type=\"button\" id=\"redoB\">↷ Wiederholen</button><span class=\"sp\"></span><button type=\"button\" id=\"newLvl\">+ Neue leere Welt</button><button type=\"button\" id=\"randWorld\">⚄ Zufallswelt</button><button type=\"button\" id=\"delLvl\">Welt löschen</button></div>\n        <section data-st=\"1\">\n          <p class=\"hintline\">Stufe 1: Auf der Karte malen, wo Strassen sind und wo Landschaft. Die Form der Strassen entsteht von selbst.</p>\n          <div class=\"frow\"><span class=\"lab\">Grösse</span><span class=\"step\"><button type=\"button\" id=\"bColsM\" aria-label=\"schmaler\">−</button><b id=\"bCols\"></b><button type=\"button\" id=\"bColsP\" aria-label=\"breiter\">+</button></span> breit\n            <span class=\"step\"><button type=\"button\" id=\"bRowsM\" aria-label=\"weniger hoch\">−</button><b id=\"bRows\"></b><button type=\"button\" id=\"bRowsP\" aria-label=\"höher\">+</button></span> hoch</div>\n        </section>\n        <section data-st=\"2\"><p class=\"hintline\">Stufe 2: Auf der Karte eine Kachel antippen. Hier stellst du Form, Strassenart und Besonderes ein. Mit «Strassenart malen» färbst du viele Kacheln auf einmal.</p></section>\n        <section data-st=\"3\"><p class=\"hintline\">Stufe 3: Orte an die Strassen setzen (auf der Karte), dann Fahrzeuge dazunehmen und sagen, wer von wo nach wo fährt.</p></section>\n        <section data-st=\"4\"><p class=\"hintline\">Stufe 4: Kreuzung antippen für Vortritt und Stopp-Tafeln. Unten: Uhrzeiten, Züge, Sperrungen und die Geschichte.</p></section>\n        <div class=\"insp\" id=\"bInsp\" data-st=\"2 3 4\"></div>\n        <section data-st=\"3\">\n          <h3>Orte und Haltestellen</h3>\n          <div class=\"rows\" id=\"bPlaces\"></div>\n          <h3>Fahrzeuge</h3>\n          <div class=\"palette\" id=\"bVehPal\"></div>\n          <div class=\"vlist\" id=\"bVehs\"></div>\n          <h3>Linien (Bus, Tram)</h3>\n          <div class=\"palette\"><button type=\"button\" id=\"addLine\">+ Linie</button></div>\n          <div class=\"vlist\" id=\"bLines\"></div>\n        </section>\n        <section data-st=\"4\">\n          <h3>Uhrzeiten der Fahrzeuge</h3>\n          <div class=\"vlist\" id=\"bTimes\"></div>\n          <h3>Züge</h3>\n          <p class=\"hintline\">Ein Zug braucht ein Gleis von Kartenrand zu Kartenrand (Stufe 1).</p>\n          <div class=\"palette\"><button type=\"button\" id=\"addTrain\">+ Zug</button></div>\n          <div class=\"vlist\" id=\"bTrains\"></div>\n          <h3>Geschichte</h3>\n          <div class=\"flevel\">\n            <div class=\"frow\"><label for=\"bName\">Name</label><input id=\"bName\"></div>\n            <div class=\"frow\"><label for=\"bStart\">Startzeit</label><select id=\"bStart\"></select></div>\n            <div class=\"frow wide\"><label for=\"bStory\">Geschichte</label><textarea id=\"bStory\" rows=\"3\"></textarea></div>\n            <div class=\"frow wide\"><label for=\"bOutro\">Wenn alle Pläne klappen</label><textarea id=\"bOutro\" rows=\"2\"></textarea></div>\n            <div class=\"frow wide\"><label for=\"bHint\">Tipp am Anfang</label><input id=\"bHint\"></div>\n          </div>\n          <details style=\"margin-top:14px;padding:0;background:none\">\n            <summary style=\"font-size:18px\">Als Text bearbeiten oder weitergeben</summary>\n            <textarea id=\"lvtext\" spellcheck=\"false\" aria-label=\"Welt als Text\"></textarea>\n            <div class=\"edrow\"><button id=\"edtry\">Text übernehmen</button><button id=\"edcopy\">Text kopieren</button><span id=\"edstate\" role=\"status\"></span></div>\n          </details>\n        </section>\n      </div>\n      <ul id=\"ederr\" hidden></ul>\n    </details>";
 let curText="";
-let CKo=null,VIEWQ=null,BAU=null,gPics=null;
+let CKo=null,VIEWQ=null,BAU=null,gPics=null,MEINE=null;
 const G={kind:"welt",
   vehicles:()=>Wd?Wd.vehicles:[],color:i=>pcol(Wd.vehicles[i].pi),sig:()=>lvl+"|"+curText+"|"+trafficOn,
   snapshot:()=>({name:Wd.name,lvl,text:curText,start:Wd.start,S,N:NST,tOn:trafficOn,plan,planLn,round,tries,finished,arrivedAt,warned}),
@@ -132,6 +134,7 @@ const AUSEL_ALL={typen:["pizza","taxi","paket"],jobs:null};
 let auSel=AUSEL_ALL;try{const q=JSON.parse(localStorage.getItem("av-auftrag-wahl")||"null");if(q&&Array.isArray(q.typen)&&q.typen.length)auSel=q;}catch(e){}
 const levelText=i=>AUF?AU.filterText(getText(i),auSel):getText(i);
 function loadLevel(i,keep){
+  if(MEINE&&!keep&&i!==lvl)MEINE.autosave();
   const P=parseWorld(levelText(i));showErrors(P.errors);
   lvl=i;curText=getText(i);if(!keep)$("lvtext").value=getText(i);
   if($("lvsel"))$("lvsel").value=String(i);
@@ -142,7 +145,7 @@ function loadLevel(i,keep){
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
   buildMap();buildCards();if(typeof drawDrivers==="function")drawDrivers();if(keep)setZoom(zoom);else fitZoom();
   say(Wd.hint||"Besprecht zuerst eure Pläne. Wer will wohin und bis wann?");
-  update();return true;}
+  update();if(MEINE&&!keep&&!AUF)MEINE.offer();return true;}
 
 /* ---------- Kacheln zeichnen ---------- */
 const T=TILE,HT=TILE/2;
@@ -486,7 +489,7 @@ function success(sp,res,now,lp){
     if(s.stopIdx>before[i].stopIdx){const st=v.stops[before[i].stopIdx];fx.push({type:"text",t:st.deliver?"Pizza ✓":"Halt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});msgs.push(st.deliver?`${v.person} hat die Pizza bei ${st.name} abgegeben.`:`${v.person} hat in ${st.name} gehalten.`);}
     if(s.arrived&&!before[i].arrived){arrivedAt[i]=Wd.start+round;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();
       msgs.push(`${v.person} ist ${atPlace(v.to)} angekommen${v.deadline!=null?(arrivedAt[i]<=v.deadline?", rechtzeitig.":", aber zu spät."):"."}`);}});
-  if(S.every(s=>s.arrived)){finished=true;
+  if(S.every(s=>s.arrived)){finished=true;if(MEINE)MEINE.forget(curText);
     const withD=Wd.vehicles.filter(v=>v.deadline!=null),met=withD.filter(v=>arrivedAt[v.id]<=v.deadline).length,stars=withD.length?Math.round(met/withD.length*3):3;
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
@@ -553,7 +556,11 @@ $("copyLvl").onclick=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`n
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Welt löschen";},3500);return;}
   b.dataset.sure="";b.textContent="Welt löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();buildNav();loadLevel(Math.min(lvl,NB+customs.length-1));};
 function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],stufe:(t.match(/^stufe:\s*(.*)$/m)||[])[1],kap:(t.match(/^kapitel:\s*(.*)$/m)||[])[1],own:isCustom(i)})),i=>loadLevel(i),
-  AUF?[]:[["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["+ Neue Welt",()=>$("newLvl").click()],["⚄ Zufallswelt",()=>newRandomWorld()]]);}
+  AUF?[]:[["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["📁 Meine",()=>MEINE.toggle(),"meineBtn"],["⚄ Zufall",()=>newRandomWorld()]]);if(MEINE)MEINE.render();}
+MEINE=AUF?null:meine({kind:"welt",customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1]})),load:i=>loadLevel(i),
+  rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();buildNav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
+  del:i=>{customs.splice(i-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();buildNav();if(lvl>=i)loadLevel(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
+  add:()=>$("newLvl").click(),snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
 
 const atPlace=n=>kindOf(n)==="bahnhof"?"am "+n:"in "+n;
 /* ---------- Menü ---------- */
@@ -566,7 +573,7 @@ $("go").onclick=go;if($("goMap"))$("goMap").onclick=go;$("undo").onclick=undo;$(
 $("kies").onclick=()=>{if(NET.mode==="player"){netSend({type:"warn"});return;}warned=true;fx.push({type:"text",t:"Achtung, Kies!",x:VB.w/2,y:30,c:C.alert,t0:performance.now(),life:1300});honk();update();};
 $("trafficBtn").onclick=()=>{G.setTraffic(!trafficOn);};
 function trafficUi(){const b=$("trafficBtn");b.textContent="Verkehr: "+(trafficOn?"an":"aus");b.classList.toggle("on",trafficOn);b.setAttribute("aria-pressed",trafficOn);}trafficUi();
-$("snd").onclick=()=>{sound=!sound;$("snd").textContent="Ton: "+(sound?"an":"aus");};
+$("snd").onclick=()=>{sound=!sound;$("snd").firstChild.textContent=sound?"🔊":"🔇";};
 $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo":"weiss");try{localStorage.setItem("av-karo",karo?"1":"0");}catch(e){}buildMap();};
 $("gridBtn").onclick=()=>{showGrid=!showGrid;$("gridBtn").textContent="Kacheln: "+(showGrid?"sichtbar":"aus");buildMap();};
 $("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);
@@ -724,9 +731,20 @@ function blockOn(b,c,m){return b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id));}
 const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
 /* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
 const WARN=5;
-function soonWarn(){const c=Wd.start+round,list=(Wd.blocks||[]).filter(b=>b.zone&&b.from>c&&b.from-c<=WARN);if(!list.length)return"";
-  return list.map(b=>`⚠ Achtung: In ${b.from-c} ${b.from-c===1?"Minute":"Minuten"} (${fmtTime(b.from)}) kommt ${b.art==="baustelle"?"eine Baustelle":b.art==="brand"?"ein Brand":"ein Unfall"} (orange markiert). Plant schon jetzt!`).join(" ");}
-function drawBlocks(now){if(!gBlk)return;gBlk.innerHTML="";if(!Wd.blocks||!Wd.blocks.length)return;const c=Wd.start+round,m=clearedMask(S);
+function soonWarn(){const c=Wd.start+round,list=(Wd.blocks||[]).filter(b=>b.zone&&b.from>c&&b.from-c<=WARN);
+  const dy=E.dynSoon(Wd,c,3).map(d=>`⚠ In ${d.at-c} ${d.at-c===1?"Minute":"Minuten"} (${fmtTime(d.at)}) kommt ${DYN_NAME[d.art]} (Kachel ${d.x+1}/${d.y+1}).`).join(" ");
+  if(!list.length)return dy;
+  return(dy?dy+" ":"")+list.map(b=>`⚠ Achtung: In ${b.from-c} ${b.from-c===1?"Minute":"Minuten"} (${fmtTime(b.from)}) kommt ${b.art==="baustelle"?"eine Baustelle":b.art==="brand"?"ein Brand":"ein Unfall"} (orange markiert). Plant schon jetzt!`).join(" ");}
+function drawDynW(){const c=Wd.start+round,ST=E.STREETS;
+  const geo=(x,y,ns,from,f)=>{const cx=x*T+HT,cy=y*T+HT,t=tileAt(Wd,x,y),h=t&&ST[t.kind]?ST[t.kind].w/2:30,ff=(from==="S"||from==="E")?1-f:f;return ns?{x:cx-h+2*h*ff,y:cy,cx,cy,h}:{x:cx,y:cy-h+2*h*ff,cx,cy,h};};
+  (Wd.dyn||[]).forEach(d=>{if(d.art!=="fuss")return;const g0=geo(d.x,d.y,d.ns,d.from,0);if(d.ns)zebra(gBlk,g0.cx-g0.h+1,g0.cy-16,g0.cx+g0.h-1,g0.cy+16,true);else zebra(gBlk,g0.cx-16,g0.cy-g0.h+1,g0.cx+16,g0.cy+g0.h-1,false);});
+  E.dynSoon(Wd,c,3).forEach(d=>{const z=d.zone;warnMark(gBlk,z.cx,z.cy-12,`${fmtTime(d.at)} · noch ${d.at-c} Min.`);});
+  E.dynState(Wd,c).forEach(o=>{if(o.art==="fuss"){const g=geo(o.x,o.y,o.ns,o.from,o.f);person(gBlk,g.x,g.y,o.ns?90:0);}
+    else if(o.art==="fels"){const g=geo(o.x,o.y,o.ns,o.from,o.f),dir=(o.from==="N"||o.from==="W")?1:-1;rock(gBlk,g.x,g.y,o.ns?dir:0,o.ns?0:dir);}
+    else if(o.art==="brücke"){const t=tileAt(Wd,o.x,o.y),h=ST[t.kind].w/2+3,cx=o.x*T+HT,cy=o.y*T+HT;if(o.ns)openBridge(gBlk,cx-h,o.y*T,cx+h,o.y*T+T,false);else openBridge(gBlk,o.x*T,cy-h,o.x*T+T,cy+h,true);
+      el("text",{x:cx,y:cy-h-4,"text-anchor":"middle",class:"hand","font-size":10,fill:"#2f6fc0",stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gBlk).textContent="Klappbrücke offen";}
+    else if(o.art==="schiff"){const P=o.path,a=P[Math.max(0,o.idx-1)],b=P[Math.min(P.length-1,o.idx+1)],ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI+(o.dir<0?180:0);ship(gBlk,o.x*T+HT,o.y*T+HT,ang);}});}
+function drawBlocks(now){if(!gBlk)return;gBlk.innerHTML="";drawDynW();if(!Wd.blocks||!Wd.blocks.length)return;const c=Wd.start+round,m=clearedMask(S);
   Wd.blocks.forEach(b=>{if(!b.zone)return;const on=blockOn(b,c,m),soon=c<b.from;if(!on&&!soon)return;const P=b.zone.poly,x0=P[0][0],y0=P[0][1],w=P[1][0]-x0,h=P[2][1]-y0;
     if(on&&b.need){const Z=blauZone(b);el("rect",{x:Z.x0,y:Z.y0,width:Z.x1-Z.x0,height:Z.y1-Z.y0,rx:8,fill:"#2f6fc0","fill-opacity":.09,stroke:"#2f6fc0","stroke-width":1.4,"stroke-dasharray":"6 4"},gBlk);
       el("text",{x:(Z.x0+Z.x1)/2,y:Z.y1+11,"text-anchor":"middle",class:"hand","font-size":9,fill:"#2f6fc0",stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gBlk).textContent=`${VT[b.need].n}: im blauen Bereich 1 Runde mit 0 km/h stehen`;}
@@ -812,6 +830,7 @@ function fromParsed(P){
     else tiles[t.x+","+t.y]={x:t.x,y:t.y,type:t.type,axis:t.axis||"NS"};});
   const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
   return{name:P.name,start:P.start,story:P.story,outro:P.outro,hint:P.hint,cols:P.cols,rows:P.rows,tiles,places,halts,lines:JSON.parse(JSON.stringify(P.lines)),
+    dyn:(P.dynRaw||[]).map(d=>JSON.parse(JSON.stringify(d))),
     blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null})),wall:P.wall?{...P.wall}:null,
     trains:(P.trainsRaw||[]).map(r=>({name:r.name,dep:r.dep,takt:r.takt||0,a:r.a.slice(0,2),b:r.b.slice(0,2)})),verkehr:(P.trafficRaw||[]).map(r=>r.raw),
     vehicles:P.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from||"",to:v.to||"",via:v.via&&v.via.length>2?v.via.slice(1,-1):[],deadline:v.deadline,intent:v.intent}))};}
@@ -828,6 +847,7 @@ function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   M.places.forEach(p=>o.push(`ort: ${p.name} ${p.x} ${p.y} ${p.side}`));
   M.halts.forEach(p=>o.push(`haltestelle: ${p.name} ${p.line} ${p.x} ${p.y}`));
   Object.entries(M.lines).forEach(([k,l])=>o.push(`linie: ${k} | ${l.join(", ")}`));
+  (M.dyn||[]).forEach(d=>o.push(d.art==="fuss"?`fussgänger: ${d.x} ${d.y} ${fmtTime(d.t0)} schritte=${d.n} pause=${d.p}`:d.art==="fels"?`fels: ${d.x} ${d.y} ${fmtTime(d.t0)} alle=${d.every}${d.von?" von="+d.von:""}`:`schiff: ${d.a[0]} ${d.a[1]} → ${d.b[0]} ${d.b[1]} ${fmtTime(d.t0)} pause=${d.p||5}`));
   (M.blocks||[]).forEach(b=>o.push(`sperrung: ${b.x} ${b.y} ${fmtTime(b.from)} ${b.to==null?"-":fmtTime(b.to)}${b.side?" seite="+b.side:""}${b.art!=="baustelle"?" "+b.art:""}${b.need?" räumt="+b.need:""}`));
   if(M.wall)o.push(`sichtwand: ${M.wall.axis} ${M.wall.at}`);
   (M.trains||[]).forEach(z=>o.push(`zug: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt?` | alle ${z.takt}`:""}`));
@@ -917,7 +937,23 @@ function drawInspector(){const box=$("bInsp");
       <div class="frow"><label for="iHaltName">Haltestelle</label><input id="iHaltName" placeholder="Name, z.B. Post" size="10"><input id="iHaltLine" value="13" size="3" aria-label="Linie"><button type="button" id="iAddHalt">+ Haltestelle</button></div>`;
     if(S4)html+=`<div class="frow"><span class="lab">Sperrungen hier</span><span>${(M.blocks||[]).map((b,j)=>b.x===x&&b.y===y?`<span class="tag">${({unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"})[b.art]} ${fmtTime(b.from)}–${b.to==null?(VT[b.need]?VT[b.need].n:"?"):fmtTime(b.to)}${b.side?" ("+SIDE_DE[b.side]+")":""} <button type="button" data-blx="${j}" aria-label="entfernen">✕</button></span>`:"").join(" ")||"–"}</span></div>
       <div class="frow"><label for="iBlA">Sperrung</label><select id="iBlA">${timeOpts(M.start+1)}</select><select id="iBlB" aria-label="bis">${timeOpts(M.start+5)}</select><select id="iBlS" aria-label="Spur"><option value="">ganze Strasse</option>${t.arms.map(d=>`<option value="${d}">nur ${SIDE_DE[d]}</option>`).join("")}</select><select id="iBlK" aria-label="Art"><option value="unfall">Unfall</option><option value="brand">Brand</option><option value="baustelle">Baustelle</option></select><select id="iBlN" aria-label="Wer räumt?"><option value="">Ende nach Zeit</option><option value="polizei">räumt Polizei</option><option value="ambulanz">räumt Ambulanz</option><option value="feuerwehr">räumt Feuerwehr</option></select><button type="button" id="iAddBl">+ Sperrung</button></div>`;}
+  /* Hindernisse im Takt (Stufe 4): Fussgänger, Felsbrocken auf gerader Strasse, Schiff auf dem Wasser */
+  const straight=t&&t.type==="strasse"&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1],onWater=t&&(t.type==="wasser"||(t.type==="strasse"&&t.kind==="brücke"));
+  if(S4&&(straight||onWater)){const here=(M.dyn||[]).map((d,j)=>[d,j]).filter(([d])=>d.art==="schiff"?onWater&&(d.a[0]===x&&d.a[1]===y||d.b[0]===x&&d.b[1]===y):d.x===x&&d.y===y);
+    html+=`<div class="frow"><span class="lab">Im Takt</span><span>${here.map(([d,j])=>`<span class="tag">${({fuss:"Fussgänger",fels:"Felsbrocken",schiff:"Schiff"})[d.art]} ab <select data-dt="${j}">${timeOpts(d.t0)}</select>${d.art==="fels"?` alle <input data-de="${j}" type="number" min="5" max="40" value="${d.every}" style="width:3.2em">`:` Pause <input data-dp="${j}" type="number" min="1" max="20" value="${d.p||5}" style="width:3.2em">`} <button type="button" data-dx="${j}" aria-label="entfernen">✕</button></span>`).join(" ")||"–"}</span></div>
+      <div class="frow"><span class="lab"></span><span class="seg">${straight&&t.kind!=="brücke"?`<button type="button" data-dadd="fuss">+ Fussgänger (Zebrastreifen)</button><button type="button" data-dadd="fels">+ Felsbrocken</button>`:""}${onWater?`<button type="button" data-dadd="schiff">+ Schiff auf dem Fluss</button>`:""}</span></div>`;}
   box.innerHTML=html;
+  box.querySelectorAll("[data-dadd]").forEach(b=>b.onclick=()=>{const art=b.dataset.dadd;M.dyn=M.dyn||[];
+    if(art==="fuss"){M.dyn.push({art,x,y,t0:M.start+1,n:5,p:5});t.insel=true;t.eng=null;t.bay=null;}
+    else if(art==="fels")M.dyn.push({art,x,y,t0:M.start+2,every:12,von:null});
+    else{const W2=q=>{const u=M.tiles[q[0]+","+q[1]];return u&&(u.type==="wasser"||(u.type==="strasse"&&u.kind==="brücke")||(u.type==="gleis"&&u.bridge));};
+      const far=s0=>{const seen={[s0.join()]:1},Q=[s0];let last=s0;while(Q.length){const q=Q.shift();last=q;for(const d of Object.values(DIR)){const n=[q[0]+d[0],q[1]+d[1]];if(W2(n)&&!seen[n.join()]){seen[n.join()]=1;Q.push(n);}}}return last;};
+      const A=far([x,y]),B2=far(A);if(A.join()===B2.join()){say("Der Fluss ist zu kurz für ein Schiff.","bad");return;}M.dyn.push({art,a:A,b:B2,t0:M.start+1,p:5});}
+    commit(true);});
+  box.querySelectorAll("[data-dx]").forEach(b=>b.onclick=()=>{M.dyn.splice(+b.dataset.dx,1);commit(true);});
+  box.querySelectorAll("[data-dt]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.dt].t0=+b.value;commit(true);});
+  box.querySelectorAll("[data-de]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.de].every=Math.max(5,+b.value||12);commit(true);});
+  box.querySelectorAll("[data-dp]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.dp].p=Math.max(1,+b.value||5);commit(true);});
   box.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const ty=b.dataset.ty;if(ty==="leer")delete M.tiles[k];
     else if(ty==="gleis"){M.tiles[k]={x,y,type:"gleis",arms:["N","S"],station:null};fixRail(x,y);}
     else if(ty==="strasse")M.tiles[k]={x,y,type:"strasse",kind:"dorfstrasse",arms:["W","E"],stops:[],prio:[],regel:"rechts",bay:null,to:null};
@@ -1217,7 +1253,7 @@ CKo=createCockpit({
   npcSay(j){const v=(Wd.traffic||[])[j],st=NST[j];if(!v||!npcActive(st)||anim||finished)return"";const k=NP.sp[j]||0;
     if(k>0)return k*10+" km/h";if(npcWaiting(v,st))return"";const w=WHY_DE[NP.why[j]]||"";return"wartet"+(w?": "+w:"");},
   trafficCount:()=>(Wd.traffic||[]).length,
-  blocks(){if(!Wd.blocks)return[];const c=Wd.start+round,m=clearedMask(S);return Wd.blocks.filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art}));},
+  blocks(){const c=Wd.start+round,m=clearedMask(S);return(Wd.blocks||[]).filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art})).concat(E.dynBlocks(Wd,c).map(b=>({poly:b.zone.poly,art:b.art==="fels"?"unfall":"baustelle"})));},
   goal(i){const v=Wd.vehicles[i];if(!v||S[i].arrived)return null;const q=lane(v,sample(v.route,v.goal),0);return{x:q.x,y:q.y,name:v.to};},
   stop(i){const v=Wd.vehicles[i],st=S[i];if(!v||st.arrived)return null;const sp=v.stops[st.stopIdx];if(!sp)return null;const q=lane(v,sample(v.route,(sp.s0+sp.s1)/2),0);return{x:q.x,y:q.y,name:sp.name,deliver:!!sp.deliver};},
   ghost(i){if(anim||finished||!S[i]||S[i].gone||!plan[i])return null;const v=Wd.vehicles[i],B=bodyAt(v,S[i].s+plan[i],planOv(i));

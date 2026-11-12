@@ -37,7 +37,7 @@ const streetKey=s=>{s=(s||"").toLowerCase().replace("bruecke","brücke");return 
 
 /* ---------- Text einlesen ---------- */
 function parseWorld(txt){
-  const W={name:"Eigene Welt",start:450,story:"",outro:"",hint:"",cols:6,rows:4,tiles:{},places:{},lines:{},vehicles:[],trains:[],trainsRaw:[],trafficRaw:[],blocks:[],wall:null,errors:[]};
+  const W={name:"Eigene Welt",start:450,story:"",outro:"",hint:"",cols:6,rows:4,tiles:{},places:{},lines:{},vehicles:[],trains:[],trainsRaw:[],trafficRaw:[],blocks:[],dynRaw:[],dyn:[],wall:null,errors:[]};
   const err=(i,t)=>W.errors.push(`Zeile ${i+1}: ${t}`);
   txt.split(/\r?\n/).forEach((raw,i)=>{
     const line=raw.replace(/#.*$/,"").trim();if(!line)return;
@@ -107,6 +107,10 @@ function parseWorld(txt){
       const from=parseTime(q[2]||"");if(pts.length<2||from==null){err(i,"verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");return;}
       const am=(q[3]||"").match(/alle\s+(\d+)/i),bm=(q[3]||"").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
       W.trafficRaw.push({key:k,pts,from,every:am?Math.max(1,+am[1]):0,until:bm?parseTime(bm[1]):(am?from+30:from),line:i,raw:val});}
+    else if(key==="fussgänger"||key==="fussganger"||key==="fels"||key==="schiff"){const art=key==="fels"?"fels":key==="schiff"?"schiff":"fuss",kv={},nums=[];let t0=null;
+      val.replace(/→|->/g," → ").split(/\s+/).forEach(q=>{const m2=q.match(/^(\w+)=(.*)$/);if(m2)kv[m2[1].toLowerCase()]=m2[2];else if(/^\d+:\d\d$/.test(q))t0=parseTime(q);else if(q!=="→"&&q!==""&&isFinite(+q))nums.push(+q);});
+      if(t0==null||nums.length<(art==="schiff"?4:2)){err(i,art==="schiff"?"schiff: x y → x y 7:34 [pause=5] (Anfang und Ende auf dem Wasser)":`${key}: x y 7:32${art==="fuss"?" [schritte=5] [pause=5]":" [alle=12] [von=N]"}`);return;}
+      W.dynRaw.push(art==="fuss"?{art,x:nums[0],y:nums[1],t0,n:Math.max(2,+kv.schritte||5),p:Math.max(1,+kv.pause||5)}:art==="fels"?{art,x:nums[0],y:nums[1],t0,every:Math.max(5,+kv.alle||12),von:(kv.von||"").toUpperCase()[0]||null}:{art,a:[nums[0],nums[1]],b:[nums[2],nums[3]],t0,p:Math.max(1,+kv.pause||5)});}
     else if(key==="sperrung"){const x=+p[0],y=+p[1],a=parseTime(p[2]||""),open=/^(-|–|offen)$/i.test(p[3]||""),b=open?null:parseTime(p[3]||"");
       if(!(x>=0&&y>=0)||a==null||(b==null&&!open)){err(i,"sperrung: x y 7:32 7:36 [seite=S] [unfall] [räumt=polizei]");return;}
       const o={x,y,from:a,to:b,side:null,art:"baustelle",need:null};p.slice(4).forEach(q=>{const [k2,v2]=q.split("=");if(k2==="seite")o.side=(v2||"").toUpperCase()[0];else if(/unfall/i.test(k2))o.art="unfall";else if(/brand/i.test(k2))o.art="brand";else if(/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)){const nk=VALIAS[(v2||"").toLowerCase()]||(v2||"").toLowerCase();if(VT[nk]&&VT[nk].blau)o.need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}});
@@ -129,6 +133,14 @@ function parseWorld(txt){
     if(ax==="NS"){x0=cx-h;x1=cx+h;y0=cy-20;y1=cy+20;}
     if(b.side==="N")y1=cy;if(b.side==="S")y0=cy;if(b.side==="W")x1=cx;if(b.side==="E")x0=cx;
     b.zone={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};});
+  W.dynRaw.forEach(d=>{const t=tileAt(W,d.x!=null?d.x:d.a[0],d.y!=null?d.y:d.a[1]);
+    if(d.art!=="schiff"){if(!t||t.type!=="strasse"||t.arms.length!==2||OPP[t.arms[0]]!==t.arms[1]){W.errors.push(`${d.art==="fuss"?"Fussgänger":"Felsbrocken"} ${d.x},${d.y}: braucht eine gerade Strasse.`);return;}
+      const ns=t.arms.includes("N"),A=ns?["W","E"]:["N","S"];let from=d.art==="fels"&&d.von&&A.includes(d.von)?d.von:A[0];W.dyn.push({...d,ns,from,to:OPP[from],isl:!!t.insel,kind:t.kind});return;}
+    const isW=q=>{const u=tileAt(W,q[0],q[1]);return u&&(u.type==="wasser"||(u.type==="strasse"&&u.kind==="brücke")||(u.type==="gleis"&&u.bridge));};
+    if(!isW(d.a)||!isW(d.b)){W.errors.push("Schiff: Anfang und Ende müssen auf dem Wasser sein.");return;}
+    const key=q=>q[0]+","+q[1],prev={[key(d.a)]:null},Q=[d.a];while(Q.length){const q=Q.shift();if(key(q)===key(d.b))break;for(const dd of Object.values(DIR)){const n=[q[0]+dd[0],q[1]+dd[1]];if(isW(n)&&!(key(n) in prev)){prev[key(n)]=q;Q.push(n);}}}
+    if(!(key(d.b) in prev)){W.errors.push("Schiff: kein Weg auf dem Wasser von Anfang bis Ende.");return;}
+    const path=[];for(let q=d.b;q;q=prev[key(q)])path.unshift(q);W.dyn.push({...d,path});});
   W.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!W.vehicles.some(v=>v.key===b.need))W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
   const persons=[];
   W.vehicles.forEach((v,i)=>{v.id=i;if(!persons.includes(v.person))persons.push(v.person);v.pi=persons.indexOf(v.person);
@@ -140,8 +152,11 @@ function parseWorld(txt){
     {const P=W.places[wps[wps.length-1]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.park=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);}
     v.route=r;v.stops=v.key==="pizza"?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
   W.persons=persons;buildTraffic(W);
-  if(!W.errors.length){const V=W.vehicles;V.forEach((v,i)=>{const p=bodyAt(v,0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
-    for(let j=i+1;j<V.length;j++)if(touch(p,bodyAt(V[j],0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
+  if(!W.errors.length){const V=W.vehicles;
+    /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
+    V.forEach((v,i)=>{for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
+    V.forEach((v,i)=>{const p=bodyAt(v,v.s0||0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
+    for(let j=i+1;j<V.length;j++)if(touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
   return W;}
 /* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
 function querArm(t,d){if(!t.quer)return false;const ew=t.arms.includes("W")&&t.arms.includes("E");return ew?(d==="N"||d==="S"):(d==="E"||d==="W");}
@@ -343,7 +358,7 @@ function touch1(A,B){
   return true;}
 
 /* ---------- Runden ---------- */
-function newStates(W){return W.vehicles.map(v=>({s:0,arrived:false,gone:false,stopIdx:0,ln:0}));}
+function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0}));}
 function allowed(W,v,st,warned){
   if(st.gone||(st.arrived&&v.offS==null))return{min:0,max:0,list:[0],why:null};
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
@@ -363,7 +378,20 @@ function ticksOf(states,sp,W,r){let T=W&&W._npcT||0;states.forEach((s,i)=>{if(!s
 function posAt(W,states,sp,t,r){const T=ticksOf(states,sp,W,r);return states.map((s,i)=>s.gone?s.s:s.s+Math.sign(sp[i])*Math.min(Math.abs(sp[i]),t*T));}
 /* Sperrungen, die in Runde r (Uhr start+r bis start+r+1) gelten */
 function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
-function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id)));}
+function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id))).concat(dynBlocks(W,c));}
+/* Hindernisse im Takt: Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff (Klappbrücke offen, wenn es 1 Kachel davor, darunter oder danach ist) */
+function dynZone(W,x,y,ns,half,kind,len=16){const cx=x*TILE+TILE/2,cy=y*TILE+TILE/2,h=STREETS[kind].w/2;let x0,x1,y0,y1;
+  if(ns){x0=cx-h;x1=cx+h;y0=cy-len;y1=cy+len;if(half==="W")x1=cx;if(half==="E")x0=cx;}else{x0=cx-len;x1=cx+len;y0=cy-h;y1=cy+h;if(half==="N")y1=cy;if(half==="S")y0=cy;}
+  return{cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};}
+function dynState(W,c){const out=[];(W.dyn||[]).forEach((d,k)=>{
+  if(d.art==="fuss"){if(c<d.t0)return;const n=d.n,C=2*(n+d.p),ph=(c-d.t0)%C,there=ph<n+d.p,q=there?ph:ph-(n+d.p);if(q>=n)return;const idx=there?q:n-1-q,mid=(n-1)/2,f=(idx+.5)/n;
+    const half=d.isl?(idx<mid-.01?d.from:idx>mid+.01?d.to:null):"";out.push({k,art:"fuss",x:d.x,y:d.y,ns:d.ns,from:d.from,f,block:half==null?null:half});}
+  else if(d.art==="fels"){if(c<d.t0)return;const ph=(c-d.t0)%d.every;if(ph>3)return;out.push({k,art:"fels",x:d.x,y:d.y,ns:d.ns,from:d.from,f:[-.25,.25,.75,1.25][ph],block:ph===1?d.from:ph===2?d.to:null});}
+  else{if(c<d.t0)return;const P=d.path,n=P.length,pz=d.p||5,per=2*(n+pz),ph=(c-d.t0)%per,fw=ph<n+pz,q=fw?ph:ph-(n+pz);if(q>=n)return;const idx=fw?q:n-1-q;
+    out.push({k,art:"schiff",x:P[idx][0],y:P[idx][1],idx,path:P,dir:fw?1:-1});
+    P.forEach((q,j)=>{const t=tileAt(W,q[0],q[1]);if(t&&t.type==="strasse"&&t.kind==="brücke"&&Math.abs(j-idx)<=1)out.push({k,art:"brücke",x:q[0],y:q[1],ns:t.arms.includes("N"),block:"",kind:t.kind});});}});return out;}
+function dynBlocks(W,c){return dynState(W,c).filter(o=>o.block!=null&&o.art!=="schiff").map(o=>{const t=tileAt(W,o.x,o.y);return{art:o.art,dyn:1,x:o.x,y:o.y,zone:dynZone(W,o.x,o.y,o.ns,o.block,t.kind,o.art==="brücke"?TILE/2:o.art==="fels"?20:16)};});}
+function dynSoon(W,c,w){const now=new Set(dynBlocks(W,c).map(b=>b.art+b.x+","+b.y)),res=[];for(let m=1;m<=w;m++)dynBlocks(W,c+m).forEach(b=>{const key=b.art+b.x+","+b.y;if(now.has(key)||res.some(r=>r.key===key))return;res.push({key,art:b.art,at:c+m,x:b.x,y:b.y,zone:b.zone});});return res;}
 /* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
 function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const P=b.zone.poly,x0=P[0][0]-30,y0=P[0][1]-30,x1=P[2][0]+30,y1=P[2][1]+30;
   const Z={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};return touch(body,Z);}
@@ -389,6 +417,7 @@ function simulate(W,states,sp,N=8,r=0,lp=null,npc=null,lt=null){
   return best;}
 function simulate1(W,states,sp,N,r,lp,npc,lt){
   const V=W.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
+  const S0=posAt(W,states,sp,0,r),O0=lanesAt(W,states,sp,0,r,lp,lt),EX=BL.map(b=>b.dyn?V.map((v,i)=>act[i]&&touch(bodyAt(v,S0[i],O0[i]),b.zone)):null);
   const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
   for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp,lt),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
     if(TV.length){const ns=npcPos(npc.N,npc.sp,t,T);for(let j=0;j<TV.length;j++){if(!nact[j])continue;const BN=bodyAt(TV[j],ns[j]);
@@ -397,7 +426,7 @@ function simulate1(W,states,sp,N,r,lp,npc,lt){
       for(let j=0;j<TR.length;j++){const tr=TR[j];if(!trainOn(tr,ts[j],ts[j]))continue;const BT=bodyAt(tr,ts[j]);
         for(let i=0;i<V.length;i++)if(act[i]&&touch(BT,B[i]))return{fail:{type:"train",ids:[i],train:j,tick},t:back,s1,lt};
         for(const c of tr.cross)if(crossClosed(tr,c,ts[j]))for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],c.zone))return{fail:{type:"barrier",ids:[i],train:j,tile:c.tile,tick},t:back,s1,lt};}}
-    if(BL.length)for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};
+    if(BL.length)for(let bi=0;bi<BL.length;bi++){const b=BL[bi];for(let i=0;i<V.length;i++)if(act[i]&&!(EX[bi]&&EX[bi][i])&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};}
     for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1,lt};
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
       if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1,lt};}
@@ -509,7 +538,7 @@ function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=
     for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;const Bj=decided[j]&&sp[j]>0?bodyAt(TV[j],posJ(j,tau)):statB[j];if(touch(B,Bj))return"Abstand";}
     if(TR.length){const ts=trainsAt(W,r,tau,1);for(let k=0;k<TR.length;k++){const tr=TR[k];if(trainOn(tr,ts[k],ts[k])&&touch(bodyAt(tr,ts[k]),B))return"Zug";
       for(const c of tr.cross)if(crossClosed(tr,c,ts[k])&&touch(B,c.zone))return"Schranke";}}
-    for(const b of BL)if(touch(B,b.zone))return b.art==="baustelle"?"Baustelle":"Unfall";
+    for(const b of BL)if(touch(B,b.zone))return b.art==="baustelle"?"Baustelle":b.art==="fuss"?"Fussgänger":b.art==="fels"?"Felsbrocken":b.art==="brücke"?"Klappbrücke offen":"Unfall";
     if(!B.ok)return"zu eng";
     return null;};
   const feasible=(i,k)=>{const v=TV[i],s=N[i].s;let Tm=k;for(let j=0;j<TV.length;j++)if(decided[j])Tm=Math.max(Tm,sp[j]);Tm=Math.max(Tm,trT);
@@ -545,4 +574,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

@@ -3,6 +3,7 @@ import { page, add, svg, fig, g, veh, txt, lineal, minuten, sign, P, VT, PC, fmt
 import * as ES from "../src/engine/strasse.js";
 import * as EW from "../src/engine/welt.js";
 import * as AU from "../src/engine/auftrag.js";
+import { zebra, person, rock, ship, openBridge } from "../src/draw/dyn.js";
 export const WHITE = "#ffffff";
 export const ZUG = { L: 290, W: 34 };
 
@@ -82,6 +83,17 @@ export function bogenFlach() {
   c = page("Personenkarten", "Für eigene Levels und Welten: ausfüllen, ausschneiden und den Fahrzeugen geben.", {});
   { const d = add(c, `<div class="g2" style="grid-auto-rows:58mm;gap:4mm"></div>`), ln = t => `<div style="display:flex;gap:2mm;align-items:flex-end"><b style="white-space:nowrap">${t}</b><div style="flex:1;border-bottom:.3mm solid #888;height:6mm"></div></div>`;
     for (let k = 0; k < 8; k++) add(d, `<div class="card"><div class="row" style="align-items:center"><span class="dot" style="background:${PC[k % PC.length]};width:5mm;height:5mm"></span><b class="hand" style="font-size:13pt">Person</b></div>${ln("Name:")}${ln("Fahrzeug:")}${ln("von → nach:")}${ln("bis:")}${ln("Warum?")}</div>`); }
+  c = page("Hindernisse im Takt", "1:1. Ausschneiden. Jede Runde schiebt die Spielleitung Fussgänger, Felsbrocken und Schiff einen Schritt weiter. Ist die Brücke offen, die Karte «Brücke offen» auf die Brücke legen.", { mass: 1 });
+  { const s = svg(182, 236, "0 0 182 236"), cut = (x, y, w, h) => P.el("rect", { x, y, width: w, height: h, fill: "none", stroke: "#555", "stroke-width": .35, "stroke-dasharray": "2 1.4" }, s);
+    txt(s, 0, 6, "Zebrastreifen (quer über die Strasse legen)", { size: 4.2, anchor: "start" });
+    [["Hauptstrasse", 70], ["Dorfstrasse", 65], ["Quartierstrasse", 50], ["Gasse", 40]].forEach(([n, w], k) => { const x = k * 42; cut(x, 10, 32, w + 2); zebra(s, x + 1, 11, x + 31, 11 + w, false); txt(s, x + 16, w + 17, n, { size: 3, cls: "num" }); });
+    txt(s, 0, 96, "Fussgänger (je 2 pro Zebrastreifen) und Felsbrocken", { size: 4.2, anchor: "start" });
+    for (let k = 0; k < 8; k++) { const x = 8 + k * 20; P.el("circle", { cx: x, cy: 108, r: 8, fill: "#fff", stroke: "#555", "stroke-width": .35, "stroke-dasharray": "2 1.4" }, s); person(s, x, 108, 0, PC[k % PC.length]); }
+    for (let k = 0; k < 4; k++) { const x = 14 + k * 30; P.el("circle", { cx: x, cy: 134, r: 13, fill: "#fff", stroke: "#555", "stroke-width": .35, "stroke-dasharray": "2 1.4" }, s); rock(s, x, 134, 0, 0); }
+    txt(s, 0, 160, "Schiff und «Brücke offen»", { size: 4.2, anchor: "start" });
+    cut(2, 166, 84, 28); ship(s, 44, 180, 0);
+    [0, 1].forEach(k => { const x = 96 + k * 44; cut(x, 164, 40, 64); openBridge(s, x + 1, 165, x + 39, 227, true); txt(s, x + 20, 199, "Brücke offen", { size: 4, cls: "num", bold: 1 }); });
+    fig(c, s); }
   numberPages(false);
 }
 

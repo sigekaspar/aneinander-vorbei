@@ -125,3 +125,48 @@ body.net-host.running #levels{display:none}
 #edbox[data-step="2"] .insp,#edbox[data-step="3"] .insp,#edbox[data-step="4"] .insp{display:block}
 .mbsteps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.mbsteps button{padding:3px 10px;font-size:14px}.mbsteps button[aria-pressed="true"]{background:#ffd23a}
 #edbox #newLvl,#edbox #randWorld{display:none}
+/* «Meine»: eigene Levels und angefangene Spiele */
+.meine{margin:.3rem 0;padding:.4rem .6rem;display:flex;flex-direction:column;gap:.2rem}
+.meine .mhead,.meine .mrow{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.meine .mhead .meta{flex:1}
+.meine .mrow.mt{margin-top:.25rem;border-top:1px dashed #bbb;padding-top:.3rem}
+.meine .mrow.mt b{flex:1}
+.meine .mn{flex:1;min-width:5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meine .mn input{width:100%;font:inherit}
+.meine .small{padding:.15rem .45rem}
+/* Kompakte Bedienung (12.11.2026): weniger Lücken, nichts überlappt */
+#app{gap:8px;padding-top:10px}
+.msg{padding:6px 12px;min-height:40px;font-size:19px;gap:6px 8px}
+details.story{padding:4px 12px} details.story summary{font-size:20px}
+.players{gap:10px}
+.card{padding:8px 12px;gap:5px;box-shadow:3px 3px 0 var(--pc)}
+.cnote{min-height:0}
+.pm{width:46px;height:46px;font-size:24px} .sv b{font-size:28px}
+.toolbar{gap:6px} .toolbar button{min-height:38px;padding:3px 11px}
+.levels button.small{padding:3px 10px}
+@media (max-width:600px){
+  #app{gap:6px;padding:6px 8px 12px}
+  .bar{gap:6px}
+  .bar h1{font-size:25px}
+  .clockbox{padding:1px 8px;gap:5px} .clockbox b{font-size:20px}
+  .bar .levels{flex:1 1 100%;flex-wrap:nowrap;gap:5px;padding:0;overflow:visible}
+  #lvsel{flex:1 1 auto;min-width:0;max-width:none;font-size:17px;padding:3px 6px}
+  .levels .lb,.toolbar .lb{display:none}
+  .levels button.small{min-width:40px;min-height:38px;padding:2px 8px;flex:none}
+  .toolbar button{min-width:40px;min-height:38px;padding:2px 9px;font-size:15px}
+  button{padding:5px 11px;min-height:40px}
+  .msg{font-size:17.5px;min-height:36px;padding:5px 10px}
+  .card{padding:7px 10px;gap:4px}
+  .who{font-size:21px} .intent{font-size:16.5px} .route{font-size:13.5px}
+  .pm{width:42px;height:42px} .sv b{font-size:26px}
+  details.people>summary,details.bau>summary{font-size:18px}
+  .dock .go,.dock #go{font-size:19px;padding:0 14px;min-height:42px}
+}
+@media (max-width:600px){
+  .dock{flex-wrap:wrap;gap:4px 6px}
+  .dock .dchips{flex:1 1 0;min-width:90px;order:0}
+  .dock .dctl{order:1;width:auto;gap:4px} .dock .dctl .pm,.dock .dctl button{min-width:40px;min-height:40px;width:40px;height:40px;font-size:20px}
+  .dock .dkmh{min-width:2.6em;font-size:19px}
+  .dock #go{order:2}
+  .dock .dlanes button{width:auto!important;font-size:13px;padding:0 6px}
+}

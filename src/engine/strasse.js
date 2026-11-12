@@ -25,13 +25,13 @@ const INSEL=12,ENG=20;
 /* Verkehrsinsel und Einengung: um die Mitte x, 160 mm mit Anlauf */
 function obstF(d){d=Math.abs(d);if(d<=20)return 1;if(d<40)return 1-(d-20)/20;return 0;}
 const VALIAS={toeff:"töff",neunplaetzer:"neunplätzer",van:"neunplätzer",minibus:"kleinbus",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",feuerwehrauto:"feuerwehr"};
-const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
+const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle",fuss:"Fussgänger",fels:"Felsbrocken",brücke:"Klappbrücke offen"};
 
 function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?(+m[1])*60+(+m[2]):null;}
 function fmtTime(m){return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");}
 
 function parseLevel(txt){
-  const L={name:"Eigenes Level",start:450,target:null,hint:"",story:"",outro:"",sections:[],bays:[],stops:[],vehicles:[],islands:[],narrows:[],blocks:[],tunnels:[],buses:[],deliveries:[],wall:null,errors:[],length:0};
+  const L={name:"Eigenes Level",start:450,target:null,hint:"",story:"",outro:"",sections:[],bays:[],stops:[],vehicles:[],islands:[],narrows:[],blocks:[],dyn:[],tunnels:[],buses:[],deliveries:[],wall:null,errors:[],length:0};
   let x=0;
   const err=(i,t)=>L.errors.push(`Zeile ${i+1}: ${t}`);
   txt.split(/\r?\n/).forEach((raw,i)=>{
@@ -64,6 +64,10 @@ function parseLevel(txt){
     else if(key==="lieferung"){const a=parseFloat(parts[0]),b=parseFloat(parts[1]);if(!(b-a>=FELD)){err(i,"lieferung: von bis in mm (mindestens 30 mm) und Name, z.B. 400 440 Grosi");return;}L.deliveries.push({x0:a,x1:b,name:parts.slice(2).join(" ")||"Kunde",deliver:1});}
     else if(key==="insel"){const a=parseFloat(parts[0]);if(!(a>=0)){err(i,"insel: Mitte in mm, z.B. 400");return;}L.islands.push({x:a});}
     else if(key==="einengung"){const a=parseFloat(parts[0]);if(!(a>=0)){err(i,"einengung: Mitte in mm und oben/unten, z.B. 400 unten");return;}L.narrows.push({x:a,side:/oben/i.test(parts[1]||"")?-1:1});}
+    else if(key==="fussgänger"||key==="fussganger"||key==="fels"||key==="schiff"){const art=key==="fels"?"fels":key==="schiff"?"schiff":"fuss",kv={};let x=null,t0=null;
+      parts.forEach(q=>{const m2=q.match(/^(\w+)=(.*)$/);if(m2)kv[m2[1].toLowerCase()]=m2[2];else if(/^\d+:\d\d$/.test(q))t0=parseTime(q);else if(x==null&&isFinite(+q))x=+q;});
+      if(t0==null||(art!=="schiff"&&!(x>=0))){err(i,art==="schiff"?"schiff: 7:34 [alle=10]":`${key}: Ort in mm und Zeit, z.B. ${key}: 450 7:32${art==="fuss"?" [schritte=5] [pause=5]":" [alle=12] [von=oben]"}`);return;}
+      L.dyn.push(art==="fuss"?{art,x,t0,n:Math.max(2,+kv.schritte||5),p:Math.max(1,+kv.pause||5)}:art==="fels"?{art,x,t0,every:Math.max(5,+kv.alle||12),up:/unten/i.test(kv.von||"")}:{art,t0,every:Math.max(5,+kv.alle||10)});}
     else if(key==="tunnel"){const a=parseFloat(parts[0]),b=parseFloat(parts[1]);if(!(b>a)){err(i,"tunnel: von bis in mm");return;}L.tunnels.push({x0:a,x1:b});}
     else if(key==="sichtwand"){const a=parseFloat(parts[0]);if(!(a>0)){err(i,"sichtwand: Stelle in mm");return;}L.wall={x:a};}
     else if(key==="sperrung"){const a=parseFloat(parts[0]),b=parseFloat(parts[1]),f=parseTime(parts[2]||""),open=/^(-|–|offen)$/i.test(parts[3]||""),t2=open?null:parseTime(parts[3]||"");
@@ -116,13 +120,20 @@ const topE=(L,x)=>-half(L,x)-bay(L,x,-1)-busW(L,x,-1)-INSEL/2*islandF(L,x)+narro
 function span(v,x){return v.dir>0?[x-v.L,x]:[x,x+v.L];}
 /* Jedes Fahrzeug hält sich selbst rechts. Gibt y und ob es passt. */
 /* ov: 0 rechte Spur, 1 linke Spur (überholen). Bei einer Verkehrsinsel bleibt jede Spur auf ihrer Seite. */
-function placeY(L,v,x,ov){const[a,b]=span(v,x);let mt=-1e9,mb=1e9,mtN=-1e9,mbN=1e9,isl=0;ov=ov||0;
+/* Lange Fahrzeuge: das Hinterteil folgt der Spur (Gelenkbus 2 Teile, Tram 5 Teile, sonst ganz) und darf Insel und Randstein ein wenig überfahren. */
+const PARTS={gelenkbus:2,tram:5},OVERRUN=4;
+function placeY(L,v,x,ov){const[a,b]=span(v,x);let mt=-1e9,mb=1e9,mtN=-1e9,mbN=1e9,isl=0;ov=ov||0;const T=[],B=[];
   for(let s=a;;s+=3){if(s>b)s=b;const cx=Math.max(0,Math.min(L.length,s)),te=topE(L,cx),be=botE(L,cx);mt=Math.max(mt,te);mb=Math.min(mb,be);mtN=Math.max(mtN,te+busW(L,cx,-1));mbN=Math.min(mbN,be-busW(L,cx,1));
-    const f=islandF(L,cx);if(f>0){isl=1;if(v.dir>0){mt=Math.max(mt,INSEL/2*f);mtN=Math.max(mtN,INSEL/2*f);}else{mb=Math.min(mb,-INSEL/2*f);mbN=Math.min(mbN,-INSEL/2*f);}}if(s===b)break;}
+    let t2=te,b2=be;const f=islandF(L,cx);if(f>0){isl=1;if(v.dir>0){mt=Math.max(mt,INSEL/2*f);mtN=Math.max(mtN,INSEL/2*f);t2=Math.max(t2,INSEL/2*f);}else{mb=Math.min(mb,-INSEL/2*f);mbN=Math.min(mbN,-INSEL/2*f);b2=Math.min(b2,-INSEL/2*f);}}
+    T.push(t2);B.push(b2);if(s===b)break;}
+  const longV=v.L>=90&&v.W>=27;let fits=mb-mt>=v.W-0.01;
+  if(!fits&&longV){const n=Math.max(1,Math.round(v.L/(PARTS[v.key]||1)/3)),tol=v.W-OVERRUN;fits=true;
+    for(let i=0;i+n<=T.length&&fits;i++){let t=-1e9,bb=1e9;for(let j=i;j<Math.min(T.length,i+n+1);j++){t=Math.max(t,T[j]);bb=Math.min(bb,B[j]);}if(bb-t<tol)fits=false;}
+    if(T.length<=n){fits=mb-mt>=tol;}}
   if(isl&&ov>0)ov=0;
   const room=mb-mt,roomN=mbN-mtN;let y;
   if(roomN>=v.W+1){const yr=v.dir>0?mbN-v.W/2-.5:mtN+v.W/2+.5,yl=v.dir>0?mtN+v.W/2+.5:mbN-v.W/2-.5,yb=v.dir>0?mb-v.W/2-.5:mt+v.W/2+.5;y=ov>=0?yr+(yl-yr)*ov:yr+(yb-yr)*(-ov);}else y=(mb+mt)/2;
-  return{y,ok:room>=v.W-0.01};}
+  return{y,ok:fits};}
 function touch(a,xa,ya,b,xb,yb){const[a0,a1]=span(a,xa),[b0,b1]=span(b,xb);
   return a1+GAP>b0&&b1+GAP>a0&&ya+a.W/2+GAP>yb-b.W/2&&yb+b.W/2+GAP>ya-a.W/2;}
 function newStates(L){return L.vehicles.map(v=>({x:v.x,arrived:false,gone:false,stopIdx:0,ln:0}));}
@@ -157,7 +168,18 @@ function laneCombos(ch){const idx=[];ch.forEach((c,i)=>{if(c)idx.push(i);});if(!
   if(n>96)per=per.map(c=>c.length>3?[c[0],c[Math.floor(c.length/2)],c[c.length-1]]:c);
   let out=[ch.map(()=>null)];idx.forEach((i,k)=>{out=out.flatMap(o=>per[k].map(s=>{const q=o.slice();q[i]=s;return q;}));});return out;}
 function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
-function activeBlocks(L,r,states){const c=L.start+r,m=clearedMask(states);return(L.blocks||[]).filter(b=>b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id)));}
+function activeBlocks(L,r,states){const c=L.start+r,m=clearedMask(states);return(L.blocks||[]).filter(b=>b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id))).concat(dynBlocks(L,c));}
+/* Hindernisse im Takt (jede Minute ein Schritt): Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff unter der Klappbrücke.
+   dynState gibt zum Zeichnen alles zurück, was gerade zu sehen ist (f = 0 oben … 1 unten); dynBlocks nur das, was sperrt. */
+function dynState(L,c){const out=[];(L.dyn||[]).forEach((d,k)=>{if(c<d.t0-(d.art==="schiff"?3:0))return;
+  if(d.art==="fuss"){const n=d.n,C=2*(n+d.p),ph=(c-d.t0)%C,down=ph<n+d.p,q=down?ph:ph-(n+d.p);if(q>=n)return;const idx=down?q:n-1-q,mid=(n-1)/2,isl=(L.islands||[]).some(o=>Math.abs(o.x-d.x)<45);
+    out.push({k,art:"fuss",x:d.x,f:(idx+.5)/n,down,side:isl?(idx<mid-.01?-1:idx>mid+.01?1:null):0});}
+  else if(d.art==="fels"){const ph=(c-d.t0)%d.every;if(ph>3)return;const f=[-.25,.25,.75,1.25][ph],ff=d.up?1-f:f;out.push({k,art:"fels",x:d.x,f:ff,side:ph===1?(d.up?1:-1):ph===2?(d.up?-1:1):null});}
+  else{const ph=((c-d.t0)%d.every+d.every)%d.every,dd=ph>d.every/2?ph-d.every:ph;if(Math.abs(dd)>3)return;(L.sections||[]).forEach(sc=>{if(sc.key!=="brücke")return;
+    out.push({k,art:"schiff",x:(sc.x0+sc.x1)/2,x0:sc.x0,x1:sc.x1,f:.5+dd*.42,side:Math.abs(dd)<=1?0:null,open:Math.abs(dd)<=1});});}});return out;}
+function dynBlocks(L,c){return dynState(L,c).filter(o=>o.side!=null).map(o=>o.art==="schiff"?{x0:o.x0-4,x1:o.x1+4,side:0,art:"brücke",dyn:1}:{x0:o.x-(o.art==="fels"?20:16),x1:o.x+(o.art==="fels"?20:16),side:o.side,art:o.art,dyn:1});}
+/* Was kommt in den nächsten w Minuten? (für die Vorwarnung) */
+function dynSoon(L,c,w){const now=new Set(dynBlocks(L,c).map(b=>b.art+b.x0)),res=[];for(let m=1;m<=w;m++)dynBlocks(L,c+m).forEach(b=>{const key=b.art+b.x0;if(now.has(key)||res.some(r=>r.key===key))return;res.push({key,art:b.art,at:c+m,x0:b.x0,x1:b.x1,side:b.side});});return res;}
 function clearsBlock(L,v,x,b){if(!b.need||v.key!==b.need)return false;const[a,c]=span(v,x);return c>b.x0-FELD&&a<b.x1+FELD;}
 /* Blaulicht: Das Fahrzeug muss mit irgendeinem Teil höchstens ein Feld vor oder hinter der Sperrung stehen (egal auf welcher Spur). */
 function blauZone(b){return[b.x0-FELD,b.x1+FELD];}
@@ -174,8 +196,10 @@ function simulate(L,states,speeds,N=10,r=0,lp=null,lt=null){
   return best;}
 function simulate1(L,states,speeds,N,r,lp,lt){
   const V=L.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,speeds),steps=T*N,x1=posAt(L,states,speeds,1),BL=activeBlocks(L,r,states);
+  /* Wer schon dort steht, wo der Fussgänger, der Fels oder die Klappbrücke gerade hinkommt, darf weiterfahren (sie warten auf ihn) */
+  const X0=posAt(L,states,speeds,0),O0=lanesAt(L,states,speeds,0,lp,lt),EX=BL.map(b=>b.dyn?V.map((v,i)=>act[i]&&hitsBlock(L,v,X0[i],placeY(L,v,X0[i],O0[i]).y,b)):null);
   for(let k=0;k<=steps;k++){const t=k/steps,xs=posAt(L,states,speeds,t),ov=lanesAt(L,states,speeds,t,lp,lt),ys=V.map((v,i)=>placeY(L,v,xs[i],ov[i]));
-    for(const b of BL)for(let i=0;i<V.length;i++)if(act[i]&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1,lt};
+    for(let bi=0;bi<BL.length;bi++){const b=BL[bi];for(let i=0;i<V.length;i++)if(act[i]&&!(EX[bi]&&EX[bi][i])&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1,lt};}
     for(let i=0;i<V.length;i++)if(act[i]&&!ys[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
       if(act[i]&&act[j]&&touch(V[i],xs[i],ys[i].y,V[j],xs[j],ys[j].y))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
@@ -208,7 +232,7 @@ function solve(L,maxR=40,budget=1e6,ovIdx,opt){
 /* Level als Bearbeitungs-Modell und zurück in Text */
 function toModel(L){return{pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
   sections:L.sections.map(s=>({key:s.key,len:s.x1-s.x0})),bays:L.bays.map(b=>({...b})),stops:L.stops.map(s=>({...s})),
-  islands:(L.islands||[]).map(o=>({...o})),buses:(L.buses||[]).map(o=>({...o})),deliveries:(L.deliveries||[]).map(o=>({...o})),narrows:(L.narrows||[]).map(o=>({...o})),tunnels:(L.tunnels||[]).map(o=>({...o})),blocks:(L.blocks||[]).map(o=>({...o})),wall:L.wall?{...L.wall}:null,
+  islands:(L.islands||[]).map(o=>({...o})),buses:(L.buses||[]).map(o=>({...o})),deliveries:(L.deliveries||[]).map(o=>({...o})),narrows:(L.narrows||[]).map(o=>({...o})),tunnels:(L.tunnels||[]).map(o=>({...o})),blocks:(L.blocks||[]).map(o=>({...o})),dyn:(L.dyn||[]).map(o=>({...o})),wall:L.wall?{...L.wall}:null,
   vehicles:L.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from,to:v.to,dir:v.dir,x:v.x,deadline:v.deadline,intent:v.intent}))};}
 function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   if(M.story)o.push(`geschichte: ${M.story}`);if(M.outro)o.push(`ende: ${M.outro}`);if(M.hint)o.push(`hinweis: ${M.hint}`);
@@ -220,6 +244,7 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.islands||[]).forEach(q=>o.push(`insel: ${Math.round(q.x)}`));
   (M.narrows||[]).forEach(q=>o.push(`einengung: ${Math.round(q.x)} ${q.side<0?"oben":"unten"}`));
   (M.tunnels||[]).forEach(q=>o.push(`tunnel: ${Math.round(q.x0)} ${Math.round(q.x1)}`));
+  (M.dyn||[]).forEach(q=>o.push(q.art==="fuss"?`fussgänger: ${Math.round(q.x)} ${fmtTime(q.t0)} schritte=${q.n} pause=${q.p}`:q.art==="fels"?`fels: ${Math.round(q.x)} ${fmtTime(q.t0)} alle=${q.every}${q.up?" von=unten":""}`:`schiff: ${fmtTime(q.t0)} alle=${q.every}`));
   (M.blocks||[]).forEach(q=>o.push(`sperrung: ${Math.round(q.x0)} ${Math.round(q.x1)} ${fmtTime(q.from)} ${q.to==null?"-":fmtTime(q.to)} ${q.side<0?"oben":q.side>0?"unten":"ganz"}${q.art!=="baustelle"?" "+q.art:""}${q.need?" räumt="+q.need:""}`));
   if(M.wall)o.push(`sichtwand: ${Math.round(M.wall.x)}`);
   M.vehicles.forEach(v=>{const name=VT[v.key].n;
@@ -227,4 +252,4 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
-export {blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};
+export {dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};

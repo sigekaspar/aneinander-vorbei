@@ -731,7 +731,43 @@ verkehr: Velo | Kiosk → Bahnhof | 7:32
 verkehr: Auto | Bäckerei → Turnhalle | 7:35
 verkehr: Auto | Spital → Lädeli | 7:40
 verkehr: Töff | Fabrik → Mühle | 7:45
-verkehr: Auto | Kirche → Werkhof | 7:50`];
+verkehr: Auto | Kirche → Werkhof | 7:50`,
+`name: Fluss, Fels und Zebrastreifen
+stufe: mittel
+start: 7:30
+geschichte: Im Tal gibt es eine Klappbrücke über den Fluss, einen Zebrastreifen vor dem Schulhaus und einen Berg, von dem manchmal Steine rollen. Heute ist alles gleichzeitig los.
+ende: Schiff, Fussgänger und Felsbrocken sind vorbei, und alle sind angekommen.
+hinweis: Das Schiff fährt jede Runde eine Kachel. Die Brücke ist offen, wenn es davor, darunter oder dahinter ist. Der Fussgänger macht jede Runde einen Schritt. Der Fels kommt alle 10 Minuten.
+karte: 6 4
+kachel: 0 1 Dorfstrasse WE
+kachel: 1 1 Dorfstrasse WE insel
+kachel: 2 1 Brücke WE
+kachel: 3 1 Dorfstrasse WE
+kachel: 4 1 Dorfstrasse WE
+kachel: 5 1 Dorfstrasse WS
+kachel: 5 2 Quartierstrasse NS
+kachel: 5 3 Quartierstrasse NW
+kachel: 4 3 Quartierstrasse WE
+kachel: 3 3 Quartierstrasse E
+kachel: 2 0 Wasser NS
+kachel: 2 2 Wasser NS
+kachel: 2 3 Wasser NS
+kachel: 4 0 Berg
+kachel: 3 0 Wald
+kachel: 0 3 Wiese
+ort: Bäckerei 0 1 N
+ort: Schulhaus 1 1 S
+ort: Hafen 3 1 S
+ort: Berghof 4 1 S
+ort: Kiosk 5 2 W
+ort: Grosi 3 3 N
+fussgänger: 1 1 7:32 schritte=5 pause=5
+fels: 4 1 7:33 alle=10 von=N
+schiff: 2 0 → 2 3 7:31 pause=4
+fahrzeug: Auto | Mira | Bäckerei → Grosi | 7:51 | Besucht Grosi.
+fahrzeug: Velo | Tim | Grosi → Schulhaus | 7:53 | Hat Schule.
+fahrzeug: Lastwagen | Sara | Kiosk → Bäckerei | 7:43 | Bringt Mehl.
+fahrzeug: Auto | Ben | Hafen → Kiosk | 7:39 | Holt die Zeitung.`];
 const CUSTOM_TEMPLATE=`name: Meine Welt
 start: 7:30
 karte: 6 4`;
