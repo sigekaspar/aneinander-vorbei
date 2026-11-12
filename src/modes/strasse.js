@@ -7,6 +7,7 @@ import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
 import { meine } from "../meine.js";
+import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
 
 const FELD = E.FELD, BAYD = 30;
@@ -27,8 +28,8 @@ export function start(root, OPTS) {
   let lvl = 0, L, S, plan, planLn, round, history, finished, anim, fx = [], arrivedAt, zoom = 1.4, VB, warned = false, drag = null;
   let gGhost, gBlk, gVeh, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
   const say = (t, k, b) => { NET.setMsg(t, k); uiSay(t, k, b); };
-  let customs = [CUSTOM_TEMPLATE]; try { const s = JSON.parse(localStorage.getItem("av-custom-1") || "null"); if (Array.isArray(s) && s.length) customs = s; } catch (e) {}
-  const saveCustoms = () => { try { localStorage.setItem("av-custom-1", JSON.stringify(customs)); } catch (e) {} };
+  let SAM = null, customs = []; try { const s = JSON.parse(localStorage.getItem("av-custom-1") || "null"); if (Array.isArray(s)) customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim()); } catch (e) {}
+  const saveCustoms = () => { try { localStorage.setItem("av-custom-1", JSON.stringify(customs)); } catch (e) {} if (SAM) SAM.changed(); };
   const NB = LEVELS.length, getText = i => i < NB ? LEVELS[i] : customs[i - NB], setText = (i, t) => { if (i >= NB) { customs[i - NB] = t; saveCustoms(); if (BAU) BAU.onSetText(i, t); } }, isCustom = i => i >= NB;
   let M = null, undoS = [], redoS = [], lastText = "";
   const pvar = i => ["--p1", "--p2", "--p3", "--p4"][i % 4];
@@ -471,11 +472,12 @@ $("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Mein Level","Mein Leve
 const copyCur=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
 $("copyLvl").onclick=copyCur;$("copyLvl2").onclick=copyCur;
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Level löschen";},3500);return;}
-  b.dataset.sure="";b.textContent="Level löschen";customs.splice(lvl-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();nav();load(Math.min(lvl,NB+customs.length-1));};
-MEINE=meine({kind:"strasse",customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Level"])[1]})),load:i=>load(i),
+  b.dataset.sure="";b.textContent="Level löschen";customs.splice(lvl-NB,1);saveCustoms();nav();load(Math.min(lvl,NB+customs.length-1));};
+SAM=sammlung({kind:"strasse",template:CUSTOM_TEMPLATE,customs:()=>customs,add:t=>{customs.push(t);saveCustoms();nav();return customs.length-1;},load:k=>load(NB+k),changed:()=>{if(MEINE)MEINE.render();}});
+MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Level"])[1]})),load:i=>load(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();nav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
-  del:i=>{customs.splice(i-NB,1);if(!customs.length)customs.push(CUSTOM_TEMPLATE);saveCustoms();nav();if(lvl>=i)load(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
-  add:()=>$("newLvl").click(),snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
+  del:i=>{customs.splice(i-NB,1);saveCustoms();nav();if(lvl>=i)load(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
+  add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
 
   /* ---------- Cockpit-Anschluss ---------- */
   CK = createCockpit({

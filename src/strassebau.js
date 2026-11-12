@@ -40,9 +40,9 @@ export function attachStrasseBau(B, OPTS) {
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
-  function setOn(v) {
-    if (v && !B.isCustom(B.lvl())) { const from = B.lvl(); B.newEmpty(); step = 1; store.set("baus-step", "1");
-      B.say("Du beginnst mit einer leeren Strasse. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.", "good", [["Lieber das gezeigte Level als Vorlage kopieren", () => { B.load(from); B.copy(); B.say("Du baust an einer Kopie. Das eingebaute Level bleibt, wie es ist.", "good"); }]]); }
+  function setOn(v, keep) {
+    if (v && !on && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); step = 1; store.set("baus-step", "1");
+      B.say("Du beginnst mit einer leeren Strasse. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.", "good"); }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; if (on) bar.draw(); else closePop(); overlay(); }
 
   /* ---------- Geometrie ---------- */
@@ -191,7 +191,7 @@ export function attachStrasseBau(B, OPTS) {
   return {
     afterMap() { overlay(); },
     onSetText(i, t) { if (NET && i === B.lvl()) NET.changed(t); },
-    toggle() { setOn(!on); }, isOn: () => on,
-    start() { if (NET) NET.start(() => setOn(true)); }
+    toggle() { setOn(!on); }, edit() { setOn(true, true); }, isOn: () => on,
+    start() { if (NET) NET.start(() => setOn(true, true)); }
   };
 }

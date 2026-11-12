@@ -40,6 +40,27 @@ def start_server():
     time.sleep(1.0); return pr, f"http://localhost:{port}", d
 
 # ---------- Hilfen ----------
+CLOUD = []  # nachgebaute Online-Sammlung (Supabase) für die Tests
+def fake_cloud(target):
+    import urllib.parse as up
+    def h(route):
+        rq = route.request; u = up.urlparse(rq.url); q = dict(up.parse_qsl(u.query)); key = rq.headers.get("x-schluessel", "")
+        ident = q.get("id", "").replace("eq.", "")
+        if rq.method == "GET":
+            rows = [r for r in CLOUD if (not ident or r["id"] == ident) and ("art" not in q or r["art"] == q["art"][3:])]
+            cols = q.get("select", "*").split(","); out = [{k: r.get(k) for k in cols} if cols != ["*"] else r for r in rows]
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(out))
+        if rq.method == "POST":
+            d = json.loads(rq.post_data or "{}"); d["key"] = key; d["geaendert"] = time.strftime("%Y-%m-%dT%H:%M:%SZ"); CLOUD.insert(0, d); return route.fulfill(status=201, body="")
+        if rq.method == "PATCH":
+            r = next((r for r in CLOUD if r["id"] == ident and r["key"] == key), None)
+            if r: r.update(json.loads(rq.post_data or "{}"))
+            return route.fulfill(status=204, body="")
+        if rq.method == "DELETE":
+            CLOUD[:] = [r for r in CLOUD if not (r["id"] == ident and r["key"] == key)]; return route.fulfill(status=204, body="")
+        return route.fulfill(status=405, body="")
+    target.route("**/*supabase.co/**", h); return target
+
 def errs_of(pg):
     E = []; pg.on("pageerror", lambda e: E.append(str(e))); pg.on("console", lambda m: m.type == "error" and E.append(m.text)); return E
 def overflow(pg):
@@ -186,7 +207,8 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Strasse", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "fahrzeug"), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-strasse.png"))
-    pg.click("text=als Vorlage kopieren"); pg.wait_for_timeout(300); check(dev, A, "Vorlage kopieren", len(lines(pg, "fahrzeug")) > 0)
+    check(dev, A, "kein Angebot «Vorlage kopieren» mehr", not pg.is_visible("text=als Vorlage kopieren"))
+    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "auto"); svg_tap(pg, 820, 14, touch)
     stufe(pg, 2, touch)
     L = pg.evaluate("(()=>{const s=document.getElementById('map').viewBox.baseVal;return [s.x,s.w=s.width]})()")
     tap_el(pg, '#mapbau [data-b="ausweich"]', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
@@ -222,12 +244,11 @@ def t_editor_strasse(dev, pg, base, touch):
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    pg.select_option("#lvsel", pg.eval_on_selector("#lvsel", "e=>[...e.options].find(o=>o.textContent.includes('Die Kreuzung')).value")); pg.wait_for_timeout(800)  # 5 × 5 Kacheln
     tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Welt", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "kachel: "), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-welt.png"))
-    pg.click("text=als Vorlage kopieren"); pg.wait_for_timeout(300); check(dev, A, "Vorlage kopieren", len(lines(pg, "kachel: ")) > 5)
+    check(dev, A, "kein Angebot «Vorlage kopieren» mehr", not pg.is_visible("text=als Vorlage kopieren"))
     T = 150; cdp = pg.context.new_cdp_session(pg)
     tap_el(pg, '#mapbau [data-b="road"]', touch)
     svg_client(pg, 2.5 * T, 3.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 3.5 * T) for k in range(1, 5)]
@@ -250,11 +271,11 @@ def t_editor_welt(dev, pg, base, touch):
 
 def t_net(b, base, mode):
     dev = "Mehrspiel"; A = {"strasse": "Mehrspiel Strasse", "welt": "Mehrspiel Kachelwelt"}[mode]
-    h = b.new_page(viewport={"width": 1280, "height": 900}); He = errs_of(h); h.goto(f"{base}/{mode}/leitung"); h.wait_for_timeout(1500)
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/{mode}/leitung"); h.wait_for_timeout(1500)
     check(dev, A, "Spielleitung: QR-Code und Geräteliste", h.is_visible("#netqr svg") and h.is_visible("#netassign"))
     players = []
     for n, ctx in [("Lea", dict(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)), ("Tim", dict(viewport={"width": 820, "height": 1180}, has_touch=True, is_mobile=True))]:
-        c = b.new_context(**ctx); pg = c.new_page(); errs = errs_of(pg); pg.goto(f"{base}/{mode}"); pg.wait_for_timeout(800)
+        c = fake_cloud(b.new_context(**ctx)); pg = c.new_page(); errs = errs_of(pg); pg.goto(f"{base}/{mode}"); pg.wait_for_timeout(800)
         pg.fill("#joinname", n); pg.press("#joinname", "Enter"); pg.wait_for_timeout(1000); players.append((pg, errs))
     h.wait_for_timeout(500); check(dev, A, "zwei Geräte verbunden", h.eval_on_selector_all("#netdevs .chip, #netdevs span", "e=>e.length") >= 2, h.text_content("#netdevs"))
     h.click("#netrandom"); h.wait_for_timeout(600); h.click("#netstart"); h.wait_for_timeout(800)
@@ -282,14 +303,14 @@ def t_net(b, base, mode):
 def t_bau_group(b, base, mode):
     dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt"}[mode]
     path = "/bauen-strasse" if mode == "strasse" else "/bauen"
-    h = b.new_page(viewport={"width": 1280, "height": 900}); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500)
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500)
     if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
         v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
         if v is not None: h.select_option("#lvsel", v); h.wait_for_timeout(1000)
     check(dev, A, "Spielleitung: QR-Code, Aufteilung, Bauleiste", h.is_visible("#bauqr svg") and h.is_visible("#bausplit") and h.is_visible("#mapbau"))
     ms = []
     for n in ["Rot", "Blau"]:
-        c = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); pg = c.new_page(); errs = errs_of(pg)
+        c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); errs = errs_of(pg)
         pg.goto(base + path); pg.wait_for_timeout(800); pg.fill("#bauname", n); pg.press("#bauname", "Enter"); pg.wait_for_timeout(1200); ms.append((pg, errs))
     h.select_option("#bausplit", "2"); h.wait_for_timeout(1200)
     whos = [p.text_content("#bauwho") for p, _ in ms]; check(dev, A, "2 Teile: jedes Gerät hat einen Teil", "Teil A" in whos[0] and "Teil B" in whos[1], whos)
@@ -357,6 +378,21 @@ def t_lock():
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)
 
+def t_sammlung(dev, pg, base, touch):
+    A = "Alle Karten (online)"; E = errs_of(pg)
+    for mode in ["strasse", "welt"]:
+        mine = [r for r in CLOUD if r.get("art") == mode]
+        check(dev, A, f"{mode}: eigene Karte wurde hochgeladen", len(mine) >= 1, len(CLOUD))
+        if not mine: continue
+        pg.goto(f"{base}/{mode}/allein"); pg.wait_for_timeout(1200); tap_el(pg, "#meineBtn", touch); pg.wait_for_timeout(500)
+        rows = pg.eval_on_selector_all("#meine [data-id] .mn", "e=>e.map(x=>x.textContent)")
+        check(dev, A, f"{mode}: «📁 Meine» zeigt die Karten von allen", any(mine[0]["name"] in r for r in rows), rows[:4])
+        li = layout_issues(pg, touch); check(dev, A, f"{mode}: Liste passt aufs Gerät", not li, li[:6])
+        n = len(pg.eval_on_selector_all("#lvsel option", "e=>e"))
+        tap_el(pg, f'#meine [data-id="{mine[0]["id"]}"] [data-m="aplay"]', touch); pg.wait_for_timeout(900)
+        check(dev, A, f"{mode}: «▶ Spielen» lädt die Karte", mine[0]["name"] in pg.text_content("#lvname") and len(pg.eval_on_selector_all("#lvsel option", "e=>e")) == n + 1, pg.text_content("#lvname"))
+    check(dev, A, "keine Fehler im Browser", not E, E[:3])
+
 def main():
     make_drawing(); pr, base, d = start_server(); t0 = time.time()
     try:
@@ -366,8 +402,8 @@ def main():
             for dev, opts in DEVICES:
                 if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
-                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ())]:
-                    c = b.new_context(accept_downloads=True, **opts); pg = c.new_page()
+                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_sammlung, ())]:
+                    c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])
                     c.close()
