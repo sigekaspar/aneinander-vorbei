@@ -69,3 +69,6 @@ table.proto td{border-bottom:.25mm solid #bbb;border-right:.25mm dotted #bbb}
 .card .cb,.card .cp{margin:0;font-size:7pt}
 .card .cp{background:#fff6cf;padding:1mm 1.5mm;border-radius:1mm}
 .card .cf{margin:auto 0 0;font-size:6.2pt;color:#666}
+
+.vrow{display:flex;gap:2mm;padding:13mm 10mm;align-items:flex-start;justify-content:flex-start}
+.vrow svg{flex:none;display:block}

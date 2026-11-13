@@ -12,7 +12,7 @@ export const options = { verkehr: store.get("verkehr", "1") === "1" };
 function startPage() {
   document.title = "Aneinander vorbei";
   const go = (k) => `#${k}`;
-  const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"]];
+  const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"], ["6 Strassenvarianten.pdf", "Strassenvarianten"]];
   root.innerHTML = `
   <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Alle Pläne gemeinsam durchbringen.</span></header>
   <div class="doors">

@@ -31,6 +31,14 @@ with sync_playwright() as pw:
     v = pg.evaluate("[...document.querySelectorAll('#lvsel option')].find(o=>o.textContent.includes('Kachel-Sortiment')).value"); pg.select_option("#lvsel", v); pg.wait_for_timeout(1200)
     out["sortiment"] = {"name": "Kachel-Sortiment", "svg": prefix(pg.evaluate(CLEAN), "k")}
     pg.evaluate("localStorage.removeItem('av4-custom')"); print("sortiment", len(out["sortiment"]["svg"]))
+    # Strassenvarianten: eigene Levels aus druck/varianten-liste.js
+    vr = json.loads(subprocess.run(["node", "-e", 'import("./druck/varianten-liste.js").then(S=>process.stdout.write(JSON.stringify(S.VARIANTEN)))'], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    pg.goto(GAME + "#strasse"); pg.wait_for_timeout(800); pg.evaluate("t=>localStorage.setItem('av-custom-1',JSON.stringify(t))", [t for _, t in vr]); pg.reload(); pg.wait_for_timeout(1200)
+    out["varianten"] = []
+    for k, (n, t) in enumerate(vr):
+        v = pg.evaluate("n=>[...document.querySelectorAll('#lvsel option')].find(o=>o.textContent.trim().endsWith(n)).value", t.split("\n")[0][6:]); pg.select_option("#lvsel", v); pg.wait_for_timeout(500)
+        out["varianten"].append({"name": n, "text": t, "svg": prefix(pg.evaluate(CLEAN), f"v{k}")})
+    pg.evaluate("localStorage.removeItem('av-custom-1')"); print("varianten", len(out["varianten"]))
     pg.goto(GAME + "#auftrag"); pg.wait_for_timeout(1500)
     out["auftrag"] = {"name": "Aufträge", "svg": prefix(pg.evaluate(CLEAN), "a")}
     b.close()
