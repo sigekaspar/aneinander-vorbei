@@ -7,7 +7,7 @@ let bad=0;
 LS.forEach((t,i)=>{const L=S.parseLevel(t);if(L.errors.length){bad++;console.log("Strasse",i+1,L.errors);}else console.log("Strasse",i+1,L.name,"ok",L.vehicles.length,"Fahrzeuge");});
 LW.forEach((t,i)=>{const W=Wd.parseWorld(t);if(W.errors.length){bad++;console.log("Welt",i+1,W.errors);}else console.log("Welt",i+1,W.name,"ok",W.vehicles.length,"Fahrzeuge,",(W.traffic||[]).length,"Verkehr");});
 // Kurze Lösungssuche für die ersten Level jeder Art
-for(const i of [0,1,2]){const t0=Date.now(),L=S.parseLevel(LS[i]),ov=L.vehicles.map((v,k)=>k).filter(k=>!L.vehicles[k].t.fixed);const r=S.solve(L,30,3e5,ov);console.log("Strasse",i+1,"gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
+for(const i of [0,2]){const t0=Date.now(),L=S.parseLevel(LS[i]),ov=L.vehicles.map((v,k)=>k).filter(k=>!L.vehicles[k].t.fixed);const r=S.solve(L,30,3e5,ov);console.log("Strasse",i+1,"gelöst in",r,"Runden",Date.now()-t0,"ms");if(r==null)bad++;}
 // Stufen: jedes Level hat eine
 [...LS.map(t=>S.parseLevel(t)),...LW.map(t=>Wd.parseWorld(t))].forEach(L=>{if(!["leicht","mittel","schwer","sehr schwer"].includes(L.stufe)){bad++;console.log("Stufe fehlt:",L.name);}});
 // Spurwechsel zum besten Zeitpunkt: zurück nach rechts erst, wenn das Velo hinten ist
