@@ -105,8 +105,8 @@ export function miniVehicle(key, Lmm, Wmm, col, line) {
 export function playerCard(box, i, v, col, extraBtns) {
   const c = h("div", { class: "card", id: "card" + i }); c.style.setProperty("--pc", col);
   c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span></div>
-    <p class="intent">${esc(v.intent || `Will von ${v.from} nach ${v.to}.`)}</p>
-    <p class="route"><span>${esc(v.from)} → ${esc(v.to)}</span><span class="due" id="due${i}"></span></p>
+    <p class="intent">${esc(v.intent || (v.from && v.to ? `Will von ${v.from} nach ${v.to}.` : ""))}</p>
+    <p class="route"><span>${esc(rtext(v))}</span><span class="due" id="due${i}"></span></p>
     <div class="speed"><button class="pm" id="minus${i}" type="button" aria-label="langsamer">−</button>
       <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
       <button class="pm" id="plus${i}" type="button" aria-label="schneller">+</button></div>
@@ -124,3 +124,4 @@ export const honk = () => tone([[392, 0, 0], [494, 0, 0], [392, 0, .28], [494, 0
 export const ding = () => tone([[880, 0, 0], [1320, 0, .12]], "sine", .35, .12);
 export const brum = () => tone([[90, 140, 0]], "sawtooth", .35, .025);
 export const pcol = (i) => PCOL[i % PCOL.length];
+export const rtext = v => v.from && v.to ? `${v.from} → ${v.to}` : v.from ? `ab ${v.from}` : v.to ? `nach ${v.to}` : "fährt durch";

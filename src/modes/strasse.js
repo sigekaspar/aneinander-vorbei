@@ -70,15 +70,14 @@ export function start(root, OPTS) {
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
     nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
-    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(L.hint || "Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); if (MEINE && !keep) MEINE.offer(); return true;
+    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say("Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); if (MEINE && !keep) MEINE.offer(); return true;
   }
 
   /* ---------- Karte (einmal pro Level) ---------- */
   function buildMap() {
     svg.innerHTML = ""; pen(svg); CK_PL.length = 0; CK_TR.length = 0;
     let mt = 0, mb = 0; for (let x = 0; x <= L.length; x += 5) { mt = Math.min(mt, E.topE(L, x)); mb = Math.max(mb, E.botE(L, x)); }
-    const TG = mt - 46, BG = mb + 96;
-    VB = { x: -14, y: TG - 92, w: L.length + 28, h: (BG + 30) - (TG - 92) };
+    VB = { x: -14, y: mt - 104, w: L.length + 28, h: (mb + 108) - (mt - 104) };
     svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
     el("rect", { x: VB.x, y: VB.y, width: VB.w, height: VB.h, fill: "#fff" }, svg);
     const map = el("g", {}, svg);
@@ -124,17 +123,27 @@ export function start(root, OPTS) {
       const tag = el("polygon", { points: [[x, y - 9], [x + w, y - 9], [x + w + 8, y], [x + w, y + 9], [x, y + 9]].map(p => p.join(",")).join(" "), fill: "#fff", stroke: INK, "stroke-width": 1, class: "road" }, map);
       tag.addEventListener("click", () => say(STREET_INFO[s.key])); line(map, x + 6, y + 9, x + 6, y + 16, { sw: .8 }); txt(map, x + 5, y + 4, name, { size: 11, anchor: "start" });
       speedSign(map, s.x0 + 20, E.botE(L, s.x0 + 20) + 16, s.v); if (s.x1 - s.x0 > 150) speedSign(map, s.x1 - 20, E.topE(L, s.x1 - 20) - 16, s.v); });
-    // Orte und Zielfahnen
-    const slots = { bl: 0, br: 0, tl: 0, tr: 0 }, used = [], seen = {};
-    const putPlace = (corner, label, col) => { if (seen[corner + label]) return; seen[corner + label] = 1; const n = slots[corner]++, left = corner[1] === "l", bottom = corner[0] === "b";
-      const x = left ? n * 112 : L.length - 100 - n * 112, y = (bottom ? BG : TG) - 60; used.push([x - 8, x + 108, bottom]);
-      ckPlace(map, kindOf(label), x, y, bottom); const ly = bottom ? BG + 12 : y - 12; txt(map, x + 50, ly, label, { size: 12 });
-      line(map, x + 50 - label.length * 2.8, ly + 3, x + 50 + label.length * 2.8, ly + 3, { stroke: col, sw: 2 }); };
-    L.vehicles.forEach(v => { const c = pcol(v.pi); if (v.dir > 0) { putPlace("bl", v.from, c); putPlace("br", v.to, c); } else { putPlace("tr", v.from, c); putPlace("tl", v.to, c); }
+    // Orte und Zielfahnen: Orte stehen direkt am Strassenrand, beim Start und gleich nach dem Ziel des Fahrzeugs
+    const occ = { true: [], false: [] }, free = (bt, x0, x1) => x0 > -12 && x1 < L.length + 12 && !occ[bt].some(([a, b]) => x1 > a && x0 < b) && !L.sections.some(sc => sc.bridge && x1 > sc.x0 - 10 && x0 < sc.x1 + 10);
+    L.sections.forEach(sc => { const w = sc.n.length * 5.4 + 12; occ.false.push([sc.x0 + 4, sc.x0 + 26 + w]); occ.true.push([sc.x0 + 6, sc.x0 + 34]); if (sc.x1 - sc.x0 > 150) occ.false.push([sc.x1 - 34, sc.x1 - 6]); });
+    L.stops.concat(L.deliveries || []).forEach(o => { const cx = (o.x0 + o.x1) / 2; occ.true.push([cx - 28, cx + 28]); occ.false.push([cx - 28, cx + 28]); });
+    const edgeY = (bt, x0, x1) => { let e = bt ? -1e9 : 1e9; for (let x = Math.max(0, x0); x <= Math.min(L.length, x1); x += 5) e = bt ? Math.max(e, E.botE(L, x)) : Math.min(e, E.topE(L, x)); return e === 1e9 || e === -1e9 ? (bt ? 40 : -40) : e; };
+    const house = (bt, want, kind, label, col) => { for (let d = 0; d <= 600; d += 10) for (const sg of d ? [1, -1] : [1]) { const x = want + sg * d; if (!free(bt, x - 4, x + 104)) continue;
+        const e = edgeY(bt, x, x + 100), y = bt ? e + 10 : e - 70; occ[bt].push([x - 4, x + 104]); ckPlace(map, kind, x, y, bt);
+        if (label) { const ly = bt ? y + 74 : y - 4; txt(map, x + 50, ly, label, { size: 12 }); line(map, x + 50 - label.length * 2.8, ly + 3, x + 50 + label.length * 2.8, ly + 3, { stroke: col, sw: 2 }); }
+        return true; } return false; };
+    const seen = {};
+    L.vehicles.forEach(v => { const c = pcol(v.pi), bt = v.dir > 0;
       const gx = v.goal, y0 = v.dir > 0 ? 0 : E.topE(L, gx), y1 = v.dir > 0 ? E.botE(L, gx) : 0; line(map, gx, y0, gx, y1, { stroke: c, sw: 1.4, dash: "3 2" });
-      const fy = v.dir > 0 ? y1 + 4 : y0 - 16; line(map, gx, fy, gx, fy + 12, { sw: .8 }); el("polygon", { points: `${gx},${fy} ${gx + v.dir * 10},${fy + 3} ${gx},${fy + 6}`, fill: c, stroke: INK, "stroke-width": .6 }, map); });
-    let k = 0; [[TG, false], [BG, true]].forEach(([G, bottom]) => { for (let x = 60; x < L.length - 40; x += 52) { if (used.some(([a, b, bt]) => bt === bottom && x > a && x < b)) continue;
-      if (L.sections.some(s => s.bridge && x > s.x0 - 4 && x < s.x1 + 4)) continue; if (((x * 7 + (bottom ? 3 : 0)) % 5) < 3) ckTree(map, x + ((k * 13) % 17), G - 28 + ((k * 7) % 14), .9, (k++) % 2); } });
+      const fy = v.dir > 0 ? y1 + 4 : y0 - 16; line(map, gx, fy, gx, fy + 12, { sw: .8 }); el("polygon", { points: `${gx},${fy} ${gx + v.dir * 10},${fy + 3} ${gx},${fy + 6}`, fill: c, stroke: INK, "stroke-width": .6 }, map);
+      occ[bt].push([gx - 6, gx + 16]); });
+    L.vehicles.forEach(v => { const c = pcol(v.pi), bt = v.dir > 0;
+      if (v.from && !seen[v.from]) { seen[v.from] = 1; house(bt, v.x - v.dir * v.L / 2 - 50, kindOf(v.from), v.from, c); }
+      if (v.to && !seen[v.to]) { seen[v.to] = 1; house(bt, v.dir > 0 ? v.goal + 12 : v.goal - 112, kindOf(v.to), v.to, c); } });
+    /* Kulisse: Häuser ohne Namen und Bäume am Strassenrand */
+    let k = 0; [false, true].forEach(bt => { for (let x = 10; x < L.length - 60; x += 24) { if (!free(bt, x - 4, x + 104)) continue;
+      if (((x * 13 + (bt ? 7 : 0)) % 9) < 4) { house(bt, x, "haus", "", ""); x += 90; continue; }
+      if (free(bt, x - 4, x + 30)) { const e = edgeY(bt, x, x + 24); ckTree(map, x + 12, bt ? e + 34 + ((k * 7) % 14) : e - 34 - ((k * 7) % 14), .9, (k++) % 2); occ[bt].push([x - 4, x + 30]); x += 20; } } });
     const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
       txt(map, x, ty - 1.5, String(x / 10), { size: x % 150 === 0 ? 8.5 : 7, fill: x % 150 === 0 ? "#444" : "#888", anchor: "middle" }); }
     txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
@@ -191,8 +200,8 @@ export function start(root, OPTS) {
       if (v.deadline != null) { if (st.arrived) { const ok = arrivedAt[i] <= v.deadline; due.textContent = ok ? `✓ um ${fmt(arrivedAt[i])} da` : `um ${fmt(arrivedAt[i])} da, zu spät`; due.className = "due " + (ok ? "ok" : "late"); }
         else { const left = v.deadline - now; due.textContent = left > 0 ? `bis ${fmt(v.deadline)} · noch ${left} Min.` : `bis ${fmt(v.deadline)} · zu spät`; due.className = "due" + (left <= 3 ? " late" : ""); } } else due.textContent = "";
       const sec = E.sectionAt(L, st.x), stop = v.stops[st.stopIdx]; let n;
-      if (st.gone) n = `Angekommen in ${v.to} und weggefahren.`;
-      else if (st.arrived) n = `Angekommen in ${v.to}. Steht noch im Weg: bis zum Ende der Strasse weiterfahren.`;
+      if (st.gone) n = `Angekommen${v.to ? " in " + v.to : ""} und weggefahren.`;
+      else if (st.arrived) n = `Angekommen${v.to ? " in " + v.to : ""}. Steht noch im Weg: bis zum Ende der Strasse weiterfahren.`;
       else if (plan[i] > 0 && !pathOk(i, plan[i])) n = `So weit geht es nicht: ${v.label} passt dort nicht auf die Strasse.`;
       else if (stop && st.x >= stop.x0 && st.x <= stop.x1) n = stop.deliver ? `Pizza für ${stop.name}: diese Runde mit 0 km/h halten.` : "An der Haltestelle: diese Runde mit 0 km/h halten.";
       else if (stop) n = stop.deliver ? `Nächste Lieferung: ${stop.name}. Dort eine Runde halten.` : `Fährt zur Haltestelle ${stop.line} und hält dort.`;
@@ -282,7 +291,11 @@ export function start(root, OPTS) {
     return (dy ? dy + " " : "") + list.map(b => `⚠ Achtung: In ${b.from - c} ${b.from - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(b.from)}) kommt ${b.art === "baustelle" ? "eine Baustelle" : b.art === "brand" ? "ein Brand" : "ein Unfall"} auf der ${b.side > 0 ? "unteren" : b.side < 0 ? "oberen" : "ganzen"} Strasse bei Feld ${Math.round(b.x0 / FELD) + 1}–${Math.round(b.x1 / FELD)}. Plant schon jetzt!`).join(" "); }
   function drawDyn() { const c = L.start + round;
     (L.dyn || []).forEach(d => { if (d.art === "fuss") { const t = E.topE(L, d.x), bt = E.botE(L, d.x); zebra(gBlk, d.x - 16, t + 1, d.x + 16, bt - 1, false); } });
-    E.dynSoon(L, c, 3).forEach(d => { const xm = (d.x0 + d.x1) / 2, t = E.topE(L, xm); warnMark(gBlk, xm, t - 14, `${E.fmtTime(d.at)} · noch ${d.at - c} Min.`); });
+    E.dynSoon(L, c, 3).forEach(d => { const xm = (d.x0 + d.x1) / 2, t = E.topE(L, xm);
+      /* Klappbrücke: rot, wenn ein Fahrzeug, das jetzt auffährt oder schon darauf ist, bis zum Aufgehen nicht mehr herunterkommt */
+      const late = d.art === "brücke" && L.vehicles.some((v, i) => { if (S[i].gone || S[i].arrived) return false; const [a, b] = E.span(v, S[i].x), reach = v.t.max * FELD, n = d.at - c;
+        const near = v.dir > 0 ? b + reach > d.x0 && a < d.x1 : a - reach < d.x1 && b > d.x0, need = v.dir > 0 ? d.x1 - a : b - d.x0; return near && need > reach * n; });
+      warnMark(gBlk, xm, t - 14, late ? `${E.fmtTime(d.at)} · nicht mehr auffahren!` : `${E.fmtTime(d.at)} · noch ${d.at - c} Min.`, late); });
     E.dynState(L, c).forEach(o => { const t = E.topE(L, o.x), bt = E.botE(L, o.x), y = t + (bt - t) * o.f;
       if (o.art === "fuss") person(gBlk, o.x, y, o.down ? 0 : 180);
       else if (o.art === "fels") rock(gBlk, o.x, y, 0, (L.dyn[o.k] || {}).up ? -1 : 1);
@@ -313,7 +326,7 @@ export function start(root, OPTS) {
   function failed(res, now, sp, lp) { const ids = res.fail.ids, V = L.vehicles, fp = E.posAt(L, S, sp, res.t), fo = E.lanesAt(L, S, sp, res.t, lp, res.lt);
     const pos = ids.map(i => { const v = V[i]; return { x: fp[i] - v.dir * v.L / 2, y: E.placeY(L, v, fp[i], fo[i]).y }; });
     fx.push({ type: "hup", x: pos.reduce((a, p) => a + p.x, 0) / pos.length, y: pos.reduce((a, p) => a + p.y, 0) / pos.length - 20, t0: now, life: 1300 }, { type: "shake", ids, t0: now, life: 700 }); honk();
-    const bk = res.fail.block, t = res.fail.type === "block" ? `${V[ids[0]].person}: Hier ist gesperrt (${E.ARTN[bk.art]}). Warten oder auf der anderen Spur vorbei.` : res.fail.type === "road" ? `${V[ids[0]].person}: ${V[ids[0]].label} ist zu breit für diese Stelle.` : `Ups! Bei Schritt ${res.fail.tick} kommen ${V[ids[0]].label} (${V[ids[0]].person}) und ${V[ids[1]].label} (${V[ids[1]].person}) nicht aneinander vorbei.`;
+    const bk = res.fail.block, t = res.fail.type === "brücke" ? `Ups! Die Klappbrücke geht auf, und ${V[ids[0]].person} (${V[ids[0]].label}) steht noch darauf. Vor der Brücke auf die Uhr schauen.` : res.fail.type === "block" && bk.art === "brücke" ? `${V[ids[0]].person}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!` : res.fail.type === "block" ? `${V[ids[0]].person}: Hier ist gesperrt (${E.ARTN[bk.art]}). Warten oder auf der anderen Spur vorbei.` : res.fail.type === "road" ? `${V[ids[0]].person}: ${V[ids[0]].label} ist zu breit für diese Stelle.` : `Ups! Bei Schritt ${res.fail.tick} kommen ${V[ids[0]].label} (${V[ids[0]].person}) und ${V[ids[1]].label} (${V[ids[1]].person}) nicht aneinander vorbei.`;
     say(t + " Wessen Plan kann warten oder ausweichen? Die Runde wird zurückgesetzt.", "bad");
     const back = S.map(s => s.x); setTimeout(() => { anim = { from: fp, to: back, t0: performance.now(), dur: reduce ? 0 : 450, done: () => update() }; update(); }, reduce ? 0 : 1100); update(); }
   function success(sp, res, now, lp) {
@@ -323,7 +336,7 @@ export function start(root, OPTS) {
     S.forEach((s, i) => { const v = L.vehicles[i];
       if (s.stopIdx > before[i].stopIdx) { const st0 = v.stops[before[i].stopIdx]; fx.push({ type: "text", t: st0.deliver ? "Pizza ✓" : "Halt ✓", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 22, c: pcol(v.pi), t0: now, life: 1300 }); msgs.push(st0.deliver ? `${v.person} hat die Pizza bei ${st0.name} abgegeben.` : `${v.person} hat an der Haltestelle gehalten.`); }
       if (s.arrived && !before[i].arrived) { arrivedAt[i] = L.start + round; fx.push({ type: "stars", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y, c: pcol(v.pi), t0: now, life: 1100 }); ding();
-        msgs.push(`${v.person} ist in ${v.to} angekommen${v.deadline != null ? (arrivedAt[i] <= v.deadline ? ", rechtzeitig." : ", aber zu spät.") : "."}`); } });
+        msgs.push(`${v.person} ist ${v.to ? "in " + v.to + " " : ""}angekommen${v.deadline != null ? (arrivedAt[i] <= v.deadline ? ", rechtzeitig." : ", aber zu spät.") : "."}`); } });
     if (S.every(s => s.arrived)) { finished = true; if (MEINE) MEINE.forget(curText); const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
       say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
         (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
@@ -355,7 +368,7 @@ function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;co
   if(now||rebuild)run();else tmr=setTimeout(run,350);}
 const lenOf=()=>M.sections.reduce((a,s)=>a+s.len,0);
 const timeOpts=(sel,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t+=1)if(t%5===0||t===sel)o+=`<option value="${t}"${t===sel?" selected":""}>${E.fmtTime(t)}</option>`;return o;};
-const placeOpts=sel=>{const list=PLACES.includes(sel)?PLACES:[sel,...PLACES];return list.map(p=>`<option${p===sel?" selected":""}>${esc(p)}</option>`).join("");};
+const placeOpts=sel=>{const list=!sel||PLACES.includes(sel)?PLACES:[sel,...PLACES];return `<option value=""${!sel?" selected":""}>– kein Ort –</option>`+list.map(p=>`<option${p===sel?" selected":""}>${esc(p)}</option>`).join("");};
 function bind(id,ev,fn){const e=$(id);if(e)e.addEventListener(ev,fn);}
 function buildBuilder(){
   $("bauBody").hidden=!isCustom(lvl);$("bauLocked").hidden=isCustom(lvl);updUndo();
@@ -364,10 +377,9 @@ function buildBuilder(){
   $("bLevel").innerHTML=`<div class="frow"><label for="bName">Name</label><input id="bName" value="${esc(M.name)}"></div>
     <div class="frow"><label for="bStart">Startzeit</label><select id="bStart">${timeOpts(M.start)}</select></div>
     <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3">${esc(M.story||"")}</textarea></div>
-    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>
-    <div class="frow wide"><label for="bHint">Tipp am Anfang</label><input id="bHint" value="${esc(M.hint||"")}"></div>`;
+    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>`;
   bind("bName","input",e=>{M.name=e.target.value;commit();});bind("bStart","change",e=>{M.start=+e.target.value;commit(false,true);});
-  bind("bStory","input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});bind("bHint","input",e=>{M.hint=e.target.value;commit();});
+  bind("bStory","input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});
   // Strassen
   const pal=$("bStreetPal");pal.innerHTML="";
   Object.entries(E.STREETS).forEach(([k,t])=>{const b=h("button",{class:"tile",type:"button"});

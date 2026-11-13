@@ -117,7 +117,7 @@ function levelKarte(c, L, i, svgText, profi) {
   const k = add(c, `<div class="card"><div class="ch"><b>${i + 1}</b><span>${esc(L.name)}</span><i>${esc(L.stufe || "")}</i></div></div>`);
   add(k, `<p class="cs">${esc(L.story || "")}</p>`);
   mapBox(k, svgText, 50);
-  const rows = L.vehicles.map(v => `<tr><td><span class="dot" style="background:${PC[v.pi % PC.length]}"></span>${esc(v.person)}</td><td>${esc(v.label || v.t.n)}</td><td>${esc(v.from)} → ${esc(v.to)}</td><td>F ${F(v.x)} ${v.dir > 0 ? "→" : "←"}</td><td><b>${v.deadline != null ? fmt(v.deadline) : "–"}</b></td></tr>`).join("");
+  const rows = L.vehicles.map(v => `<tr><td><span class="dot" style="background:${PC[v.pi % PC.length]}"></span>${esc(v.person)}</td><td>${esc(v.label || v.t.n)}</td><td>${esc(E.routeText(v))}</td><td>F ${F(v.x)} ${v.dir > 0 ? "→" : "←"}</td><td><b>${v.deadline != null ? fmt(v.deadline) : "–"}</b></td></tr>`).join("");
   add(k, `<table class="ct"><thead><tr><th>Wer</th><th>Fahrzeug</th><th>will wohin</th><th>Start</th><th>bis</th></tr></thead><tbody>${rows}</tbody></table>`);
   const bau = [L.sections.map(s => `${s.n} ${H(s.x1 - s.x0)}`).join(" + ") + " H"];
   L.bays.forEach(o => bau.push(`Ausweichstelle ${SEITE(o.side)} H ${H(o.x0)}–${H(o.x1)}`));
@@ -131,13 +131,13 @@ function levelKarte(c, L, i, svgText, profi) {
   (L.blocks || []).forEach(o => bau.push(`${E.ARTN[o.art] || o.art} ${SEITE(o.side)} H ${H(o.x0)}–${H(o.x1)} ab ${fmt(o.from)} ${o.to == null ? "bis " + (VT[o.need] ? VT[o.need].n : "Blaulicht") + " da" : "bis " + fmt(o.to)}`));
   (L.dyn || []).forEach(o => bau.push(o.art === "fuss" ? `Zebrastreifen H ${H(o.x)}, ab ${fmt(o.t0)}, ${o.n} Schritte, Pause ${o.p}` : o.art === "fels" ? `Felsbrocken H ${H(o.x)}, ab ${fmt(o.t0)}, alle ${o.every} Min.` : `Schiff ab ${fmt(o.t0)}, alle ${o.every} Min.`));
   add(k, `<p class="cb"><b>Zeichnen:</b> ${bau.join(" · ")}</p>`);
-  add(k, `<p class="cp"><b>Tipp:</b> ${esc(L.hint || "Besprecht zuerst eure Pläne.")}${profi ? ` <b>Profi:</b> alle da um ${fmt(L.start + profi)}.` : ""}</p>`);
+  if (profi) add(k, `<p class="cp"><b>Profi:</b> alle da um ${fmt(L.start + profi)}.</p>`);
   add(k, `<p class="cf">Start ${fmt(L.start)} · H = Häuschen (5 mm), F = Feld (3 cm)</p>`);
 }
 function levelBlock(c, L, i, svgText, profi) {
   const b = c; add(b, `<p class="lead">${esc(L.story || "")}</p>`);
   mapBox(b, svgText, 95);
-  const pers = L.vehicles.map(v => `<tr><td><span class="dot" style="background:${PC[v.pi % PC.length]}"></span><b>${esc(v.person)}</b> · ${esc(v.label || v.t.n || v.key)}</td><td>${esc(v.from)} → ${esc(v.to)}${v.stops && v.stops.length && v.key !== "pizza" ? `<br><span class="small">Halte: ${v.stops.map(s => `Linie ${esc(s.line)} bei H ${H(s.x0)}`).join(", ")}</span>` : ""}${v.key === "pizza" && L.deliveries.length ? `<br><span class="small">Lieferungen: ${L.deliveries.map(d => esc(d.name)).join(", ")}</span>` : ""}</td>
+  const pers = L.vehicles.map(v => `<tr><td><span class="dot" style="background:${PC[v.pi % PC.length]}"></span><b>${esc(v.person)}</b> · ${esc(v.label || v.t.n || v.key)}</td><td>${esc(E.routeText(v))}${v.stops && v.stops.length && v.key !== "pizza" ? `<br><span class="small">Halte: ${v.stops.map(s => `Linie ${esc(s.line)} bei H ${H(s.x0)}`).join(", ")}</span>` : ""}${v.key === "pizza" && L.deliveries.length ? `<br><span class="small">Lieferungen: ${L.deliveries.map(d => esc(d.name)).join(", ")}</span>` : ""}</td>
     <td>${v.deadline != null ? "bis " + fmt(v.deadline) : "–"}</td><td>Front auf Feld ${F(v.x)}, fährt nach ${v.dir > 0 ? "rechts" : "links"}</td><td class="small">${esc(v.intent || "")}</td></tr>`).join("");
   add(b, `<table><thead><tr><th>Wer</th><th>will wohin</th><th>bis</th><th>Start</th><th>Plan</th></tr></thead><tbody>${pers}</tbody></table>`);
   const bau = [];

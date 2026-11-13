@@ -82,7 +82,7 @@ function parseLevel(txt){
       const dir=/links/i.test(p[3]||"")?-1:1, sx=parseFloat(p[4]);
       if(!(sx>=0)){err(i,"Startposition in mm fehlt");return;}
       const route=(p[2]||"").split(/→|->|\bnach\b/).map(s=>s.trim());
-      L.vehicles.push({t,key:k,label:t.n+(words[1]?" "+words[1]:""),line:words[1]||null,person:p[1]||"Person",from:route[0]||"Start",to:route[1]||"Ziel",dir,x:sx,deadline:p[5]?parseTime(p[5]):null,intent:p[6]||""});}
+      L.vehicles.push({t,key:k,label:t.n+(words[1]?" "+words[1]:""),line:words[1]||null,person:p[1]||"Person",from:route[0]||"",to:route[1]||"",dir,x:sx,deadline:p[5]?parseTime(p[5]):null,intent:p[6]||""});}
     else err(i,`„${m[1]}“ kenne ich nicht`);
   });
   L.length=x;
@@ -215,7 +215,7 @@ function simulate(L,states,speeds,N=10,r=0,lp=null,lt=null){
 function simulate1(L,states,speeds,N,r,lp,lt){
   const V=L.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,speeds),steps=T*N,x1=posAt(L,states,speeds,1),BL=activeBlocks(L,r,states);
   /* Wer schon dort steht, wo der Fussgänger, der Fels oder die Klappbrücke gerade hinkommt, darf weiterfahren (sie warten auf ihn) */
-  const X0=posAt(L,states,speeds,0),O0=lanesAt(L,states,speeds,0,lp,lt),EX=BL.map(b=>b.dyn?V.map((v,i)=>act[i]&&hitsBlock(L,v,X0[i],placeY(L,v,X0[i],O0[i]).y,b)):null);
+  const X0=posAt(L,states,speeds,0),O0=lanesAt(L,states,speeds,0,lp,lt),EX=BL.map(b=>b.dyn&&b.art!=="brücke"?V.map((v,i)=>act[i]&&hitsBlock(L,v,X0[i],placeY(L,v,X0[i],O0[i]).y,b)):null);
   for(let k=0;k<=steps;k++){const t=k/steps,xs=posAt(L,states,speeds,t),ov=lanesAt(L,states,speeds,t,lp,lt),ys=V.map((v,i)=>placeY(L,v,xs[i],ov[i]));
     for(let bi=0;bi<BL.length;bi++){const b=BL[bi];for(let i=0;i<V.length;i++)if(act[i]&&!(EX[bi]&&EX[bi][i])&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1,lt};}
     for(let i=0;i<V.length;i++)if(act[i]&&!ys[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
@@ -225,6 +225,10 @@ function simulate1(L,states,speeds,N,r,lp,lt){
         const ti=tiltFor(L,V,xs,yy,act,i),tj=ti?null:tiltFor(L,V,xs,yy,act,j);if(ti||tj)continue;
         return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};}
   }
+  /* Klappbrücke: Wer am Ende der Runde noch darauf steht, wenn sie in der nächsten Minute aufgeht, fällt ins Wasser. */
+  const nb=dynBlocks(L,L.start+r+1).filter(b=>b.art==="brücke");
+  if(nb.length){const xe=posAt(L,states,speeds,1),oe=lanesAt(L,states,speeds,1,lp,lt);
+    for(const b of nb)for(let i=0;i<V.length;i++)if(act[i]&&!(states[i].arrived&&speeds[i]===0&&false)&&hitsBlock(L,V[i],xe[i],placeY(L,V[i],xe[i],oe[i]).y,b))return{fail:{type:"brücke",ids:[i],block:b,tick:T},t:Math.max(0,(steps-1)/steps),x1,lt};}
   return{fail:null,t:1,x1,lt};}
 function applyMove(L,states,speeds,x1,lp,r){const BL=(L.blocks||[]).filter(b=>b.need),mask=clearedMask(states);
   return states.map((s,i)=>{const v=L.vehicles[i];if(s.gone)return{...s};const n={...s,x:x1[i],ln:laneTarget(states,speeds,lp,i,L)};
@@ -273,4 +277,5 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
-export {tiltFor,dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};
+const routeText=v=>v.from&&v.to?`${v.from} → ${v.to}`:v.from?`ab ${v.from}`:v.to?`nach ${v.to}`:"fährt durch";
+export {routeText,tiltFor,dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};

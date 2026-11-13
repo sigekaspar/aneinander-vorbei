@@ -204,7 +204,7 @@ def level_text(i, L):
     x0, y0, w, h = L["r"]
     inside = lambda x, y: x0 <= x < x0 + w and y0 <= y < y0 + h
     out = [f"name: Seebach {i + 1}: {L['n']}", f"stufe: {L['st']}", "kapitel: Seebach", "start: 7:30",
-           f"geschichte: {L['g']}", f"ende: {L['e']}", f"hinweis: {L['h']}", f"karte: {w} {h}"]
+           f"geschichte: {L['g']}", f"ende: {L['e']}", f"karte: {w} {h}"]
     for (x, y), t in sorted(TILES.items(), key=lambda a: (a[0][1], a[0][0])):
         if inside(x, y): out.append(f"kachel: {x - x0} {y - y0} {t}")
     for n, x, y, s in ORTE:

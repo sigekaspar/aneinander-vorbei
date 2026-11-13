@@ -417,7 +417,7 @@ function simulate(W,states,sp,N=8,r=0,lp=null,npc=null,lt=null){
   return best;}
 function simulate1(W,states,sp,N,r,lp,npc,lt){
   const V=W.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
-  const S0=posAt(W,states,sp,0,r),O0=lanesAt(W,states,sp,0,r,lp,lt),EX=BL.map(b=>b.dyn?V.map((v,i)=>act[i]&&touch(bodyAt(v,S0[i],O0[i]),b.zone)):null);
+  const S0=posAt(W,states,sp,0,r),O0=lanesAt(W,states,sp,0,r,lp,lt),EX=BL.map(b=>b.dyn&&b.art!=="brücke"?V.map((v,i)=>act[i]&&touch(bodyAt(v,S0[i],O0[i]),b.zone)):null);
   const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
   for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp,lt),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
     if(TV.length){const ns=npcPos(npc.N,npc.sp,t,T);for(let j=0;j<TV.length;j++){if(!nact[j])continue;const BN=bodyAt(TV[j],ns[j]);
@@ -430,6 +430,10 @@ function simulate1(W,states,sp,N,r,lp,npc,lt){
     for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1,lt};
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
       if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1,lt};}
+  /* Klappbrücke: Wer am Ende der Runde noch darauf steht, wenn sie in der nächsten Minute aufgeht, fällt ins Wasser. */
+  const nb=dynBlocks(W,W.start+r+1).filter(b=>b.art==="brücke");
+  if(nb.length){const se=posAt(W,states,sp,1,r),oe=lanesAt(W,states,sp,1,r,lp,lt);
+    for(const b of nb)for(let i=0;i<V.length;i++)if(act[i]&&!states[i].arrived&&touch(bodyAt(V[i],se[i],oe[i]),b.zone))return{fail:{type:"brücke",ids:[i],block:b,tick:T},t:Math.max(0,(steps-1)/steps),s1,lt};}
   return{fail:null,t:1,s1,lt};}
 function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
   return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;

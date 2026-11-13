@@ -168,8 +168,8 @@ body.bauen #bauBtn{background:var(--ink);color:#fff}
 @media (max-width:600px){.bar{gap:6px 8px}.bar h1{font-size:25px}.bar .levels{order:3;flex:1 1 100%;flex-wrap:nowrap}.bar .levels #lvsel{flex:1 1 auto;min-width:0;max-width:none}
  .bar .levels button{flex:none;min-width:40px;padding:0 8px;font-size:15px}.clockbox{padding:2px 8px}.clockbox b{font-size:20px}}
 /* Bauleiste kompakt; beim Bauen braucht es die Steuerleiste nicht */
-body.bauen #dock{display:none!important}
-body.bauen{padding-bottom:0}
+/* Beim Bauen bleibt die Steuerung da: Probefahrt in der Draufsicht */
+
 .mapbau .seg{max-width:100%}
 .mapbau #mbScan{min-height:38px;font-size:17px;padding:0 14px}
 @media (max-width:700px){.mapbau .seg{border-width:1.5px}.mapbau .seg button{flex:1 1 auto;min-height:32px;padding:0 6px;font-size:14px;border-bottom:1px solid var(--ink)}.mapbau #mbScan{min-height:34px;font-size:15px;padding:0 10px}.mapbau .pic{width:40px;height:40px}.mapbau .pic img{max-width:34px;max-height:34px}

@@ -496,7 +496,7 @@ function sync(){if(!A.ready())return;netDefaults();if(A.key()!==builtKey){rebuil
   const inf=infos[i]||A.info(i);drawFrame(FRAME[inf.key]||"car",inf.key==="bus"||inf.key==="gelenkbus"?"bus":"");
   const due=$("due"+i),note=$("note"+i);
   $("ckPlan").innerHTML=`<div class="ckwho"><i style="background:${inf.color}"></i>${esc(inf.person)}</div><span class="ckwhat">${esc(inf.label)}</span>
-    <p>${esc(inf.intent||`Will von ${inf.from} nach ${inf.to}.`)}</p><p><b>${esc(inf.from)} → ${esc(inf.to)}</b></p>
+    <p>${esc(inf.intent||"")}</p><p><b>${esc(inf.from&&inf.to?inf.from+" → "+inf.to:inf.from?"ab "+inf.from:inf.to?"nach "+inf.to:"fährt durch")}</b></p>
     <p class="ckdue ${due?due.className.replace("due",""):""}">${esc(due?due.textContent:"")}</p><p class="cknote">${esc(note?note.textContent:"")}</p>`;
   tachoSvg(i);
   const mn=$("minus"+i),pl=$("plus"+i);mirrorLanes(i);

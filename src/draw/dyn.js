@@ -32,7 +32,7 @@ export function openBridge(g, x0, y0, x1, y1, ns) {
   if (ns) { const ym = (y0 + y1) / 2; [[y0, ym - 3], [ym + 3, y1]].forEach(([a0, a1]) => { el("rect", { x: x0, y: a0, width: x1 - x0, height: a1 - a0, fill: "#e6e1d8", stroke: INK, "stroke-width": 1.2 }, a); for (let yy = a0 + 4; yy < a1; yy += 6) el("line", { x1: x0 + 2, y1: yy, x2: x1 - 2, y2: yy, stroke: "#9a9080", "stroke-width": .7 }, a); }); }
   else { const xm = (x0 + x1) / 2; [[x0, xm - 3], [xm + 3, x1]].forEach(([a0, a1]) => { el("rect", { x: a0, y: y0, width: a1 - a0, height: y1 - y0, fill: "#e6e1d8", stroke: INK, "stroke-width": 1.2 }, a); for (let xx = a0 + 4; xx < a1; xx += 6) el("line", { x1: xx, y1: y0 + 2, x2: xx, y2: y1 - 2, stroke: "#9a9080", "stroke-width": .7 }, a); }); }
   return a; }
-export function warnMark(g, x, y, label) {
-  el("path", { d: `M${x} ${y - 9} l9 15 h-18 Z`, fill: "#ffd23a", stroke: INK, "stroke-width": .9 }, g); txt(g, x, y + 4, "!", { size: 10, fill: INK });
-  if (label) txt(g, x, y + 18, label, { size: 10, fill: "#b3560e", halo: 2.6 }); }
+export function warnMark(g, x, y, label, red) {
+  el("path", { d: `M${x} ${y - 9} l9 15 h-18 Z`, fill: red ? "#e8414f" : "#ffd23a", stroke: INK, "stroke-width": .9 }, g); txt(g, x, y + 4, "!", { size: 10, fill: red ? "#fff" : INK });
+  if (label) txt(g, x, y + 18, label, { size: 10, fill: red ? "#cf2059" : "#b3560e", halo: 2.6, bold: !!red }); }
 export const DYN_NAME = { fuss: "der Fussgänger", fels: "ein Felsbrocken", brücke: "das Schiff (Klappbrücke offen)", "schiff": "das Schiff" };
