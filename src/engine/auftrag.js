@@ -143,6 +143,27 @@ kachel: 3 12 Wald
 kachel: 9 12 Gleis NS
 kachel: 14 12 Wald
 kachel: 15 12 Wald
+kachel: 0 4 Stadt
+kachel: 2 4 Stadt
+kachel: 4 4 Stadt
+kachel: 10 4 Stadt
+kachel: 11 4 Stadt
+kachel: 0 5 Stadt
+kachel: 4 5 Stadt
+kachel: 10 5 Stadt
+kachel: 11 5 Stadt
+kachel: 3 7 Stadt
+kachel: 4 7 Stadt
+kachel: 5 7 Stadt
+kachel: 7 7 Stadt
+kachel: 8 7 Stadt
+kachel: 10 7 Stadt
+kachel: 11 7 Stadt
+kachel: 3 9 Stadt
+kachel: 4 9 Stadt
+kachel: 5 9 Stadt
+kachel: 7 9 Stadt
+kachel: 8 9 Stadt
 ort: Bauer Moser 0 3 N
 ort: Bäckerei Krümel 2 3 N
 ort: Lädeli 2 3 S

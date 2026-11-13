@@ -9,12 +9,12 @@ KARTE = [  # x 0 … 17
     "TTKKKG...#..~..Q^^",  # 1
     "^^^..G.p.#..~..Q.w",  # 2
     "DDDDDDDDD=DDBDDDDD",  # 3
-    ".Q.Q.D..P#..~..Q..",  # 4
-    ".Q.p.D..w#..~..Q.P",  # 5
+    "sQsQsD..P#ss~..Q..",  # 4
+    "sQ.psD..w#ss~..Q.P",  # 5
     "HHHHHHHHH=HHBHHHHH",  # 6
-    "..Q...G..#..~.Q.p.",  # 7
+    "..QsssGss#ss~.Q.p.",  # 7
     "~~B~~~B~~I~~~.Q.w.",  # 8
-    "..Q...G..#....Q...",  # 9
+    "..QsssGss#....Q...",  # 9
     "QQQQQQQQQ=QQQQQQQQ",  # 10
     ".p..P..w.#.P...p.w",  # 11
     "...w.....#....ww..",  # 12
@@ -50,6 +50,7 @@ def arms(x, y, ok):
     return "".join(d for d in "NESW" if d in a)
 
 TILES = {}
+STADT_T = {}
 for y in range(ROWS):
     for x in range(COLS):
         ch = c(x, y)
@@ -57,6 +58,7 @@ for y in range(ROWS):
         elif ch == "w": TILES[(x, y)] = "Wald"
         elif ch == "p": TILES[(x, y)] = "Park"
         elif ch == "P": TILES[(x, y)] = "Parkplatz"
+        elif ch == "s": STADT_T[(x, y)] = "Stadt"  # nur Häuser: ändert das Fahren nicht, darum separat (Fristen-Zwischenstand bleibt gültig)
         elif ch == "~":
             a = arms(x, y, WATER)
             if len(a) == 1: a += OPP[a]
@@ -200,6 +202,10 @@ LEVELS = [
   f=["Ambulanz | Rettungsdienst | Rettungswache → Spital | Hilft beim Unfall.", "Bus 3 | Frau Keller | | Fährt die Linie 3.", "Bus 8 | Nico | | Fährt die Linie 8.", "Pizzakurier | Luca | Pizzeria → Freibad | Pizza für den Bademeister, der das Schiff zählt.", "Lastwagen | Sara | Bahnhof → Zoo | Bringt Steine für das neue Gehege.", "Auto | Mama Huber | Zuhause Huber → Stadion | Schaut das Spiel.", "Velo | Lina | Turnhalle → Kiosk | Fährt freihändig. Fast."]),
 ]
 
+def stadt_lines(L):
+    x0, y0, w, h = L["r"]
+    return [f"kachel: {x - x0} {y - y0} Stadt" for (x, y) in sorted(STADT_T, key=lambda a: (a[1], a[0])) if x0 <= x < x0 + w and y0 <= y < y0 + h]
+
 def level_text(i, L):
     x0, y0, w, h = L["r"]
     inside = lambda x, y: x0 <= x < x0 + w and y0 <= y < y0 + h
@@ -258,7 +264,7 @@ fahrzeug: Lastwagen | Paketdienst | Post → Zoo | | Ein Paket mit 100 Bananen f
 
 def auftrag_text():
     out = [AUFTRAG_KOPF, f"karte: {COLS} {ROWS}"]
-    for (x, y), t in sorted(TILES.items(), key=lambda a: (a[0][1], a[0][0])): out.append(f"kachel: {x} {y} {t}")
+    for (x, y), t in sorted({**TILES, **STADT_T}.items(), key=lambda a: (a[0][1], a[0][0])): out.append(f"kachel: {x} {y} {t}")
     for n, x, y, sd in ORTE: out.append(f"ort: {n} {x} {y} {sd}")
     for n, l, x, y in HALTE: out.append(f"haltestelle: {n} {l} {x} {y}")
     for l, lst in LINIEN.items(): out.append(f"linie: {l} | {', '.join(lst)}")
@@ -272,6 +278,6 @@ if __name__ == "__main__":
     for i in range(1, len(LEVELS)):  # Ausschnitte wachsen
         a, b = LEVELS[i - 1]["r"], LEVELS[i]["r"]
         assert b[0] <= a[0] and b[1] <= a[1] and b[0] + b[2] >= a[0] + a[2] and b[1] + b[3] >= a[1] + a[3], (i, a, b)
-    json.dump({"texte": texts, "slack": [L.get("res", {"leicht": 4, "mittel": 3, "schwer": 2, "sehr schwer": 2}[L["st"]]) for L in LEVELS]},
+    json.dump({"texte": texts, "stadt": [stadt_lines(L) for L in LEVELS], "slack": [L.get("res", {"leicht": 4, "mittel": 3, "schwer": 2, "sehr schwer": 2}[L["st"]]) for L in LEVELS]},
               open(os.path.join(os.path.dirname(__file__), "stadt-roh.json"), "w"), ensure_ascii=False, indent=1)
     print(len(texts), "Levels geschrieben,", COLS * ROWS, "Kacheln")
