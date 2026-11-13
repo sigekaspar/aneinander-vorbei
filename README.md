@@ -82,7 +82,7 @@ Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: 
 Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbus 4 | …`) und **Neunplätzer** (grosses Auto, 22 × 58 mm). Lange Lastwagen kommen nicht durch Gassen und enge Kurven; dafür gibt es den Neunplätzer.
 
 ## Levels prüfen
-- Im Bau-Modus (Strasse und Kachelwelt): Knopf **🔍 Prüfen**. Er meldet, was nicht geht: Fahrzeug kommt nicht um die Kurve, schafft die Frist allein nicht, kommt allein nicht ans Ziel, zwei stehen aufeinander, nicht lösbar – oder «Lösbar – schnellste Lösung in N Runden». Bei «Fertig» läuft dieselbe Prüfung kurz mit (Code: `src/pruefen.js`).
+- Im Bau-Modus (Strasse und Kachelwelt): Knopf **🔍 Prüfen**. Er meldet, was nicht geht: Fahrzeug kommt nicht um die Kurve, schafft die Frist allein nicht, kommt allein nicht ans Ziel, zwei stehen aufeinander, nicht lösbar – oder «Lösbar – schnellste Lösung in N Runden». Bei «Eine Strasse» auch: «passt bei … cm nicht durch». Die Prüfung läuft im Hintergrund (höchstens 45 s, mit «Abbrechen»); bei «Fertig» läuft sie 3 s mit (Code: `src/pruefen.js`, `src/pruefen-ui.js`).
 - `node tools/level-check.mjs strasse 3 5` – Breitensuche (kürzeste Lösung), für kleine Levels.
 - `node tools/beam.mjs strasse 12 40 1 300` bzw. `welt 12 …` – Strahlsuche, findet bei grossen Levels eine Lösung und gibt den Plan Runde für Runde aus.
 - Neue Levels brauchen die Zeile `stufe: leicht | mittel | schwer | sehr schwer`.

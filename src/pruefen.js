@@ -3,13 +3,16 @@
 import * as S from "./engine/strasse.js";
 import * as W from "./engine/welt.js";
 
-let lastYield = 0;
-const pause = () => { const n = performance.now(); if (n - lastYield < 40) return null; lastYield = n; return new Promise(r => setTimeout(r, 0)); };
+let lastYield = 0, noYield = false;
+export const setNoYield = v => { noYield = v; };
+const pause = () => { if (noYield) return null; const n = performance.now(); if (n - lastYield < 40) return null; lastYield = n; return new Promise(r => setTimeout(r, 0)); };
 const fmt = t => S.fmtTime(t);
 
 function parse(art, txt) { return art === "strasse" ? S.parseLevel(txt) : W.parseWorld(txt); }
 /* nur das i-te Fahrzeug behalten */
-function soloText(txt, i) { let k = -1; return txt.split("\n").filter(l => !/^fahrzeug\s*:/.test(l) || ++k === i).join("\n"); }
+function soloText(txt, i, key) { let k = -1; return txt.split("\n").filter(l => {
+  if (/^sperrung\s*:/.test(l) && /räumt=/.test(l)) return new RegExp("räumt=" + key, "i").test(l); // nur der Retter räumt
+  return !/^fahrzeug\s*:/.test(l) || ++k === i; }).join("\n"); }
 const label = v => `${v.t && v.t.n ? v.t.n : "Fahrzeug"}${v.person ? " von " + v.person : ""}`;
 
 /* Strahlsuche in kleinen Happen, damit die Seite nicht einfriert */
@@ -54,6 +57,8 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   // 1. Kommt jedes Fahrzeug um die Kurven? (nur Welt: lange Fahrzeuge in engen Kurven)
   if (art === "welt") L.vehicles.forEach(v => { if (!v.route || v.line) return;
     for (let s = 0; s <= v.goal; s += .5) { const B = W.bodyAt(v, s, 0); if (!B.ok) { const t = B.tile; bad(`${label(v)} kommt nicht um die Kurve${t ? ` (Kachel ${t.x},${t.y})` : ""}.`); return; } } });
+  if (art === "strasse") L.vehicles.forEach(v => { const sg = Math.sign(v.goal - v.x) || 1, ovs = [0, 1].concat(v.t.bus ? [-1] : []);
+    for (let x = v.x; sg * (v.goal - x) >= 0; x += sg * S.FELD / 2) if (!ovs.some(o => S.placeY(L, v, x, o).ok)) { bad(`${label(v)} passt bei ${Math.round(x / 10)} cm nicht durch – zu breit für diese Stelle.`); return; } });
   // 2. Stehen zwei schon beim Start aufeinander?
   { const st = E.newStates(L), z = L.vehicles.map(() => 0), res = art === "strasse" ? S.simulate(L, st, z, 4, 0, z) : W.simulate(L, st, z, 3, 0, z);
     if (res.fail && res.fail.type !== "late") { const ids = res.fail.ids || res.fail.who || [];
@@ -61,10 +66,11 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   if (out.length) return out;
   // 3. Schafft jedes Fahrzeug seine Frist, wenn es allein unterwegs ist?
   for (let i = 0; i < L.vehicles.length; i++) { const v = L.vehicles[i]; if (performance.now() > until) break;
-    const Ls = parse(art, soloText(txt, i)); if (Ls.errors.length || !Ls.vehicles.length) continue;
+    const Ls = parse(art, soloText(txt, i, v.key)); if (Ls.errors.length || !Ls.vehicles.length) continue;
     const all = { rev: [0], bus: [0], until: Math.min(until, performance.now() + 1500) }, r = E.solve(Ls, 45, 3e4, [0], all);
-    if (r == null) { const dl = Ls.vehicles[0].deadline; Ls.vehicles[0].deadline = null; const r2 = E.solve(Ls, 45, 3e4, [0], all);
-      if (r2 == null) bad(`${label(v)} kommt allein nicht ans Ziel.`);
+    if (r === null) { const dl = Ls.vehicles[0].deadline; Ls.vehicles[0].deadline = null; all.until = Math.min(until, performance.now() + 1500); const r2 = E.solve(Ls, 45, 3e4, [0], all);
+      if (r2 === undefined) continue;
+      if (r2 === null) bad(`${label(v)} kommt allein nicht ans Ziel.`);
       else bad(`${label(v)} schafft die Frist ${fmt(dl)} nicht allein (braucht ${r2} Runden, ankommen um ${fmt(L.start + r2)}).`); }
     const pz = pause(); if (pz) await pz; }
   if (out.length) return out;
@@ -79,27 +85,3 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   return out;
 }
 
-/* Kleines Fenster mit dem Ergebnis */
-export function showPruefen(list, anchor) {
-  let d = document.getElementById("pruefbox"); if (d) d.remove();
-  d = document.createElement("div"); d.id = "pruefbox"; d.className = "box pruefbox"; d.setAttribute("role", "status");
-  d.innerHTML = `<b>🔍 Prüfen</b><ul>${list.map(m => `<li class="${m.kind}">${m.kind === "good" ? "✓" : m.kind === "warn" ? "…" : "✗"} ${m.t.replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}</li>`).join("")}</ul><button type="button" class="small" id="pruefX">OK</button>`;
-  document.body.appendChild(d);
-  if (anchor) { const r = anchor.getBoundingClientRect(); d.style.top = Math.min(innerHeight - 40, r.bottom + 6) + "px"; }
-  d.querySelector("#pruefX").onclick = () => d.remove();
-  return d;
-}
-export function busyPruefen(anchor) { return showPruefen([{ t: "Ich probiere aus …", kind: "warn" }], anchor); }
-
-/* Knopf «Prüfen» (ausführlich) und schnelle Prüfung beim «Fertig» */
-let running = false;
-export async function runCheck(art, txt, btn, quick, say) {
-  if (running) return; running = true;
-  try {
-    if (quick) { const r = await pruefen(art, txt, { ms: 2500 }); const b = r.filter(m => m.kind === "bad");
-      if (b.length) { showPruefen(r, null); say && say("Beim Prüfen ist etwas aufgefallen – siehe Kasten.", "bad"); }
-      else if (r.some(m => m.kind === "good")) say && say(r.find(m => m.kind === "good").t, "good"); return; }
-    busyPruefen(btn); if (btn) btn.disabled = true;
-    const r = await pruefen(art, txt, { ms: 15000 }); showPruefen(r, btn);
-  } finally { running = false; if (btn) btn.disabled = false; }
-}

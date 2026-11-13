@@ -478,7 +478,7 @@ function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Se
         let out=OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;
         if(BUS.includes(i))out=out.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===-1?0:-1]));return out;});
       const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
-      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return null;const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
+      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return undefined;/* abgebrochen: unbekannt */const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
         if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
         if(n.every(s=>s.arrived))return r;
         const k=(TR||(W.blocks&&W.blocks.length)||(W.dyn&&W.dyn.length)?r+"|":"")+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":s.lot?"p":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(k))continue;seen.add(k);nx.push(n);}}

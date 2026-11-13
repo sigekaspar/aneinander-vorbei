@@ -1,6 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Die Kachelwelt (Schritt 4)
    Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
-import { runCheck } from "./pruefen.js";
+import { runCheck } from "./pruefen-ui.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId } from "./baunet.js";
 
 const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];

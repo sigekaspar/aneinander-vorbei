@@ -233,9 +233,9 @@ strasse: Dorfstrasse 480
 insel: 820
 fussgänger: 820 7:35 schritte=5 pause=4
 schiff: 7:33 alle=11
-fahrzeug: Kleinbus | Herr Meier | Hotel → Kapelle | rechts | 90 | 7:43 | Bringt die Hochzeitsgäste.
-fahrzeug: Neunplätzer | Musikgruppe | Probelokal → Kapelle | rechts | 250 | 7:38 | Hat die Trompeten dabei.
-fahrzeug: Velo | Grosi | Zuhause → Kapelle | rechts | 360 | 7:42 | Hat den Hut mit den Blumen auf.
+fahrzeug: Kleinbus | Herr Meier | Hotel → Kapelle | rechts | 90 | 7:44 | Bringt die Hochzeitsgäste.
+fahrzeug: Neunplätzer | Musikgruppe | Probelokal → Kapelle | rechts | 250 | 7:43 | Hat die Trompeten dabei.
+fahrzeug: Velo | Grosi | Zuhause → Kapelle | rechts | 360 | 7:48 | Hat den Hut mit den Blumen auf.
 fahrzeug: Lastwagen | Sara | Kieswerk → Kiesgrube | links | 920 | 7:45 | Hat mit der Hochzeit nichts zu tun. Will nur durch.`,
 `name: Der Zirkus kommt ins Dorf
 stufe: sehr schwer
@@ -271,8 +271,8 @@ sperrung: 1500 1580 7:30 - oben unfall räumt=polizei
 fahrzeug: Polizei | Wachtmeister Keller | Wache → Posten | links | 1400 | 7:46 | Muss zum Unfall.
 fahrzeug: Bus 5 | Frau Keller | Berghof → Bahnhof | rechts | 250 | 7:53 | Hält bei der Linde.
 fahrzeug: Auto | Mira | Fluss → Bergdorf | links | 900 | 7:39 | Bringt Grosi Medizin.
-fahrzeug: Velo | Tim | Zuhause → Fluss | rechts | 330 | 7:53 | Will das Schiff sehen.
-fahrzeug: Töff | Luca | Garage → Kiosk | links | 1180 | 7:42 | Bringt die Zeitung.`];
+fahrzeug: Velo | Tim | Zuhause → Fluss | rechts | 330 | 7:58 | Will das Schiff sehen.
+fahrzeug: Töff | Luca | Garage → Kiosk | links | 1180 | 7:47 | Bringt die Zeitung.`];
 const CUSTOM_TEMPLATE=`name: Mein Level
 start: 7:30
 strasse: Dorfstrasse 900`;

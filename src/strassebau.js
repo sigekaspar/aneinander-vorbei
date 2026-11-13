@@ -1,6 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Eine Strasse (Schritt 4)
    Gleiche Bedienung wie in der Kachelwelt: Bauleiste über der Karte, antippen, ziehen, einscannen, gemeinsam bauen. */
-import { runCheck } from "./pruefen.js";
+import { runCheck } from "./pruefen-ui.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId } from "./baunet.js";
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

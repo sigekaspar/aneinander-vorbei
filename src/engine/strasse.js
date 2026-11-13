@@ -248,7 +248,7 @@ function solve(L,maxR=40,budget=1e6,ovIdx,opt){
       const opts=L.vehicles.map((v,i)=>{let al=allowed(L,v,st[i],true).list;if(!REV.includes(i))al=al.filter(s=>s>=0||v.t.fixed);const l=(st[i].arrived&&al.length>1?[al[al.length-1],0]:al.slice().reverse()).map(s=>[s,st[i].ln||0]);
         let out=OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;if(BUS.includes(i))out=out.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===-1?0:-1]));return out;});
       const combos=opts.reduce((acc,l)=>acc.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
-      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return null;const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(L,st,sp,4,r-1,lp);if(r0.fail)continue;const n=applyMove(L,st,sp,r0.x1,lp,r-1);
+      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return undefined;/* abgebrochen: unbekannt */const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(L,st,sp,4,r-1,lp);if(r0.fail)continue;const n=applyMove(L,st,sp,r0.x1,lp,r-1);
         if(L.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&L.start+r+lowerBound(L,v,n[i])>v.deadline))continue;
         if(n.every(s=>s.arrived))return r;
         const key=(TB||(L.dyn&&L.dyn.length)?r+"|":"")+n.map(s=>s.x+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(key))continue;seen.add(key);next.push(n);}}
