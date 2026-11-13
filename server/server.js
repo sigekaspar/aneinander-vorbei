@@ -89,6 +89,10 @@ const server = http.createServer((req, res) => {
     res.writeHead(303, { Location: back, "Set-Cookie": `av_leitung=${t}; Path=/; HttpOnly; SameSite=Lax` }); res.end(); });
   if (p === "/leitcode") return isLeader(req) ? json(res, 200, { code: CODE }) : json(res, 403, { ok: 0 });
   if (/\/leitung\/?$/.test(p) && !isLeader(req)) return lockPage(res, p, "");
+  /* Für die Startseite der Mitspielenden: welche Spiele laufen gerade (mit Spielleitung)? */
+  if (p === "/laufend") return json(res, 200, { leader: isLeader(req), spiele: Object.entries(groups).map(([g, m]) => { const l = [...m.values()]; let titel = "";
+    try { const d = JSON.parse((LAST[g] || "").replace(/^data: /, "")); titel = (d.game && d.game.name) || d.title || (d.model && d.model.name) || ""; } catch (e) { /* noch kein Stand */ }
+    return { g, host: l.some(c => c.role === "host"), n: l.filter(c => c.role !== "host").length, titel: String(titel).slice(0, 60) }; }) });
   if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
   if (p === "/events") {
     const g = groupOf(req, u), id = u.searchParams.get("id") || Math.random().toString(36).slice(2);

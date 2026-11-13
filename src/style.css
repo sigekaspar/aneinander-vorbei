@@ -170,3 +170,12 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
   .dock #go{order:2}
   .dock .dlanes button{width:auto!important;font-size:13px;padding:0 6px}
 }
+
+/* Startschirm Mitspielende */
+.hub .live{border-width:3px}
+.hub .btnlink.big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:20px;padding:12px 16px;margin:6px 0}
+.hub .btnlink.big .meta{font-size:13px}
+.hubfoot{margin-top:18px;text-align:center}
+.hubqr{display:flex;gap:14px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line,#bbb)}
+.hubqr>div:first-child{width:120px;height:120px;flex:none}.hubqr svg{width:100%;height:100%}
+.hubqr .addr{font-size:18px;font-weight:700}

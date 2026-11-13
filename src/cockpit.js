@@ -539,9 +539,10 @@ function frameLoop(now){requestAnimationFrame(frameLoop);if(!visible||document.h
     if(prevAng!=null){let d=a-prevAng;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;const target=Math.max(-1,Math.min(1,d/Math.max(dt,.001)*.9));steer+=(target-steer)*Math.min(1,dt*6);}prevAng=a;
     const wg=$("ckWheelG");wg.setAttribute("transform",`rotate(${(steer*(BIKE[key]?20:110)).toFixed(1)})`);
     cam.position.set(x,e,y);cam.lookAt(x+dx*100,e-100*Math.tan(4.5*Math.PI/180),y+dy*100);
+    markG.children.forEach(m=>{m.visible=Math.hypot(m.position.x-x,m.position.z-y)>60;}); /* Ziel-/Haltestellen-Stange nicht direkt vor der Nase */
     mcam.position.set(x+dx*2,e+3,y+dy*2);mcam.lookAt(x-dx*100,e-100*Math.tan(5*Math.PI/180),y-dy*100);
     skyDome.position.x=x;skyDome.position.z=y;beam.position.set(x,0,y);beam.rotation.y=-a-Math.PI/2;}
-  else if(builtVB){const VB=builtVB;cam.position.set(VB.x+VB.w/2,Math.max(VB.w,VB.h)*.8,VB.y+VB.h+VB.h*.4);cam.lookAt(VB.x+VB.w/2,0,VB.y+VB.h/2);}
+  else if(builtVB){markG.children.forEach(m=>{m.visible=true;});const VB=builtVB;cam.position.set(VB.x+VB.w/2,Math.max(VB.w,VB.h)*.8,VB.y+VB.h+VB.h*.4);cam.lookAt(VB.x+VB.w/2,0,VB.y+VB.h/2);}
   const W=R.domElement.width/R.getPixelRatio(),H=R.domElement.height/R.getPixelRatio(),asp=W/H;
   cam.aspect=asp;cam.fov=2*Math.atan(Math.tan(41*Math.PI/180)/asp)*180/Math.PI;cam.updateProjectionMatrix();
   R.setViewport(0,0,W,H);R.setScissorTest(false);R.clear();R.render(scene,cam);

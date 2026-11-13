@@ -3,6 +3,7 @@ import "./style.css";
 import "./bau.css";
 import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
+import qrcode from "qrcode-generator";
 
 const root = document.getElementById("app");
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
@@ -26,16 +27,42 @@ function startPage() {
       <p class="meta" style="margin-top:8px">Die PDFs liegen im Ordner «Druckvorlagen» neben dem Spiel.</p></section>
   </div>
   <div class="opts"><button type="button" id="optVerkehr" class="small" aria-pressed="${options.verkehr}">Verkehr in der Kachelwelt: ${options.verkehr ? "an" : "aus"}</button></div>`;
-  if (location.protocol.startsWith("http")) fetch("/ping", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(p => { if (!p || !p.ok) return;
+  if (location.protocol.startsWith("http")) Promise.all([fetch("/ping", { cache: "no-store" }).then(r => r.ok ? r.json() : null), fetch("/laufend", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)]).then(([p, lf]) => { if (!p || !p.ok) return;
+    if (!lf || !lf.leader) return hub(p, DRUCK);
     const pp = p.port === 80 ? "" : ":" + p.port, ad = (p.addresses || [])[0];
     document.querySelectorAll('a.btnlink[href^="#"]').forEach(a => a.setAttribute("href", "/" + a.getAttribute("href").slice(1) + "/allein"));
     document.getElementById("multi").innerHTML = `<p class="meta">Dieses Gerät leitet das Spiel. Nach dem Start erscheint ein QR-Code für die anderen Geräte.</p>
       <div class="opts"><a class="btnlink" href="/strasse/leitung">Eine Strasse</a><a class="btnlink" href="/welt/leitung">Die Kachelwelt</a></div>
       <p class="meta" style="margin-top:12px">Gemeinsam eine Welt bauen, alle zusammen oder in Teilen:</p>
       <div class="opts"><a class="btnlink" href="/bauen-strasse/leitung">Strasse bauen</a><a class="btnlink" href="/bauen/leitung">Kachelwelt bauen</a></div>
-      <p class="meta">Auf einem anderen Gerät mitspielen: <a href="/strasse">Strasse</a> · <a href="/welt">Kachelwelt</a> · mitbauen: <a href="/bauen-strasse">Strasse</a>, <a href="/bauen">Kachelwelt</a>${ad ? ` (Adresse ${ad}${pp})` : ""}</p>`; }).catch(() => {});
+      <div class="hubqr"><div id="hubqr" role="img" aria-label="QR-Code für alle anderen Geräte"></div><div><b>Für alle anderen Geräte</b><br><span class="addr">${esc(hubUrl(p).replace("http://", ""))}</span><p class="meta">Diese eine Adresse genügt: Dort sehen die Kinder die laufenden Spiele, die Einzelspiele und die Downloads.</p></div></div>`;
+    qrInto("hubqr", hubUrl(p)); }).catch(() => {});
   const b = document.getElementById("optVerkehr");
   b.onclick = () => { options.verkehr = !options.verkehr; store.set("verkehr", options.verkehr ? "1" : "0"); b.textContent = "Verkehr in der Kachelwelt: " + (options.verkehr ? "an" : "aus"); b.setAttribute("aria-pressed", options.verkehr); };
+}
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const hubUrl = p => { const pp = p.port === 80 ? "" : ":" + p.port, a = (p.addresses || [])[0] || location.hostname; return `http://${a}${pp}/`; };
+function qrInto(id, url) { try { const q = qrcode(0, "M"); q.addData(url); q.make(); document.getElementById(id).innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { /* ohne QR */ } }
+/* Startschirm für die Mitspielenden: eine Adresse für alles (laufende Spiele, Einzelspiele, Downloads) */
+const SPIEL = { strasse: ["Eine Strasse", "/strasse", "mitspielen"], welt: ["Die Kachelwelt", "/welt", "mitspielen"], bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"], bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"] };
+function hub(p, DRUCK) {
+  document.title = "Aneinander vorbei · Mitspielen";
+  root.innerHTML = `
+  <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Hier geht es los.</span></header>
+  <div class="doors hub">
+    <section class="door box live"><h2>Jetzt läuft</h2><div id="laufend"><p class="meta">Ich schaue nach …</p></div></section>
+    <section class="door box"><h2>Allein spielen</h2><p class="meta">Auf diesem Gerät, ohne die anderen.</p>
+      <div class="opts"><a class="btnlink" href="/strasse/allein">Eine Strasse</a><a class="btnlink" href="/welt/allein">Die Kachelwelt</a><a class="btnlink" href="/auftrag/allein">Aufträge</a></div></section>
+    <section class="door box"><h2>Downloads</h2><p class="meta">Zum Ausdrucken (A4) und das Spiel als eine Datei für unterwegs.</p>
+      <div class="opts">${DRUCK.map(([f, t]) => `<a class="btnlink" target="_blank" rel="noopener" href="/Druckvorlagen/${encodeURIComponent(f)}">${t}</a>`).join("")}<a class="btnlink" href="/" download="Aneinander-vorbei.html">Spiel als Datei</a></div></section>
+  </div>
+  <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a></p>`;
+  let last = "";
+  const show = d => { const on = (d && d.spiele || []).filter(s => s.host && SPIEL[s.g]), key = JSON.stringify(on); if (key === last) return; last = key;
+    document.getElementById("laufend").innerHTML = on.length ? on.map(s => `<a class="btnlink big" href="${SPIEL[s.g][1]}">${SPIEL[s.g][0]} ${SPIEL[s.g][2]}${s.titel ? `<span class="meta">«${esc(s.titel)}»</span>` : ""}<span class="meta">${s.n ? s.n + (s.n === 1 ? " Gerät dabei" : " Geräte dabei") : "noch niemand dabei"}</span></a>`).join("")
+      : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Sobald die Spielleitung eins startet, erscheint es hier von selbst.</p>`; };
+  const poll = () => fetch("/laufend", { cache: "no-store" }).then(r => r.json()).then(show).catch(() => {});
+  poll(); const t = setInterval(() => { if (!document.getElementById("laufend")) return clearInterval(t); poll(); }, 3000);
 }
 function route() {
   const m = location.pathname.replace(/\/+$/, "").match(/\/(strasse|welt|auftrag|bauen|bauen-strasse)(\/leitung|\/allein)?$/);

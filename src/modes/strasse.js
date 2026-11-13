@@ -135,8 +135,9 @@ export function start(root, OPTS) {
       const fy = v.dir > 0 ? y1 + 4 : y0 - 16; line(map, gx, fy, gx, fy + 12, { sw: .8 }); el("polygon", { points: `${gx},${fy} ${gx + v.dir * 10},${fy + 3} ${gx},${fy + 6}`, fill: c, stroke: INK, "stroke-width": .6 }, map); });
     let k = 0; [[TG, false], [BG, true]].forEach(([G, bottom]) => { for (let x = 60; x < L.length - 40; x += 52) { if (used.some(([a, b, bt]) => bt === bottom && x > a && x < b)) continue;
       if (L.sections.some(s => s.bridge && x > s.x0 - 4 && x < s.x1 + 4)) continue; if (((x * 7 + (bottom ? 3 : 0)) % 5) < 3) ckTree(map, x + ((k * 13) % 17), G - 28 + ((k * 7) % 14), .9, (k++) % 2); } });
-    const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
-    txt(map, L.length * .42, ty - 3, "ein Feld = 3 cm = 10 km/h", { size: 8, fill: "#777" });
+    const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
+      txt(map, x, ty - 1.5, String(x / 10), { size: x % 150 === 0 ? 8.5 : 7, fill: x % 150 === 0 ? "#444" : "#888", anchor: "middle" }); }
+    txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
     gGhost = el("g", {}, svg); gBlk = el("g", {}, svg); gVeh = el("g", {}, svg);
     const gTop = el("g", {}, svg);
     (L.tunnels || []).forEach(o => { const hh = Math.max(-E.topE(L, (o.x0 + o.x1) / 2), E.botE(L, (o.x0 + o.x1) / 2)) + 10;
@@ -224,10 +225,11 @@ export function start(root, OPTS) {
       txt(gGhost, tx - v.dir * v.L / 2, ly, bad ? "passt nicht" : (sp < 0 ? "rückwärts " : "") + Math.abs(sp) * 10 + " km/h" + (ov === 1 && sp > 0 ? " links" : ov === -1 && sp > 0 ? " Busspur" : "") + (inZ ? " · im blauen Bereich ✓" : ""), { size: 10, fill: inZ ? "#2f6fc0" : c, halo: 2.5 });
     });
     const sgv = sight(xs), hv = sgv ? sgv.hidVeh : null;
+    const Y0 = L.vehicles.map((v, i) => E.placeY(L, v, xs[i], ovs[i]).y), ACT = S.map(s => !s.gone);
     L.vehicles.forEach((v, i) => {
       const g = vehG[i]; if ((S[i].gone && !anim) || (hv && hv.has(i))) { g.style.display = "none"; hits[i].style.display = "none"; return; } g.style.display = "";
-      const y = E.placeY(L, v, xs[i], ovs[i]).y; let dx = 0; const sh = fx.find(f => f.type === "shake" && f.ids.includes(i)); if (sh && !reduce) dx = Math.sin((now - sh.t0) / 28) * 2 * Math.max(0, 1 - (now - sh.t0) / 700);
-      g.setAttribute("transform", `translate(${xs[i] - v.dir * v.L / 2 + dx} ${y}) rotate(${v.dir < 0 ? 180 : 0})`);
+      const tl = E.tiltFor(L, L.vehicles, xs, Y0, ACT, i), y = tl ? tl.y : Y0[i], tang = tl ? tl.ang : 0; let dx = 0; const sh = fx.find(f => f.type === "shake" && f.ids.includes(i)); if (sh && !reduce) dx = Math.sin((now - sh.t0) / 28) * 2 * Math.max(0, 1 - (now - sh.t0) / 700);
+      g.setAttribute("transform", `translate(${xs[i] - v.dir * v.L / 2 + dx} ${y}) rotate(${(v.dir < 0 ? 180 : 0) + tang})`);
       const lt = g.querySelector("[data-line]"); if (lt) lt.setAttribute("transform", v.dir < 0 ? `rotate(180 ${lt.getAttribute("x")} 0)` : "");
       g.style.opacity = S[i].arrived && !anim ? .75 : 1;
       g.querySelectorAll(".blau").forEach(b => b.setAttribute("fill", Math.floor(now / 260) % 2 ? "#3a7bff" : "#ffffff"));
@@ -492,8 +494,9 @@ MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit(
     round: () => round, anim: () => !!anim, finished: () => !!finished, minutes: () => L.start + round,
     frame(now) { const xs = curPos(now), ovs = curOv(now), out = { vehs: [], trains: [] };
       const sg = sight(xs);
+      const Y0 = L.vehicles.map((v, i) => E.placeY(L, v, xs[i], ovs[i]).y), ACT = S.map(s => !s.gone);
       L.vehicles.forEach((v, i) => { if ((S[i].gone && !anim) || (sg && sg.hidVeh.has(i))) { out.vehs.push(null); return; }
-        const y = E.placeY(L, v, xs[i], ovs[i]).y, ang = v.dir > 0 ? 0 : Math.PI;
+        const tl = E.tiltFor(L, L.vehicles, xs, Y0, ACT, i), y = tl ? tl.y : Y0[i], ang = (v.dir > 0 ? 0 : Math.PI) + (tl ? tl.ang * Math.PI / 180 : 0);
         out.vehs.push({ f: { x: xs[i], y }, ang, parts: [{ cx: xs[i] - v.dir * v.L / 2, cy: y, ang, len: v.L }], shake: fx.some(f => f.type === "shake" && f.ids && f.ids.includes(i)) }); });
       out.hup = fx.some(f => f.type === "hup"); return out; },
     blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).concat(E.dynBlocks(L, c)).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);

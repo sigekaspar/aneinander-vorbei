@@ -108,14 +108,14 @@ export function attachStrasseBau(B, OPTS) {
     if (brush === "ausweich") { M.bays.push({ x0: c - 55, x1: c + 55, side }); tryCommit(before, "Die Ausweichstelle"); return; }
     if (brush === "halt") { M.stops.push({ line: (M.vehicles.find(v => v.line) || {}).line || "13", x0: c - 30, x1: c + 30 }); tryCommit(before, "Die Haltestelle"); return; }
     if (brush === "hindernis") { const k = kinds.hindernis;
-      if (k === "insel") (M.islands = M.islands || []).push({ x: c }); else if (k === "einengung") (M.narrows = M.narrows || []).push({ x: c, side });
+      if (k === "insel") { if ((M.islands || []).some(o => Math.abs(o.x - c) < 70)) { B.say("Hier steht schon eine Verkehrsinsel. Sie ist sonst doppelt.", "bad"); return; } (M.islands = M.islands || []).push({ x: c }); } else if (k === "einengung") (M.narrows = M.narrows || []).push({ x: c, side });
       else if (k === "unfall" || k === "baustelle") (M.blocks = M.blocks || []).push({ x0: c - 40, x1: c + 40, from: M.start + 1, to: M.start + 4, side, art: k });
       else if (k === "tunnel") (M.tunnels = M.tunnels || []).push({ x0: Math.max(0, c - 120), x1: Math.min(len(), c + 120) });
       else if (k === "busspur") (M.buses = M.buses || []).push({ x0: Math.max(40, c - 200), x1: Math.min(len() - 40, c + 200), side });
       else if (k === "lieferung") { (M.deliveries = M.deliveries || []).push({ x0: c - 20, x1: c + 20, name: "Kunde " + ((M.deliveries || []).length) });
         if (!M.vehicles.some(v => v.key === "pizza") && !member) M.vehicles.push({ key: "pizza", line: "", person: "Pizzakurier", from: "Pizzeria", to: "Kunde", dir: 1, x: 60, deadline: null, intent: "Bringt die Pizzas." }); }
       else if (k === "sichtwand") M.wall = { x: c };
-      else if (k === "fussgänger") { (M.dyn = M.dyn || []).push({ art: "fuss", x: c, t0: M.start + 1, n: 5, p: 5 }); if (!(M.islands || []).some(o => Math.abs(o.x - c) < 45)) (M.islands = M.islands || []).push({ x: c }); }
+      else if (k === "fussgänger") { const near = (M.islands || []).find(o => Math.abs(o.x - c) < 110); (M.dyn = M.dyn || []).push({ art: "fuss", x: near ? near.x : c, t0: M.start + 1, n: 5, p: 5 }); if (!(M.islands || []).some(o => Math.abs(o.x - c) < 45)) (M.islands = M.islands || []).push({ x: c }); }
       else if (k === "fels") (M.dyn = M.dyn || []).push({ art: "fels", x: c, t0: M.start + 2, every: 12, up: side > 0 });
       else if (k === "schiff") { if (!M.sections.some(q => q.key === "brücke")) { B.say("Für das Schiff braucht es ein Strassenstück «Brücke» über den Fluss.", "bad"); return; } if ((M.dyn || []).some(q => q.art === "schiff")) { B.say("Es gibt schon ein Schiff.", "bad"); return; } (M.dyn = M.dyn || []).push({ art: "schiff", t0: M.start + 3, every: 10 }); }
       tryCommit(before, HIN.find(h => h[0] === k)[1]); return; }

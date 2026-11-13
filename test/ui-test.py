@@ -378,6 +378,38 @@ def t_lock():
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)
 
+def t_hub(b):
+    """Startschirm der Mitspielenden: eine Adresse für laufende Spiele, Einzelspiele und Downloads."""
+    import urllib.request, http.cookiejar, threading
+    d = tempfile.mkdtemp(prefix="av-hub-"); shutil.copy(GAME, os.path.join(d, "Aneinander vorbei.html")); shutil.copy(os.path.join(ROOT, "server", "server.js"), d)
+    port = free_port(); env = dict(os.environ, PORT=str(port), AV_NOLOCAL="1", AV_CODE="2468", AV_OPEN="0")
+    pr = subprocess.Popen(["node", "server.js"], cwd=d, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT); time.sleep(1)
+    base = f"http://127.0.0.1:{port}"; A = "Startschirm Mitspielende"
+    try:
+        pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
+        pg.goto(base + "/"); pg.wait_for_timeout(1200)
+        check("Server", A, "Startschirm zeigt die drei Bereiche", all(t in pg.text_content("body") for t in ["Jetzt läuft", "Allein spielen", "Downloads"]))
+        check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
+        check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
+        check("Server", A, "Kachel-Sortiment bei den Downloads", pg.query_selector('a[href*="Kachel-Sortiment"]') is not None)
+        jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        op.open(urllib.request.Request(base + "/leitung-code", data=b"code=2468&back=/strasse/leitung"), timeout=5).read()
+        def host():
+            try:
+                r = op.open(base + "/events?id=leitung&role=host&g=strasse&name=L", timeout=8)
+                for _ in r: pass
+            except Exception: pass
+        threading.Thread(target=host, daemon=True).start(); time.sleep(.5)
+        op.open(urllib.request.Request(base + "/send?g=strasse", data=b'{"from":"leitung","type":"state","game":{"name":"Gipfeli-Alarm"}}'), timeout=5).read()
+        pg.wait_for_timeout(3600)
+        t = pg.text_content("#laufend")
+        check("Server", A, "laufendes Spiel erscheint von selbst", "Eine Strasse mitspielen" in t and "Gipfeli-Alarm" in t, t[:120])
+        pg.click("#laufend a"); pg.wait_for_timeout(800)
+        check("Server", A, "Klick führt ins laufende Spiel", pg.url.rstrip("/").endswith("/strasse"))
+        check("Server", A, "keine Fehler im Browser", not E, E[:3]); pg.close()
+    finally:
+        pr.terminate(); shutil.rmtree(d, ignore_errors=True)
+
 def t_sammlung(dev, pg, base, touch):
     A = "Alle Karten (online)"; E = errs_of(pg)
     for mode in ["strasse", "welt"]:
@@ -410,6 +442,8 @@ def main():
             if not only or only == "netz":
                 try: t_lock()
                 except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
+                try: t_hub(b)
+                except Exception as e: check("Server", "t_hub", "Ablauf", False, repr(e)[:300])
                 for mode in ["strasse", "welt"]:
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)

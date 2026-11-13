@@ -121,7 +121,7 @@ function span(v,x){return v.dir>0?[x-v.L,x]:[x,x+v.L];}
 /* Jedes Fahrzeug hält sich selbst rechts. Gibt y und ob es passt. */
 /* ov: 0 rechte Spur, 1 linke Spur (überholen). Bei einer Verkehrsinsel bleibt jede Spur auf ihrer Seite. */
 /* Lange Fahrzeuge: das Hinterteil folgt der Spur (Gelenkbus 2 Teile, Tram 5 Teile, sonst ganz) und darf Insel und Randstein ein wenig überfahren. */
-const PARTS={gelenkbus:2,tram:5},OVERRUN=4;
+const PARTS={gelenkbus:2,tram:5},OVERRUN=4,SCHRAEG=30; /* lange starre Fahrzeuge: jede Hälfte darf schräg stehen (bis 30 mm versetzt), z. B. bei einer Insel gleich nach einer engen Strasse */
 function placeY(L,v,x,ov){const[a,b]=span(v,x);let mt=-1e9,mb=1e9,mtN=-1e9,mbN=1e9,isl=0;ov=ov||0;const T=[],B=[];
   for(let s=a;;s+=3){if(s>b)s=b;const cx=Math.max(0,Math.min(L.length,s)),te=topE(L,cx),be=botE(L,cx);mt=Math.max(mt,te);mb=Math.min(mb,be);mtN=Math.max(mtN,te+busW(L,cx,-1));mbN=Math.min(mbN,be-busW(L,cx,1));
     let t2=te,b2=be;const f=islandF(L,cx);if(f>0){isl=1;if(v.dir>0){mt=Math.max(mt,INSEL/2*f);mtN=Math.max(mtN,INSEL/2*f);t2=Math.max(t2,INSEL/2*f);}else{mb=Math.min(mb,-INSEL/2*f);mbN=Math.min(mbN,-INSEL/2*f);b2=Math.min(b2,-INSEL/2*f);}}
@@ -129,11 +129,29 @@ function placeY(L,v,x,ov){const[a,b]=span(v,x);let mt=-1e9,mb=1e9,mtN=-1e9,mbN=1
   const longV=v.L>=90&&v.W>=27;let fits=mb-mt>=v.W-0.01;
   if(!fits&&longV){const n=Math.max(1,Math.round(v.L/(PARTS[v.key]||1)/3)),tol=v.W-OVERRUN;fits=true;
     for(let i=0;i+n<=T.length&&fits;i++){let t=-1e9,bb=1e9;for(let j=i;j<Math.min(T.length,i+n+1);j++){t=Math.max(t,T[j]);bb=Math.min(bb,B[j]);}if(bb-t<tol)fits=false;}
-    if(T.length<=n){fits=mb-mt>=tol;}}
+    if(T.length<=n){fits=mb-mt>=tol;}
+    if(!fits&&!PARTS[v.key]){const h=v.W/2-OVERRUN,m=T.length-1,mid=Math.round(m/2);
+      /* Wie ein echter Bus: Vorder- und Hinterachse folgen der Spur, jede Hälfte darf schräg stehen. */
+      const line=(j0,j1)=>{const mm=j1-j0;for(let k=-40;k<=40;k++){const sl=SCHRAEG*k/40/Math.max(1,mm);let lo=-1e9,hi=1e9;for(let j=j0;j<=j1;j++){lo=Math.max(lo,T[j]+h-sl*(j-j0));hi=Math.min(hi,B[j]-h-sl*(j-j0));}if(hi>=lo)return true;}return false;};
+      fits=m>0&&line(0,mid)&&line(mid,m);}}
   if(isl&&ov>0)ov=0;
   const room=mb-mt,roomN=mbN-mtN;let y;
   if(roomN>=v.W+1){const yr=v.dir>0?mbN-v.W/2-.5:mtN+v.W/2+.5,yl=v.dir>0?mtN+v.W/2+.5:mbN-v.W/2-.5,yb=v.dir>0?mb-v.W/2-.5:mt+v.W/2+.5;y=ov>=0?yr+(yl-yr)*ov:yr+(yb-yr)*(-ov);}else y=(mb+mt)/2;
   return{y,ok:fits};}
+/* Ein langer starrer Bus darf sich etwas drehen, um an einem anderen Fahrzeug vorbeizukommen (vorne und hinten verschieden weit seitlich).
+   Rückgabe: null = niemand im Weg, false = geht nicht, sonst {y, ang, ya, yb} (ya hinten links im Plan = kleinstes x, yb beim grössten x). */
+function tiltFor(L,V,xs,ys,act,i){const v=V[i];if(!(v.L>=90&&v.W>=27)||PARTS[v.key])return null;
+  const hit=V.map((w,j)=>j!==i&&act[j]&&touch(v,xs[i],ys[i],w,xs[j],ys[j]));if(!hit.some(Boolean))return null;
+  const[a,b]=span(v,xs[i]),T=[],B=[],X=[];
+  for(let s=a;;s+=3){if(s>b)s=b;const cx=Math.max(0,Math.min(L.length,s));let t=topE(L,cx)+v.W/2-OVERRUN,bo=botE(L,cx)-v.W/2+OVERRUN;const f=islandF(L,cx);
+    if(f>0){if(v.dir>0)t=Math.max(t,INSEL/2*f+v.W/2-OVERRUN);else bo=Math.min(bo,-INSEL/2*f-v.W/2+OVERRUN);}
+    V.forEach((w,j)=>{if(j===i||!act[j])return;const[w0,w1]=span(w,xs[j]);if(cx<w0-GAP||cx>w1+GAP)return;
+      if(ys[j]>=ys[i])bo=Math.min(bo,ys[j]-w.W/2-GAP-v.W/2-.2);else t=Math.max(t,ys[j]+w.W/2+GAP+v.W/2+.2);});
+    T.push(t);B.push(bo);X.push(cx);if(s===b)break;}
+  const m=T.length-1;if(m<1)return false;let best=null;
+  for(let k=0;k<=40;k++)for(const sg of k?[1,-1]:[1]){const sl=SCHRAEG*k*sg/40/m;let lo=-1e9,hi=1e9;for(let j=0;j<=m;j++){lo=Math.max(lo,T[j]-sl*j);hi=Math.min(hi,B[j]-sl*j);}
+    if(hi>=lo){const y0=Math.max(lo,Math.min(hi,ys[i]-sl*m/2));best={ya:y0,yb:y0+sl*m};break;}}
+  if(!best)return false;if(best)return{y:(best.ya+best.yb)/2,ang:Math.atan2(best.yb-best.ya,b-a)*180/Math.PI,ya:best.ya,yb:best.yb};}
 function touch(a,xa,ya,b,xb,yb){const[a0,a1]=span(a,xa),[b0,b1]=span(b,xb);
   return a1+GAP>b0&&b1+GAP>a0&&ya+a.W/2+GAP>yb-b.W/2&&yb+b.W/2+GAP>ya-a.W/2;}
 function newStates(L){return L.vehicles.map(v=>({x:v.x,arrived:false,gone:false,stopIdx:0,ln:0}));}
@@ -172,7 +190,7 @@ function activeBlocks(L,r,states){const c=L.start+r,m=clearedMask(states);return
 /* Hindernisse im Takt (jede Minute ein Schritt): Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff unter der Klappbrücke.
    dynState gibt zum Zeichnen alles zurück, was gerade zu sehen ist (f = 0 oben … 1 unten); dynBlocks nur das, was sperrt. */
 function dynState(L,c){const out=[];(L.dyn||[]).forEach((d,k)=>{if(c<d.t0-(d.art==="schiff"?3:0))return;
-  if(d.art==="fuss"){const n=d.n,C=2*(n+d.p),ph=(c-d.t0)%C,down=ph<n+d.p,q=down?ph:ph-(n+d.p);if(q>=n)return;const idx=down?q:n-1-q,mid=(n-1)/2,isl=(L.islands||[]).some(o=>Math.abs(o.x-d.x)<45);
+  if(d.art==="fuss"){const n=d.n,C=2*(n+d.p),ph=(c-d.t0)%C,down=ph<n+d.p,q=down?ph:ph-(n+d.p);if(q>=n)return;const idx=down?q:n-1-q,mid=(n-1)/2,isl=(L.islands||[]).some(o=>Math.abs(o.x-d.x)<110);
     out.push({k,art:"fuss",x:d.x,f:(idx+.5)/n,down,side:isl?(idx<mid-.01?-1:idx>mid+.01?1:null):0});}
   else if(d.art==="fels"){const ph=(c-d.t0)%d.every;if(ph>3)return;const f=[-.25,.25,.75,1.25][ph],ff=d.up?1-f:f;out.push({k,art:"fels",x:d.x,f:ff,side:ph===1?(d.up?1:-1):ph===2?(d.up?-1:1):null});}
   else{const ph=((c-d.t0)%d.every+d.every)%d.every,dd=ph>d.every/2?ph-d.every:ph;if(Math.abs(dd)>3)return;(L.sections||[]).forEach(sc=>{if(sc.key!=="brücke")return;
@@ -201,8 +219,11 @@ function simulate1(L,states,speeds,N,r,lp,lt){
   for(let k=0;k<=steps;k++){const t=k/steps,xs=posAt(L,states,speeds,t),ov=lanesAt(L,states,speeds,t,lp,lt),ys=V.map((v,i)=>placeY(L,v,xs[i],ov[i]));
     for(let bi=0;bi<BL.length;bi++){const b=BL[bi];for(let i=0;i<V.length;i++)if(act[i]&&!(EX[bi]&&EX[bi][i])&&hitsBlock(L,V[i],xs[i],ys[i].y,b))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,x1,lt};}
     for(let i=0;i<V.length;i++)if(act[i]&&!ys[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
+    let yy=null;
     for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
-      if(act[i]&&act[j]&&touch(V[i],xs[i],ys[i].y,V[j],xs[j],ys[j].y))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};
+      if(act[i]&&act[j]&&touch(V[i],xs[i],ys[i].y,V[j],xs[j],ys[j].y)){if(!yy)yy=ys.map(o=>o.y);
+        const ti=tiltFor(L,V,xs,yy,act,i),tj=ti?null:tiltFor(L,V,xs,yy,act,j);if(ti||tj)continue;
+        return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,x1,lt};}
   }
   return{fail:null,t:1,x1,lt};}
 function applyMove(L,states,speeds,x1,lp,r){const BL=(L.blocks||[]).filter(b=>b.need),mask=clearedMask(states);
@@ -252,4 +273,4 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
-export {dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};
+export {tiltFor,dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};
