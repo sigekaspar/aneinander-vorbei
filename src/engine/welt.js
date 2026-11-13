@@ -59,7 +59,7 @@ function parseWorld(txt){
       if(art==="wasser"){const q=(p[3]||"NS").toUpperCase().replace(/[^NESW]/g,"");let axis="NS";
         if(/^(EW|WE)$/.test(q))axis="EW";else if(q.length===2&&/[NS]/.test(q)&&/[EW]/.test(q))axis=q.match(/[NS]/)[0]+q.match(/[EW]/)[0];
         W.tiles[x+","+y]={x,y,type:"wasser",axis};return;}
-      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"||art==="parkplatz"){W.tiles[x+","+y]={x,y,type:art};return;}
+      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"||art==="parkplatz"||art==="stadt"){W.tiles[x+","+y]={x,y,type:art};return;}
       if(art==="gleis"){const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
         if(arms.length!==2||arms[0]===arms[1]){err(i,"Gleis braucht zwei Richtungen, z.B. NS oder ES");return;}
         const t={x,y,type:"gleis",arms:arms.split(""),station:null};
@@ -142,6 +142,11 @@ function parseWorld(txt){
     if(!(key(d.b) in prev)){W.errors.push("Schiff: kein Weg auf dem Wasser von Anfang bis Ende.");return;}
     const path=[];for(let q=d.b;q;q=prev[key(q)])path.unshift(q);W.dyn.push({...d,path});});
   W.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!W.vehicles.some(v=>v.key===b.need))W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
+  /* Jeder Parkplatz ist auch ein Ort: «Parkplatz» (bei mehreren mit Nummer), an der Strasse vor der Einfahrt. */
+  {const lots=Object.values(W.tiles).filter(t=>t.type==="parkplatz");let n=0;
+    lots.forEach(t=>{const d=["S","N","E","W"].find(dd=>{const u=W.tiles[(t.x+DIR[dd][0])+","+(t.y+DIR[dd][1])];return u&&u.type==="strasse";});if(!d)return;
+      const rx=t.x+DIR[d][0],ry=t.y+DIR[d][1];if(Object.values(W.places).some(p=>p.kind==="ort"&&p.x===rx&&p.y===ry&&p.side===OPP[d]))return;
+      n++;const name=lots.length>1?`Parkplatz ${n}`:"Parkplatz";if(!W.places[name])W.places[name]={name,x:rx,y:ry,side:OPP[d],kind:"ort",auto:true};});}
   const persons=[];
   W.vehicles.forEach((v,i)=>{v.id=i;if(!persons.includes(v.person))persons.push(v.person);v.pi=persons.indexOf(v.person);
     const wps=v.line&&W.lines[v.line]?W.lines[v.line].slice():(v.via&&v.via.length>=2?v.via.slice():[v.from,v.to]);
@@ -150,13 +155,14 @@ function parseWorld(txt){
     const r=buildRoute(W,wps.map(n=>W.places[n]),v);
     if(r.error){W.errors.push(`${v.person}: ${r.error}`);return;}
     {const P=W.places[wps[wps.length-1]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.park=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);}
+    {const P=W.places[wps[0]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.lotStart=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);if(v.lotStart)v.lotTile=nb.x+","+nb.y;}
     v.route=r;v.stops=v.key==="pizza"?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
   W.persons=persons;buildTraffic(W);
   if(!W.errors.length){const V=W.vehicles;
     /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
-    V.forEach((v,i)=>{for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
+    V.forEach((v,i)=>{if(v.lotStart)return;for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>w.lotStart||!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
     V.forEach((v,i)=>{const p=bodyAt(v,v.s0||0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
-    for(let j=i+1;j<V.length;j++)if(touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
+    for(let j=i+1;j<V.length;j++)if(!v.lotStart&&!V[j].lotStart&&touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
   return W;}
 /* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
 function querArm(t,d){if(!t.quer)return false;const ew=t.arms.includes("W")&&t.arms.includes("E");return ew?(d==="N"||d==="S"):(d==="E"||d==="W");}
@@ -358,7 +364,7 @@ function touch1(A,B){
   return true;}
 
 /* ---------- Runden ---------- */
-function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0}));}
+function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0,...(v.lotStart?{lot:true}:{})}));}
 function allowed(W,v,st,warned){
   if(st.gone||(st.arrived&&v.offS==null))return{min:0,max:0,list:[0],why:null};
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
@@ -373,6 +379,7 @@ function allowed(W,v,st,warned){
   let back=0;
   if(v.t.rv&&!v.t.fixed){const F=sample(v.route,st.s);for(let k=v.t.rv;k>=1;k--){if(st.s-k<-4)continue;let ok=true;for(let j=1;j<=k;j++){if(sampleByM(v.route,F.m-v.L-j*30+1).v<k*10){ok=false;break;}}if(ok){back=k;break;}}
     for(let k=1;k<=back;k++)list.unshift(-k);}
+  if(st.lot)return{min:0,max,list:list.filter(x=>x>=0),why,back:0};
   return{min:back?-back:0,max,list,why,back};}
 function ticksOf(states,sp,W,r){let T=W&&W._npcT||0;states.forEach((s,i)=>{if(!s.gone)T=Math.max(T,Math.abs(sp[i]));});if(W&&r!=null)T=Math.max(T,trainTicks(W,r));return Math.max(T,1);}
 function posAt(W,states,sp,t,r){const T=ticksOf(states,sp,W,r);return states.map((s,i)=>s.gone?s.s:s.s+Math.sign(sp[i])*Math.min(Math.abs(sp[i]),t*T));}
@@ -416,7 +423,7 @@ function simulate(W,states,sp,N=8,r=0,lp=null,npc=null,lt=null){
   let best=null;for(const c of C){const res=simulate1(W,states,sp,N,r,lp,npc,c);if(!res.fail)return res;if(!best||res.t>best.t+1e-9)best=res;}
   return best;}
 function simulate1(W,states,sp,N,r,lp,npc,lt){
-  const V=W.vehicles,act=states.map(s=>!s.gone),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
+  const V=W.vehicles,act=states.map((s,i)=>!s.gone&&!(s.lot&&!sp[i])),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
   const S0=posAt(W,states,sp,0,r),O0=lanesAt(W,states,sp,0,r,lp,lt),EX=BL.map(b=>b.dyn&&b.art!=="brücke"?V.map((v,i)=>act[i]&&touch(bodyAt(v,S0[i],O0[i]),b.zone)):null);
   const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
   for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp,lt),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
@@ -438,7 +445,7 @@ function simulate1(W,states,sp,N,r,lp,npc,lt){
 function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
   return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;
   if(st.arrived){n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}
-  else{n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};
+  else{n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(n.lot&&sp[i]>0)delete n.lot;
     const stop=v.stops[st.stopIdx];if(stop&&sp[i]===0&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n.stopIdx++;
     if(n.s>=v.goal-1e-6&&n.stopIdx>=v.stops.length){n.arrived=true;if((v.offS!=null&&n.s>=v.offS-1e-6)||v.park)n.gone=true;}}
   if(sp[i]===0&&v.t.blau&&!n.gone)for(const b of BL){if(mask&(1<<b.id))continue;if(r!=null&&b.from>W.start+r)continue;if(clearsBlock(W,v,bodyAt(v,n.s,n.ln||0),b))n.clr=(n.clr||0)|(1<<b.id);}
@@ -471,10 +478,10 @@ function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Se
         let out=OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;
         if(BUS.includes(i))out=out.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===-1?0:-1]));return out;});
       const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
-      for(const cmb of combos){if(++calls>budget)return null;const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
+      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return null;const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
         if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
         if(n.every(s=>s.arrived))return r;
-        const k=(TR||(W.blocks&&W.blocks.length)?r+"|":"")+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(k))continue;seen.add(k);nx.push(n);}}
+        const k=(TR||(W.blocks&&W.blocks.length)||(W.dyn&&W.dyn.length)?r+"|":"")+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":s.lot?"p":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(k))continue;seen.add(k);nx.push(n);}}
     fr=nx;if(!fr.length)return null;}return null;}
 /* ===== V4: Verkehr – Fahrzeuge, die selbst fahren =====
    Regeln (immer gleich, damit man sie vorausplanen kann):
@@ -500,7 +507,7 @@ function buildTraffic(W){
   W.traffic.sort((a,b)=>a.from-b.from);W.traffic.forEach((v,i)=>v.id=i);}
 function newNpc(W){return(W.traffic||[]).map(v=>({s:v.s0,on:false,gone:false,stopAt:null,wait:0}));}
 const npcActive=st=>st.on&&!st.gone;
-function playerBodies(W,S){return W.vehicles.map((v,i)=>S[i].gone?null:bodyAt(v,S[i].s,S[i].ln||0));}
+function playerBodies(W,S){return W.vehicles.map((v,i)=>S[i].gone||S[i].lot?null:bodyAt(v,S[i].s,S[i].ln||0));}
 /* Wer neu dran ist, kommt auf die Strasse, sobald am Rand Platz ist. c = Uhrzeit */
 function npcSpawn(W,S,N,c){const TV=W.traffic||[];if(!TV.length)return N;N=N.map(s=>({...s}));const PB=playerBodies(W,S);
   TV.forEach((v,i)=>{const st=N[i];if(st.on||st.gone||v.from>c)return;const B=bodyAt(v,st.s);

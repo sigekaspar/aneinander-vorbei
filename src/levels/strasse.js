@@ -64,10 +64,10 @@ strasse: Brücke 150
 strasse: Dorfstrasse 390
 haltestelle: 13 600 660
 schiff: 7:34 alle=12
-fahrzeug: Bus 13 | Nico | Bahnhof → Dorfplatz | rechts | 240 | 7:40 | Fährt die Linie 13 und hält am Fluss.
-fahrzeug: Lastwagen | Sara | Kieswerk → Baustelle | links | 810 | 7:44 | Bringt Kies.
-fahrzeug: Auto | Mira | Zuhause → Laden | rechts | 90 | 7:41 | Kauft Ohrenstöpsel.
-fahrzeug: Velo | Tim | Fluss → Schule | links | 720 | 7:45 | Will die Blaskapelle nicht verpassen.`,
+fahrzeug: Bus 13 | Nico | Bahnhof → Dorfplatz | rechts | 240 | 7:44 | Fährt die Linie 13 und hält am Fluss.
+fahrzeug: Lastwagen | Sara | Kieswerk → Baustelle | links | 810 | 7:47 | Bringt Kies.
+fahrzeug: Auto | Mira | Zuhause → Laden | rechts | 90 | 7:42 | Kauft Ohrenstöpsel.
+fahrzeug: Velo | Tim | Fluss → Schule | links | 720 | 7:46 | Will die Blaskapelle nicht verpassen.`,
 `name: Das Tram fährt rückwärts
 stufe: mittel
 start: 7:30

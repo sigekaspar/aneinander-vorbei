@@ -26,7 +26,8 @@ k("Eisenbahn", "Hauptstrasse mit Bahnübergang", "Hauptstrasse WE bahn=NS", "Sch
 k("Eisenbahn", "Dorfstrasse mit Bahnübergang", "Dorfstrasse WE bahn=NS"); k("Eisenbahn", "Quartierstrasse mit Bahnübergang", "Quartierstrasse WE bahn=NS");
 k("Eisenbahn", "Gleis · Gerade", "Gleis WE", "Spur 16,5 mm."); k("Eisenbahn", "Gleis · Kurve", "Gleis SE");
 k("Eisenbahn", "Bahnhof", "Gleis WE bahnhof=Seebach", "Den Namen könnt ihr überkleben."); k("Eisenbahn", "Eisenbahnbrücke über den Fluss", "Gleis WE brücke");
-k("Landschaft", "Fluss · Gerade", "Wasser NS"); k("Landschaft", "Fluss · Kurve", "Wasser SE"); k("Landschaft", "Parkplatz", "Parkplatz", "Wer hier ankommt, parkiert und ist nicht mehr im Weg. Legt ihn neben eine Strasse.");
+k("Landschaft", "Fluss · Gerade", "Wasser NS"); k("Landschaft", "Fluss · Kurve", "Wasser SE"); k("Landschaft", "Parkplatz", "Parkplatz", "Sechs Felder. Wer hier startet oder ankommt, steht auf einem Feld und ist nicht im Weg. Legt ihn neben eine Strasse.");
+k("Landschaft", "Stadt", "Stadt", "Nur Häuser, keine Strasse. Verdeckt die Sicht.");
 k("Landschaft", "Wald", "Wald", "Wald verdeckt die Sicht."); k("Landschaft", "Berg", "Berg", "Der Berg verdeckt die Sicht."); k("Landschaft", "Park", "Park"); k("Landschaft", "Wiese", "Wiese");
 
 /* Lage in der Sortiment-Welt: jede zweite Kachel, dazwischen leer, damit sich nichts berührt.

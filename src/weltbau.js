@@ -1,5 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Die Kachelwelt (Schritt 4)
    Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
+import { runCheck } from "./pruefen.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId } from "./baunet.js";
 
 const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];
@@ -10,7 +11,7 @@ export const drawPics = (svg, W, T, before) => drawPicsG(svg, W.pics, W.bilder, 
 
 export function attachWeltBau(B, OPTS) {
   const group = OPTS && OPTS.bauen;
-  let on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "dorfstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
+  let selTile = null, on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "dorfstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
   const NET = group ? createBauNet({
     getText: () => B.getText(B.lvl()),
     useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); }
@@ -24,15 +25,15 @@ export function attachWeltBau(B, OPTS) {
 
   /* ---------- Bauleiste ---------- */
   /* Pinsel je Stufe: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten */
-  const BRS = { 1: [["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["parkplatz", "Parkplatz"], ["bild", "Zeichnung"], ["erase", "Radieren"]],
+  const BRS = { 1: [["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["stadt", "Stadt"], ["parkplatz", "Parkplatz"], ["bild", "Zeichnung"], ["erase", "Radieren"]],
     2: [["select", "Antippen"], ["kind", "Strassenart malen"]], 3: [["ort", "Ort"], ["select", "Antippen (Haltestelle)"]], 4: [["select", "Antippen"]] };
   const BR = () => BRS[B.step ? B.step() : 1] || BRS[1];
   const fixBrush = () => { const l = BR(); if (!l.some(([k]) => k === brush)) brush = l[0][0]; };
   const HINT = { select: "Kachel auf der Karte antippen. Die Einstellungen erscheinen gleich unter der Karte.", road: "Über die Kacheln streichen, wo Strassen sein sollen. Kurven und Kreuzungen entstehen von selbst. Die Strassenart wählst du in Stufe 2.", kind: "Art wählen, dann über Strassen streichen.",
-    gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
+    gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
   const bar = bauBar({ brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
-    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
+    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("welt", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v, keep) {
@@ -58,6 +59,9 @@ export function attachWeltBau(B, OPTS) {
     for (let y = 0; y <= W.rows; y++) el("line", { x1: 0, y1: y * T, x2: W.cols * T, y2: y * T, stroke: "#b9b9b9", "stroke-width": .8, "stroke-dasharray": "3 4", "pointer-events": "none" }, g);
     const hit = el("rect", { x: 0, y: 0, width: W.cols * T, height: W.rows * T, fill: "transparent", class: "bauhit" }, g);
     hit.addEventListener("pointerdown", down); hit.addEventListener("pointermove", move);
+    /* Die Kachel, die man gerade bearbeitet, leuchtet auf */
+    if (selTile && selTile[0] < W.cols && selTile[1] < W.rows) { const [sx, sy] = selTile;
+      el("rect", { x: sx * T + 2, y: sy * T + 2, width: T - 4, height: T - 4, fill: "rgba(255,210,58,.28)", stroke: "#e8414f", "stroke-width": 5, rx: 6, class: "selglow", "pointer-events": "none" }, g); }
     (W.pics || []).forEach((p, i) => { const s = (p.s || 1) * T * .9, r = el("rect", { x: p.x * T - s / 2, y: p.y * T - s / 2, width: s, height: s, fill: "transparent", stroke: brush === "bild" || brush === "select" || brush === "erase" ? "#1d1d1d" : "none", "stroke-dasharray": "4 3", class: "pichit" }, g);
       r.addEventListener("pointerdown", e => picDown(e, i)); });
   }
@@ -67,6 +71,8 @@ export function attachWeltBau(B, OPTS) {
     const p = pt(e), x = Math.floor(p.x), y = Math.floor(p.y), M = B.M(); if (!M || x < 0 || y < 0 || x >= M.cols || y >= M.rows) return;
     if (!mayEdit(x, y)) { otherPart(); return; }
     e.preventDefault();
+    if ((brush === "select" || brush === "ort") && B.vehAt) { const vi = B.vehAt(p.x * B.T, p.y * B.T); if (vi >= 0) { dragVeh = { i: vi, e, x0: p.x, y0: p.y, moved: false }; return; } }
+    if (brush === "select" || brush === "ort") { selTile = [x, y]; overlay(); }
     if (brush === "select") { B.select(x, y); return; }
     if (brush === "ort") { ortAt(x, y, p, e); return; }
     if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
@@ -77,8 +83,14 @@ export function attachWeltBau(B, OPTS) {
   function paintAt(x, y) { const k = x + "," + y; if (k === lastTile) return; lastTile = k; B.paintCell(x, y); painted = true;
     if (gO) el("rect", { x: x * B.T + 3, y: y * B.T + 3, width: B.T - 6, height: B.T - 6, fill: "rgba(255,210,58,.45)", stroke: "#1d1d1d", "stroke-width": 1.5, "pointer-events": "none" }, gO); }
   const endStroke = () => { if (painting) { painting = false; if (painted) B.commit(true); }
+    if (dragVeh) { const d = dragVeh; dragVeh = null; const g = B.svg().querySelector(".vehghost"); if (g) g.remove(); if (d.moved) B.moveVeh(d.i, d.px, d.py); else B.vehMenu(d.i, d.e); }
     if (dragPic) { const d = dragPic; dragPic = null; if (d.moved) B.commit(true); else picMenu(d.i, d.e); } if (NET) NET.flushPending(); };
   ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach(ev => document.addEventListener(ev, endStroke, true));
+  let dragVeh = null;
+  document.addEventListener("pointermove", e => { if (!dragVeh) return; const p = pt(e); if (Math.hypot(p.x - dragVeh.x0, p.y - dragVeh.y0) < .25 && !dragVeh.moved) return;
+    dragVeh.moved = true; dragVeh.px = p.x * B.T; dragVeh.py = p.y * B.T; const svg = B.svg(); let g = svg.querySelector(".vehghost");
+    if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "circle"); g.setAttribute("class", "vehghost"); g.setAttribute("r", 22); g.setAttribute("fill", "rgba(232,65,79,.35)"); g.setAttribute("stroke", "#e8414f"); g.setAttribute("stroke-width", 3); g.setAttribute("pointer-events", "none"); svg.appendChild(g); }
+    g.setAttribute("cx", dragVeh.px); g.setAttribute("cy", dragVeh.py); });
   document.addEventListener("pointermove", e => { if (!dragPic) return; const p = pt(e), M = B.M(), q = M.pics[dragPic.i]; if (!q) return;
     const nx = Math.max(0, Math.min(M.cols, Math.round((p.x - dragPic.dx) * 20) / 20)), ny = Math.max(0, Math.min(M.rows, Math.round((p.y - dragPic.dy) * 20) / 20));
     if (!mayEdit(Math.floor(nx), Math.floor(ny))) return;
@@ -134,7 +146,7 @@ export function attachWeltBau(B, OPTS) {
     B.commit(true); return true; }
 
   return {
-    stepChanged() { brush = BR()[0][0]; store.set("bauw-brush", brush); if (on) bar.draw(); overlay(); },
+    stepChanged() { selTile = null; brush = BR()[0][0]; store.set("bauw-brush", brush); if (on) bar.draw(); overlay(); },
     afterMap() { overlay(); },
     onSetText(i, t) { if (NET && i === B.lvl()) NET.changed(t); },
     toggle() { setOn(!on); }, edit() { setOn(true, true); }, isOn: () => on,

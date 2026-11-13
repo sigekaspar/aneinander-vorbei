@@ -31,7 +31,7 @@ export function beam(art, txt, K = 400, maxR = 45, samp = 4000, seed = 1, npc = 
         const late = V.some((v, i) => v.deadline != null && !n[i].arrived && L.start + r + rem(v, n[i]) > v.deadline);
         const node2 = { st: n, path: node.path.concat([sp.map((s, i) => s + (lp[i] ? (lp[i] > 0 ? "L" : "B") : ""))]), sc: score(n, r), late };
         if (n.every(s => s.arrived) && !late) return { rounds: r, path: node2.path, name: L.name };
-        next.push(node2); } }
+        if (!late) next.push(node2); } }
     next.sort((a, b) => a.sc - b.sc); fr = next.slice(0, K); if (process.env.DBG && fr[0]) console.log(r, fr.length, fr[0].sc, fr[0].st.map(s => (art === "strasse" ? s.x : s.s.toFixed(1)) + (s.arrived ? "✓" : "")).join(" ")); if (!fr.length) return { rounds: null, name: L.name, at: r };
   }
   return { rounds: null, name: L.name, at: maxR };

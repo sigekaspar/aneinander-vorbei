@@ -28,7 +28,7 @@ Im Ordner `Druckvorlagen` neben dem Spiel liegen fünf PDFs (A4). Sie sind auch 
 2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die ganze Stadt Seebach auf einer Seite (keine Level-Beschriebe mehr: Kacheln aus dem Kachel-Sortiment legen und selbst Pläne erfinden), Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
 3. **Fahrzeuge und Karten zum Ausschneiden** (7 Seiten, mit einer Seite **Querstreifen zum Anzeichnen** wie in Version 1: pro Strassenbreite eine Zeile, blaue Mitte, Striche am Rand, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
 4. **Bastelbogen zum Falten** (12 Seiten): alle Fahrzeuge als Faltnetz ohne Farbe (zum Ausmalen) mit Klebelaschen. Busse und Trams haben die Türen nur rechts, den Bus gibt es mit 2 und mit 3 Achsen, neu Kleinbus und Neunplätzer. Gelenkbus, Tram und Zug: lange runde Zungen unten an beiden Teilen, übereinander mit einer Musterklammer – 14 mm Abstand, damit das Fahrzeug weit abknicken kann.
-5. **Kachel-Sortiment** (67 Seiten): alle 66 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm) – alle Strassenarten als Gerade, Kurve, Einmündung, Kreuzung und Sackgasse, Kiesweg mit Tunnel, Brücke, Verkehrsinsel, Busspur und Veloweg (durchgehend), Blumentopf, Ausweichstelle, 14 Kreuzungen/Einmündungen mit verschiedenen Breiten, Bahnübergänge, Gleis, Bahnhof, Eisenbahnbrücke, Fluss, Parkplatz, Wald, Berg, Park, Wiese. Mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
+5. **Kachel-Sortiment** (68 Seiten): alle 67 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm) – alle Strassenarten als Gerade, Kurve, Einmündung, Kreuzung und Sackgasse, Kiesweg mit Tunnel, Brücke, Verkehrsinsel, Busspur und Veloweg (durchgehend), Blumentopf, Ausweichstelle, 14 Kreuzungen/Einmündungen mit verschiedenen Breiten, Bahnübergänge, Gleis, Bahnhof, Eisenbahnbrücke, Fluss, Parkplatz (6 Felder), Stadt (nur Häuser), Wald, Berg, Park, Wiese. Mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
 
 Beim Drucken «Tatsächliche Grösse» (100 %) wählen. Unten auf den Bögen ist ein 10-cm-Strich zum Nachmessen.
 
@@ -82,11 +82,15 @@ Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: 
 Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbus 4 | …`) und **Neunplätzer** (grosses Auto, 22 × 58 mm). Lange Lastwagen kommen nicht durch Gassen und enge Kurven; dafür gibt es den Neunplätzer.
 
 ## Levels prüfen
+- Im Bau-Modus (Strasse und Kachelwelt): Knopf **🔍 Prüfen**. Er meldet, was nicht geht: Fahrzeug kommt nicht um die Kurve, schafft die Frist allein nicht, kommt allein nicht ans Ziel, zwei stehen aufeinander, nicht lösbar – oder «Lösbar – schnellste Lösung in N Runden». Bei «Fertig» läuft dieselbe Prüfung kurz mit (Code: `src/pruefen.js`).
 - `node tools/level-check.mjs strasse 3 5` – Breitensuche (kürzeste Lösung), für kleine Levels.
 - `node tools/beam.mjs strasse 12 40 1 300` bzw. `welt 12 …` – Strahlsuche, findet bei grossen Levels eine Lösung und gibt den Plan Runde für Runde aus.
 - Neue Levels brauchen die Zeile `stufe: leicht | mittel | schwer | sehr schwer`.
 
 ## Kacheln: Breiten, Kreuzungen
+- **Parkplatz**: 6 Felder (2 × 3). Wer dort startet oder ankommt, steht auf einem Feld und ist nicht im Weg. Feld wählen: auf ein freies Feld tippen.
+- **Stadt**: nur Häuser bis an den Rand, nicht befahrbar, verdeckt die Sicht. Im Cockpit Häuser 1:87 mit Balkonen, Dachaufbauten, Hof und Velo.
+- Bau-Modus Kachelwelt: Fahrzeug auf der Karte antippen (ändern, löschen) oder zu einem anderen Ort ziehen (neuer Start). Mehrere Orte pro Fahrzeug («+ Halt»), die Frist gilt beim letzten Ziel. Stufe 3 «Orte + Fahrzeuge» (mit den Zeiten), Stufe 4 «Schilder» ist freiwillig.
 - Verschiedene Strassen dürfen direkt aneinanderstossen. Der Übergang ist die Kachelkante: Wer auf die schmalere Kachel fährt, muss schon in seiner Spur sein. `bis=…` (Übergangskachel) geht weiterhin.
 - Einmündungen und Kreuzungen können zwei Strassenarten haben: `kachel: 2 1 Hauptstrasse NESW quer=Gasse`. Die Hauptstrasse läuft links–rechts (sonst oben–unten), die Arme quer dazu sind Gasse. Ohne Tafeln hat die breitere Strasse Vortritt. Im Bau-Modus: Feld «Querstrasse».
 - Die Kreuzungsmitte ist in vier Viertel geteilt (gestrichelt): rechts abbiegen 1 Viertel, geradeaus 2, links 3.

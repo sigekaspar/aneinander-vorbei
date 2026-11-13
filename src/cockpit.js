@@ -3,6 +3,7 @@
    Frontscheibe (3D), Rückspiegel, Armaturenbrett mit Tacho, Plan-Zettel und Navi.
    Die Spielregeln bleiben im Spiel selbst, das Cockpit liest nur mit und drückt dieselben Knöpfe. */
 import * as CHAT from "./chat.js";
+import { stadtLayout } from "./draw/stadt.js";
 import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
@@ -326,17 +327,35 @@ function box(m,rx,ry,rw,rh,H,mat,roof){const s=Math.sqrt(Math.abs(m[0]*m[3]-m[1]
     const ch=new THREE.BoxGeometry(Math.min(w,d)*.12,rh2*.9,Math.min(w,d)*.12),cm=new THREE.Mesh(ch,flatMat(RED));const along=w>=d;cm.position.set(along?w*.25:d*.18,hh+rh2*.75,along?d*.18:-d*.25);g.add(cm);edgeLines(ch,cm,0);}
   world.add(g);return{g,top:hh+(roof?roof*s:0),c,s};}
 
-function buildPlaces(){const svg=A.svg();
-  (A.places()||[]).forEach(p=>{const m=matOf(p.g,svg),x=p.x,y=p.y,up=p.up;let r=null;const k=p.kind;
-    if(k==="haus"||k==="grosi"||k==="post"){const ry=up?y+22:y+8;r=box(m,x+24,ry,52,30,19,"haus",13);}
-    else if(k==="bahnhof"){const by=up?y+14:y+20;r=box(m,x+10,by,80,22,26,"haus",10);const cl=label("Bahnhof",{size:7});cl.position.set(r.c[0],r.top+8,r.c[1]);world.add(cl);r=null;}
-    else if(k==="laden"){const by=up?y+14:y+6;r=box(m,x+14,by,72,40,22,"laden",0);const aw=new THREE.Mesh(new THREE.BoxGeometry(72*r.s,2,10*r.s),flatMat(RED));const ay=up?by-5:by+45,c=ap(m,x+50,ay);aw.position.set(c[0],15*r.s,c[1]);aw.rotation.y=-Math.atan2(m[1],m[0]);world.add(aw);}
-    else if(k==="schule"){const by=y+4;r=box(m,x+4,by,60,18,34,"haus",0);box(m,x+4,by+18,22,34,34,"haus",0);}
-    else if(k==="spital"){r=box(m,x+8,y+6,84,48,46,"haus",0);const cr=label("+",{size:14,bg:"#fff",ink:RED,line:RED});cr.position.set(r.c[0],r.top+9,r.c[1]);world.add(cr);}
-    else if(k==="kies"){[[26,30,20],[64,24,16],[80,44,11]].forEach(([cx,cy,rr])=>{const c=ap(m,x+cx,y+cy),s=Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]));const cn=new THREE.Mesh(new THREE.ConeGeometry(rr*s,rr*.7*s,14),flatMat("#9a8f80"));cn.position.set(c[0],rr*.35*s,c[1]);world.add(cn);});}
-    else if(k==="bau"){const c=ap(m,x+14,y+30),s=Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]));const mast=new THREE.Mesh(new THREE.BoxGeometry(4*s,90*s,4*s),flatMat("#e8b020"));mast.position.set(c[0],45*s,c[1]);world.add(mast);
-      const c2=ap(m,x+55,y+30),boom=new THREE.Mesh(new THREE.BoxGeometry(84*s,3*s,3*s),flatMat("#e8b020"));boom.position.set(c2[0],88*s,c2[1]);boom.rotation.y=-Math.atan2(m[1],m[0]);world.add(boom);r=box(m,x+30,y+10,50,40,7,"haus",0);}
-    if(r&&KIND_DE[k]&&k!=="kies"&&k!=="bau"){const lb=label(KIND_DE[k],{size:7});lb.position.set(r.c[0],r.top+8,r.c[1]);world.add(lb);}});
+/* Stadtkachel im 3D: mehrstöckige Häuser (Stockwerk 3 m = 34 mm), Balkone, Dachaufbau, Baum im Hof */
+function stadtHouses(tx,tz,trees){const L=stadtLayout(tx,tz);L.houses.forEach(h=>{const r=box([1,0,0,1,0,0],h.x,h.y,h.w,h.h,h.H,"haus",h.flat?0:30);
+    if(h.flat){const tb=new THREE.BoxGeometry(h.w*.25,14,h.h*.22),tm=new THREE.Mesh(tb,flatMat(LIGHT));tm.position.set(h.x+h.w*.425,h.H+7,h.y+h.h*.41);world.add(tm);edgeLines(tb,tm,0);}
+    if(h.balk){const fl=Math.floor(h.H/34);for(let f=1;f<fl;f++)for(const fx of[.25,.7]){const bg=new THREE.BoxGeometry(h.w*.2,3,8),bm=new THREE.Mesh(bg,flatMat("#ffffff"));bm.position.set(h.x+h.w*fx,f*34,h.y+h.h+4);world.add(bm);edgeLines(bg,bm,0);}}
+    r.g.userData.stadt=1;});
+  trees.push({x:L.court.x,z:L.court.y,s:1.4,kind:0});
+  if(L.velo){const vg=new THREE.BoxGeometry(18,10,2),vm=new THREE.Mesh(vg,flatMat("#3b7dd8"));vm.position.set(L.court.x+16,5,L.court.y+10);world.add(vm);}}
+/* Häuser im Massstab 1:87 (wie die Fahrzeuge): ein Einfamilienhaus ist etwa 10 × 8,5 m → 100 × 85 mm, Wände 60 mm, Dach 38 mm. */
+const boxW=(cx,cz,ang,w,d,H,mat,roof)=>box([Math.cos(ang),Math.sin(ang),-Math.sin(ang),Math.cos(ang),cx,cz],-w/2,-d/2,w,d,H,mat,roof);
+const SZ={haus:[100,85,60,38],grosi:[92,80,56,36],post:[120,90,70,0],laden:[120,80,55,0],bahnhof:[230,90,85,30],schule:[200,85,100,0],spital:[250,140,120,0],sport:[120,40,20,0]};
+function buildPlaces(){const svg=A.svg(),extraT=[];
+  (A.places()||[]).forEach(p=>{const k=p.kind;
+    if(k==="stadt"){stadtHouses(p.x,p.y,extraT);return;}
+    if(k==="berg"){[[.30,.62,.42,.5,260],[.70,.66,.40,.46,220],[.50,.42,.50,.62,380]].forEach(([cx,cy,w,hh,H],j)=>{const r=w*150*.62,geo=new THREE.ConeGeometry(r,H,9,1);
+        const mm=new THREE.Mesh(geo,inkMat(j===2?"#d9cfbd":"#cfc4ae",1));mm.position.set(p.x*150+cx*150,H/2,p.y*150+cy*150);mm.rotation.y=j*.7;world.add(mm);edgeLines(geo,mm,0);
+        if(j===2){const sg=new THREE.ConeGeometry(r*.32,H*.32,9,1),sm=new THREE.Mesh(sg,flatMat("#ffffff"));sm.position.set(mm.position.x,H*.84,mm.position.z);sm.rotation.y=j*.7;world.add(sm);}});
+      extraT.push({x:p.x*150+22,z:p.y*150+130,s:1.2,kind:1},{x:p.x*150+128,z:p.y*150+24,s:1.1,kind:1});return;}
+    const m=matOf(p.g,svg),up=p.up,ux=Math.hypot(m[0],m[1])||1,uy=Math.hypot(m[2],m[3])||1,ax=[m[0]/ux,m[1]/ux],ay=[m[2]/uy,m[3]/uy],ang=Math.atan2(ax[1],ax[0]);
+    const E0=ap(m,50,up?0:60),aw=up?ay:[-ay[0],-ay[1]],at=(dd,along=0)=>[E0[0]+aw[0]*dd+ax[0]*along,E0[1]+aw[1]*dd+ax[1]*along];
+    const sz=SZ[k]||SZ.haus,[w,d,H,R]=sz,c=at(d/2+4);let r=null;
+    if(k==="kies"){[[-30,40,50],[25,30,40],[50,55,28]].forEach(([al,dd,rr])=>{const q=at(dd,al);const cn=new THREE.Mesh(new THREE.ConeGeometry(rr,rr*.7,14),flatMat("#9a8f80"));cn.position.set(q[0],rr*.35,q[1]);world.add(cn);});return;}
+    if(k==="bau"){const q=at(40,-40),mast=new THREE.Mesh(new THREE.BoxGeometry(8,360,8),flatMat("#e8b020"));mast.position.set(q[0],180,q[1]);world.add(mast);
+      const q2=at(40,60),boom=new THREE.Mesh(new THREE.BoxGeometry(260,6,6),flatMat("#e8b020"));boom.position.set(q2[0],352,q2[1]);boom.rotation.y=-ang;world.add(boom);boxW(c[0],c[1],ang,110,80,20,"haus",0);return;}
+    if(k==="schule"){r=boxW(c[0],c[1],ang,w,d,H,"haus",0);const q=at(d+40,-w/2+40);boxW(q[0],q[1],ang,80,80,H,"haus",0);}
+    else if(k==="laden"){r=boxW(c[0],c[1],ang,w,d,H,"laden",0);const q=at(-6);const awn=new THREE.Mesh(new THREE.BoxGeometry(w,3,16),flatMat(RED));awn.position.set(q[0],H*.62,q[1]);awn.rotation.y=-ang;world.add(awn);}
+    else if(k==="spital"){r=boxW(c[0],c[1],ang,w,d,H,"haus",0);const cr=label("+",{size:18,bg:"#fff",ink:RED,line:RED});cr.position.set(r.c[0],r.top+14,r.c[1]);world.add(cr);}
+    else r=boxW(c[0],c[1],ang,w,d,H,k==="laden"?"laden":"haus",R);
+    if(r&&KIND_DE[k]){const lb=label(KIND_DE[k],{size:8});lb.position.set(r.c[0],r.top+12,r.c[1]);world.add(lb);}});
+  if(extraT.length)buildTrees(extraT,true);
   (A.pics?A.pics():[]).forEach(p=>{const img=new Image();img.onload=()=>{const t=new THREE.Texture(img);t.needsUpdate=true;if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,alphaTest:.3}));const hh=p.s*.35,ww=hh*img.width/img.height;sp.scale.set(ww,hh,1);sp.position.set(p.x,hh/2,p.y);world.add(sp);};img.src=p.url;});
   const svgT=A.trees()||[];buildTrees(svgT.map(t=>{const m=matOf(t.g,svg),c=ap(m,t.x,t.y),sc=Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]))*(t.s||1);return{x:c[0],z:c[1],s:sc,kind:t.kind===1?1:t.kind===2?2:0};}));}

@@ -1,5 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Eine Strasse (Schritt 4)
    Gleiche Bedienung wie in der Kachelwelt: Bauleiste über der Karte, antippen, ziehen, einscannen, gemeinsam bauen. */
+import { runCheck } from "./pruefen.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId } from "./baunet.js";
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -37,7 +38,7 @@ export function attachStrasseBau(B, OPTS) {
     fahrzeug: "Art wählen, dann auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Antippen, was weg soll." };
   const bar = bauBar({ get brushes() { return BR(); }, steps: () => STEPS, step: () => step, setStep: n => { step = n; store.set("baus-step", String(n)); brush = (BRS[n][0] || BRS[2][0])[0]; closePop(); overlay(); if (n === 4) B.openPanel(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
     brush: () => brush, kind: b => kinds[b], setBrush: b => { brush = b; store.set("baus-brush", b); closePop(); overlay(); }, setKind: (b, k) => { kinds[b] = k; store.set({ strasse: "baus-street", hindernis: "baus-hin", fahrzeug: "baus-veh" }[b], k); },
-    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), panel: () => B.openPanel(),
+    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("strasse", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v, keep) {

@@ -6,6 +6,8 @@ import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
+import { drawStadt } from "../draw/stadt.js";
+import { pop as BPOP, closePop as BPOPX } from "../baunet.js";
 import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
 import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
@@ -24,7 +26,7 @@ document.getElementById("extra").innerHTML='<button id="trafficBtn" class="traff
 document.getElementById("mapbox").insertAdjacentHTML("beforebegin","");
 const stub=document.createElement("div");stub.hidden=true;stub.innerHTML='<div id="menu" hidden></div><button id="menuBtn"></button><button id="menuClose"></button><button id="paper"></button><button id="gridBtn"></button><button id="kies"></button><form id="drawform"><input id="drawnames"></form><button id="drawclear"></button><button id="netrandom"></button><b id="clock"></b>';
 root.appendChild(stub);
-document.getElementById("bauslot").innerHTML="<details class=\"box bau\" id=\"ed\">\n      <summary class=\"hand\">Baukasten: Welt bauen</summary>\n      <div id=\"edlocked\"><p class=\"hintline\">Die eingebauten Welten bleiben, wie sie sind. Beginne eine neue, leere Welt oder kopiere diese.</p>\n        <div class=\"palette\"><button type=\"button\" onclick=\"document.getElementById('newLvl').click()\">+ Neue leere Welt</button><button type=\"button\" id=\"copyLvl\">Diese Welt als Vorlage kopieren</button></div></div>\n      <div id=\"edbox\" data-step=\"1\">\n        <div class=\"bausteps\" id=\"bSteps\" role=\"tablist\"></div>\n        <div class=\"bauhead\"><button type=\"button\" id=\"undoB\">↶ Rückgängig</button><button type=\"button\" id=\"redoB\">↷ Wiederholen</button><span class=\"sp\"></span><button type=\"button\" id=\"newLvl\">+ Neue leere Welt</button><button type=\"button\" id=\"randWorld\">⚄ Zufallswelt</button><button type=\"button\" id=\"delLvl\">Welt löschen</button></div>\n        <section data-st=\"1\">\n          <p class=\"hintline\">Stufe 1: Auf der Karte malen, wo Strassen sind und wo Landschaft. Die Form der Strassen entsteht von selbst.</p>\n          <div class=\"frow\"><span class=\"lab\">Grösse</span><span class=\"step\"><button type=\"button\" id=\"bColsM\" aria-label=\"schmaler\">−</button><b id=\"bCols\"></b><button type=\"button\" id=\"bColsP\" aria-label=\"breiter\">+</button></span> breit\n            <span class=\"step\"><button type=\"button\" id=\"bRowsM\" aria-label=\"weniger hoch\">−</button><b id=\"bRows\"></b><button type=\"button\" id=\"bRowsP\" aria-label=\"höher\">+</button></span> hoch</div>\n        </section>\n        <section data-st=\"2\"><p class=\"hintline\">Stufe 2: Auf der Karte eine Kachel antippen. Hier stellst du Form, Strassenart und Besonderes ein. Mit «Strassenart malen» färbst du viele Kacheln auf einmal.</p></section>\n        <section data-st=\"3\"><p class=\"hintline\">Stufe 3: Orte an die Strassen setzen (auf der Karte), dann Fahrzeuge dazunehmen und sagen, wer von wo nach wo fährt.</p></section>\n        <section data-st=\"4\"><p class=\"hintline\">Stufe 4: Kreuzung antippen für Vortritt und Stopp-Tafeln. Unten: Uhrzeiten, Züge, Sperrungen und die Geschichte.</p></section>\n        <div class=\"insp\" id=\"bInsp\" data-st=\"2 3 4\"></div>\n        <section data-st=\"3\">\n          <h3>Orte und Haltestellen</h3>\n          <div class=\"rows\" id=\"bPlaces\"></div>\n          <h3>Fahrzeuge</h3>\n          <div class=\"palette\" id=\"bVehPal\"></div>\n          <div class=\"vlist\" id=\"bVehs\"></div>\n          <h3>Linien (Bus, Tram)</h3>\n          <div class=\"palette\"><button type=\"button\" id=\"addLine\">+ Linie</button></div>\n          <div class=\"vlist\" id=\"bLines\"></div>\n        </section>\n        <section data-st=\"4\">\n          <h3>Uhrzeiten der Fahrzeuge</h3>\n          <div class=\"vlist\" id=\"bTimes\"></div>\n          <h3>Züge</h3>\n          <p class=\"hintline\">Ein Zug braucht ein Gleis von Kartenrand zu Kartenrand (Stufe 1).</p>\n          <div class=\"palette\"><button type=\"button\" id=\"addTrain\">+ Zug</button></div>\n          <div class=\"vlist\" id=\"bTrains\"></div>\n          <h3>Geschichte</h3>\n          <div class=\"flevel\">\n            <div class=\"frow\"><label for=\"bName\">Name</label><input id=\"bName\"></div>\n            <div class=\"frow\"><label for=\"bStart\">Startzeit</label><select id=\"bStart\"></select></div>\n            <div class=\"frow wide\"><label for=\"bStory\">Geschichte</label><textarea id=\"bStory\" rows=\"3\"></textarea></div>\n            <div class=\"frow wide\"><label for=\"bOutro\">Wenn alle Pläne klappen</label><textarea id=\"bOutro\" rows=\"2\"></textarea></div>\n          </div>\n          <details style=\"margin-top:14px;padding:0;background:none\">\n            <summary style=\"font-size:18px\">Als Text bearbeiten oder weitergeben</summary>\n            <textarea id=\"lvtext\" spellcheck=\"false\" aria-label=\"Welt als Text\"></textarea>\n            <div class=\"edrow\"><button id=\"edtry\">Text übernehmen</button><button id=\"edcopy\">Text kopieren</button><span id=\"edstate\" role=\"status\"></span></div>\n          </details>\n        </section>\n      </div>\n      <ul id=\"ederr\" hidden></ul>\n    </details>";
+document.getElementById("bauslot").innerHTML="<details class=\"box bau\" id=\"ed\">\n      <summary class=\"hand\">Baukasten: Welt bauen</summary>\n      <div id=\"edlocked\"><p class=\"hintline\">Die eingebauten Welten bleiben, wie sie sind. Beginne eine neue, leere Welt oder kopiere diese.</p>\n        <div class=\"palette\"><button type=\"button\" onclick=\"document.getElementById('newLvl').click()\">+ Neue leere Welt</button><button type=\"button\" id=\"copyLvl\">Diese Welt als Vorlage kopieren</button></div></div>\n      <div id=\"edbox\" data-step=\"1\">\n        <div class=\"bausteps\" id=\"bSteps\" role=\"tablist\"></div>\n        <div class=\"bauhead\"><button type=\"button\" id=\"undoB\">↶ Rückgängig</button><button type=\"button\" id=\"redoB\">↷ Wiederholen</button><span class=\"sp\"></span><button type=\"button\" id=\"newLvl\">+ Neue leere Welt</button><button type=\"button\" id=\"randWorld\">⚄ Zufallswelt</button><button type=\"button\" id=\"delLvl\">Welt löschen</button></div>\n        <section data-st=\"1\">\n          <p class=\"hintline\">Stufe 1: Auf der Karte malen, wo Strassen sind und wo Landschaft. Die Form der Strassen entsteht von selbst.</p>\n          <div class=\"frow\"><span class=\"lab\">Grösse</span><span class=\"step\"><button type=\"button\" id=\"bColsM\" aria-label=\"schmaler\">−</button><b id=\"bCols\"></b><button type=\"button\" id=\"bColsP\" aria-label=\"breiter\">+</button></span> breit\n            <span class=\"step\"><button type=\"button\" id=\"bRowsM\" aria-label=\"weniger hoch\">−</button><b id=\"bRows\"></b><button type=\"button\" id=\"bRowsP\" aria-label=\"höher\">+</button></span> hoch</div>\n        </section>\n        <section data-st=\"2\"><p class=\"hintline\">Stufe 2: Auf der Karte eine Kachel antippen. Hier stellst du Form, Strassenart und Besonderes ein. Mit «Strassenart malen» färbst du viele Kacheln auf einmal.</p></section>\n        <section data-st=\"3\"><p class=\"hintline\">Stufe 3: Orte an die Strassen setzen (auf der Karte), dann Fahrzeuge dazunehmen und sagen, wer von wo nach wo fährt und bis wann. Fahrzeuge auf der Karte antippen zum Ändern, ziehen zum Verschieben.</p></section>\n        <section data-st=\"4\"><p class=\"hintline\">Stufe 4 (freiwillig): Kreuzung antippen für Vortritt und Stopp-Tafeln. Wer sie weglässt, fährt mit Rechtsvortritt und den Tafeln, die das Spiel selbst setzt. Unten: Züge, Sperrungen und die Geschichte.</p></section>\n        <div class=\"insp\" id=\"bInsp\" data-st=\"2 3 4\"></div>\n        <section data-st=\"3\">\n          <h3>Orte und Haltestellen</h3>\n          <div class=\"rows\" id=\"bPlaces\"></div>\n          <h3>Fahrzeuge</h3>\n          <div class=\"palette\" id=\"bVehPal\"></div>\n          <div class=\"vlist\" id=\"bVehs\"></div>\n          <h3>Linien (Bus, Tram)</h3>\n          <div class=\"palette\"><button type=\"button\" id=\"addLine\">+ Linie</button></div>\n          <div class=\"vlist\" id=\"bLines\"></div>\n        </section>\n        <section data-st=\"4\">\n          <div class=\"vlist\" id=\"bTimes\" hidden></div>\n          <h3>Züge</h3>\n          <p class=\"hintline\">Ein Zug braucht ein Gleis von Kartenrand zu Kartenrand (Stufe 1).</p>\n          <div class=\"palette\"><button type=\"button\" id=\"addTrain\">+ Zug</button></div>\n          <div class=\"vlist\" id=\"bTrains\"></div>\n          <h3>Geschichte</h3>\n          <div class=\"flevel\">\n            <div class=\"frow\"><label for=\"bName\">Name</label><input id=\"bName\"></div>\n            <div class=\"frow\"><label for=\"bStart\">Startzeit</label><select id=\"bStart\"></select></div>\n            <div class=\"frow wide\"><label for=\"bStory\">Geschichte</label><textarea id=\"bStory\" rows=\"3\"></textarea></div>\n            <div class=\"frow wide\"><label for=\"bOutro\">Wenn alle Pläne klappen</label><textarea id=\"bOutro\" rows=\"2\"></textarea></div>\n          </div>\n          <details style=\"margin-top:14px;padding:0;background:none\">\n            <summary style=\"font-size:18px\">Als Text bearbeiten oder weitergeben</summary>\n            <textarea id=\"lvtext\" spellcheck=\"false\" aria-label=\"Welt als Text\"></textarea>\n            <div class=\"edrow\"><button id=\"edtry\">Text übernehmen</button><button id=\"edcopy\">Text kopieren</button><span id=\"edstate\" role=\"status\"></span></div>\n          </details>\n        </section>\n      </div>\n      <ul id=\"ederr\" hidden></ul>\n    </details>";
 let curText="";
 let CKo=null,VIEWQ=null,BAU=null,gPics=null,MEINE=null,SAM=null;
 const G={kind:"welt",
@@ -280,14 +282,18 @@ function buildMap(){VCACHE.clear();
   Object.values(Wd.places).forEach(p=>{const t=tileAt(Wd,p.x,p.y);if(!t||t.type!=="strasse")return;
     if(p.kind==="ort"){const nx0=p.x+DIR[p.side][0],ny0=p.y+DIR[p.side][1],pp=Wd.tiles[nx0+","+ny0];
       if(pp&&pp.type==="parkplatz"){const X=nx0*T+HT,Y=ny0*T+HT-HT+16;el("text",{x:X,y:Y+(p.side==="N"?T-30:0),"text-anchor":"middle",class:"hand","font-size":12,fill:C.ink,stroke:C.paper,"stroke-width":3,"paint-order":"stroke"},gP).textContent=p.name;return;}
-      const nx=p.x+DIR[p.side][0],ny=p.y+DIR[p.side][1],free=nx>=0&&ny>=0&&nx<Wd.cols&&ny<Wd.rows&&!Wd.tiles[nx+","+ny]&&!usedTiles.has(nx+","+ny);
-      let b;if(free){usedTiles.add(nx+","+ny);const X=nx*T,Y=ny*T;b={N:[X+10,Y+T-88,T-20,84],S:[X+10,Y+4,T-20,84],E:[X+4,Y+10,84,T-20],W:[X+T-88,Y+10,84,T-20]}[p.side];}
+      /* Orte am Strassenrand, klein wie die Häuser der Stadtkachel. Mehrere an derselben Stelle stehen nebeneinander. */
+      const grp=Object.values(Wd.places).filter(q=>q.kind==="ort"&&!q.auto&&q.x===p.x&&q.y===p.y&&q.side===p.side),gi=grp.indexOf(p),gn=grp.length;
+      const nx=p.x+DIR[p.side][0],ny=p.y+DIR[p.side][1],free=nx>=0&&ny>=0&&nx<Wd.cols&&ny<Wd.rows&&!Wd.tiles[nx+","+ny];
+      let b;if(free){usedTiles.add(nx+","+ny);const X=nx*T,Y=ny*T,D=58;b={N:[X+8,Y+T-D-2,T-16,D],S:[X+8,Y+2,T-16,D],E:[X+2,Y+8,D,T-16],W:[X+T-D-2,Y+8,D,T-16]}[p.side];}
       else{b=freeBands(t)[p.side];if(!b)return;placedBands.add(p.x+","+p.y+","+p.side);}
-      const g=el("g",{},gP),landscape=p.side==="N"||p.side==="S";const bw=landscape?b[2]:b[3],bh=landscape?b[3]:b[2],k=Math.min(bw/100,(bh-(free?12:0))/60)*.95;
-      const cx=b[0]+b[2]/2,cy=b[1]+b[3]/2,rot={S:0,N:0,E:-90,W:90}[p.side];
-      const inner=el("g",{transform:`translate(${cx},${cy}) rotate(${rot}) scale(${k}) translate(-50,-30)`},g);drawPlace(inner,kindOf(p.name),0,0,p.side!=="N");
-      const ly=free?(p.side==="N"?b[1]+8:p.side==="S"?b[1]+b[3]-2:cy+3):cy+3;
-      el("text",{x:cx,y:ly,"text-anchor":"middle",class:"hand","font-size":free?11:9,fill:C.ink,stroke:C.paper,"stroke-width":2.8,"paint-order":"stroke"},gP).textContent=p.name;}
+      const landscape=p.side==="N"||p.side==="S";if(gn>1){if(landscape){const w=b[2]/gn;b=[b[0]+gi*w,b[1],w,b[3]];}else{const h=b[3]/gn;b=[b[0],b[1]+gi*h,b[2],h];}}
+      const g=el("g",{},gP),bw=landscape?b[2]:b[3],bh=landscape?b[3]:b[2],k=Math.min(.62,bw/100,(bh-12)/60)*.95;
+      const cx=b[0]+b[2]/2,cy=b[1]+b[3]/2,rot={S:0,N:0,E:-90,W:90}[p.side],near=({N:1,S:-1,E:-1,W:1})[p.side]*(bh/2-30*k-2);
+      const hx=landscape?cx:cx+near,hy=landscape?cy+near:cy;
+      const inner=el("g",{transform:`translate(${hx},${hy}) rotate(${rot}) scale(${k}) translate(-50,-30)`},g);drawPlace(inner,kindOf(p.name),0,0,p.side!=="N");
+      const lx=landscape?cx:hx,ly=landscape?(p.side==="N"?hy-30*k-3:hy+30*k+10):hy+50*k+10;
+      el("text",{x:lx,y:ly,"text-anchor":"middle",class:"hand","font-size":gn>2?8.5:10,fill:C.ink,stroke:C.paper,"stroke-width":2.8,"paint-order":"stroke"},gP).textContent=p.name;}
     else{const users=Wd.vehicles.filter(v=>v.line===p.line),sides=new Set();
       users.forEach(v=>v.route.segs.forEach(sg=>{if(sg.tile===t&&sg.entry){sides.add(RIGHTOF[moveDir(sg.entry)]);}}));
       if(!sides.size)sides.add(axisOf(t)==="NS"?"E":"S");
@@ -327,8 +333,9 @@ function buildMap(){VCACHE.clear();
         if(hash(t.x,t.y,k+9)<.5)tree(gD,t.x*T+(i?T-c/2:c/2),t.y*T+(j?T-c/2:c/2),Math.floor(hash(k,t.y,t.x)*3),.9);});}}
     else if(t.type==="gleis"){if(!t.station)for(let k=0;k<2;k++){if(hash(t.x,t.y,k+21)<.5)continue;const ns=t.arms.includes("N")&&t.arms.includes("S"),ew=t.arms.includes("E")&&t.arms.includes("W");if(!ns&&!ew)continue;
         const o=(k?1:-1)*48,u=30+hash(t.y,t.x,k)*90;tree(gD,ns?t.x*T+HT+o:t.x*T+u,ns?t.y*T+u:t.y*T+HT+o,Math.floor(hash(k,t.x,t.y)*3),.9);}}
-    else if(t.type==="berg")drawBerg(gD,t.x*T,t.y*T);
+    else if(t.type==="berg"){drawBerg(gD,t.x*T,t.y*T);CK_PL.push({g:gD,kind:"berg",x:t.x,y:t.y,tile:true});}
     else if(t.type==="parkplatz")drawParkplatz(gD,t);
+    else if(t.type==="stadt"){drawStadt(el,gD,t.x,t.y,C.pencil);CK_PL.push({g:gD,kind:"stadt",x:t.x,y:t.y,tile:true});}
     else if(t.type!=="wasser"){const n=t.type==="wald"?13:t.type==="park"?5:3;for(let k=0;k<n;k++)tree(gD,t.x*T+20+hash(t.x,t.y,k)*110,t.y*T+20+hash(t.y,t.x,k+3)*110,t.type==="wald"?1:Math.floor(hash(k,t.x,1)*3),1.1);}});
   for(let x=0;x<Wd.cols;x++)for(let y=0;y<Wd.rows;y++)if(!Wd.tiles[x+","+y]&&!usedTiles.has(x+","+y)){for(let k=0;k<3;k++)if(hash(x,y,k)<.55)tree(gD,x*T+25+hash(x,y,k+5)*100,y*T+25+hash(y,x,k+7)*100,Math.floor(hash(k,x,y)*3),1);}
   // Ziele
@@ -336,8 +343,9 @@ function buildMap(){VCACHE.clear();
     el("line",{x1:q.x-nx*12,y1:q.y-ny*12,x2:q.x+nx*12,y2:q.y+ny*12,stroke:c,"stroke-width":1.3,"stroke-dasharray":"3 2"},gS);
     const fx_=q.x+nx*14,fy_=q.y+ny*14;el("line",{x1:fx_,y1:fy_,x2:fx_,y2:fy_-12,stroke:C.pencil,"stroke-width":.6},gS);el("polygon",{points:`${fx_},${fy_-12} ${fx_+9},${fy_-9} ${fx_},${fy_-6}`,fill:c,stroke:C.pencil,"stroke-width":.4},gS);});
   const clip=el("clipPath",{id:"mapclip"},defs);el("rect",{x:0,y:0,width:Wd.cols*T,height:Wd.rows*T},clip);
-  gPlan=el("g",{},svg);gGhost=el("g",{},svg);gBlk=el("g",{},svg);gBar=el("g",{},svg);gNpcG=el("g",{"clip-path":"url(#mapclip)"},svg);gNpc=el("g",{"clip-path":"url(#mapclip)"},svg);gVeh=el("g",{},svg);gTrain=el("g",{"clip-path":"url(#mapclip)"},svg);
+  gPlan=el("g",{},svg);gGhost=el("g",{},svg);gBlk=el("g",{},svg);gBar=el("g",{},svg);gNpcG=el("g",{"clip-path":"url(#mapclip)"},svg);gNpc=el("g",{"clip-path":"url(#mapclip)"},svg);gVeh=el("g",{id:"gveh"},svg);gTrain=el("g",{"clip-path":"url(#mapclip)"},svg);
   gTop=el("g",{},svg);drawTunnels(gTop);gFog=el("g",{},svg);gFx=el("g",{},svg);gHit=el("g",{},svg);
+  Object.values(Wd.tiles).filter(t=>t.type==="parkplatz").forEach(t=>{const key=t.x+","+t.y;lotSlots(key).forEach((q,k)=>{const r=el("rect",{class:"slothit",x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"transparent",cursor:"pointer"},gHit);r.addEventListener("click",()=>tapSlot(key,k));});});
   hits=Wd.vehicles.map((v,i)=>{const r=el("polygon",{class:"hit",fill:"transparent","data-i":i},gHit);r.addEventListener("pointerdown",e=>startDrag(e,i));return r;});
   dirty=true;}
 function limit2(t){const v=STREETS[t.kind].v;return axisOf(t)&&!STREETS[t.kind].bridge?v:Math.min(v,30);}
@@ -368,7 +376,9 @@ function render(now){
   const sgR=sight(ss),hvR=sgR?sgR.hidVeh:null;
   Wd.vehicles.forEach((v,i)=>{
     const B=bodyAt(v,ss[i],ovs[i]);let dx=0;const sh=fx.find(f=>f.type==="shake"&&f.ids.includes(i));if(sh&&!reduce)dx=Math.sin((now-sh.t0)/28)*2*Math.max(0,1-(now-sh.t0)/700);
-    if(S[i].gone&&!anim&&v.park&&!(hvR&&hvR.has(i))){const q=parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
+    const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]);
+    if(((S[i].gone&&!anim&&v.park)||inLot)&&!(hvR&&hvR.has(i))){const q=parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
+    if(inLot){const q=parkSlot(i),r=hits[i];if(q&&!finished){r.style.display="";r.setAttribute("points",`${q.cx-q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy+q.h/2} ${q.cx-q.w/2},${q.cy+q.h/2}`);}else r.style.display="none";return;}
     if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const g=drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
     const r=hits[i];if(S[i].gone||(S[i].arrived&&v.offS==null)||finished||(hvR&&hvR.has(i))){r.style.display="none";return;}r.style.display="";
     const reach=allowed(Wd,v,S[i],warned).max,Bf=bodyAt(v,S[i].s+reach,S[i].ln||0);
@@ -705,18 +715,27 @@ function barrierNote(i){if(!Wd.trains.length)return"";const v=Wd.vehicles[i],st=
   if(closedCrossings(Wd,nowS).has(key))return"Die Schranke ist zu. Vor den Gleisen warten, bis der Zug vorbei ist.";
   const T_=6;for(let k=1;k<=6;k++){const ts=trainsAt(Wd,round,k/T_,T_);if(closedCrossings(Wd,ts).has(key))return"Achtung: Die Schranke geht in dieser Runde zu!";}
   return"";}
-/* Parkplatz: Asphalt mit Feldern und P-Tafel. Wer dort sein Ziel hat, parkiert und ist nicht mehr im Weg. Einfahrt zur Strasse daneben. */
-function drawParkplatz(g,t){const x0=t.x*T,y0=t.y*T,road=["N","E","S","W"].find(d=>{const n=Wd.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];return n&&n.type==="strasse";})||"S";
+/* Parkplatz: 6 Felder (2 Reihen à 3) mit Fahrgasse in der Mitte, Einfahrt zur Strasse daneben.
+   Wer dort startet, steht in einem Feld, bis er losfährt. Wer dort sein Ziel hat, parkiert in einem Feld. Ein freies Feld antippen: dort parkieren. */
+function lotRoad(t){return ["N","E","S","W"].find(d=>{const n=Wd.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];return n&&n.type==="strasse";})||"S";}
+function lotSlots(key){const t=Wd.tiles[key];if(!t)return[];const x0=t.x*T,y0=t.y*T,ns="NS".includes(lotRoad(t)),out=[];
+  for(const sd of[-1,1])for(let k=0;k<3;k++){const a=(k-1)*42,b=sd*40;out.push(ns?{cx:x0+HT+b,cy:y0+HT+a,ang:0,w:50,h:38}:{cx:x0+HT+a,cy:y0+HT+b,ang:90,w:38,h:50});}return out;}
+function drawParkplatz(g,t){const x0=t.x*T,y0=t.y*T,road=lotRoad(t),ns=road==="N"||road==="S";
   el("rect",{x:x0+8,y:y0+8,width:T-16,height:T-16,rx:6,fill:ROADC,stroke:C.pencil,"stroke-width":1.6},g);
-  const ns=road==="N"||road==="S";for(let k=0;k<=5;k++){const u=x0+18+k*((T-36)/5),v=y0+18+k*((T-36)/5);
-    if(ns){el("line",{x1:u,y1:y0+14,x2:u,y2:y0+52,stroke:"#fff","stroke-width":1.6},g);el("line",{x1:u,y1:y0+T-52,x2:u,y2:y0+T-14,stroke:"#fff","stroke-width":1.6},g);}
-    else{el("line",{x1:x0+14,y1:v,x2:x0+52,y2:v,stroke:"#fff","stroke-width":1.6},g);el("line",{x1:x0+T-52,y1:v,x2:x0+T-14,y2:v,stroke:"#fff","stroke-width":1.6},g);}}
+  lotSlots(t.x+","+t.y).forEach(q=>el("rect",{x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"none",stroke:"#fff","stroke-width":1.6},g));
   const ex=x0+HT+DIR[road][0]*(HT-4),ey=y0+HT+DIR[road][1]*(HT-4);el("rect",{x:ex-(ns?18:6),y:ey-(ns?6:18),width:ns?36:12,height:ns?12:36,fill:ROADC},g);
-  el("rect",{x:x0+HT-9,y:y0+HT-9,width:18,height:18,rx:3,fill:"#2f6fc0",stroke:C.pencil,"stroke-width":.8},g);el("text",{x:x0+HT,y:y0+HT+5.5,"text-anchor":"middle","font-size":14,"font-weight":700,fill:"#fff"},g).textContent="P";}
-/* Parkierte Fahrzeuge im Parkplatz neben ihrem Ziel */
-function parkSlot(i){const v=Wd.vehicles[i],P=Wd.places[v.to];if(!P)return null;const nx=P.x+DIR[P.side][0],ny=P.y+DIR[P.side][1],ns=P.side==="N"||P.side==="S";
-  const k=Wd.vehicles.filter((w,j)=>j<i&&w.park&&w.to===v.to).length,side=k%2?1:-1,slot=Math.floor(k/2)%5;
-  const cx=nx*T+HT+(ns?(slot-2)*22:side*38),cy=ny*T+HT+(ns?side*38:(slot-2)*22);return{cx,cy,ang:ns?90:0};}
+  const px=x0+HT+(ns?0:-DIR[road][0]*48),py=y0+HT+(ns?-DIR[road][1]*48:0);
+  el("rect",{x:px-9,y:py-9,width:18,height:18,rx:3,fill:"#2f6fc0",stroke:C.pencil,"stroke-width":.8},g);el("text",{x:px,y:py+5.5,"text-anchor":"middle","font-size":14,"font-weight":700,fill:"#fff"},g).textContent="P";}
+const SLOTSEL={};
+function parkTileOf(i){const v=Wd.vehicles[i];if(!v.park)return null;const P=Wd.places[v.to];return P?(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1]):null;}
+function lotUsers(key){return Wd.vehicles.map((v,i)=>i).filter(i=>{const v=Wd.vehicles[i];return(v.lotStart&&v.lotTile===key&&S[i]&&S[i].lot)||parkTileOf(i)===key;});}
+function slotMap(key){const U=lotUsers(key),n=lotSlots(key).length,used=new Set(),m={};
+  U.forEach(i=>{const k=SLOTSEL[i];if(k!=null&&k<n&&!used.has(k)){m[i]=k;used.add(k);}});
+  U.forEach(i=>{if(m[i]!=null)return;for(let k=0;k<n;k++)if(!used.has(k)){m[i]=k;used.add(k);break;}});return m;}
+function parkSlot(i){const v=Wd.vehicles[i],key=S[i]&&S[i].lot?v.lotTile:parkTileOf(i);if(!key)return null;const k=slotMap(key)[i];return k==null?null:lotSlots(key)[k];}
+function tapSlot(key,k){const m=slotMap(key),who=Object.keys(m).map(Number),taken=who.find(i=>m[i]===k);if(taken!=null)return;
+  const cand=who.filter(i=>S[i].lot||!S[i].gone);if(!cand.length)return;const last=SLOTSEL._last&&SLOTSEL._last[key],j=cand[(cand.indexOf(last)+1)%cand.length];
+  SLOTSEL[j]=k;(SLOTSEL._last=SLOTSEL._last||{})[key]=j;const v=Wd.vehicles[j];say(`${v.person} (${v.t.n}) ${S[j].lot?"steht jetzt":"parkiert"} im Feld ${k+1}.`);update();}
 /* Berg: drei Hügel wie von Hand gezeichnet. Berg, Wald und Tunnel verdecken die Sicht. */
 function drawBerg(g,x0,y0){[[.30,.62,.42,.5],[.70,.66,.40,.46],[.50,.42,.50,.62]].forEach(([cx,cy,w,hh],k)=>{const x=x0+cx*T,y=y0+cy*T,W=w*T,H=hh*T;
     el("path",{d:`M${x-W/2} ${y+H/2} Q${x-W/4} ${y-H/2} ${x} ${y-H/2} Q${x+W/4} ${y-H/2} ${x+W/2} ${y+H/2} Z`,fill:k===2?"#e4ddcf":"#ece6da",stroke:C.pencil,"stroke-width":1},g);
@@ -772,7 +791,7 @@ function blauNote(i){const v=Wd.vehicles[i],b=blauBlock(i);if(!b)return"";const 
    Gilt in Welten mit Tunnel, Berg oder Sichtwand, für Mitspielende auf ihrem eigenen Gerät (auch schon beim Einrichten).
    Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut. Liegt dazwischen ein Berg, ein Wald oder ein Tunnel
    (ausser dem, in dem das Fahrzeug gerade ist), bleibt die Kachel weiss. Die Sichtwand verdeckt alles auf ihrer anderen Seite. */
-const sightBlock=t=>!!t&&(t.type==="berg"||t.type==="wald"||(t.type==="strasse"&&!!t.tunnel));
+const sightBlock=t=>!!t&&(t.type==="berg"||t.type==="wald"||t.type==="stadt"||(t.type==="strasse"&&!!t.tunnel));
 const hasSight=()=>!!Wd&&(!!Wd.wall||Object.values(Wd.tiles).some(t=>t.type==="berg"||(t.type==="strasse"&&t.tunnel)));
 function rayFree(ox,oy,tx,ty,skip){let cx=Math.floor(ox),cy=Math.floor(oy);const ex=Math.floor(tx),ey=Math.floor(ty),dx=tx-ox,dy=ty-oy,sx=Math.sign(dx),sy=Math.sign(dy);
   const tdx=dx?Math.abs(1/dx):1e9,tdy=dy?Math.abs(1/dy):1e9;let mx=dx?((sx>0?cx+1-ox:ox-cx)*tdx):1e9,my=dy?((sy>0?cy+1-oy:oy-cy)*tdy):1e9;
@@ -835,7 +854,7 @@ function fromParsed(P){
       tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"strasse",kind:t.kind,arms:t.arms.slice(),stops,prio:t.prio&&!t.prioAuto?t.prio.slice():[],regel:t.regel,bay:t.bay,to:t.to,quer:t.quer||null,rail:t.rail||null,insel:!!t.insel,eng:t.eng||null,tunnel:!!t.tunnel,bus:t.bus||null,velo:!!t.velo};}
     else if(t.type==="gleis")tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"gleis",arms:t.arms.slice(),station:t.station||null,bridge:!!t.bridge};
     else tiles[t.x+","+t.y]={x:t.x,y:t.y,type:t.type,axis:t.axis||"NS"};});
-  const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
+  const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):p.auto?0:places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
   return{name:P.name,start:P.start,story:P.story,outro:P.outro,hint:P.hint,cols:P.cols,rows:P.rows,tiles,places,halts,lines:JSON.parse(JSON.stringify(P.lines)),
     dyn:(P.dynRaw||[]).map(d=>JSON.parse(JSON.stringify(d))),
     blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null})),wall:P.wall?{...P.wall}:null,
@@ -869,7 +888,7 @@ function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;co
 function updUndo(){$("undoB").disabled=!undoS.length;$("redoB").disabled=!redoS.length;}
 function restore(t){setText(lvl,t);lastText=t;loadLevel(lvl);}
 const timeOpts=(sel_,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t++)if(t%5===0||t===sel_)o+=`<option value="${t}"${t===sel_?" selected":""}>${fmtTime(t)}</option>`;return o;};
-const allNames=()=>M.places.map(p=>p.name).concat(M.halts.map(p=>p.name));
+const allNames=()=>M.places.map(p=>p.name).concat(Wd?Object.values(Wd.places).filter(p=>p.auto).map(p=>p.name):[]).concat(M.halts.map(p=>p.name));
 const nameOpts=sel_=>{const l=allNames();if(sel_&&!l.includes(sel_))l.unshift(sel_);return l.map(n=>`<option${n===sel_?" selected":""}>${esc(n)}</option>`).join("");};
 function bind(id,ev,fn){const e=$(id);if(e)e.addEventListener(ev,fn);}
 
@@ -898,7 +917,7 @@ function drawGrid(){const box=$("bGrid");if(!box)return;box.innerHTML="";box.sty
     if(marks.length){const m=h("span",{class:"mk"});m.textContent=marks.join(" ");b.appendChild(m);}
     b.onpointerdown=e=>{try{b.releasePointerCapture(e.pointerId);}catch(err){}cellDown(x,y,e);};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();cellDown(x,y,e);}};box.appendChild(b);}}
 /* Bauen in vier Stufen: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten. Jede Einstellung gibt es nur in einer Stufe. */
-const BSTEPS=[["1","Fläche"],["2","Strassen"],["3","Fahrzeuge und Orte"],["4","Schilder und Zeiten"]];
+const BSTEPS=[["1","Fläche"],["2","Strassen"],["3","Orte + Fahrzeuge"],["4","Schilder (freiwillig)"]];
 const stS={get(k,d){try{const v=localStorage.getItem("av5-"+k);return v==null?d:v;}catch(e){return d;}},set(k,v){try{localStorage.setItem("av5-"+k,v);}catch(e){}}};
 let STEP=+(stS.get("bau-step","1"))||1;
 function setStep(n){STEP=n;stS.set("bau-step",String(n));sel=null;buildBuilder();if(BAU&&BAU.stepChanged)BAU.stepChanged();}
@@ -909,7 +928,7 @@ function drawInspector(){const box=$("bInsp");
   if(STEP===1){box.innerHTML="";return;}
   if(!sel){box.innerHTML=`<p class="hintline">${STEP===2?"Tippe auf der Karte auf eine Strasse, ein Gleis oder Wasser.":STEP===3?"Tippe auf eine Strasse, um dort einen Ort oder eine Haltestelle zu setzen.":"Tippe auf eine Kreuzung (Vortritt, Stopp) oder eine Strasse (Sperrung)."}</p>`;return;}
   const [x,y]=sel,k=x+","+y,t=M.tiles[k];
-  const typeBtns=[["leer","Leer"],["strasse","Strasse"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["parkplatz","Parkplatz"]].map(([v,l])=>`<button type="button" data-ty="${v}" aria-pressed="${(t?t.type:"leer")===v}">${l}</button>`).join("");
+  const typeBtns=[["leer","Leer"],["strasse","Strasse"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"]].map(([v,l])=>`<button type="button" data-ty="${v}" aria-pressed="${(t?t.type:"leer")===v}">${l}</button>`).join("");
   let html=`<div class="ihead"><b>Kachel ${x}, ${y}</b>${STEP===2?`<span class="seg">${typeBtns}</span>`:t?`<span class="tag">${t.type==="strasse"?STREETS[t.kind].n:t.type}</span>`:""}</div>`;
   const S2=STEP===2,S3=STEP===3,S4=STEP===4;
   if(S2&&t&&t.type==="strasse"){const [f,r]=formOf(t.arms);
@@ -1031,7 +1050,11 @@ function drawLists(){
     r.innerHTML=`<div class="vtop"><span class="vmini" id="vm${i}"></span><select id="vT${i}" aria-label="Fahrzeugart">${Object.entries(VT).filter(([,tt])=>!tt.rail).map(([kk,tt])=>`<option value="${kk}"${kk===v.key?" selected":""}>${kk==="kies"?"Kiesfahrzeug":tt.n}</option>`).join("")}</select><button type="button" id="vX${i}" aria-label="Fahrzeug entfernen">✕</button></div>
       <div class="frow"><label for="vP${i}">Person</label><input id="vP${i}" value="${esc(v.person)}"></div>
       ${isLine?`<div class="frow"><label for="vL${i}">Linie</label><select id="vL${i}"><option value="">ohne Linie</option>${Object.keys(M.lines).map(l=>`<option${l===v.line?" selected":""}>${esc(l)}</option>`).join("")}</select></div>`:""}
-      ${isLine&&v.line?`<p class="meta">Fährt die Linie ${esc(v.line)} ab.</p>`:`<div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${nameOpts(v.from)}</select></div><div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${nameOpts(v.to)}</select></div>`}
+      ${isLine&&v.line?`<p class="meta">Fährt die Linie ${esc(v.line)} ab.</p>`:`<div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${nameOpts(v.from)}</select></div>
+        ${(v.via||[]).map((w,k)=>`<div class="frow"><label for="vV${i}_${k}">über</label><select id="vV${i}_${k}">${nameOpts(w)}</select><button type="button" class="small" id="vVx${i}_${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
+        <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${nameOpts(v.to)}</select><button type="button" class="small" id="vVp${i}" title="Noch einen Ort dazwischen besuchen">+ Halt</button></div>`}
+      <div class="frow"><label for="vD${i}">bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
+      <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent||"")}" placeholder="Warum muss diese Person dorthin?"></div>
 `;
     vl.appendChild(r);$("vm"+i).appendChild(miniVehicle(v.key,i,110));
     bind("vT"+i,"change",e=>{v.key=e.target.value;if(!/bus|tram/.test(v.key))v.line="";commit(true);});
@@ -1039,20 +1062,26 @@ function drawLists(){
     bind("vP"+i,"input",e=>{v.person=e.target.value||"Person";commit();});
     bind("vL"+i,"change",e=>{v.line=e.target.value;commit(true);});
     bind("vF"+i,"change",e=>{v.from=e.target.value;commit(false,true);});bind("vZ"+i,"change",e=>{v.to=e.target.value;commit(false,true);});
+    (v.via||[]).forEach((w,k)=>{bind(`vV${i}_${k}`,"change",e=>{v.via[k]=e.target.value;commit(false,true);});bind(`vVx${i}_${k}`,"click",()=>{v.via.splice(k,1);commit(true);});});
+    bind("vVp"+i,"click",()=>{const nm=allNames().find(n=>n!==v.from&&n!==v.to&&!(v.via||[]).includes(n));if(!nm){say("Es gibt keinen weiteren Ort. Setze zuerst einen Ort auf die Karte.","bad");return;}v.via=(v.via||[]).concat([nm]);commit(true);});
+    bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
+    bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});
 });
-  // Stufe 4: Uhrzeiten und Absichten
-  const tl2=$("bTimes");if(tl2){tl2.innerHTML=M.vehicles.length?"":`<p class="hintline">Noch keine Fahrzeuge (Stufe 3).</p>`;
-    M.vehicles.forEach((v,i)=>{const r=h("div",{class:"vcard box"});r.style.setProperty("--pc",`var(${pvar(i)})`);
-      r.innerHTML=`<div class="vtop"><span class="vmini" id="tm${i}"></span><b class="hand">${esc(v.person)}</b><span class="meta">${v.line?"Linie "+esc(v.line):esc(v.from)+" → "+esc(v.to)}</span></div>
-        <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
-        <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent||"")}" placeholder="Warum muss diese Person dorthin?"></div>`;
-      tl2.appendChild(r);$("tm"+i).appendChild(miniVehicle(v.key,i,80));
-      bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
-      bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});});}
+  const tl2=$("bTimes");if(tl2)tl2.innerHTML="";
   const vp=$("bVehPal");vp.innerHTML="";
   Object.entries(VT).filter(([,tt])=>!tt.rail).forEach(([kk,tt])=>{const b=h("button",{class:"tile veh",type:"button"});b.appendChild(miniVehicle(kk,M.vehicles.length,100));const lb=h("b");lb.textContent=kk==="kies"?"Kiesfahrzeug":tt.n;b.appendChild(lb);
     b.onclick=()=>{const names=allNames(),n=M.vehicles.length,isLine=/bus|tram/.test(kk),line=isLine?(Object.keys(M.lines)[0]||""):"";
       M.vehicles.push({key:kk,line,person:"Person "+String.fromCharCode(65+n),from:names[0]||"",to:names[1]||names[0]||"",deadline:M.start+15,intent:""});commit(true);};vp.appendChild(b);});}
+function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j],xi=a.x!=null?a.x:a[0],yi=a.y!=null?a.y:a[1],xj=q.x!=null?q.x:q[0],yj=q.y!=null?q.y:q[1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}return c;}
+/* Fahrzeug auf der Karte antippen: kurz ändern, wie bei der Strasse */
+function vehPop(i,e){const v=M.vehicles[i];if(!v)return;
+  BPOP(e,`<div class="frow"><label>Fahrzeug</label><select id="pT">${Object.entries(VT).filter(([,tt])=>!tt.rail).map(([kk,tt])=>`<option value="${kk}"${kk===v.key?" selected":""}>${tt.n}</option>`).join("")}</select></div>
+    <div class="frow"><label>Person</label><input id="pP" value="${esc(v.person)}"></div>
+    ${v.line?`<p class="meta">Fährt die Linie ${esc(v.line)}.</p>`:`<div class="frow"><label>von</label><select id="pF">${nameOpts(v.from)}</select></div><div class="frow"><label>nach</label><select id="pZ">${nameOpts(v.to)}</select></div>`}
+    <div class="frow"><label>bis</label><select id="pD">${timeOpts(v.deadline,true)}</select></div>
+    <div class="opts"><button type="button" id="pOk">Fertig</button><button type="button" id="pX">Löschen</button></div>`,d=>{
+    const q=id=>d.querySelector("#"+id);q("pOk").onclick=()=>{v.key=q("pT").value;v.person=q("pP").value.trim()||v.person;if(q("pF")){v.from=q("pF").value;v.to=q("pZ").value;}v.deadline=q("pD").value===""?null:+q("pD").value;BPOPX();commit(true);};
+    q("pX").onclick=()=>{M.vehicles.splice(i,1);BPOPX();commit(true);};});}
 function buildBuilder(){const own=isCustom(lvl);$("edbox").hidden=!own;$("edlocked").hidden=own;if(!own||!M)return;
   $("bName").value=M.name;$("bStart").innerHTML=timeOpts(M.start);$("bStory").value=M.story||"";$("bOutro").value=M.outro||"";
   $("bCols").textContent=M.cols;$("bRows").textContent=M.rows;
@@ -1110,7 +1139,7 @@ document.addEventListener("pointerup",()=>{if(painting){painting=false;if(painte
 function cellDown(x,y,e){if(brush==="select"){sel=[x,y];drawGrid();drawInspector();return;}e.preventDefault();painting=true;paintCell(x,y);drawGrid();}
 function cellEnter(x,y){if(painting&&brush!=="select"){paintCell(x,y);drawGrid();}}
 function drawBrushes(){const box=$("bBrush");if(!box)return;
-  const B=[["select","Auswählen"],["road","Strasse malen"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["parkplatz","Parkplatz"],["erase","Radieren"]];
+  const B=[["select","Auswählen"],["road","Strasse malen"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"],["erase","Radieren"]];
   box.innerHTML=`<span class="seg">${B.map(([k,l])=>`<button type="button" data-brush="${k}" aria-pressed="${brush===k}">${l}</button>`).join("")}</span>
     <select id="brushKind" aria-label="Strassenart zum Malen"${brush==="road"?"":" hidden"}>${Object.entries(STREETS).filter(([k])=>!STREETS[k].bridge).map(([k,s])=>`<option value="${k}"${k===brushKind?" selected":""}>${s.n}</option>`).join("")}</select>
     <span class="hintline">${brush==="select"?"Kachel antippen und unten genau einstellen.":brush==="road"?"Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.":brush==="gleis"?"Gleis über die Kacheln ziehen. Über eine gerade Strasse entsteht ein Bahnübergang.":"Über die Kacheln streichen."}</span>`;
@@ -1288,6 +1317,11 @@ BAU=attachWeltBau({
   copy:()=>{customs.push(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (eigene)`));saveCustoms();buildNav();loadLevel(NB+customs.length-1);},
   load:(i,keep)=>{loadLevel(i,keep);if(keep&&Wd){M=fromParsed(Wd);lastText=getText(i);$("lvtext").value=lastText;buildBuilder();}},
   parse:t=>parseWorld(t),model:t=>{const P=parseWorld(t);return P.errors.length?null:fromParsed(P);},
+  vehAt:(px,py)=>{if(!Wd||!S)return -1;for(let i=Wd.vehicles.length-1;i>=0;i--){const v=Wd.vehicles[i];if(S[i].gone)continue;let poly;if(S[i].lot){const q=parkSlot(i);if(!q)continue;poly=[[q.cx-q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy+q.h/2],[q.cx-q.w/2,q.cy+q.h/2]];if(px>=poly[0][0]&&px<=poly[1][0]&&py>=poly[0][1]&&py<=poly[2][1])return i;continue;}
+    const B=bodyAt(v,S[i].s,S[i].ln||0);if((B.polys||[B.poly]).some(pl=>pl&&inPoly(px,py,pl)))return i;}return -1;},
+  vehMenu:(i,e)=>vehPop(i,e),
+  moveVeh:(i,px,py)=>{const v=M.vehicles[i];if(!v||v.line)return;let best=null,bd=1e9;Object.values(Wd.places).forEach(p=>{if(p.kind!=="ort")return;const d=Math.hypot(p.x*T+HT-px,p.y*T+HT-py);if(d<bd){bd=d;best=p;}});
+    if(!best||bd>T*1.2){say("Zieh das Fahrzeug zu einem Ort an der Strasse.","bad");return;}if(best.name===v.to){say("Dort ist schon das Ziel.","bad");return;}v.from=best.name;commit(true);say(`${v.person} startet jetzt bei ${best.name}.`,"good");},
   select:(x,y)=>{brush="select";sel=[x,y];drawBrushes();drawGrid();drawInspector();const ed=$("ed");if(ed)ed.open=true;},
   setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);ed.open=true;}},openPanel:()=>{openMenu("ed");},step:()=>STEP,setStep:n=>setStep(n),steps:BSTEPS,
   newEmpty:()=>{$("newLvl").click();},
