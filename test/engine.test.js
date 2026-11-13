@@ -41,4 +41,10 @@ fahrzeug: Bus 7 | Frau Keller | A → B | 7:45
 fahrzeug: Auto | Jonas | C → B | 7:45`);
   const t=W.tiles["2,1"];const ok=!W.errors.length&&Wd.armKind(t,"N")==="gasse"&&Wd.armKind(t,"E")==="hauptstrasse"&&t.signs.N==="kein"&&!t.signs.E;
   const r=ok?Wd.solve(W,20,2e5):null;console.log("Breit trifft schmal",ok?"ok":W.errors,"gelöst in",r,"Runden");if(!ok||r==null)bad++;}
+{ // Testmodus «Prüfen»
+  const {pruefen}=await import("../src/pruefen.js");
+  const K=`name: Kurventest\nstart: 7:30\nkarte: 3 3\nkachel: 0 1 Gasse EW\nkachel: 1 1 Gasse WS\nkachel: 1 2 Gasse NS\nort: A 0 1 N\nort: B 1 2 E\nfahrzeug: Lastwagen | Sara | A → B | | Kies.`;
+  const r1=await pruefen("welt",K,{ms:5000}),r2=await pruefen("welt",K.replace("Lastwagen","Auto").replace("| | Kies","| 7:31 | Kies"),{ms:5000}),r3=await pruefen("welt",K.replace("Lastwagen","Auto"),{ms:5000}),r4=await pruefen("strasse",LS[0],{ms:20000});
+  const ok=r1[0].t.includes("Kurve")&&r2[0].t.includes("Frist")&&r3[0].kind==="good"&&r4[0].kind==="good";
+  console.log("Prüfen",ok?"ok":"FEHLER",[r1,r2,r3,r4].map(r=>r[0].t).join(" | "));if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

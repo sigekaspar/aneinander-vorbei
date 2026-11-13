@@ -241,6 +241,12 @@ def t_editor_strasse(dev, pg, base, touch):
     svg_tap(pg, 350, -95, touch); check(dev, A, "Zeichnung auf die Karte setzen", lines(pg, "bild:") and pg.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
     n = len(lines(pg, "insel")); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300); check(dev, A, "Rückgängig in der Bauleiste", len(lines(pg, "bild:")) == 0 or len(lines(pg, "insel")) != n)
     tap_el(pg, "#mbPanel", touch); pg.wait_for_timeout(300); check(dev, A, "«Baukasten ↓» öffnet den Baukasten", pg.eval_on_selector("#bau", "e=>e.open"))
+    tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
+    try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
+    except Exception: pass
+    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
+    check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
+    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
     tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200); check(dev, A, "«Fertig» schliesst die Bauleiste", not pg.is_visible("#mapbau"))
     lab = sel_label(pg); pg.reload(); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
@@ -271,6 +277,25 @@ def t_editor_welt(dev, pg, base, touch):
     tap_el(pg, '#mapbau [data-b="erase"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Radieren", not any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
     stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
     check(dev, A, "Antippen öffnet die Kachel im Baukasten", pg.eval_on_selector("#ed", "e=>e.open") and len(pg.text_content("#bInsp")) > 20)
+    check(dev, A, "bearbeitete Kachel leuchtet", pg.eval_on_selector_all("#map .selglow", "e=>e.length") == 1)
+    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="stadt"]', touch); svg_tap(pg, 5.5 * T, .5 * T, touch); check(dev, A, "Stadtkachel malen", any("Stadt" in l for l in lines(pg, "kachel: 5 0")))
+    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 3.5 * T, 3.85 * T, touch)
+    if pg.is_visible(".baupop"): pg.click(".baupop [data-o]:nth-child(3)"); pg.wait_for_timeout(300)
+    pg.evaluate("(()=>{const b=document.querySelector('#bVehPal button');if(b)b.click();})()"); pg.wait_for_timeout(500)
+    check(dev, A, "Fahrzeug zwischen zwei Orten", len(lines(pg, "fahrzeug:")) >= 1, lines(pg, "ort:"))
+    vb = pg.evaluate("(()=>{const g=document.getElementById('gveh');const c=g&&g.children[0];if(!c)return null;const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
+    if vb:
+        if touch: pg.touchscreen.tap(*vb)
+        else: pg.mouse.click(*vb)
+        pg.wait_for_timeout(300)
+    check(dev, A, "Fahrzeug auf der Karte antippen öffnet das Menü", pg.is_visible(".baupop #pP"), vb)
+    if pg.is_visible(".baupop #pOk"): pg.click(".baupop #pOk"); pg.wait_for_timeout(300)
+    tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
+    try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
+    except Exception: pass
+    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
+    check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
+    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
     tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200)
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 

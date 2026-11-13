@@ -1278,7 +1278,13 @@ CKo=createCockpit({
   round:()=>round,anim:()=>!!anim,finished:()=>!!finished,
   frame(now){const ss=curPos(now),ovs=curOv(now),out={vehs:[],trains:[]};
     const sg=sight(ss),hidAt=(x,y)=>sg&&!sg.vis.has(sg.cellOf(x,y));
-    Wd.vehicles.forEach((v,i)=>{if((S[i].gone&&!anim)||(sg&&sg.hidVeh.has(i))){out.vehs.push(null);return;}
+    Wd.vehicles.forEach((v,i)=>{
+      /* auf dem Parkplatz: im Feld stehen, Blick zur Fahrgasse */
+      const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]),parked=S[i].gone&&!anim&&v.park;
+      if((inLot||parked)&&!(sg&&sg.hidVeh.has(i))){const q=parkSlot(i);if(q){const key=S[i].lot?v.lotTile:parkTileOf(i),t=Wd.tiles[key],mx=t.x*T+HT,my=t.y*T+HT,
+        a=q.ang===0?(q.cx<mx?0:Math.PI):(q.cy<my?Math.PI/2:-Math.PI/2);
+        out.vehs.push({f:{x:q.cx+Math.cos(a)*v.L/2,y:q.cy+Math.sin(a)*v.L/2},ang:a,parts:[{cx:q.cx,cy:q.cy,ang:a,len:v.L}],shake:false});return;}}
+      if((S[i].gone&&!anim)||(sg&&sg.hidVeh.has(i))){out.vehs.push(null);return;}
       const B=bodyAt(v,ss[i],ovs[i]),n=B.parts.length;
       out.vehs.push({f:{x:B.f.x,y:B.f.y},ang:B.parts[0].ang,parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:n>1?P.Lp-3:v.L})),shake:fx.some(f=>f.type==="shake"&&f.ids&&f.ids.includes(i))});});
     if(Wd.trains&&Wd.trains.length){const ts=trainPos(now);Wd.trains.forEach((tr,j)=>{const s=ts[j];if(!(s>tr.sIn&&s-tr.L/30<tr.sOut)){out.trains.push(null);return;}
