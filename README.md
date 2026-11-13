@@ -67,6 +67,12 @@ Jede Runde (Minute) ein Schritt, immer wieder, mit Vorwarnung 3 Minuten vorher:
 - **Schiff und Klappbrücke**: `schiff: 7:34 alle=12` (Strasse mit Stück «Brücke») bzw. `schiff: x y → x y 7:31 pause=4` (Kachelwelt, Weg auf dem Wasser). Die Brücke ist 1 Runde vor, während und nach dem Durchfahren offen.
 Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: Hindernis; Kachelwelt: Stufe 4, «Im Takt»), analog im Spielheft und auf Bogen 3.
 
+## Cockpit und Sprechblasen
+- Alles liegt im Bild: Zettel mit Person, Weg und Frist (Auto: auf dem Armaturenbrett, Velo und Töff: am Lenker), kleiner Tacho, Navi und Uhr oben rechts.
+- **Tempo-Schieber** senkrecht rechts: oben schneller, unten rückwärts, antippen oder ziehen (▲ ▼ geht auch).
+- **Hupe**: Mitte vom Lenkrad bzw. Klingel am Lenker. Auf dem Handy liegen Hupe, Überholen, 💬 und «Los!» in einer Leiste unten im Bild.
+- **💬 Sprechblase**: Schnellsätze («Fahr du zuerst!», «Ich warte.» …) oder eigener Text bis 60 Zeichen. Alle sehen sie 8 Sekunden über dem Fahrzeug, in der Draufsicht und im 3D, im Mehrspiel auf allen Geräten. Auch auf jeder Fahrzeugkarte gibt es 💬.
+
 ## Meine Levels, Spielstände und «Alle Karten»
 «📁 Meine» zeigt eigene Levels/Welten (spielen, ✎ bauen, umbenennen, löschen), **Alle Karten** und angefangene Spiele (weiterspielen, löschen). Ein Spiel speichert sich von selbst beim Wechseln oder Verlassen; als Datei sichern und laden geht dort auch.
 - **✎ Bauen beginnt immer mit einer leeren Strasse bzw. Welt.** Es gibt keine Startkarten mehr. Eine eigene Karte weiterbauen: in «📁 Meine» bei der Karte «✎ Bauen».

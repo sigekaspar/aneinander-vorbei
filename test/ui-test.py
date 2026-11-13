@@ -179,7 +179,12 @@ def t_mode(dev, pg, base, mode, touch):
     k0 = pg.text_content("#ckTacho");
     if pg.is_enabled("#ckPlus"): tap_el(pg, "#ckPlus", touch)
     pg.wait_for_timeout(150); check(dev, A, "Cockpit: Tempo +", pg.text_content("#ckTacho") != k0)
-    tap_el(pg, "#ckLight", touch); check(dev, A, "Cockpit: Licht", pg.get_attribute("#ckLight", "aria-pressed") == "true")
+    k1 = pg.text_content("#ckTacho"); nts = pg.query_selector_all("#ckTrack .nt:not(.off):not(.on)")
+    if nts: nts[0].tap() if touch else nts[0].click()
+    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Tempo-Schieber", bool(nts) and pg.text_content("#ckTacho") != k1)
+    tap_el(pg, "#ckChat", touch); pg.wait_for_timeout(200); ok = pg.is_visible("#chatbox")
+    if ok: pg.click("#chatbox .cbq button")
+    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Sprechblase schicken", ok and pg.is_visible("#ckSay") and "Fahr du zuerst" in pg.text_content("#ckSay"))
     pg.evaluate("window.__hup=false;new MutationObserver(()=>{if(!document.getElementById('ckHup').hidden)window.__hup=true}).observe(document.getElementById('ckHup'),{attributes:true})")
     tap_el(pg, "#ckHorn", touch); pg.wait_for_timeout(150); check(dev, A, "Cockpit: Hupe", pg.evaluate("window.__hup"))
     li = layout_issues(pg, touch); check(dev, A, "Cockpit: Knöpfe passen", not li, li[:6])
@@ -281,6 +286,9 @@ def t_net(b, base, mode):
     h.click("#netrandom"); h.wait_for_timeout(600); h.click("#netstart"); h.wait_for_timeout(800)
     mine = [p.eval_on_selector_all(".card.mine", "e=>e.length") for p, _ in players]
     check(dev, A, "Fahrzeuge zugeteilt, jedes Gerät sieht seine Karte", all(m >= 1 for m in mine), mine)
+    p0 = players[0][0]; ci = p0.eval_on_selector(".card.mine", "e=>e.id.replace('card','')")
+    p0.click(f"#chat{ci}"); p0.wait_for_timeout(200); p0.click("#chatbox .cbq button"); h.wait_for_timeout(900)
+    check(dev, A, "Sprechblase kommt bei den anderen an", "Fahr du zuerst" in h.inner_html("#map") and "Fahr du zuerst" in players[1][0].inner_html("#map"))
     c0 = h.text_content("#clocktxt")
     for p, _ in players:
         p.evaluate("(()=>{const b=document.getElementById('dplus');if(b&&!b.disabled)b.click();})()")

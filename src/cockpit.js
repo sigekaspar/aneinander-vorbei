@@ -2,6 +2,7 @@
    Legt über das bestehende Spiel (Version 1 oder 2) eine Fahrerperspektive:
    Frontscheibe (3D), Rückspiegel, Armaturenbrett mit Tacho, Plan-Zettel und Navi.
    Die Spielregeln bleiben im Spiel selbst, das Cockpit liest nur mit und drückt dieselben Knöpfe. */
+import * as CHAT from "./chat.js";
 import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
@@ -34,59 +35,66 @@ const css=`
 .ckbar .sp{flex:1}
 .ckbar label{display:inline-flex;gap:6px;align-items:center;font-size:15px;white-space:nowrap}
 .ckbar a{font-size:15px;color:var(--muted)}
-.ckview{position:relative;width:100%;aspect-ratio:16/8.4;max-height:66vh;min-height:260px;overflow:hidden;background:${SKY};touch-action:pan-y}
-@media (max-width:700px){.ckview{aspect-ratio:4/3.3}}
+.ckview{position:relative;width:100%;aspect-ratio:16/8.6;max-height:78vh;min-height:300px;overflow:hidden;background:${SKY};touch-action:pan-y}
+@media (max-width:700px){.ckview{aspect-ratio:3/3.5;max-height:80vh}}
 .ckview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ckview svg.ckframe{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ckwheel{position:absolute;pointer-events:none;overflow:visible}
 .ckmirror{position:absolute;left:36%;width:28%;top:2.5%;height:15%;border:2.4px solid var(--ink);border-radius:22px 14px 26px 12px/14px 24px 12px 22px;box-shadow:0 0 0 3px #fff,0 2px 0 4px rgba(0,0,0,.12);pointer-events:none}
 .ckmirror[hidden]{display:none}
 .ckmirror span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-family:var(--hand);font-size:12px;color:var(--muted)}
-.ckhud{position:absolute;left:12px;top:10px;font-family:var(--hand);font-size:17px;line-height:1.15;background:rgba(255,255,255,.82);padding:4px 10px;border-radius:10px;pointer-events:none;max-width:34%}
-.ckhud b{font-size:20px;font-weight:400}
-.ckclock{position:absolute;right:12px;top:10px;font-family:var(--hand);font-size:24px;background:rgba(255,255,255,.82);padding:2px 10px;border-radius:10px;pointer-events:none}
-.ckrev{position:absolute;right:12px;top:52px;font-family:var(--hand);font-size:16px;color:#fff;background:var(--alert);padding:2px 10px;border-radius:10px;pointer-events:none}
+.ckclock{position:absolute;right:10px;top:8px;pointer-events:none}
+.ckrev{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-family:var(--hand);font-size:16px;color:#fff;background:var(--alert);padding:2px 10px;border-radius:10px;pointer-events:none;z-index:2}
+.cksay{position:absolute;left:50%;top:21%;transform:translateX(-50%);max-width:60%;font-family:var(--hand);font-size:17px;background:#fff;border:1.6px solid var(--ink);border-radius:12px;padding:3px 12px;pointer-events:none;z-index:2}
+.ckview canvas.cknavi{position:absolute;inset:auto;right:84px;top:8px;width:78px;height:78px;border-radius:50%;background:${GROUND};border:1.4px solid var(--ink);pointer-events:none}
+.cknote{position:absolute;left:2%;bottom:3%;width:min(30%,270px);background:#fff8c9;padding:6px 10px 7px;border:1.2px solid var(--ink);border-radius:3px 10px 4px 12px/12px 4px 10px 3px;transform:rotate(-1.6deg);display:grid;gap:1px;font-size:13.5px;line-height:1.25;box-shadow:2px 3px 0 rgba(0,0,0,.12);z-index:2}
+.cknote .ckwho{font-family:var(--hand);font-size:19px;line-height:1.05;display:flex;gap:6px;align-items:center}
+.cknote .ckwho i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid var(--ink);flex:none}
+.cknote .ckwhat{color:var(--muted);font-size:12px}
+.cknote p{margin:0}
+.cknote .ckdue.late{color:var(--alert)} .cknote .ckdue.ok{color:var(--ok)}
+.cknote .cknote2{font-size:12px;color:var(--muted)} .cknote .cknote2:empty{display:none}
+.ckview[data-kind=bike] .cknote,.ckview[data-kind=moto] .cknote{left:auto;right:calc(12px + 74px);bottom:64px;width:min(28%,230px);transform:rotate(2deg)}
+.cktacho{position:absolute;left:63%;bottom:3%;width:min(14%,130px);height:auto;pointer-events:none;background:rgba(255,255,255,.85);border-radius:50% 50% 12px 12px;z-index:1}
+.ckview[data-kind=bike] .cktacho,.ckview[data-kind=moto] .cktacho{left:calc(50% - min(6%,55px));width:min(12%,110px);bottom:auto}
+.ckhorn{position:absolute;border-radius:50%;padding:0;min-height:0;display:grid;place-items:center;font-family:var(--hand);font-size:14px;background:rgba(255,255,255,.0);border:2px dashed transparent;z-index:2}
+.ckhorn span{background:rgba(255,255,255,.85);border-radius:8px;padding:0 5px}
+.ckhorn:hover,.ckhorn:focus-visible{border-color:var(--ink)}
+.ckhorn.inbar{position:static;border-radius:10px;border:1.3px solid var(--ink);background:#fff;min-height:40px;padding:0 10px}.ckhorn.inbar span{background:none;padding:0}
+.ckspd{position:absolute;right:10px;top:96px;bottom:64px;width:64px;display:flex;flex-direction:column;align-items:stretch;gap:4px;z-index:2}
+.ckspd .pm{width:64px;height:34px;min-height:0;padding:0;font-size:16px;background:#fff}
+.cktrack{flex:1;display:flex;flex-direction:column;background:#fff;border:1.6px solid var(--ink);border-radius:32px;padding:6px 4px;touch-action:none;cursor:ns-resize;min-height:0}
+.cktrack .nt{flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--hand);font-size:15px;border-radius:14px;min-height:0;color:#222;user-select:none}
+.cktrack .nt.off{color:#c3c1bb}
+.cktrack .nt.z{border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.cktrack .nt.on{background:var(--ink);color:#fff;font-size:18px;box-shadow:0 0 0 3px #fbefc9}
+.cktrack .nt.r{color:var(--alert)} .cktrack .nt.r.on{background:var(--alert);color:#fff}
+.ckacts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;align-items:center;z-index:2}
+.ckacts button{min-height:44px;font-family:var(--hand);font-size:18px;background:#fff}
+.ckacts .go{min-width:110px;font-size:21px;background:var(--ink);color:#fff}
+.ckacts .go.ready{background:var(--ok)}
+.cklanes{display:flex;gap:6px}
+.cklanes button[hidden]{display:none}
+.cklanes button.on{background:#fbefc9}
+.ckerr{padding:14px 18px;background:#fff}
+.ckclock svg{width:62px;height:62px;background:rgba(255,255,255,.9);border-radius:50%}
+@media (max-width:600px){.ckclock svg{width:46px;height:46px}.ckview canvas.cknavi{width:54px;height:54px;right:62px}
+ .ckspd{width:50px;top:66px;bottom:54px}.ckspd .pm{width:50px;height:40px}.cktrack .nt{font-size:12px}.cktrack .nt.on{font-size:14px}
+ .cknote{width:44%;font-size:11.5px;padding:4px 7px;bottom:54px}.cknote .ckwho{font-size:15px}.cknote .ckwhat,.cknote .ckintent{display:none}
+ .ckview[data-kind=bike] .cknote,.ckview[data-kind=moto] .cknote{right:auto;left:2%;bottom:56px;width:44%}
+ .ckacts{right:6px;bottom:6px;left:6px;justify-content:flex-end}.ckacts button{min-height:40px;font-size:16px;padding:0 10px}.ckacts .go{min-width:84px}
+ .cktacho{display:none}}
 .ckhup{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-4deg);font-family:var(--hand);font-size:clamp(40px,9vw,90px);color:var(--alert);background:#fff;border:3px solid var(--alert);border-radius:50%;padding:6px 34px;pointer-events:none}
 .ckgone,.ckcurtain{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:rgba(252,251,247,.94);font-family:var(--hand);font-size:22px}
 .ckcurtain{background:${SKY};z-index:3}
 .ckcurtain b{display:block;font-size:34px;font-weight:400;margin-bottom:8px}
 .ckcurtain button{font-family:var(--hand);font-size:22px;margin-top:14px}
-.ckdash{display:grid;grid-template-columns:minmax(0,1.25fr) auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 16px;background:repeating-linear-gradient(-40deg,#fff 0 6px,#f2f1ec 6px 7px)}
-@media (max-width:860px){.ckdash{grid-template-columns:1fr 1fr}.ckplan{grid-column:1/-1}}
-@media (max-width:520px){.ckdash{grid-template-columns:1fr}}
-.ckplan{background:#fff;padding:10px 14px;border:1.2px solid var(--ink);border-radius:4px 12px 6px 14px/14px 6px 12px 4px;transform:rotate(-.6deg);display:grid;gap:3px;min-width:0}
-.ckplan .ckwho{font-family:var(--hand);font-size:22px;line-height:1.1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.ckplan .ckwho i{width:14px;height:14px;border-radius:50%;display:inline-block;border:1px solid var(--ink)}
-.ckplan .ckwhat{color:var(--muted);font-size:15px}
-.ckplan p{margin:0;font-size:15px}
-.ckplan .ckdue.late{color:var(--alert)} .ckplan .ckdue.ok{color:var(--ok)}
-.ckplan .cknote{font-size:14px;color:var(--muted);border-top:1px dashed var(--line);padding-top:4px;margin-top:2px}
-.cktacho{display:flex;align-items:center;gap:6px;justify-content:center}
-.cktacho svg{width:min(250px,48vw);height:auto;display:block}
-.cktacho .pm{font-size:30px;width:58px;height:58px;padding:0;display:grid;place-items:center;font-family:var(--hand)}
-.ckside{display:grid;gap:8px;justify-items:center}
-.ckside canvas{width:150px;height:150px;border-radius:50%;background:${GROUND};border:1.4px solid var(--ink)}
-.cklanes{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.cklanes button[hidden]{display:none}
-.cklanes button.on{background:#fbefc9}
-.ckside .go{min-width:170px}
-.ckerr{padding:14px 18px;background:#fff}
-.ckclock{padding:2px;background:rgba(255,255,255,.9);border-radius:50%;line-height:0}
-.ckclock svg{width:62px;height:62px}
-@media (max-width:600px){.ckclock svg{width:46px;height:46px}}
-.ckbtns{display:flex;gap:8px;justify-content:center}
-.ckbtns button{min-height:46px;min-width:84px;font-family:var(--hand);font-size:19px}
-.ckbtns button[aria-pressed=true]{background:#fff6c2;border-color:#d2a400}
-.cklamp{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.4px solid var(--ink);margin-right:6px;vertical-align:-1px;background:#fff}
-button[aria-pressed=true] .cklamp{background:#ffd23a;box-shadow:0 0 6px #ffd23a}
 .viewsw{display:inline-flex;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
 .viewsw button{border:0;border-radius:0;margin:0;min-height:38px;padding:0 12px;font-family:var(--hand);font-size:17px;background:#fff}
 .viewsw button+button{border-left:1.5px solid var(--ink)}
 .viewsw button[aria-pressed=true]{background:var(--ink);color:#fff}
 .viewsw[hidden]{display:none}
 .viewlock{font-size:13px;color:var(--muted)}
-@media (max-width:520px){.ckdash{grid-template-columns:minmax(0,1fr) auto!important;gap:8px;padding:8px}.ckplan{grid-column:1/-1;padding:6px 10px}.ckplan p:nth-of-type(1),.ckplan .ckwhat{display:none}
- .cktacho{gap:4px}.cktacho .pm{width:44px;height:44px;min-width:44px;flex:none}.cktacho svg{width:min(170px,34vw);min-width:0}.ckside canvas{width:96px;height:96px}.ckbtns button{min-width:0;padding:0 10px;font-size:17px}}
 body.v-top #ck{display:none!important}
 body.v-ck #mapbox,body.v-ck #dock,body.v-ck .toolbar .zoom{display:none!important}
 body.v-ck{padding-bottom:0}
@@ -102,25 +110,23 @@ sec.innerHTML=`
   <span class="sp"></span>
   <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
   <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label></div>
-<div class="ckview box" id="ckView">
+<div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
   <svg class="ckframe" id="ckFrame" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
   <svg class="ckwheel" id="ckWheel" viewBox="-100 -100 200 200" aria-hidden="true"><g id="ckWheelG"></g></svg>
   <div class="ckmirror" id="ckMirror"><span>Rückspiegel</span></div>
-  <div class="ckhud" id="ckHud"></div>
+  <div class="cksay" id="ckSay" hidden></div>
   <div class="ckclock" id="ckClock"></div>
+  <canvas class="cknavi" id="ckNavi" width="240" height="240" aria-label="Navi"></canvas>
+  <div class="cknote" id="ckPlan"></div>
+  <svg class="cktacho" id="ckTacho" viewBox="0 0 240 160" role="img" aria-label="Tacho"></svg>
+  <button type="button" class="ckhorn" id="ckHorn" aria-label="Hupe"><span>Hupe</span></button>
+  <div class="ckspd" id="ckSpeed"><button type="button" class="pm" id="ckPlus" aria-label="schneller">▲</button><div class="cktrack" id="ckTrack" role="slider" aria-label="Tempo" tabindex="0"></div><button type="button" class="pm" id="ckMinus" aria-label="langsamer oder rückwärts">▼</button></div>
+  <div class="ckacts"><div class="cklanes" id="ckLanes"></div><button type="button" id="ckChat" aria-label="Sprechblase schicken">💬</button><button type="button" class="go" id="ckGo">Los!</button></div>
   <div class="ckrev" id="ckRev" hidden>rückwärts</div>
   <div class="ckhup" id="ckHup" hidden>HUP!</div>
   <div class="ckgone" id="ckGone" hidden></div>
   <div class="ckcurtain" id="ckCurtain" hidden></div>
-</div>
-<div class="ckdash box" id="ckDash">
-  <div class="ckplan" id="ckPlan"></div>
-  <div class="cktacho"><button type="button" class="pm" id="ckMinus" aria-label="langsamer oder rückwärts">−</button><svg id="ckTacho" viewBox="0 0 240 160" role="img" aria-label="Tacho"></svg><button type="button" class="pm" id="ckPlus" aria-label="schneller">+</button></div>
-  <div class="ckside"><canvas id="ckNavi" width="300" height="300" aria-label="Navi"></canvas>
-    <div class="ckbtns"><button type="button" id="ckHorn">Hupe</button><button type="button" id="ckLight" aria-pressed="false"><span class="cklamp"></span>Licht</button></div>
-    <div class="cklanes" id="ckLanes"></div>
-    <button type="button" class="go" id="ckGo">Los!</button></div>
 </div>`;
 const anchor=$("mapbox");anchor.parentNode.insertBefore(sec,anchor);
 
@@ -387,10 +393,10 @@ async function doNear(){if(!useNear||!camState)return;const NW=460,px=Math.min(2
 async function pump(){if(rasterBusy)return;rasterBusy=true;try{if(needGlobal){needGlobal=false;await doGlobal();needNear=true;}else if(needNear){needNear=false;await doNear();}}catch(e){console.warn("Cockpit-Boden",e);}rasterBusy=false;if(needGlobal||needNear)setTimeout(pump,30);}
 
 /* ---------- Welt aufbauen ---------- */
-let pool=[],tpool=[],npool=[],nlab=[],blockG=new THREE.Group(),markG=new THREE.Group(),ghostG=new THREE.Group(),infos=[];scene.add(blockG,markG,ghostG);
+let pool=[],tpool=[],npool=[],nlab=[],blab=[],blockG=new THREE.Group(),markG=new THREE.Group(),ghostG=new THREE.Group(),infos=[];scene.add(blockG,markG,ghostG);
 function disposeGroup(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();});while(g.children.length)g.remove(g.children[0]);}
 let builtKey=null;
-function rebuild(){if(!A.ready())return;disposeGroup(world);disposeGroup(dyn);pool=[];tpool=[];npool=[];nlab=[];builtKey=A.key();
+function rebuild(){if(!A.ready())return;disposeGroup(world);disposeGroup(dyn);pool=[];tpool=[];npool=[];nlab=[];blab=[];builtKey=A.key();
   buildHills();buildPlaces();infos=A.vehs().map((v,i)=>A.info(i));needGlobal=true;pump();markSig=blockSig=ghostSig="";sync();}
 function ensurePool(fr){
   fr.vehs.forEach((f,i)=>{if(!f||pool[i])return;const inf=infos[i]||A.info(i);pool[i]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color);dyn.add(g);return g;});});
@@ -446,7 +452,7 @@ function drawFrame(kind,sub){if(kind+sub===frameKind)return;frameKind=kind+sub;f
   if(!rc){w.style.display="none";return;}w.style.display="";
   if(kind==="bike"||kind==="moto"){Object.assign(w.style,{left:"22%",width:"56%",bottom:"-17%",height:"auto"});
     addw(rc.line(-90,30,90,30,wp({strokeWidth:6})));addw(rc.rectangle(-98,24,16,13,wp({strokeWidth:3,fill:"#444",fillStyle:"solid"})));addw(rc.rectangle(82,24,16,13,wp({strokeWidth:3,fill:"#444",fillStyle:"solid"})));addw(rc.line(0,30,0,100,wp({strokeWidth:7})));
-    if(kind==="moto")addw(rc.circle(0,52,46,wp({strokeWidth:3,fill:"#fff",fillStyle:"solid"})));}
+    if(kind==="moto")addw(rc.circle(0,52,46,wp({strokeWidth:3,fill:"#fff",fillStyle:"solid"})));addw(rc.circle(-55,22,22,wp({strokeWidth:2.5,fill:"#f2c230",fillStyle:"solid"})));}
   else if(kind==="rail"){Object.assign(w.style,{left:"64%",width:"16%",bottom:"-2%",height:"auto"});addw(rc.circle(0,40,120,wp({fill:"#e9e6de",fillStyle:"solid"})));addw(rc.line(0,40,0,-70,wp({strokeWidth:8})));addw(rc.circle(0,-74,34,wp({fill:"#d8443a",fillStyle:"solid"})));}
   else{const big=kind==="big";Object.assign(w.style,{left:big?"37%":"36%",width:big?"26%":"28%",bottom:big?"-21%":"-24%",height:"auto"});
     addw(rc.circle(0,0,186,wp({strokeWidth:9})));addw(rc.circle(0,0,46,wp({fill:"#bdb8ad",fillStyle:"solid"})));[[-88,0],[88,0],[0,88]].forEach(([x,y])=>addw(rc.line(0,0,x,y,wp({strokeWidth:9}))));}}
@@ -480,9 +486,29 @@ $("ckMinus").onclick=()=>click("minus"+cur);$("ckPlus").onclick=()=>click("plus"
 function mirrorLanes(i){const box=$("ckLanes"),src=$("lanes"+i),bs=src?[...src.querySelectorAll("button")]:[];
   const sig=bs.map(b=>b.id+b.textContent+b.disabled+b.classList.contains("on")+b.hidden).join("|");if(box.dataset.sig===sig)return;box.dataset.sig=sig;box.innerHTML="";
   bs.forEach(b=>{if(b.hidden)return;const n=document.createElement("button");n.type="button";n.className="small"+(b.classList.contains("on")?" on":"");n.textContent=b.textContent;n.disabled=b.disabled;n.onclick=()=>{if(!b.disabled)b.click();};box.appendChild(n);});}
-let lightOn=false;
 $("ckHorn").onclick=()=>{try{honk();}catch(e){}hupT=performance.now();$("ckHup").hidden=false;setTimeout(()=>{if(performance.now()-hupT>=690)$("ckHup").hidden=true;},700);if(A.horn)A.horn(cur);};
-$("ckLight").onclick=()=>{lightOn=!lightOn;$("ckLight").setAttribute("aria-pressed",String(lightOn));beam.visible=lightOn;};
+CHAT.onChange(()=>{try{sync();}catch(e){}});
+$("ckChat").onclick=e=>{if(cur<0)return;CHAT.chatBox(e.currentTarget,t=>{if(A.chat)A.chat(cur,t);});};
+/* Tempo-Schieber: senkrecht, oben schneller, unten rückwärts */
+function setPlan(goal){for(let n=0;n<30;n++){const v=A.plan(cur);if(v===goal)break;const b=$(v<goal?"plus"+cur:"minus"+cur);if(!b||b.disabled)break;const before=v;b.click();if(A.plan(cur)===before)break;}}
+function speedTrack(i){const tr=$("ckTrack");if(i<0){tr.innerHTML="";return;}const al=A.allowed(i),v=A.plan(i),inf=infos[i]||A.info(i);
+  const lo=Math.min(0,...al.list),hi=Math.max(inf.max||6,...al.list,1),sig=[lo,hi,v,al.list.join()].join("|");if(tr.dataset.sig===sig)return;tr.dataset.sig=sig;
+  let h="";for(let k=hi;k>=lo;k--){const ok=al.list.includes(k);h+=`<div class="nt${ok?"":" off"}${k===v?" on":""}${k===0?" z":""}${k<0?" r":""}" data-v="${k}">${k<0?"R"+(-k*10):k*10}</div>`;}
+  tr.innerHTML=h;tr.setAttribute("aria-valuenow",String(v*10));tr.setAttribute("aria-valuetext",`${v*10} km/h`);}
+{const tr=$("ckTrack");let drag=false;const pick=e=>{const el=document.elementFromPoint(e.clientX,e.clientY),nt=el&&el.closest&&el.closest(".nt");if(nt&&!nt.classList.contains("off"))setPlan(+nt.dataset.v);};
+  tr.addEventListener("pointerdown",e=>{drag=true;try{tr.setPointerCapture(e.pointerId);}catch(er){}pick(e);e.preventDefault();});
+  tr.addEventListener("pointermove",e=>{if(drag)pick(e);});["pointerup","pointercancel","lostpointercapture"].forEach(t=>tr.addEventListener(t,()=>{drag=false;}));
+  tr.addEventListener("keydown",e=>{if(e.key==="ArrowUp"||e.key==="ArrowRight"){click("plus"+cur);e.preventDefault();}if(e.key==="ArrowDown"||e.key==="ArrowLeft"){click("minus"+cur);e.preventDefault();}});}
+/* Hupe dort, wo man sie sieht: Mitte vom Lenkrad, Klingel am Velolenker */
+const HORNAT={car:[0,0,.34],van:[0,0,.34],big:[0,0,.34],rail:[0,40,.4],bike:[-55,22,.18],moto:[-55,22,.18]};
+function placeHorn(){const k=$("ckView").dataset.kind||"car",w=$("ckWheel"),hb=$("ckHorn"),vr=$("ckView").getBoundingClientRect(),wr=w.getBoundingClientRect(),acts=$("ckView").querySelector(".ckacts");
+  if(vr.width<600){if(hb.parentNode!==acts){acts.insertBefore(hb,acts.firstChild);}hb.classList.add("inbar");["left","top","width","height"].forEach(p=>hb.style[p]="");return;}
+  if(hb.parentNode===acts){$("ckView").insertBefore(hb,acts);hb.classList.remove("inbar");}if(!wr.width||w.style.display==="none"){hb.style.left="40%";hb.style.top="70%";hb.style.width=hb.style.height="64px";return;}
+  const [px,py,sz]=HORNAT[k]||HORNAT.car,cx=wr.left-vr.left+(px+100)/200*wr.width,cy=wr.top-vr.top+(py+100)/200*wr.height,d=Math.max(46,Math.min(130,wr.width*sz));
+  Object.assign(hb.style,{left:(cx-d/2)+"px",top:Math.min(vr.height-d-4,cy-d/2)+"px",width:d+"px",height:d+"px"});
+  if(k==="bike"||k==="moto"){const t=$("ckTacho"),sx=wr.left-vr.left+wr.width/2,sy=wr.top-vr.top+(k==="moto"?52+100:10+100)/200*wr.height;t.style.top=Math.max(0,Math.min(vr.height-60,sy-t.getBoundingClientRect().height*.6))+"px";t.style.left=(sx-t.getBoundingClientRect().width/2)+"px";}
+  else{$("ckTacho").style.top="";$("ckTacho").style.left="";}}
+if("ResizeObserver"in window)new ResizeObserver(()=>placeHorn()).observe($("ckView"));
 $("ckGo").onclick=()=>{const o=order(),k=o.indexOf(cur);if(turn&&A.netMode()!=="player"&&!A.anim()&&k>=0&&k<o.length-1){select(o[k+1],true);return;}click("go");};
 
 function sync(){if(!A.ready())return;netDefaults();if(A.key()!==builtKey){rebuild();return;}
@@ -492,20 +518,21 @@ function sync(){if(!A.ready())return;netDefaults();if(A.key()!==builtKey){rebuil
   const sel=$("ckSel");sel.innerHTML=ch.map(i=>{const f=infos[i]||A.info(i);return`<option value="${i}"${i===cur?" selected":""}>${esc(f.person)} · ${esc(f.label)}${A.gone(i)?" (weg)":A.arrived(i)?" ✓":""}</option>`;}).join("");
   $("ckPrev").disabled=$("ckNext").disabled=ch.length<2;$("ckTurnL").hidden=A.netMode()==="player"||choices().length<2;
   const i=cur,dash=$("ckDash");
-  if(i<0){$("ckPlan").innerHTML=`<p>${A.netMode()==="player"?"Warte, bis die Spielleitung dir ein Fahrzeug zuteilt.":"Kein Fahrzeug."}</p>`;tachoSvg(-1);return;}
+  if(i<0){$("ckPlan").innerHTML=`<p>${A.netMode()==="player"?"Warte, bis die Spielleitung dir ein Fahrzeug zuteilt.":"Kein Fahrzeug."}</p>`;tachoSvg(-1);speedTrack(-1);return;}
   const inf=infos[i]||A.info(i);drawFrame(FRAME[inf.key]||"car",inf.key==="bus"||inf.key==="gelenkbus"?"bus":"");
   const due=$("due"+i),note=$("note"+i);
-  $("ckPlan").innerHTML=`<div class="ckwho"><i style="background:${inf.color}"></i>${esc(inf.person)}</div><span class="ckwhat">${esc(inf.label)}</span>
-    <p>${esc(inf.intent||"")}</p><p><b>${esc(inf.from&&inf.to?inf.from+" → "+inf.to:inf.from?"ab "+inf.from:inf.to?"nach "+inf.to:"fährt durch")}</b></p>
-    <p class="ckdue ${due?due.className.replace("due",""):""}">${esc(due?due.textContent:"")}</p><p class="cknote">${esc(note?note.textContent:"")}</p>`;
-  tachoSvg(i);
+  $("ckPlan").innerHTML=`<div class="ckwho"><i style="background:${inf.color}"></i>${esc(inf.person)}<span class="ckwhat">${esc(inf.label)}</span></div>
+    <p><b>${esc(inf.from&&inf.to?inf.from+" → "+inf.to:inf.from?"ab "+inf.from:inf.to?"nach "+inf.to:"fährt durch")}</b></p>
+    <p class="ckdue ${due?due.className.replace("due",""):""}">${esc(due?due.textContent:"")}</p><p class="cknote2">${esc(note?note.textContent:"")}</p>`;
+  tachoSvg(i);speedTrack(i);
+  const fk=FRAME[inf.key]||"car";if($("ckView").dataset.kind!==fk){$("ckView").dataset.kind=fk;requestAnimationFrame(placeHorn);}
+  const myb=CHAT.bubble(i),sy=$("ckSay");sy.hidden=!myb;if(myb)sy.textContent="💬 "+myb.text;
   const mn=$("minus"+i),pl=$("plus"+i);mirrorLanes(i);
   $("ckMinus").disabled=!mn||mn.disabled;$("ckPlus").disabled=!pl||pl.disabled;
   const go=$("go"),o=order(),k=o.indexOf(i),g=$("ckGo");
   if(turn&&A.netMode()!=="player"&&k>=0&&k<o.length-1&&!A.anim()&&!A.finished()){const nx=infos[o[k+1]]||A.info(o[k+1]);g.textContent=`Weiter: ${nx.person} ▶`;g.disabled=false;g.classList.remove("ready");}
   else{g.textContent=go.textContent;g.disabled=go.disabled;g.classList.toggle("ready",go.classList.contains("ready"));}
   CLK.setTime(A.minutes());
-  $("ckHud").innerHTML=`<b>${esc(inf.person)}</b><br>${esc(inf.label)}`;
   const gone=A.gone(i);$("ckGone").hidden=!gone;if(gone)$("ckGone").textContent=`${inf.person} ist angekommen und weggefahren. Wähle oben ein anderes Fahrzeug.`;
   $("ckRev").hidden=!(A.plan(i)<0);}
 
@@ -528,6 +555,9 @@ function frameLoop(now){requestAnimationFrame(frameLoop);if(!visible||document.h
     const t=f&&A.npcSay?A.npcSay(j):"",L0=nlab[j];if(!L0||L0.t!==t){if(L0&&L0.s){dyn.remove(L0.s);L0.s.material.map&&L0.s.material.map.dispose();L0.s.material.dispose();}
       const s=t?label(t,{size:7,bg:t.startsWith("wartet")?"#fbefc9":"#f1f1f1",line:"#6f6f6f",ink:t.startsWith("wartet")?"#8a5a00":"#333"}):null;if(s)dyn.add(s);nlab[j]={t,s};}
     const s=nlab[j].s;if(s&&f){const p=f.parts[0];s.position.set(p.cx,(HGT[(A.npcInfo(j)||{}).key]||20)+9,p.cy);s.visible=true;}else if(s)s.visible=false;});
+  fr.vehs.forEach((f,i)=>{const b=CHAT.bubble(i),t=b?b.text:"",L0=blab[i];if(!L0||L0.t!==t){if(L0&&L0.s){dyn.remove(L0.s);L0.s.material.map&&L0.s.material.map.dispose();L0.s.material.dispose();}
+      const sp=t?label("💬 "+t,{size:9,bg:"#ffffff",line:(infos[i]||{}).color||PENCIL,ink:"#222"}):null;if(sp)dyn.add(sp);blab[i]={t,s:sp};}
+    const sp=blab[i].s;if(sp&&f&&i!==cur){const p=f.parts[0];sp.position.set(p.cx,(HGT[(infos[i]||{}).key]||20)+16,p.cy);sp.visible=true;}else if(sp)sp.visible=false;});
   updBlocks();updDyn();updMarks(cur);updGhost(A.anim()?-1:cur);
   const f=cur>=0?fr.vehs[cur]:null,inf=cur>=0?(infos[cur]||A.info(cur)):null;
   if(f&&inf){const a=f.ang,dx=Math.cos(a),dy=Math.sin(a),lx=dy,ly=-dx,key=inf.key,off=Math.min(DRV[key]||14,inf.L*.4),lat=(LAT[key]||0)*inf.W;

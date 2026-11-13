@@ -90,7 +90,7 @@ export function createNet(G) {
   function renderReady() { const box = $("netready"); if (!box) return; const ids = [...new Set(N.assign.filter(Boolean))];
     box.innerHTML = ids.length ? ids.map(id => `<span class="tag ${N.ready[id] ? "rdy" : ""}">${esc(nameOf(id))} ${N.ready[id] ? "✓ bereit" : "… plant"}</span>`).join(" ") : `<span class="meta">${players().length ? "Noch niemand zugeteilt" : "Warte auf Geräte"}</span>`; }
   function decorate() {
-    G.vehicles().forEach((v, i) => { const c = $("card" + i); if (!c) return; let o = c.querySelector(".owner"); if (!o) { o = h("p", { class: "owner" }); c.insertBefore(o, c.children[1]); }
+    G.vehicles().forEach((v, i) => { const c = $("card" + i); if (!c) return; let o = c.querySelector(".owner"); if (!o) { o = h("span", { class: "owner" }); (c.querySelector(".cname") || c).appendChild(o); }
       const mine = N.mode === "player" && N.assign[i] === N.id; o.textContent = mine ? "Das ist dein Fahrzeug." : `gesteuert von ${nameOf(N.assign[i])}`;
       c.classList.toggle("mine", mine); c.classList.toggle("other", N.mode === "player" && !mine); });
     const g = $("go"), gm = $("goMap");
@@ -106,6 +106,7 @@ export function createNet(G) {
   function onMsg(msg) {
     if (msg.from === N.id && msg.type !== "clients") return;
     if (msg.type === "clients") { N.clients = msg.list; renderPanel(); decorate(); return; }
+    if (msg.type === "chat") { if (G.chat) G.chat(msg.i, msg.text); return; }
     if (N.mode === "host") {
       if (msg.type === "plan") { if (N.assign[msg.i] !== msg.from || G.busy()) return; G.setPlanRemote(msg.i, msg.v, msg.ln); }
       if (msg.type === "ready") { N.ready[msg.from] = !!msg.on; G.update(); if (N.auto && allReady() && !G.busy()) setTimeout(() => { if (allReady() && !G.busy()) hostGo(); }, 400); }
@@ -181,6 +182,7 @@ export function createNet(G) {
     go() { if (N.mode === "player") { const on = !N.ready[N.id]; N.ready[N.id] = on; send({ type: "ready", on }); decorate(); return true; } if (N.mode === "host") { if (!N.started) return true; hostGo(); return true; } return false; },
     afterAnim() { if (N.mode === "player" && N.pending) { const m = N.pending; N.pending = null; applyState(m); } if (N.mode === "host") { N.ready = {}; G.update(); } },
     warn() { send({ type: "warn" }); },
+    chat(i, text) { if (N.mode !== "solo" && N.es) send({ type: "chat", i, text }); },
     async boot() {
       let ping = null;
       if (!/\/allein\/?$/.test(location.pathname) && !/\/(auftrag|bauen|bauen-strasse)(\/|$)/.test(location.pathname) && (location.protocol === "http:" || location.protocol === "https:")) { try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) ping = await r.json(); } catch (e) {} }

@@ -36,3 +36,9 @@ export function warnMark(g, x, y, label, red) {
   el("path", { d: `M${x} ${y - 9} l9 15 h-18 Z`, fill: red ? "#e8414f" : "#ffd23a", stroke: INK, "stroke-width": .9 }, g); txt(g, x, y + 4, "!", { size: 10, fill: red ? "#fff" : INK });
   if (label) txt(g, x, y + 18, label, { size: 10, fill: red ? "#cf2059" : "#b3560e", halo: 2.6, bold: !!red }); }
 export const DYN_NAME = { fuss: "der Fussgänger", fels: "ein Felsbrocken", brücke: "das Schiff (Klappbrücke offen)", "schiff": "das Schiff" };
+
+/* Sprechblase über einem Fahrzeug (Draufsicht): x, y = Mitte des Fahrzeugs, w = Fahrzeugbreite */
+export function speech(g, x, y, w, text, col) {
+  const n = text.length, bw = Math.min(170, 14 + n * 5.6), bh = 17, by = y - w / 2 - bh - 9;
+  el("path", { d: `M${x - bw / 2} ${by} h${bw} v${bh} h${-bw / 2 + 7} l-5 7 l-2 -7 h${-bw / 2 + 0} Z`, fill: "#fff", stroke: col || INK, "stroke-width": 1.4, "stroke-linejoin": "round" }, g);
+  txt(g, x, by + 12.3, n > 30 ? text.slice(0, 29) + "…" : text, { size: 10.5, fill: INK }); }

@@ -104,13 +104,12 @@ export function miniVehicle(key, Lmm, Wmm, col, line) {
 }
 export function playerCard(box, i, v, col, extraBtns) {
   const c = h("div", { class: "card", id: "card" + i }); c.style.setProperty("--pc", col);
-  c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span></div>
-    <p class="intent">${esc(v.intent || (v.from && v.to ? `Will von ${v.from} nach ${v.to}.` : ""))}</p>
+  c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent || "")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
     <p class="route"><span>${esc(rtext(v))}</span><span class="due" id="due${i}"></span></p>
-    <div class="speed"><button class="pm" id="minus${i}" type="button" aria-label="langsamer">−</button>
+    <div class="srow"><div class="speed"><button class="pm" id="minus${i}" type="button" aria-label="langsamer">−</button>
       <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
       <button class="pm" id="plus${i}" type="button" aria-label="schneller">+</button></div>
-    <div class="lanes" id="lanes${i}">${extraBtns || ""}</div>
+    <div class="lanes" id="lanes${i}">${extraBtns || ""}</div></div>
     <p class="cnote" id="note${i}"></p>`;
   box.appendChild(c); return c;
 }

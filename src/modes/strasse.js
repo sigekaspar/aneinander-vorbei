@@ -8,7 +8,8 @@ import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
-import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
+import * as CHAT from "../chat.js";
 
 const FELD = E.FELD, BAYD = 30;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -26,7 +27,7 @@ export function start(root, OPTS) {
   const clk = shell(root, BAUEN ? "Gemeinsam bauen · Strasse" : "Eine Strasse");
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
   let lvl = 0, L, S, plan, planLn, round, history, finished, anim, fx = [], arrivedAt, zoom = 1.4, VB, warned = false, drag = null;
-  let gGhost, gBlk, gVeh, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
+  let gGhost, gBlk, gVeh, gBub, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
   const say = (t, k, b) => { NET.setMsg(t, k); uiSay(t, k, b); };
   let SAM = null, customs = []; try { const s = JSON.parse(localStorage.getItem("av-custom-1") || "null"); if (Array.isArray(s)) customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim()); } catch (e) {}
   const saveCustoms = () => { try { localStorage.setItem("av-custom-1", JSON.stringify(customs)); } catch (e) {} if (SAM) SAM.changed(); };
@@ -59,6 +60,8 @@ export function start(root, OPTS) {
     runMove(sp, lp, remote) { if (remote) { plan = sp.slice(); planLn = (lp || sp.map(() => 0)).slice(); } runMove(sp, lp); },
     busy: () => !!anim, say: (t, k) => say(t, k), update: () => update(), loadDefault: () => load(0), onView(v, r) { VIEWQ = [v, r]; if (CK) CK.setView(v, r); } };
   const NET = createNet(G);
+  G.chat = (i, t) => CHAT.sayFrom(i, t); CHAT.onChange(() => { if (!anim) update(); });
+  const sendChat = (i, t) => { CHAT.sayFrom(i, t); NET.chat(i, t); };
 
   function load(i, keep) {
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
@@ -147,7 +150,7 @@ export function start(root, OPTS) {
     const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
       txt(map, x, ty - 1.5, String(x / 10), { size: x % 150 === 0 ? 8.5 : 7, fill: x % 150 === 0 ? "#444" : "#888", anchor: "middle" }); }
     txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
-    gGhost = el("g", {}, svg); gBlk = el("g", {}, svg); gVeh = el("g", {}, svg);
+    gGhost = el("g", {}, svg); gBlk = el("g", {}, svg); gVeh = el("g", {}, svg); gBub = el("g", {}, svg);
     const gTop = el("g", {}, svg);
     (L.tunnels || []).forEach(o => { const hh = Math.max(-E.topE(L, (o.x0 + o.x1) / 2), E.botE(L, (o.x0 + o.x1) / 2)) + 10;
       el("rect", { x: o.x0, y: -hh, width: o.x1 - o.x0, height: 2 * hh, rx: 4, fill: "#d9d9d9", stroke: INK, "stroke-width": 1.4 }, gTop);
@@ -168,6 +171,7 @@ export function start(root, OPTS) {
       const hasBus = v.t.bus && (L.buses || []).some(b => b.side === v.dir);
       playerCard(box, i, v, pcol(v.pi), (v.t.fixed ? "" : `<button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>`) + (hasBus ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""));
       $("mini" + i).appendChild(miniVehicle(v.key, v.L, v.W, pcol(v.pi), v.line));
+      $("chat" + i).onclick = e => CHAT.chatBox(e.currentTarget, t => sendChat(i, t));
       const step = d => { const list = E.allowed(L, v, S[i], warned).list; let k = list.indexOf(plan[i]); if (k < 0) k = 0; k = Math.max(0, Math.min(list.length - 1, k + d)); plan[i] = list[k]; update(); NET.plan(i); };
       $("minus" + i).onclick = () => step(-1); $("plus" + i).onclick = () => step(1);
       const fwd = () => { if (plan[i] <= 0) { const l = E.allowed(L, v, S[i], warned).list; plan[i] = l.find(s => s > 0) || 0; } };
@@ -234,11 +238,12 @@ export function start(root, OPTS) {
       txt(gGhost, tx - v.dir * v.L / 2, ly, bad ? "passt nicht" : (sp < 0 ? "rückwärts " : "") + Math.abs(sp) * 10 + " km/h" + (ov === 1 && sp > 0 ? " links" : ov === -1 && sp > 0 ? " Busspur" : "") + (inZ ? " · im blauen Bereich ✓" : ""), { size: 10, fill: inZ ? "#2f6fc0" : c, halo: 2.5 });
     });
     const sgv = sight(xs), hv = sgv ? sgv.hidVeh : null;
-    const Y0 = L.vehicles.map((v, i) => E.placeY(L, v, xs[i], ovs[i]).y), ACT = S.map(s => !s.gone);
+    gBub.innerHTML = ""; const Y0 = L.vehicles.map((v, i) => E.placeY(L, v, xs[i], ovs[i]).y), ACT = S.map(s => !s.gone);
     L.vehicles.forEach((v, i) => {
       const g = vehG[i]; if ((S[i].gone && !anim) || (hv && hv.has(i))) { g.style.display = "none"; hits[i].style.display = "none"; return; } g.style.display = "";
       const tl = E.tiltFor(L, L.vehicles, xs, Y0, ACT, i), y = tl ? tl.y : Y0[i], tang = tl ? tl.ang : 0; let dx = 0; const sh = fx.find(f => f.type === "shake" && f.ids.includes(i)); if (sh && !reduce) dx = Math.sin((now - sh.t0) / 28) * 2 * Math.max(0, 1 - (now - sh.t0) / 700);
       g.setAttribute("transform", `translate(${xs[i] - v.dir * v.L / 2 + dx} ${y}) rotate(${(v.dir < 0 ? 180 : 0) + tang})`);
+      const bb = CHAT.bubble(i); if (bb) speech(gBub, xs[i] - v.dir * v.L / 2, y, v.W, bb.text, pcol(v.pi));
       const lt = g.querySelector("[data-line]"); if (lt) lt.setAttribute("transform", v.dir < 0 ? `rotate(180 ${lt.getAttribute("x")} 0)` : "");
       g.style.opacity = S[i].arrived && !anim ? .75 : 1;
       g.querySelectorAll(".blau").forEach(b => b.setAttribute("fill", Math.floor(now / 260) % 2 ? "#3a7bff" : "#ffffff"));
@@ -496,9 +501,10 @@ MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit(
   /* ---------- Cockpit-Anschluss ---------- */
   CK = createCockpit({
     ready: () => !!(L && S && plan && VB && $("card0")), key: () => CK_BUILD + "|" + lvl,
-    svg: () => svg, vb: () => VB, hideAlways: () => [gGhost, gVeh, gFx, gHit, gFog], hideDyn: () => [gBlk],
+    svg: () => svg, vb: () => VB, hideAlways: () => [gGhost, gVeh, gBub, gFx, gHit, gFog], hideDyn: () => [gBlk],
     places: () => CK_PL, trees: () => CK_TR, vehs: () => L.vehicles,
     pics: () => (L.pics || []).map(p => ({ url: (L.bilder || {})[p.id], x: p.x, y: p.y, s: (p.s || 1) * 90 })).filter(p => p.url),
+    chat: (i, t) => sendChat(i, t),
     info: i => { const v = L.vehicles[i]; return { key: v.key, L: v.L, W: v.W, person: v.person, label: v.label, from: v.from, to: v.to, intent: v.intent, color: pcol(v.pi), line: v.line ? String(v.line) : "", max: v.t.max }; },
     mine: () => L.vehicles.map((v, i) => i).filter(i => NET.mode === "player" ? NET.assign[i] === NET.id : true),
     netMode: () => NET.mode, gone: i => !!S[i].gone, arrived: i => !!S[i].arrived, movable: i => !S[i].gone && NET.canCtl(i),

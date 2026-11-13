@@ -4,7 +4,8 @@ import * as E from "../engine/welt.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
-import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
+import * as CHAT from "../chat.js";
 import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
 import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
@@ -43,6 +44,8 @@ const G={kind:"welt",
   busy:()=>!!anim,say:(t,k)=>say(t,k),update:()=>update(),loadDefault:()=>loadLevel(0),onView(v,r){VIEWQ=[v,r];if(CKo)CKo.setView(v,r);},
   trafficOn:()=>trafficOn,setTraffic(on){trafficOn=on;trafficUi();loadLevel(lvl);}};
 const NET=createNet(G);
+G.chat=(i,t)=>CHAT.sayFrom(i,t);CHAT.onChange(()=>{if(!anim)update();});
+const sendChat=(i,t)=>{CHAT.sayFrom(i,t);NET.chat(i,t);};
 const canCtl=i=>NET.canCtl(i),netUpdate=()=>NET.update(),netPlan=i=>NET.plan(i),netReady=()=>NET.go(),netSend=m=>{if(m&&m.type==="warn")NET.warn();},netAfterAnim=()=>NET.afterAnim(),renderNetPanel=()=>{};
 const netBoot=()=>NET.boot();
 const NS="http://www.w3.org/2000/svg";
@@ -366,7 +369,7 @@ function render(now){
   Wd.vehicles.forEach((v,i)=>{
     const B=bodyAt(v,ss[i],ovs[i]);let dx=0;const sh=fx.find(f=>f.type==="shake"&&f.ids.includes(i));if(sh&&!reduce)dx=Math.sin((now-sh.t0)/28)*2*Math.max(0,1-(now-sh.t0)/700);
     if(S[i].gone&&!anim&&v.park&&!(hvR&&hvR.has(i))){const q=parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
-    if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const g=drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");
+    if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const g=drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
     const r=hits[i];if(S[i].gone||(S[i].arrived&&v.offS==null)||finished||(hvR&&hvR.has(i))){r.style.display="none";return;}r.style.display="";
     const reach=allowed(Wd,v,S[i],warned).max,Bf=bodyAt(v,S[i].s+reach,S[i].ln||0);
     const hull=[...(B.polys||[B.poly]).flat(),...(Bf.polys||[Bf.poly]).flat()];const cx=hull.reduce((a,p)=>a+p[0],0)/hull.length,cy=hull.reduce((a,p)=>a+p[1],0)/hull.length;
@@ -401,16 +404,16 @@ function buildCards(){
   const box=$("players");box.innerHTML="";
   Wd.vehicles.forEach((v,i)=>{
     const c=h("div",{class:"card sk",id:"card"+i});c.style.setProperty("--pc",`var(${pvar(v.pi)})`);
-    c.innerHTML=`<div class="chead"><span class="chip"></span><div class="cname"><b class="who">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span></div>
-      <p class="intent">${esc(v.intent||`Will von ${v.from} nach ${v.to}.`)}</p>
-      <p class="route"><span>${esc(v.from)} → ${esc(v.to)}${v.stops.length>1?` · ${v.stops.length} Halte`:""}</span><span class="due" id="due${i}"></span></p>
-      <div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
+    c.innerHTML=`<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent||"")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
+      <p class="route"><span>${esc(v.from&&v.to?v.from+" → "+v.to:v.from?"ab "+v.from:v.to?"nach "+v.to:"fährt durch")}${v.stops.length>1?` · ${v.stops.length} Halte`:""}</span><span class="due" id="due${i}"></span></p>
+      <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
-      <div class="lanes"><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus&&v.route.S.some(p=>p.bR>0&&!p.vel)?`<button class="small ovb" id="bs${i}" type="button">Busspur</button>`:""}</div>
+      <div class="lanes"><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus&&v.route.S.some(p=>p.bR>0&&!p.vel)?`<button class="small ovb" id="bs${i}" type="button">Busspur</button>`:""}</div></div>
       <p class="driver" id="drv${i}" hidden></p>
       <p class="cnote" id="note${i}"></p>`;
     box.appendChild(c);$("mini"+i).appendChild(miniVehicle(v.key,v.pi,70));
+    $("chat"+i).onclick=e=>CHAT.chatBox(e.currentTarget,t=>sendChat(i,t));
     const step=d=>{const list=allowed(Wd,v,S[i],warned).list;let k=list.indexOf(plan[i]);if(k<0)k=0;k=Math.max(0,Math.min(list.length-1,k+d));plan[i]=list[k];update();netPlan(i);};
     $("minus"+i).onclick=()=>step(-1);$("plus"+i).onclick=()=>step(1);
     const fwd=()=>{if(plan[i]<=0){const l=allowed(Wd,v,S[i],warned).list;plan[i]=l.find(s=>s>0)||0;}};
@@ -1234,6 +1237,7 @@ CKo=createCockpit({
   hideDyn:()=>[gBlk,gBar],
   places:()=>CK_PL,trees:()=>CK_TR,
   vehs:()=>Wd.vehicles,
+  chat:(i,t)=>sendChat(i,t),
   info:i=>{const v=Wd.vehicles[i],ln=v.line&&(v.line.name||v.line);return{key:v.key,L:v.L,W:v.W,person:v.person,label:v.label,from:v.from,to:v.to,intent:v.intent,color:pcol(v.pi),line:ln?String(ln):"",max:v.t.max};},
   trainW:j=>Wd.trains[j].W,
   mine:()=>Wd.vehicles.map((v,i)=>i).filter(i=>NET.mode==="player"?NET.assign[i]===NET.id:true),

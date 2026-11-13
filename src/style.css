@@ -179,3 +179,24 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .hubqr{display:flex;gap:14px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line,#bbb)}
 .hubqr>div:first-child{width:120px;height:120px;flex:none}.hubqr svg{width:100%;height:100%}
 .hubqr .addr{font-size:18px;font-weight:700}
+
+/* Kompakte Fahrzeugkarte (Draufsicht) */
+.card{padding:6px 10px;gap:3px}
+.cname{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.who{display:inline;font-size:20px} .what{font-size:12.5px}
+.card .owner{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
+.card .intent{display:none}
+.route{font-size:13px}
+.srow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.srow .speed{flex:1;min-width:150px;gap:6px}
+.card .pm{width:38px;height:38px;font-size:21px}
+.sv b{font-size:22px} .pips{margin-top:1px} .pips i{width:10px;height:7px}
+.lanes{gap:6px} .lanes button{min-height:34px;padding:0 10px}
+.cnote{font-size:12px;min-height:0} .cnote:empty{display:none}
+.chatbtn{min-height:30px;padding:0 8px;font-size:16px;flex:none}
+.mini svg{max-height:26px;width:auto}
+/* Sprechblasen-Fenster */
+.chatbox{position:absolute;z-index:60;padding:8px;display:grid;gap:6px;background:#fff}
+.chatbox .cbq{display:flex;flex-wrap:wrap;gap:6px}
+.chatbox .cbf{display:flex;gap:6px}
+.chatbox input{flex:1;min-width:0;font:inherit;padding:6px 8px;border:1.3px solid var(--ink);border-radius:8px}
