@@ -1,6 +1,7 @@
 /* Aneinander vorbei · Bauen auf der Karte: Die Kachelwelt (Schritt 4)
    Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
 import { runCheck } from "./pruefen-ui.js";
+import { kachelName } from "./engine/welt.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId } from "./baunet.js";
 
 const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];
@@ -26,13 +27,14 @@ export function attachWeltBau(B, OPTS) {
   /* ---------- Bauleiste ---------- */
   /* Pinsel je Stufe: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten */
   const BRS = { 1: [["road", "Strasse"], ["gleis", "Gleis"], ["wasser", "Wasser"], ["park", "Park"], ["wald", "Wald"], ["berg", "Berg"], ["stadt", "Stadt"], ["parkplatz", "Parkplatz"], ["bild", "Zeichnung"], ["erase", "Radieren"]],
-    2: [["select", "Antippen"], ["kind", "Strassenart malen"]], 3: [["ort", "Ort"], ["select", "Antippen (Haltestelle)"]], 4: [["select", "Antippen"]] };
+    2: [["select", "Antippen"], ["kind", "Strassenart malen"]], 3: [["ort", "Ort"], ["fahrzeug", "Fahrzeug"], ["select", "Antippen (Haltestelle)"]], 4: [["select", "Antippen"]] };
   const BR = () => BRS[B.step ? B.step() : 1] || BRS[1];
   const fixBrush = () => { const l = BR(); if (!l.some(([k]) => k === brush)) brush = l[0][0]; };
   const HINT = { select: "Kachel auf der Karte antippen. Die Einstellungen erscheinen gleich unter der Karte.", road: "Über die Kacheln streichen, wo Strassen sein sollen. Kurven und Kreuzungen entstehen von selbst. Die Strassenart wählst du in Stufe 2.", kind: "Art wählen, dann über Strassen streichen.",
     gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
-    ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
-  const bar = bauBar({ brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); }, brush: () => brush, kind: () => kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { kind = k; store.set("bau-kind", k); },
+    ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", fahrzeug: "Art wählen, in die Karte tippen: Es startet beim nächsten Ort. Antippen = ändern, ziehen = verschieben.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
+  let vkind = "auto";
+  const bar = bauBar({ brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets(), fahrzeug: B.vehTypes() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); }, brush: () => brush, kind: b => b === "fahrzeug" ? vkind : kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { if (b === "fahrzeug") { vkind = k; return; } kind = k; store.set("bau-kind", k); },
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("welt", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
@@ -57,6 +59,8 @@ export function attachWeltBau(B, OPTS) {
     if (!on) return;
     for (let x = 0; x <= W.cols; x++) el("line", { x1: x * T, y1: 0, x2: x * T, y2: W.rows * T, stroke: "#b9b9b9", "stroke-width": .8, "stroke-dasharray": "3 4", "pointer-events": "none" }, g);
     for (let y = 0; y <= W.rows; y++) el("line", { x1: 0, y1: y * T, x2: W.cols * T, y2: y * T, stroke: "#b9b9b9", "stroke-width": .8, "stroke-dasharray": "3 4", "pointer-events": "none" }, g);
+    /* Kachelnamen wie in Excel (A1, B3 …) */
+    for (let x = 0; x < W.cols; x++) for (let y = 0; y < W.rows; y++) { const t = el("text", { x: x * T + 5, y: y * T + 15, "font-size": 13, "font-weight": 700, fill: "#6d6d6d", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke", "pointer-events": "none", class: "kname" }, g); t.textContent = kachelName(x, y); }
     const hit = el("rect", { x: 0, y: 0, width: W.cols * T, height: W.rows * T, fill: "transparent", class: "bauhit" }, g);
     hit.addEventListener("pointerdown", down); hit.addEventListener("pointermove", move);
     /* Die Kachel, die man gerade bearbeitet, leuchtet auf */
@@ -71,10 +75,11 @@ export function attachWeltBau(B, OPTS) {
     const p = pt(e), x = Math.floor(p.x), y = Math.floor(p.y), M = B.M(); if (!M || x < 0 || y < 0 || x >= M.cols || y >= M.rows) return;
     if (!mayEdit(x, y)) { otherPart(); return; }
     e.preventDefault();
-    if ((brush === "select" || brush === "ort") && B.vehAt) { const vi = B.vehAt(p.x * B.T, p.y * B.T); if (vi >= 0) { dragVeh = { i: vi, e, x0: p.x, y0: p.y, moved: false }; return; } }
+    if ((brush === "select" || brush === "ort" || brush === "fahrzeug") && B.vehAt) { const vi = B.vehAt(p.x * B.T, p.y * B.T); if (vi >= 0) { dragVeh = { i: vi, e, x0: p.x, y0: p.y, moved: false }; return; } }
     if (brush === "select" || brush === "ort") { selTile = [x, y]; overlay(); }
     if (brush === "select") { B.select(x, y); return; }
     if (brush === "ort") { ortAt(x, y, p, e); return; }
+    if (brush === "fahrzeug") { B.addVehAt(p.x * B.T, p.y * B.T, vkind, e); return; }
     if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
       M.pics.push({ id: curPic, x: Math.round(p.x * 20) / 20, y: Math.round(p.y * 20) / 20, s: 1, name: (M._names || {})[curPic] || "" }); B.commit(true); return; }
     B.setBrush(brush, kind); painting = true; painted = false; lastTile = ""; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} paintAt(x, y);
@@ -108,7 +113,7 @@ export function attachWeltBau(B, OPTS) {
     const dx = p.x - x - .5, dy = p.y - y - .5, sides = [["N", -dy], ["S", dy], ["E", dx], ["W", -dx]].filter(([d]) => !t.arms.includes(d)).sort((a, b) => b[1] - a[1]);
     const side = sides.length ? sides[0][0] : (t.arms.includes("N") ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N"));
     const here = M.places.filter(q => q.x === x && q.y === y), used = new Set(M.places.map(q => q.name));
-    pop(e, `<b>Ort ${side === "N" ? "oben" : side === "S" ? "unten" : side === "E" ? "rechts" : "links"} an der Strasse</b>
+    pop(e, `<b>Ort ${side === "N" ? "oben" : side === "S" ? "unten" : side === "E" ? "rechts" : "links"} an der Strasse · Kachel ${kachelName(x, y)}</b>
       <div class="orte">${ORTE.filter(n => !used.has(n)).map(n => `<button type="button" class="small" data-o="${esc(n)}">${esc(n)}</button>`).join("")}</div>
       <div class="frow"><input id="ortName" placeholder="anderer Name" maxlength="24"><button type="button" class="small" id="ortOk">Setzen</button></div>
       ${here.length ? `<p class="meta">Hier: ${here.map(q => `${esc(q.name)} <button type="button" class="small" data-del="${esc(q.name)}" aria-label="${esc(q.name)} entfernen">✕</button>`).join(" ")}</p>` : ""}`, d => {

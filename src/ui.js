@@ -95,6 +95,7 @@ export function say(t, kind, btns) {
   const m = $("msg"); m.className = "msg box" + (kind ? " " + kind : ""); m.innerHTML = "";
   const p = document.createElement("span"); p.textContent = t; m.appendChild(p);
   (btns || []).forEach(([label, fn]) => { const b = h("button", { type: "button", class: "small" }); b.textContent = label; b.onclick = fn; m.appendChild(b); });
+  m.hidden = !t && !(btns && btns.length);
 }
 export function levelNav(names, cur, onPick) { levelSelect(cur, names.map((name, i) => ({ i, name })), onPick); }
 /* Mini-Fahrzeug fürs Kärtchen */

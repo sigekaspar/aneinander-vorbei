@@ -56,7 +56,7 @@ const css=`
 .cknote .ckdue.late{color:var(--alert)} .cknote .ckdue.ok{color:var(--ok)}
 .cknote .cknote2{font-size:12px;color:var(--muted)} .cknote .cknote2:empty{display:none}
 .ckview[data-kind=bike] .cknote,.ckview[data-kind=moto] .cknote{left:auto;right:calc(12px + 74px);bottom:64px;width:min(28%,230px);transform:rotate(2deg)}
-.cktacho{position:absolute;left:63%;bottom:3%;width:min(14%,130px);height:auto;pointer-events:none;background:rgba(255,255,255,.85);border-radius:50% 50% 12px 12px;z-index:1}
+.cktacho{display:none!important;position:absolute;left:63%;bottom:3%;width:min(14%,130px);height:auto;pointer-events:none;background:rgba(255,255,255,.85);border-radius:50% 50% 12px 12px;z-index:1}
 .ckview[data-kind=bike] .cktacho,.ckview[data-kind=moto] .cktacho{left:calc(50% - min(6%,55px));width:min(12%,110px);bottom:auto}
 .ckhorn{position:absolute;border-radius:50%;padding:0;min-height:0;display:grid;place-items:center;font-family:var(--hand);font-size:14px;background:rgba(255,255,255,.0);border:2px dashed transparent;z-index:2}
 .ckhorn span{background:rgba(255,255,255,.85);border-radius:8px;padding:0 5px}
@@ -358,7 +358,24 @@ function buildPlaces(){const svg=A.svg(),extraT=[];
   if(extraT.length)buildTrees(extraT,true);
   (A.pics?A.pics():[]).forEach(p=>{const img=new Image();img.onload=()=>{const t=new THREE.Texture(img);t.needsUpdate=true;if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,alphaTest:.3}));const hh=p.s*.35,ww=hh*img.width/img.height;sp.scale.set(ww,hh,1);sp.position.set(p.x,hh/2,p.y);world.add(sp);};img.src=p.url;});
+  buildSigns(A.signs?A.signs():[]);
   const svgT=A.trees()||[];buildTrees(svgT.map(t=>{const m=matOf(t.g,svg),c=ap(m,t.x,t.y),sc=Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]))*(t.s||1);return{x:c[0],z:c[1],s:sc,kind:t.kind===1?1:t.kind===2?2:0};}));}
+/* Verkehrstafeln als stehende Schilder an einer Stange; sie drehen sich immer zum Betrachter (wie die eingescannten Zeichnungen) */
+const SIGNTEX={};
+function signTex(kind,v){const key=kind+"|"+(v||"");if(SIGNTEX[key])return SIGNTEX[key];const S=128,name=kind==="name",c=mk(name?Math.max(S,String(v).length*30+60):S,name?60:S),x=c.getContext("2d"),W=c.width,H=c.height;x.lineJoin="round";
+  if(kind==="speed"){x.fillStyle="#fff";x.beginPath();x.arc(64,64,58,0,7);x.fill();x.lineWidth=14;x.strokeStyle="#e8414f";x.stroke();x.lineWidth=3;x.strokeStyle=PENCIL;x.beginPath();x.arc(64,64,64-2,0,7);x.stroke();
+    x.fillStyle=PENCIL;x.font=`bold 56px ${HAND}`;x.textAlign="center";x.textBaseline="middle";x.fillText(String(v),64,68);}
+  else if(kind==="stop"){x.beginPath();for(let k=0;k<8;k++){const a=Math.PI/8+k*Math.PI/4;x.lineTo(64+Math.cos(a)*60,64+Math.sin(a)*60);}x.closePath();x.fillStyle="#e8414f";x.fill();x.lineWidth=6;x.strokeStyle="#fff";x.stroke();
+    x.fillStyle="#fff";x.font=`bold 34px ${HAND}`;x.textAlign="center";x.textBaseline="middle";x.fillText("STOP",64,66);}
+  else if(kind==="yield"){x.beginPath();x.moveTo(6,14);x.lineTo(122,14);x.lineTo(64,118);x.closePath();x.fillStyle="#fff";x.fill();x.lineWidth=14;x.strokeStyle="#e8414f";x.stroke();}
+  else if(kind==="prio"){x.save();x.translate(64,64);x.rotate(Math.PI/4);x.fillStyle="#fff";x.fillRect(-44,-44,88,88);x.fillStyle="#ffd23a";x.fillRect(-32,-32,64,64);x.lineWidth=3;x.strokeStyle=PENCIL;x.strokeRect(-44,-44,88,88);x.restore();}
+  else{x.fillStyle="#fff";x.strokeStyle=PENCIL;x.lineWidth=4;x.beginPath();x.moveTo(4,4);x.lineTo(W-30,4);x.lineTo(W-4,H/2);x.lineTo(W-30,H-4);x.lineTo(4,H-4);x.closePath();x.fill();x.stroke();
+    x.fillStyle=PENCIL;x.font=`34px ${HAND}`;x.textBaseline="middle";x.fillText(String(v),16,H/2+2);}
+  return SIGNTEX[key]={map:tx(c),ar:W/H};}
+function buildSigns(list){const pole=new THREE.CylinderGeometry(.5,.5,1,6),pm=new THREE.MeshLambertMaterial({color:"#9a9a9a"});
+  list.forEach(sg=>{const T=signTex(sg.kind,sg.v),h=sg.kind==="name"?6:9,w=h*T.ar,top=sg.kind==="name"?20:24;
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:T.map,transparent:true,alphaTest:.2}));sp.scale.set(w,h,1);sp.position.set(sg.x,top+h/2,sg.y);world.add(sp);
+    const p=new THREE.Mesh(pole,pm);p.scale.set(1,top+h/2,1);p.position.set(sg.x,(top+h/2)/2,sg.y);world.add(p);});}
 /* Bäume in 3D wie in der Draufsicht: runde Krone (Laubbaum), Kegel (Tanne), kleine Kugeln (Busch); Stamm braun; Umriss mit Bleistift */
 function buildTrees(list){if(!list.length)return;seed=71;
   const GEO=[new THREE.IcosahedronGeometry(1,1),new THREE.ConeGeometry(1,1,7),new THREE.IcosahedronGeometry(1,1)],COL=["#41c46a","#2f9a55","#5bbf6c"],trunk=new THREE.CylinderGeometry(.13,.17,1,6);
@@ -380,6 +397,7 @@ async function raster(vx,vy,vw,vh,pw,ph,withDyn){
   let cl;try{cl=s.cloneNode(true);}finally{hide.forEach((g,k)=>{if(old[k]==null)g.removeAttribute("display");else g.setAttribute("display",old[k]);});}
   cl.setAttribute("viewBox",`${vx} ${vy} ${vw} ${vh}`);cl.setAttribute("width",pw);cl.setAttribute("height",ph);cl.setAttribute("preserveAspectRatio","none");cl.removeAttribute("style");cl.removeAttribute("class");
   cl.querySelectorAll('[fill="url(#karo)"]').forEach(e=>e.remove());
+  cl.querySelectorAll(".s3d").forEach(e=>e.remove());/* Tafeln stehen in 3D */
   /* im Cockpit wirken die Filzstiftlinien sehr dick: alle Linien dünner zeichnen */
   cl.querySelectorAll("[stroke-width]").forEach(e=>{const w=parseFloat(e.getAttribute("stroke-width"));if(w>.6)e.setAttribute("stroke-width",String(Math.max(.6,w*.5)));});
   const st=document.createElementNS(NS,"style");st.textContent=".hand{font-family:'Comic Sans MS','Architects Daughter',cursive}";cl.insertBefore(st,cl.firstChild);

@@ -176,12 +176,12 @@ def t_mode(dev, pg, base, mode, touch):
     # Sicht und Cockpit
     tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_timeout(1500)
     check(dev, A, "Sicht «Cockpit»: Cockpit da, Karte weg", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
-    k0 = pg.text_content("#ckTacho");
+    k0 = pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent");
     if pg.is_enabled("#ckPlus"): tap_el(pg, "#ckPlus", touch)
-    pg.wait_for_timeout(150); check(dev, A, "Cockpit: Tempo +", pg.text_content("#ckTacho") != k0)
-    k1 = pg.text_content("#ckTacho"); nts = pg.query_selector_all("#ckTrack .nt:not(.off):not(.on)")
+    pg.wait_for_timeout(150); check(dev, A, "Cockpit: Tempo +", pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent") != k0)
+    k1 = pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent"); nts = pg.query_selector_all("#ckTrack .nt:not(.off):not(.on)")
     if nts: nts[0].tap() if touch else nts[0].click()
-    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Tempo-Schieber", bool(nts) and pg.text_content("#ckTacho") != k1)
+    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Tempo-Schieber", bool(nts) and pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent") != k1)
     tap_el(pg, "#ckChat", touch); pg.wait_for_timeout(200); ok = pg.is_visible("#chatbox")
     if ok: pg.click("#chatbox .cbq button")
     pg.wait_for_timeout(200); check(dev, A, "Cockpit: Sprechblase schicken", ok and pg.is_visible("#ckSay") and "Fahr du zuerst" in pg.text_content("#ckSay"))

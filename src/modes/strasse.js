@@ -73,7 +73,7 @@ export function start(root, OPTS) {
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
     nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
-    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say("Besprecht zuerst eure Pläne. Wer will wohin und bis wann?"); update(); if (MEINE && !keep) MEINE.offer(); return true;
+    buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(""); update(); if (MEINE && !keep) MEINE.offer(); return true;
   }
 
   /* ---------- Karte (einmal pro Level) ---------- */

@@ -32,6 +32,10 @@ const RIGHTOF={N:"E",E:"S",S:"W",W:"N"}, LEFTOF={N:"W",W:"S",S:"E",E:"N"};
 const SIDE_DE={N:"oben",E:"rechts",S:"unten",W:"links"};
 const moveDir=entry=>OPP[entry];               // kommt von Seite "entry", fährt Richtung OPP
 function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?(+m[1])*60+(+m[2]):null;}
+/* Kachelname wie in Excel: Spalte als Buchstabe, Zeile als Zahl (A1 = oben links) */
+/* Zufahrt eines Parkplatzes: erste angegebene Richtung mit Strasse, sonst irgendeine Nachbarstrasse */
+function lotRoadW(W,t){const road=dd=>{const u=W.tiles[(t.x+DIR[dd][0])+","+(t.y+DIR[dd][1])];return u&&u.type==="strasse";};const z=t.zuf?t.zuf.split(""):[];return z.find(road)||(z.length?null:["S","N","E","W"].find(road))||null;}
+function kachelName(x,y){let c="",n=x;do{c=String.fromCharCode(65+n%26)+c;n=Math.floor(n/26)-1;}while(n>=0);return c+(y+1);}
 function fmtTime(m){return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");}
 const streetKey=s=>{s=(s||"").toLowerCase().replace("bruecke","brücke");return STREETS[s]?s:null;};
 
@@ -59,7 +63,8 @@ function parseWorld(txt){
       if(art==="wasser"){const q=(p[3]||"NS").toUpperCase().replace(/[^NESW]/g,"");let axis="NS";
         if(/^(EW|WE)$/.test(q))axis="EW";else if(q.length===2&&/[NS]/.test(q)&&/[EW]/.test(q))axis=q.match(/[NS]/)[0]+q.match(/[EW]/)[0];
         W.tiles[x+","+y]={x,y,type:"wasser",axis};return;}
-      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"||art==="parkplatz"||art==="stadt"){W.tiles[x+","+y]={x,y,type:art};return;}
+      if(art==="parkplatz"){const z=[...new Set((p[3]||"").toUpperCase().replace(/[^NESW]/g,""))].join("");W.tiles[x+","+y]={x,y,type:art,zuf:z||null};return;}
+      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"||art==="stadt"){W.tiles[x+","+y]={x,y,type:art};return;}
       if(art==="gleis"){const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
         if(arms.length!==2||arms[0]===arms[1]){err(i,"Gleis braucht zwei Richtungen, z.B. NS oder ES");return;}
         const t={x,y,type:"gleis",arms:arms.split(""),station:null};
@@ -123,7 +128,7 @@ function parseWorld(txt){
       W.trainsRaw.push({name:q[0]||"Zug",dep,a:ends[0],b:ends[1],takt,line:i});}
     else err(i,`„${m[1]}“ kenne ich nicht`);
   });
-  Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!t.velo&&!STREETS[t.kind].c)W.errors.push(`Kachel ${t.x},${t.y}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
+  Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!t.velo&&!STREETS[t.kind].c)W.errors.push(`Kachel ${kachelName(t.x,t.y)}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
     t.busNb={};t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];t.busNb[d]=!!(n&&n.bus===t.bus&&!!n.velo===!!t.velo);});});
   // Verschiedene Breiten dürfen direkt aneinanderstossen: Der Übergang ist die Kachelkante.
   W.trainsRaw.forEach(r=>{const tr=buildTrain(W,r);if(tr.error)W.errors.push(`Zug ${r.name}: ${tr.error}`);else W.trains.push(tr);});
@@ -144,7 +149,7 @@ function parseWorld(txt){
   W.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!W.vehicles.some(v=>v.key===b.need))W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
   /* Jeder Parkplatz ist auch ein Ort: «Parkplatz» (bei mehreren mit Nummer), an der Strasse vor der Einfahrt. */
   {const lots=Object.values(W.tiles).filter(t=>t.type==="parkplatz");let n=0;
-    lots.forEach(t=>{const d=["S","N","E","W"].find(dd=>{const u=W.tiles[(t.x+DIR[dd][0])+","+(t.y+DIR[dd][1])];return u&&u.type==="strasse";});if(!d)return;
+    lots.forEach(t=>{const d=lotRoadW(W,t);if(!d)return;
       const rx=t.x+DIR[d][0],ry=t.y+DIR[d][1];if(Object.values(W.places).some(p=>p.kind==="ort"&&p.x===rx&&p.y===ry&&p.side===OPP[d]))return;
       n++;const name=lots.length>1?`Parkplatz ${n}`:"Parkplatz";if(!W.places[name])W.places[name]={name,x:rx,y:ry,side:OPP[d],kind:"ort",auto:true};});}
   const persons=[];
@@ -585,4 +590,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

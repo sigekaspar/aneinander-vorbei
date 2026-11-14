@@ -56,7 +56,7 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   const E = art === "strasse" ? S : W;
   // 1. Kommt jedes Fahrzeug um die Kurven? (nur Welt: lange Fahrzeuge in engen Kurven)
   if (art === "welt") L.vehicles.forEach(v => { if (!v.route || v.line) return;
-    for (let s = 0; s <= v.goal; s += .5) { const B = W.bodyAt(v, s, 0); if (!B.ok) { const t = B.tile; bad(`${label(v)} kommt nicht um die Kurve${t ? ` (Kachel ${t.x},${t.y})` : ""}.`); return; } } });
+    for (let s = 0; s <= v.goal; s += .5) { const B = W.bodyAt(v, s, 0); if (!B.ok) { const t = B.tile; bad(`${label(v)} kommt nicht um die Kurve${t ? ` (Kachel ${W.kachelName(t.x, t.y)})` : ""}.`); return; } } });
   if (art === "strasse") L.vehicles.forEach(v => { const sg = Math.sign(v.goal - v.x) || 1, ovs = [0, 1].concat(v.t.bus ? [-1] : []);
     for (let x = v.x; sg * (v.goal - x) >= 0; x += sg * S.FELD / 2) if (!ovs.some(o => S.placeY(L, v, x, o).ok)) { bad(`${label(v)} passt bei ${Math.round(x / 10)} cm nicht durch – zu breit für diese Stelle.`); return; } });
   // 2. Stehen zwei schon beim Start aufeinander?
