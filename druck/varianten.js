@@ -1,5 +1,5 @@
 /* 6 Strassenvarianten: jede Strasse 1:1, 27 cm lang (eine A4-Länge mit Rand), hochkant nebeneinander. Feldmarken (3 cm) nur als kleine Striche am Rand. */
-import { page, add, P } from "./lib.js";
+import { page, add, P, setDoc } from "./lib.js";
 import * as E from "../src/engine/strasse.js";
 const PAD = 5.2, W0 = 190;
 function strip(v, k) {
@@ -19,6 +19,7 @@ function strip(v, k) {
   return { s, w: h };
 }
 export function varianten(K) {
+  setDoc("6 · Strassenvarianten 1:1 · für Eine Strasse");
   const list = (K.varianten || []).map((v, k) => strip(v, k));
   /* möglichst wenige Seiten: breiteste zuerst, jede in die erste Seite, wo sie noch Platz hat */
   const bins = []; list.map((o, k) => ({ ...o, k })).sort((a, b) => b.w - a.w).forEach(o => { let bn = bins.find(x => x.used + o.w <= W0); if (!bn) { bn = { used: 0, items: [] }; bins.push(bn); } bn.items.push(o); bn.used += o.w + 2; });

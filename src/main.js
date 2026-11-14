@@ -9,6 +9,11 @@ const root = document.getElementById("app");
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
 export const options = { verkehr: store.get("verkehr", "1") === "1" };
 
+/* Druckvorlagen in zwei Spalten: Eine Strasse | Kachelwelt, darunter was für beide gilt */
+const DRUCK_COLS = [["Eine Strasse", [["1 Spielheft Eine Strasse.pdf", "Spielheft", "Regeln und 20 Levels"], ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1", "Strassenstücke zum Auslegen"]]],
+  ["Kachelwelt", [["2 Spielheft Kachelwelt.pdf", "Spielheft", "Regeln und die Stadt Seebach"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1", "alle Kacheln, 15 × 15 cm"]]],
+  ["Für beide", [["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten", "flach zum Ausschneiden"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen", "Fahrzeuge zum Falten"]]]];
+const druckCols = href => `<div class="druckcols">${DRUCK_COLS.map(([h, l]) => `<div><h3>${h}</h3>${l.map(([f, t, d]) => `<a class="btnlink druck" target="_blank" rel="noopener" href="${href(f)}"><b>${t}</b><small>${d}</small></a>`).join("")}</div>`).join("")}</div>`;
 function startPage() {
   document.title = "Aneinander vorbei";
   const go = (k) => `#${k}`;
@@ -18,12 +23,14 @@ function startPage() {
   <div class="doors">
     <section class="door box"><h2>Einzelspiel</h2><p class="meta">Ein Gerät für alle. Ihr sprecht euch ab und gebt das Gerät weiter.</p>
       <div class="opts"><a class="btnlink" href="${go("strasse")}">Eine Strasse</a><a class="btnlink" href="${go("welt")}">Die Kachelwelt</a></div>
+      <p class="meta" style="margin-top:12px">Selber bauen: eine eigene Strasse oder Welt.</p>
+      <div class="opts"><a class="btnlink" href="${go("strasse-bauen")}">✎ Strasse bauen</a><a class="btnlink" href="${go("welt-bauen")}">✎ Kachelwelt bauen</a></div>
       <p class="meta" style="margin-top:12px">Allein: mit Töff, Taxi und Lastwagen Aufträge durch Seebach fahren.</p>
       <div class="opts"><a class="btnlink" href="${go("auftrag")}">Aufträge</a></div></section>
     <section class="door box"><h2>Mehrspiel</h2>
       <div id="multi"><p class="meta">Jedes Kind mit eigenem Gerät, im gleichen WLAN. Dafür auf dem Gerät der Spielleitung «Spiel starten» doppelklicken. Dann öffnet sich diese Seite mit dem Mehrspiel.</p></div></section>
-    <section class="door box"><h2>Analog spielen</h2><p class="meta">Ohne Gerät, auf Papier: Spielhefte, Fahrzeuge und Bastelbogen zum Ausdrucken (A4, doppelseitig). Die Karten sind die gleichen wie im Spiel.</p>
-      <div class="opts">${DRUCK.map(([f, t]) => `<a class="btnlink" target="_blank" rel="noopener" href="${"Druckvorlagen/" + encodeURIComponent(f)}">${t}</a>`).join("")}</div>
+    <section class="door box wide"><h2>Analog spielen</h2><p class="meta">Ohne Gerät, auf Papier: Spielhefte, Fahrzeuge und Bastelbogen zum Ausdrucken (A4, doppelseitig). Die Karten sind die gleichen wie im Spiel.</p>
+      ${druckCols(f => "Druckvorlagen/" + encodeURIComponent(f))}
       <p class="meta" style="margin-top:8px">Die PDFs liegen im Ordner «Druckvorlagen» neben dem Spiel.</p></section>
   </div>
   <div class="opts"><button type="button" id="optVerkehr" class="small" aria-pressed="${options.verkehr}">Verkehr in der Kachelwelt: ${options.verkehr ? "an" : "aus"}</button></div>`;
@@ -52,9 +59,10 @@ function hub(p, DRUCK) {
   <div class="doors hub">
     <section class="door box live"><h2>Jetzt läuft</h2><div id="laufend"><p class="meta">Ich schaue nach …</p></div></section>
     <section class="door box"><h2>Allein spielen</h2><p class="meta">Auf diesem Gerät, ohne die anderen.</p>
-      <div class="opts"><a class="btnlink" href="/strasse/allein">Eine Strasse</a><a class="btnlink" href="/welt/allein">Die Kachelwelt</a><a class="btnlink" href="/auftrag/allein">Aufträge</a></div></section>
-    <section class="door box"><h2>Downloads</h2><p class="meta">Zum Ausdrucken (A4) und das Spiel als eine Datei für unterwegs.</p>
-      <div class="opts">${DRUCK.map(([f, t]) => `<a class="btnlink" target="_blank" rel="noopener" href="/Druckvorlagen/${encodeURIComponent(f)}">${t}</a>`).join("")}<a class="btnlink" href="/" download="Aneinander-vorbei.html">Spiel als Datei</a></div></section>
+      <div class="opts"><a class="btnlink" href="/strasse/allein">Eine Strasse</a><a class="btnlink" href="/welt/allein">Die Kachelwelt</a><a class="btnlink" href="/auftrag/allein">Aufträge</a></div>
+      <div class="opts"><a class="btnlink" href="/strasse-bauen/allein">✎ Strasse bauen</a><a class="btnlink" href="/welt-bauen/allein">✎ Kachelwelt bauen</a></div></section>
+    <section class="door box wide"><h2>Downloads</h2><p class="meta">Zum Ausdrucken (A4) und das Spiel als eine Datei für unterwegs.</p>
+      ${druckCols(f => "/Druckvorlagen/" + encodeURIComponent(f))}<div class="opts"><a class="btnlink" href="/" download="Aneinander-vorbei.html">Spiel als Datei</a></div></section>
   </div>
   <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a></p>`;
   let last = "";
@@ -65,12 +73,14 @@ function hub(p, DRUCK) {
   poll(); const t = setInterval(() => { if (!document.getElementById("laufend")) return clearInterval(t); poll(); }, 3000);
 }
 function route() {
-  const m = location.pathname.replace(/\/+$/, "").match(/\/(strasse|welt|auftrag|bauen|bauen-strasse)(\/leitung|\/allein)?$/);
+  const m = location.pathname.replace(/\/+$/, "").match(/\/(strasse|welt|auftrag|bauen|bauen-strasse|strasse-bauen|welt-bauen)(\/leitung|\/allein)?$/);
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") { document.title = "Aneinander vorbei · Eine Strasse"; Strasse.start(root); }
   else if (r === "welt") { document.title = "Aneinander vorbei · Kachelwelt"; Welt.start(root, options); }
   else if (r === "bauen-strasse") { document.title = "Aneinander vorbei · Gemeinsam bauen"; Strasse.start(root, { bauen: true }); }
   else if (r === "bauen") { document.title = "Aneinander vorbei · Gemeinsam bauen"; Welt.start(root, { ...options, bauen: true }); }
+  else if (r === "strasse-bauen" || r === "welt-bauen") { const st = r === "strasse-bauen"; document.title = "Aneinander vorbei · " + (st ? "Strasse" : "Kachelwelt") + " bauen"; if (st) Strasse.start(root); else Welt.start(root, options);
+    setTimeout(() => { const b = document.getElementById("bauBtn"); if (b && !document.body.classList.contains("bauen")) b.click(); }, 400); }
   else if (r === "auftrag") { document.title = "Aneinander vorbei · Aufträge"; Welt.start(root, { ...options, auftrag: true }); }
   else startPage();
   window.scrollTo(0, 0);

@@ -88,6 +88,10 @@ Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbu
 - Neue Levels brauchen die Zeile `stufe: leicht | mittel | schwer | sehr schwer`.
 
 ## Kacheln: Breiten, Kreuzungen
+- Kachelnamen wie in Excel: Spalte als Buchstabe, Zeile als Zahl (A1 oben links). Im Bau-Modus stehen sie auf jeder Kachel.
+- Orte stehen auf der Strassenkachel (im Streifen zwischen Strassenrand und Kachelrand).
+- Parkplatz: `kachel: 3 2 Parkplatz NW` = Zufahrten oben und links (1–4 Richtungen; ohne Angabe zur nächsten Strasse). Im Bau-Modus Stufe 2: «Zufahrt».
+- Verschieden breite Strassen laufen an der Kachelkante schräg aufeinander zu (nur Optik).
 - **Parkplatz**: 6 Felder (2 × 3). Wer dort startet oder ankommt, steht auf einem Feld und ist nicht im Weg. Feld wählen: auf ein freies Feld tippen.
 - **Stadt**: nur Häuser bis an den Rand, nicht befahrbar, verdeckt die Sicht. Im Cockpit Häuser 1:87 mit Balkonen, Dachaufbauten, Hof und Velo.
 - Bau-Modus Kachelwelt: Fahrzeug auf der Karte antippen (ändern, löschen) oder zu einem anderen Ort ziehen (neuer Start). Mehrere Orte pro Fahrzeug («+ Halt»), die Frist gilt beim letzten Ziel. Stufe 3 «Orte + Fahrzeuge» (mit den Zeiten), Stufe 4 «Schilder» ist freiwillig.

@@ -23,7 +23,7 @@ function parts(s, key, n, x0, y, col, label, o = {}) {
     x += l + gap; }
 }
 export function bogenFlach() {
-  setDoc("Bogen 3 · Fahrzeuge und Karten zum Ausschneiden");
+  setDoc("3 · Fahrzeuge und Karten zum Ausschneiden · für beide Spiele");
   let c = page("Fahrzeuge zum Ausschneiden", "1:87 wie die Spielfelder. Von oben gesehen, Front nach rechts. Entlang der dicken Linie ausschneiden. Weiss sind graue Fahrzeuge (Verkehr), die bewegt die Spielleitung.", { mass: 1 });
   { const s = svg(182, 232, "0 0 182 232");
     txt(s, 0, 6, "Autos", { size: 6, anchor: "start" }); row(s, PC.slice(0, 3).map((col, k) => ["auto", col, "Auto " + (k + 1)]), 0, 10); row(s, PC.slice(3, 6).map((col, k) => ["auto", col, "Auto " + (k + 4)]), 0, 40);
@@ -184,7 +184,7 @@ export function net(s, key, x, y, col, o = {}) {
   return netSize(key, o);
 }
 export function bogenBastel() {
-  setDoc("Bogen 4 · Bastelbogen zum Falten");
+  setDoc("4 · Bastelbogen zum Falten · für beide Spiele");
   const list = [];
   const one = (key, label, o = {}) => list.push({ key, o: { label, ...o } });
   one("auto", "Auto"); one("auto", "Auto"); one("auto", "Auto (Verkehr)"); one("neunplätzer", "Neunplätzer"); one("velo", "Velo"); one("töff", "Töff"); one("pizza", "Pizzakurier");

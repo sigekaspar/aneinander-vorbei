@@ -33,7 +33,7 @@ function curve(g, a, h) { // Viertelkreis um die Ecke zwischen den zwei Armen, 4
     P.el("line", { x1: cx + c * (HT - h), y1: cy + s * (HT - h), x2: cx + c * (HT + h), y2: cy + s * (HT + h), ...FL }, g); }
 }
 export function sortiment(K) {
-  setDoc("Kachel-Sortiment");
+  setDoc("5 · Kachel-Sortiment · für die Kachelwelt");
   const W = E.parseWorld(sortimentText()), src = K.sortiment && K.sortiment.svg;
   if (!src) throw new Error("karten.json hat kein «sortiment» – zuerst python3 tools/karten.py");
   { const c = page("Kachel-Sortiment", "Alle Kacheln aus dem Spiel, je eine pro Seite in 15 × 15 cm. Einseitig und in 100 % drucken (nicht «an Seite anpassen»).", { mass: 1 });

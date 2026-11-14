@@ -109,7 +109,7 @@ def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
     check(dev, A, "Einzelspiel und Mehrspiel sichtbar", pg.is_visible("text=Einzelspiel") and pg.is_visible("text=Mehrspiel"))
     links = pg.eval_on_selector_all("a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung"]), links)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung"]), links)
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     b = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch); b2 = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch)
     check(dev, A, "Verkehr-Schalter", b != b2, f"{b} → {b2}")

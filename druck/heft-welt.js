@@ -13,7 +13,7 @@ const PT = p => Array.isArray(p) ? p.join(",") : (p && p.x != null ? p.x + "," +
 const SIDE = { N: "oben", S: "unten", E: "rechts", W: "links" };
 
 export function heftWelt(K, PROFI) {
-  setDoc("Spielheft Die Kachelwelt");
+  setDoc("2 · Spielheft Kachelwelt");
   /* 1 Titel */
   let c = page("Aneinander vorbei", "Die Kachelwelt · Spielheft zum Ausdrucken (doppelseitig, nichts ausschneiden)");
   add(c, `<p class="lead">Jede Person hat einen Plan: wohin, warum und bis wann. Die Wege kreuzen sich, die Strassen sind eng, Busse halten, Züge fahren nach Fahrplan, und graue Autos sind auch noch unterwegs. Niemand gewinnt allein. <b>Ihr sprecht euch ab, damit alle rechtzeitig ankommen.</b></p>`);

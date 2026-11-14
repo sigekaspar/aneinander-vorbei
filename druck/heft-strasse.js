@@ -10,7 +10,7 @@ const F = mm => Math.round(mm / 30 * 10) / 10;    // Felder
 const SEITE = s => s < 0 ? "oben" : s > 0 ? "unten" : "ganze Breite";
 
 export function heftStrasse(K, PROFI) {
-  setDoc("Spielheft Eine Strasse");
+  setDoc("1 · Spielheft Eine Strasse");
   /* 1 Titel */
   let c = page("Aneinander vorbei", "Eine Strasse · Spielheft zum Ausdrucken (doppelseitig, nichts ausschneiden)", { plain: false });
   add(c, `<p class="lead">Jede Person steuert ein Fahrzeug und hat einen Plan: wohin, warum und bis wann. Die Strasse ist schmal, nicht alle Fahrzeuge passen aneinander vorbei. Sprecht euch ab, wer fährt, wer wartet und wer ausweicht. <b>Niemand gewinnt allein: Ihr schafft es zusammen, oder gar nicht.</b></p>`);
