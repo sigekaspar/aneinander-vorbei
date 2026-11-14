@@ -22,6 +22,7 @@ jobs:
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - run: npm ci
       - run: npx vite build
+        env: { AV_VERSION: "${{ github.run_number }}" }
       - run: node test/engine.test.js
       - uses: actions/upload-artifact@v4
         with: { name: spiel, path: dist/index.html }
@@ -178,6 +179,7 @@ jobs:
     needs: [spiel, desktop, android]
     if: always() && needs.spiel.result == 'success'
     runs-on: ubuntu-latest
+    env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -193,3 +195,12 @@ jobs:
           gh release delete neuste --yes --cleanup-tag || true
           gh release create neuste files/* --prerelease --title "Neuste Version (Bau ${{ github.run_number }})" \
             --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html». Analog spielen: die Druckvorlagen (PDF), mit der Übersicht über alle möglichen Kacheln («5 Kachel-Sortiment»)."
+      - name: Öffentlich zum Herunterladen (Repo «aneinander-vorbei-download»)
+        # braucht das Secret DOWNLOAD_TOKEN: Fine-grained Token mit «Contents: Read and write» nur für sigekaspar/aneinander-vorbei-download
+        if: env.DOWNLOAD_TOKEN != ''
+        env: { GH_TOKEN: "${{ env.DOWNLOAD_TOKEN }}" }
+        run: |
+          R=sigekaspar/aneinander-vorbei-download
+          gh release delete neuste --repo $R --yes --cleanup-tag || true
+          gh release create neuste files/* --repo $R --latest --title "Neuste Version (Bau ${{ github.run_number }})" \
+            --notes "Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html». Analog spielen: die Druckvorlagen (PDF). Die installierten Apps melden sich auf der Startseite, sobald es eine neue Version gibt."

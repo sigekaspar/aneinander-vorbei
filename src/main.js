@@ -1,4 +1,5 @@
 /* Aneinander vorbei · neue Engine (Schritt 1): Startseite und Weiche zu den Spielarten. Läuft offline aus einer Datei. */
+import { checkUpdate, VERSION } from "./update.js";
 import "./style.css";
 import "./bau.css";
 import * as Strasse from "./modes/strasse.js";
@@ -20,6 +21,7 @@ function startPage() {
   const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"], ["6 Strassenvarianten.pdf", "Strassenvarianten"]];
   root.innerHTML = `
   <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Alle Pläne gemeinsam durchbringen.</span></header>
+  <div id="update" class="box update" role="status" hidden></div>
   <div class="doors">
     <section class="door box"><h2>Einzelspiel</h2><p class="meta">Ein Gerät für alle. Ihr sprecht euch ab und gebt das Gerät weiter.</p>
       <div class="opts"><a class="btnlink" href="${go("strasse")}">Eine Strasse</a><a class="btnlink" href="${go("welt")}">Die Kachelwelt</a></div>
@@ -33,7 +35,9 @@ function startPage() {
       ${druckCols(f => "Druckvorlagen/" + encodeURIComponent(f))}
       <p class="meta" style="margin-top:8px">Die PDFs liegen im Ordner «Druckvorlagen» neben dem Spiel.</p></section>
   </div>
-  <div class="opts"><button type="button" id="optVerkehr" class="small" aria-pressed="${options.verkehr}">Verkehr in der Kachelwelt: ${options.verkehr ? "an" : "aus"}</button></div>`;
+  <div class="opts"><button type="button" id="optVerkehr" class="small" aria-pressed="${options.verkehr}">Verkehr in der Kachelwelt: ${options.verkehr ? "an" : "aus"}</button></div>
+  <p class="meta hubfoot">Version: Bau ${VERSION}</p>`;
+  checkUpdate(document.getElementById("update"));
   if (location.protocol.startsWith("http")) Promise.all([fetch("/ping", { cache: "no-store" }).then(r => r.ok ? r.json() : null), fetch("/laufend", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)]).then(([p, lf]) => { if (!p || !p.ok) return;
     if (!lf || !lf.leader) return hub(p, DRUCK);
     const pp = p.port === 80 ? "" : ":" + p.port, ad = (p.addresses || [])[0];
@@ -56,6 +60,7 @@ function hub(p, DRUCK) {
   document.title = "Aneinander vorbei · Mitspielen";
   root.innerHTML = `
   <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Hier geht es los.</span></header>
+  <div id="update" class="box update" role="status" hidden></div>
   <div class="doors hub">
     <section class="door box live"><h2>Jetzt läuft</h2><div id="laufend"><p class="meta">Ich schaue nach …</p></div></section>
     <section class="door box"><h2>Allein spielen</h2><p class="meta">Auf diesem Gerät, ohne die anderen.</p>
@@ -64,7 +69,8 @@ function hub(p, DRUCK) {
     <section class="door box wide"><h2>Downloads</h2><p class="meta">Zum Ausdrucken (A4) und das Spiel als eine Datei für unterwegs.</p>
       ${druckCols(f => "/Druckvorlagen/" + encodeURIComponent(f))}<div class="opts"><a class="btnlink" href="/" download="Aneinander-vorbei.html">Spiel als Datei</a></div></section>
   </div>
-  <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a></p>`;
+  <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a> · Version: Bau ${VERSION}</p>`;
+  checkUpdate(document.getElementById("update"));
   let last = "";
   const show = d => { const on = (d && d.spiele || []).filter(s => s.host && SPIEL[s.g]), key = JSON.stringify(on); if (key === last) return; last = key;
     document.getElementById("laufend").innerHTML = on.length ? on.map(s => `<a class="btnlink big" href="${SPIEL[s.g][1]}">${SPIEL[s.g][0]} ${SPIEL[s.g][2]}${s.titel ? `<span class="meta">«${esc(s.titel)}»</span>` : ""}<span class="meta">${s.n ? s.n + (s.n === 1 ? " Gerät dabei" : " Geräte dabei") : "noch niemand dabei"}</span></a>`).join("")

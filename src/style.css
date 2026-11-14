@@ -206,3 +206,5 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .druckcols h3{margin:4px 0 6px;font-family:var(--hand);font-weight:400;font-size:22px}
 .druckcols a.druck{display:flex;flex-direction:column;align-items:flex-start;gap:1px;margin:0 0 8px;text-align:left;width:100%;box-sizing:border-box}
 .druckcols a.druck small{font-size:12px;color:var(--muted,#666);font-weight:400}
+.update{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-color:var(--blue,#2b6cb0)}
+.update .btnlink{margin:0}

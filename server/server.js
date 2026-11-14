@@ -93,7 +93,7 @@ const server = http.createServer((req, res) => {
   if (p === "/laufend") return json(res, 200, { leader: isLeader(req), spiele: Object.entries(groups).map(([g, m]) => { const l = [...m.values()]; let titel = "";
     try { const d = JSON.parse((LAST[g] || "").replace(/^data: /, "")); titel = (d.game && d.game.name) || d.title || (d.model && d.model.name) || ""; } catch (e) { /* noch kein Stand */ }
     return { g, host: l.some(c => c.role === "host"), n: l.filter(c => c.role !== "host").length, titel: String(titel).slice(0, 60) }; }) });
-  if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
+  if (p === "/ping") return json(res, 200, { ok: 1, app: "aneinander-vorbei", platform: process.platform, arch: process.arch, port: PORT, addresses: addresses(), host: os.hostname().replace(/\.local$/, "") + ".local" });
   if (p === "/events") {
     const g = groupOf(req, u), id = u.searchParams.get("id") || Math.random().toString(36).slice(2);
     req.socket.setKeepAlive(true, 10000); req.socket.setTimeout(0); res.on("error", () => {});

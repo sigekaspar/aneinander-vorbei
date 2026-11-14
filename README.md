@@ -143,3 +143,8 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Prüfen
 - `npm test` – Code auf fehlende Namen (eslint) und alle Levels, Welten und Aufträge lösbar.
 - `npm run test:geraete` – baut das Spiel und testet die ganze Bedienung auf sechs nachgestellten Geräten plus Mehrspiel und gemeinsames Bauen (Python mit `pip install playwright pillow` und `playwright install chromium`). Ergebnis: `test/bericht.json`, Fotos in `test/fotos/`.
+
+## Updates und öffentlicher Download
+- Jeder Bau hat eine Nummer («Bau N», unten auf der Startseite).
+- Die Startseite fragt bei GitHub nach, ob es im öffentlichen Repo `sigekaspar/aneinander-vorbei-download` einen neueren Bau gibt. Wenn ja, erscheint ein Hinweis mit dem passenden Download (Windows, Mac, Linux, Android oder Spieldatei).
+- Der Bau legt die Dateien dort ab, sobald das Secret `DOWNLOAD_TOKEN` gesetzt ist (Fine-grained Token, nur für dieses Repo, «Contents: Read and write»).
