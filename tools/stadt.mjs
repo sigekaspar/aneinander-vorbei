@@ -26,6 +26,10 @@ R.texte.forEach((txt, i) => {
   console.log(`${i + 1} ${L0.name}: allein ${alone.join(" ")}, Reserve ${extra}${info}`);
   out.push(fin);
 });
+/* Nachträglich gelockerte Fristen (Level-Nummer → Person oder «*» für alle → Minuten), geprüft mit tools/fristen-check.mjs */
+const EXTRA = { 6: { "Herr Stein": 6 }, 7: { "*": 3, "Herr Krümel": 6 }, 13: { "Mama Keller": 3 }, 16: { Sara: 3 } };
+out.forEach((t, i) => { const X = EXTRA[i + 1]; if (!X) return; out[i] = t.split("\n").map(l => { if (!l.startsWith("fahrzeug:")) return l; const q = l.split("|"), who = q[1].trim(), add = X[who] ?? X["*"]; if (!add) return l;
+  const m = q[3].trim().match(/^(\d+):(\d+)$/); if (!m) return l; q[3] = " " + hm(+m[1] * 60 + +m[2] + add) + " "; return q.join("|"); }).join("\n"); });
 /* Stadtkacheln (nur Häuser) nach den Fristen einfügen – sie ändern das Fahren nicht */
 const withStadt = out.map((t, i) => { const add = (R.stadt || [])[i] || []; if (!add.length) return t; const L = t.split("\n"); let k = -1; L.forEach((l, j) => { if (l.startsWith("kachel:")) k = j; }); L.splice(k + 1, 0, ...add); return L.join("\n"); });
 fs.writeFileSync(new URL("../src/levels/stadt.js", import.meta.url), `/* Kampagne «Seebach» – erzeugt mit tools/stadt.py und tools/stadt.mjs. Nicht von Hand ändern. */\nexport const STADT = [\n${withStadt.map(t => JSON.stringify(t)).join(",\n")}];\n`);
