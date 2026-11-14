@@ -25,7 +25,7 @@ jobs:
         env: { AV_VERSION: "${{ github.run_number }}" }
       - run: node test/engine.test.js
       - uses: actions/upload-artifact@v4
-        with: { name: spiel, path: dist/index.html }
+        with: { name: spiel, path: dist/index.html, retention-days: 1 }
 
   desktop:
     needs: spiel
@@ -86,7 +86,7 @@ jobs:
           curl -sf -o /dev/null http://127.0.0.1:8099/
           cat ../server.log
       - uses: actions/upload-artifact@v4
-        with: { name: "desktop-${{ matrix.kind }}", path: out/* }
+        with: { name: "desktop-${{ matrix.kind }}", path: out/*, retention-days: 1 }
 
   android:
     needs: spiel
@@ -143,7 +143,7 @@ jobs:
           cp app/android/app/build/outputs/apk/release/*.apk "out/Aneinander-vorbei-Android.apk"
           ls -la out
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: out/* }
+        with: { name: android, path: out/*, retention-days: 1 }
 
   android-test:
     needs: android
@@ -166,7 +166,7 @@ jobs:
           script: bash tools/android-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-test, path: test-android/ }
+        with: { name: android-test, path: test-android/, retention-days: 1 }
       - name: Testbilder in Zweig «testbilder» ablegen
         if: always()
         run: |
