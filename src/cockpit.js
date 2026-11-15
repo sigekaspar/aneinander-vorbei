@@ -596,8 +596,15 @@ const beam=(()=>{const cv=mk(256,256),x=cv.getContext("2d"),g=x.createLinearGrad
 let camState=null,prevAng=null,steer=0,lastT=0,naviT=0,visible=true,hupT=0;
 if("IntersectionObserver"in window)new IntersectionObserver(es=>{visible=es[0].isIntersecting;}).observe($("ckView"));
 function resize(){const v=$("ckView"),w=v.clientWidth,h=v.clientHeight;if(!w||!h)return false;const c=R.domElement;if(c.width!==Math.round(w*R.getPixelRatio())||c.height!==Math.round(h*R.getPixelRatio()))R.setSize(w,h,false);return true;}
+/* Langsame Geräte: Bildschärfe stufenweise senken, bis es wieder flüssig läuft (und später wieder heben) */
+const PR0=Math.min(2,window.devicePixelRatio||1);let slowN=0,fastN=0;
+function adapt(gap){if(!gap||gap>15000)return;const pr=R.getPixelRatio();
+  if(gap>250&&pr>.35){R.setPixelRatio(Math.max(.35,pr*.6));slowN=0;fastN=0;}
+  else if(gap>70){slowN++;fastN=0;if(slowN>=4&&pr>.35){R.setPixelRatio(Math.max(.35,pr*.7));slowN=0;}}
+  else if(gap<22){fastN++;slowN=0;if(fastN>=120&&pr<PR0){R.setPixelRatio(Math.min(PR0,pr/.7));fastN=0;}}
+  else{slowN=Math.max(0,slowN-1);fastN=0;}}
 function frameLoop(now){requestAnimationFrame(frameLoop);if(!visible||document.hidden||!A.ready())return;if(A.key()!==builtKey){rebuild();}
-  if(!resize())return;const dt=Math.min(.1,(now-(lastT||now))/1000);lastT=now;
+  if(!resize())return;const gap=now-(lastT||now),dt=Math.min(.1,gap/1000);lastT=now;adapt(gap);
   const fr=A.frame(now);ensurePool(fr);
   fr.vehs.forEach((f,i)=>{const P=pool[i];if(!P)return;P.forEach((g,k)=>{const p=f&&f.parts[k];g.visible=!!p&&i!==cur;if(!p)return;g.position.set(p.cx,0,p.cy);g.rotation.y=-p.ang;
     if(g.userData.blau)g.userData.blau.material.color.set(Math.floor(now/260)%2?BLAU[infos[i].key]:"#ffffff");});});

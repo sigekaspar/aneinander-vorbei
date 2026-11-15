@@ -371,7 +371,7 @@ def t_dienst(b, base):
     h.select_option("#nadienst", pid); h.wait_for_timeout(300); h.click("#netstart"); h.wait_for_timeout(1000)
     check(dev, A, "Gerät sieht den Knopf «👮 Verkehrsdienst»", pg.is_visible("#dienstBtn") and "Verkehrsdienst" in pg.text_content("#netstatus"), pg.text_content("#netstatus"))
     pg.tap("#dienstBtn"); pg.wait_for_timeout(200); svg_tap(pg, 2 * 150 + 100, 150 + 100, True); h.wait_for_timeout(1200)
-    check(dev, A, "Spielleitung sieht den Verkehrsdienst auf der Kreuzung", h.eval_on_selector_all("g.lotse", "e=>e.length") == 1 and pg.eval_on_selector_all("g.lotse", "e=>e.length") == 1)
+    check(dev, A, "Spielleitung sieht den Verkehrsdienst auf der Kreuzung", h.eval_on_selector_all("g.lotse", "e=>e.length") == 1 and pg.eval_on_selector_all("g.lotse", "e=>e.length") == 1, pg.text_content("#msg")[:120])
     check(dev, A, "keine Fehler im Browser", not He and not errs, (He + errs)[:3])
     c.close(); h.close()
 

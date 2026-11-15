@@ -592,9 +592,10 @@ $("trafficBtn").onclick=()=>{G.setTraffic(!trafficOn);};
 let dienstOn=false;
 {const b=document.createElement("button");b.type="button";b.id="dienstBtn";b.className="traffic";b.title="Verkehrsdienst: Tippe auf eine Kreuzung. Dort hält der graue Verkehr aus einer Richtung an.";$("extra").appendChild(b);
   b.onclick=()=>{dienstOn=!dienstOn;dienstUi();if(dienstOn)say("Verkehrsdienst: Tippe auf eine Kreuzung. 1× tippen: Verkehr von oben und unten hält. 2×: von links und rechts. 3×: weg.","good");};}
-function dienstUi(){const b=$("dienstBtn");if(!b)return;const can=NET.canDienst(),has=G.hasDienst();b.hidden=!has||!can;if(!has||!can)dienstOn=false;
+function dienstUi(){const b=$("dienstBtn");if(!b)return;if(NET.mode==="player"){const jm=$("joinme");if(jm&&b.parentNode!==jm)jm.appendChild(b);}const can=NET.canDienst(),has=G.hasDienst();b.hidden=!has||!can;if(!has||!can)dienstOn=false;
   b.textContent="👮 Verkehrsdienst"+(dienstOn?": an":"");b.classList.toggle("on",dienstOn);b.setAttribute("aria-pressed",dienstOn);svg.classList.toggle("dienst",dienstOn);}
-svg.addEventListener("click",e=>{if(!dienstOn||anim||finished||!NET.canDienst())return;const p=svgPt(e),x=Math.floor(p.x/TILE),y=Math.floor(p.y/TILE),t=E.tileAt(Wd,x,y);
+let dienstDown=null;svg.addEventListener("pointerdown",e=>{dienstDown=dienstOn?[e.clientX,e.clientY]:null;},true);
+svg.addEventListener("pointerup",e=>{const d0=dienstDown;dienstDown=null;if(!d0||Math.hypot(e.clientX-d0[0],e.clientY-d0[1])>12)return;if(!dienstOn||anim||finished||!NET.canDienst())return;const p=svgPt(e),x=Math.floor(p.x/TILE),y=Math.floor(p.y/TILE),t=E.tileAt(Wd,x,y);
   if(!t||t.type!=="strasse"||t.arms.length<3){say("Der Verkehrsdienst steht nur auf Kreuzungen.","bad");return;}
   const L=Wd.lotse,same=L&&L.x===x&&L.y===y,nx=!same?{x,y,ax:t.arms.includes("N")&&t.arms.includes("S")?"NS":"EW"}:L.ax==="NS"&&t.arms.some(d=>d==="E"||d==="W")?{x,y,ax:"EW"}:null;
   NET.lotse(nx);if(NET.mode!=="player")G.setLotse(nx);
