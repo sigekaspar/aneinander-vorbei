@@ -1,5 +1,6 @@
 /* Spielart «Eine Strasse» (Version 1) auf dem neuen Zeichenstift. Die Regeln kommen unverändert aus engine/strasse.js. */
 import { randomStreet } from "../zufall-strasse.js";
+import { openCards } from "../levelcards.js";
 import * as E from "../engine/strasse.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { HINUEBER } from "../levels/hinueber.js";
@@ -43,7 +44,7 @@ export function start(root, OPTS) {
     auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
   function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, own: isCustom(i) })), (i) => load(i),
-    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
+    [["🗂 Levels", () => openCards({ kind: "strasse", title: "Eine Strasse: Level wählen", cur: lvl, items: LEVELS.concat(customs).map((t, i) => ({ i, text: t, own: isCustom(i) })), onPick: i => load(i) }), "cardsBtn"], ["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
   /* Zufallsstrasse: gewürfelt und mit dem Löser geprüft */
   function zufall() { say("Ich würfle eine Strasse und prüfe, ob sie lösbar ist …"); setTimeout(() => { const t = randomStreet(4000);
     if (!t) { say("Diesmal hat der Würfel keine lösbare Strasse gefunden. Nochmals würfeln?", "bad"); return; }

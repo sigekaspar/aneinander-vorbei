@@ -225,3 +225,26 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .queue h3{margin:4px 0;font-size:15px}.queue ol{margin:0;padding-left:22px}.queue li{margin:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .queue li::marker{font-weight:700}.queue .qn{font-weight:700;border-left:6px solid var(--c);padding-left:6px}
 .queue{padding:10px 14px}
+
+/* Levelwahl als Kärtchen */
+.lvcards{width:min(96vw,1100px);max-height:92vh;padding:14px 16px;overflow:hidden;display:flex;flex-direction:column}
+.lvcards[open]{display:flex}
+.lvcards::backdrop{background:rgba(0,0,0,.35)}
+.lchead{display:flex;align-items:center;justify-content:space-between;gap:10px}.lchead h2{margin:0}
+.lcfilter{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0 10px;font-size:14px}.lcfilter select{margin-left:4px;font-size:14px;padding:3px 6px}
+.lcbody{display:flex;gap:14px;min-height:0;flex:1;overflow:hidden}
+.lcgrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;align-content:start;padding:2px}
+.lccard{display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;padding:8px;border-radius:12px;min-height:0}
+.lccard .lcmini{display:block;height:90px;min-height:90px;background:#f5f1e6;border-radius:8px;overflow:hidden;flex:none}.lccard .lcmini svg{width:100%;height:100%;display:block}
+.lccard b{font-size:15px;line-height:1.2}.lcmeta{display:flex;gap:8px;align-items:center;font-size:12px;color:#555}
+.stars{color:#e0a000;letter-spacing:1px}.syms{display:flex;gap:4px;flex-wrap:wrap;min-height:20px}.sym{font-size:16px}
+.lccard.cur{outline:3px solid var(--ink,#222)}.lccard.sel{outline:3px solid #2f80ed}
+.lcprev{width:min(42%,420px);overflow:auto;border-left:2px dashed #ccc;padding-left:14px}
+.lcprev .big svg{width:100%;height:auto;max-height:260px;background:#f5f1e6;border-radius:10px;display:block}
+.lcprev h3{margin:6px 0}.lcprev h4{margin:10px 0 4px}.lcveh{margin:0;padding-left:18px;font-size:14px}.lcveh li{margin:3px 0}
+.lcprev .neu{background:#fff6d6;border-radius:8px;padding:6px 8px}.lcprev .big{margin:6px 0}
+.lcback{display:none}
+@media (max-width:700px){.lcbody{flex-direction:column}.lvcards.haspre .lcgrid{display:none}.lcprev{width:auto;border:0;padding:0}.lcback{display:inline-block}.lcgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.lccard{height:auto!important;max-height:none!important;white-space:normal;overflow:visible;justify-content:flex-start}
+.lcgrid{grid-auto-rows:max-content}
+.lccard{min-height:max-content!important}

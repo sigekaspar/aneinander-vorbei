@@ -12,6 +12,7 @@ import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlac
 import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
+import { openCards } from "../levelcards.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 const {trainRun,trainDep,blauFelder,blauZone,solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
@@ -600,7 +601,7 @@ $("copyLvl").onclick=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`n
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Welt löschen";},3500);return;}
   b.dataset.sure="";b.textContent="Welt löschen";customs.splice(lvl-NB,1);saveCustoms();buildNav();loadLevel(Math.min(lvl,NB+customs.length-1));};
 function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],stufe:(t.match(/^stufe:\s*(.*)$/m)||[])[1],kap:(t.match(/^kapitel:\s*(.*)$/m)||[])[1],own:isCustom(i)})),i=>loadLevel(i),
-  AUF?[]:[["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["📁 Meine",()=>MEINE.toggle(),"meineBtn"],["⚄ Zufall",()=>newRandomWorld()]]);if(MEINE)MEINE.render();}
+  AUF?[]:[["🗂 Levels",()=>openCards({kind:"welt",title:"Kachelwelt: Level wählen",cur:lvl,items:LV.concat(customs).map((t,i)=>({i,text:t,own:isCustom(i)})),onPick:i=>loadLevel(i)}),"cardsBtn"],["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["📁 Meine",()=>MEINE.toggle(),"meineBtn"],["⚄ Zufall",()=>newRandomWorld()]]);if(MEINE)MEINE.render();}
 SAM=AUF?null:sammlung({kind:"welt",template:CUSTOM_TEMPLATE,customs:()=>customs,add:t=>{customs.push(t);saveCustoms();buildNav();return customs.length-1;},load:k=>loadLevel(NB+k),changed:()=>{if(MEINE)MEINE.render();}});
 MEINE=AUF?null:meine({kind:"welt",sammlung:SAM,autor,edit:i=>{loadLevel(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1]})),load:i=>loadLevel(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();buildNav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
