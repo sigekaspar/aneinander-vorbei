@@ -184,3 +184,11 @@ body.bauen #bauBtn{background:var(--ink);color:#fff}
 #bPlaces .row{margin:0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
 #bPlaces .row input{width:9em;min-width:0}
 #bPlaces .row .meta{white-space:nowrap}
+/* Im Spielmodus kein Baukasten: der gehört nur zum Bau-Modus */
+body:not(.bauen) #ed, body:not(.bauen) #bau{display:none}
+.newdlg{max-width:min(92vw,480px);padding:18px 20px}
+.newdlg h2{margin:0 0 10px}
+.newdlg .frow{display:flex;gap:10px;align-items:center;margin:8px 0}
+.newdlg .frow .lab{min-width:5.5em}
+.newdlg input,.newdlg select{flex:1;min-width:0;font-size:16px;padding:6px 8px}
+.newdlg::backdrop{background:rgba(0,0,0,.35)}

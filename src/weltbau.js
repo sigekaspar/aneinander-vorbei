@@ -2,7 +2,7 @@
    Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
 import { runCheck } from "./pruefen-ui.js";
 import { kachelName } from "./engine/welt.js";
-import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId } from "./baunet.js";
+import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
 
 const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -18,7 +18,7 @@ export function attachWeltBau(B, OPTS) {
     useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); }
       if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
     diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
-    addOwn: t => B.addCustom(t), load: i => B.load(i)
+    addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i)
   }, { group: "bauen", path: "/bauen", kind: "welt", kindName: "Kachelwelt", label: "Welt" }) : null;
   if (NET) NET.busy = () => painting || !!dragPic;
   const member = NET && NET.role === "member";
@@ -39,8 +39,12 @@ export function attachWeltBau(B, OPTS) {
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v, keep) {
-    if (v && !on && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); if (B.setStep) B.setStep(1);
-      B.say("Du beginnst mit einer leeren Welt. Stufe 1: Male zuerst die Strassen und die Landschaft.", "good"); }
+    if (v && !on && !NET && !(keep && B.isCustom(B.lvl()))) {
+      /* neue Welt: zuerst Name und Vorlage */
+      askNew({ what: "Welt", templates: B.templates() }, ({ name, tpl }) => { B.newNamed(name, tpl); if (B.setStep) B.setStep(tpl == null ? 1 : 3);
+        B.say(tpl == null ? `«${name}» ist angelegt. Stufe 1: Male zuerst die Strassen und die Landschaft.` : `«${name}» ist eine Kopie der Vorlage. Bau sie um.`, "good"); setOn(true, true); }); return; }
+    if (v && !on && NET && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); if (B.setStep) B.setStep(1); B.say("Du beginnst mit einer leeren Welt. Stufe 1: Male zuerst die Strassen und die Landschaft.", "good"); }
+    if (!v && on && !NET) { on = false; document.body.classList.remove("bauen"); closePop(); goMenu(); return; }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; B.setPressed(on); if (on) bar.draw(); else closePop(); overlay(); }
 
   /* ---------- Überlagerung ---------- */

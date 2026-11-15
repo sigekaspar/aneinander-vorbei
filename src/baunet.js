@@ -97,6 +97,9 @@ export function createBauNet(A, opts) {
         box.innerHTML = list.length ? list.map(f => `<button type="button" class="small" data-f="${esc(f.file)}">${esc(f.file.replace(/\.json$/, ""))}</button>`).join("") : `<p class="meta">Noch nichts gesichert.</p>`;
         box.querySelectorAll("[data-f]").forEach(b => b.onclick = () => fetch("/saves/" + encodeURIComponent(b.dataset.f)).then(r => r.json()).then(d => { if (!d.text) return; A.load(A.addOwn(d.text)); box.hidden = true; broadcast(true); A.say("Geladen. Alle sehen es jetzt.", "good"); })); }).catch(() => A.say("Laden ging nicht.", "bad"));
       connect("Spielleitung"); renderHost();
+      /* zuerst Name (und wahlweise Vorlage) der neuen Welt */
+      if (A.templates) askNew({ what: label, templates: A.templates() }, ({ name, tpl }) => { let t = tpl == null ? A.getText() : A.textOf(tpl);
+        t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t; A.load(A.addOwn(t)); broadcast(true); A.say(`«${name}» ist angelegt. Alle sehen jetzt diese ${label}.`, "good"); });
       fetch("/leitcode", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(d => { const e = $("baucode"); if (e && d) e.textContent = `Spielleitung auf einem anderen Gerät: Code ${d.code}`; }).catch(() => {});
     } else {
       sec.innerHTML = `<form id="baujoin" class="nethead"><label for="bauname"><b>Wie heisst du oder deine Gruppe?</b></label><input id="bauname" maxlength="30" placeholder="Name"><button class="go" type="submit">Mitbauen</button></form>
@@ -158,3 +161,24 @@ export function drawPics(svg, pics, bilder, unit, size, before) {
   return g;
 }
 export const newPicId = () => "z" + Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 36).toString(36);
+
+/* Neue Welt anlegen: zuerst einen Namen geben, dann wahlweise eine Vorlage. cb({ name, tpl }) – tpl ist die Nummer des Levels oder null (leer). */
+export function askNew({ what, templates }, cb, cancel) {
+  const old = document.getElementById("newdlg"); if (old) old.remove();
+  const d = document.createElement("dialog"); d.id = "newdlg"; d.className = "box newdlg";
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  d.innerHTML = `<form method="dialog"><h2>Neue ${what} bauen</h2>
+    <label class="frow"><span class="lab">Name</span><input id="ndName" required maxlength="40" placeholder="z.B. ${what === "Strasse" ? "Gasse beim Bach" : "Unser Dorf"}" autocomplete="off"></label>
+    <label class="frow"><span class="lab">Vorlage</span><select id="ndTpl"><option value="">– keine, ganz leer –</option>${templates.map(([i, n, g]) => `<option value="${i}">${g ? esc(g) + " · " : ""}${esc(n)}</option>`).join("")}</select></label>
+    <p class="meta">Mit Vorlage beginnst du mit einer Kopie und baust sie um. Das Original bleibt, wie es ist.</p>
+    <div class="opts"><button type="submit" id="ndOk" disabled>Los, bauen</button><button type="button" id="ndX" class="small">Abbrechen</button></div></form>`;
+  document.body.appendChild(d);
+  const nm = d.querySelector("#ndName"), ok = d.querySelector("#ndOk");
+  nm.oninput = () => { ok.disabled = !nm.value.trim(); };
+  d.querySelector("form").onsubmit = e => { e.preventDefault(); const name = nm.value.trim(); if (!name) return; const v = d.querySelector("#ndTpl").value; d.close(); d.remove(); cb({ name, tpl: v === "" ? null : +v }); };
+  d.querySelector("#ndX").onclick = () => { d.close(); d.remove(); if (cancel) cancel(); };
+  d.addEventListener("cancel", () => { d.remove(); if (cancel) cancel(); });
+  if (d.showModal) d.showModal(); else d.setAttribute("open", ""); nm.focus();
+}
+/* Nach dem Bauen zurück ins Menü: die Welt wählt man dann über den Spielmodus */
+export function goMenu() { location.href = location.protocol.startsWith("http") ? "/" : location.pathname; }

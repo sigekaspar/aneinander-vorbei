@@ -1,7 +1,7 @@
 /* Aneinander vorbei · Bauen auf der Karte: Eine Strasse (Schritt 4)
    Gleiche Bedienung wie in der Kachelwelt: Bauleiste über der Karte, antippen, ziehen, einscannen, gemeinsam bauen. */
 import { runCheck } from "./pruefen-ui.js";
-import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId } from "./baunet.js";
+import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
@@ -20,7 +20,7 @@ export function attachStrasseBau(B, OPTS) {
     useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("baus-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("baus-slot", String(slot)); }
       if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
     diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
-    addOwn: t => B.addCustom(t), load: i => B.load(i)
+    addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i)
   }, { group: "bauens", path: "/bauen-strasse", kind: "strasse", kindName: "Eine Strasse", label: "Strasse" }) : null;
   if (NET) NET.busy = () => !!drag;
   const member = NET && NET.role === "member";
@@ -42,8 +42,12 @@ export function attachStrasseBau(B, OPTS) {
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v, keep) {
-    if (v && !on && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); step = 1; store.set("baus-step", "1");
-      B.say("Du beginnst mit einer leeren Strasse. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.", "good"); }
+    if (v && !on && !NET && !(keep && B.isCustom(B.lvl()))) {
+      /* neue Strasse: zuerst Name und Vorlage */
+      askNew({ what: "Strasse", templates: B.templates() }, ({ name, tpl }) => { B.newNamed(name, tpl); step = tpl == null ? 1 : 3; store.set("baus-step", String(step));
+        B.say(tpl == null ? `«${name}» ist angelegt. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.` : `«${name}» ist eine Kopie der Vorlage. Bau sie um.`, "good"); setOn(true, true); }); return; }
+    if (v && !on && NET && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); step = 1; store.set("baus-step", "1"); B.say("Du beginnst mit einer leeren Strasse. Stufe 1: Strassenstücke antippen und ändern, teilen oder anhängen.", "good"); }
+    if (!v && on && !NET) { on = false; document.body.classList.remove("bauen"); closePop(); goMenu(); return; }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; if (on) bar.draw(); else closePop(); overlay(); }
 
   /* ---------- Geometrie ---------- */

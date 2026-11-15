@@ -337,7 +337,12 @@ function stadtHouses(tx,tz,trees){const L=stadtLayout(tx,tz);L.houses.forEach(h=
 /* Häuser im Massstab 1:87 (wie die Fahrzeuge): ein Einfamilienhaus ist etwa 10 × 8,5 m → 100 × 85 mm, Wände 60 mm, Dach 38 mm. */
 const boxW=(cx,cz,ang,w,d,H,mat,roof)=>box([Math.cos(ang),Math.sin(ang),-Math.sin(ang),Math.cos(ang),cx,cz],-w/2,-d/2,w,d,H,mat,roof);
 const SZ={haus:[100,85,60,38],grosi:[92,80,56,36],post:[120,90,70,0],laden:[120,80,55,0],bahnhof:[230,90,85,30],schule:[200,85,100,0],spital:[250,140,120,0],sport:[120,40,20,0]};
-function buildPlaces(){const svg=A.svg(),extraT=[];
+/* Liegt ein Punkt (Weltkoordinaten) auf einer Strassenfläche der Draufsicht? */
+function roadTester(svg){const L=[...svg.querySelectorAll(".road")].map(el=>{const m=matOf(el,svg),det=m[0]*m[3]-m[1]*m[2]||1;
+    let bb;try{const b=el.getBBox(),P=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(q=>ap(m,q[0],q[1]));bb=[Math.min(...P.map(q=>q[0])),Math.min(...P.map(q=>q[1])),Math.max(...P.map(q=>q[0])),Math.max(...P.map(q=>q[1]))];}catch(e){bb=[-1e9,-1e9,1e9,1e9];}
+    return{el,bb,inv:[m[3]/det,-m[1]/det,-m[2]/det,m[0]/det,(m[2]*m[5]-m[3]*m[4])/det,(m[1]*m[4]-m[0]*m[5])/det]};});
+  return(x,y)=>L.some(({el,bb,inv})=>{if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])return false;try{return el.isPointInFill(new DOMPoint(inv[0]*x+inv[2]*y+inv[4],inv[1]*x+inv[3]*y+inv[5]));}catch(e){return false;}});}
+function buildPlaces(){const svg=A.svg(),extraT=[],onRoad=roadTester(svg);
   (A.places()||[]).forEach(p=>{const k=p.kind;
     if(k==="stadt"){stadtHouses(p.x,p.y,extraT);return;}
     if(k==="berg"){[[.30,.62,.42,.5,260],[.70,.66,.40,.46,220],[.50,.42,.50,.62,380]].forEach(([cx,cy,w,hh,H],j)=>{const r=w*150*.62,geo=new THREE.ConeGeometry(r,H,9,1);
@@ -346,12 +351,16 @@ function buildPlaces(){const svg=A.svg(),extraT=[];
       extraT.push({x:p.x*150+22,z:p.y*150+130,s:1.2,kind:1},{x:p.x*150+128,z:p.y*150+24,s:1.1,kind:1});return;}
     const m=matOf(p.g,svg),up=p.up,ux=Math.hypot(m[0],m[1])||1,uy=Math.hypot(m[2],m[3])||1,ax=[m[0]/ux,m[1]/ux],ay=[m[2]/uy,m[3]/uy],ang=Math.atan2(ax[1],ax[0]);
     const E0=ap(m,50,up?0:60),aw=up?ay:[-ay[0],-ay[1]],at=(dd,along=0)=>[E0[0]+aw[0]*dd+ax[0]*along,E0[1]+aw[1]*dd+ax[1]*along];
-    const sz=SZ[k]||SZ.haus,[w,d,H,R]=sz,c=at(d/2+4);let r=null;
-    if(k==="kies"){[[-30,40,50],[25,30,40],[50,55,28]].forEach(([al,dd,rr])=>{const q=at(dd,al);const cn=new THREE.Mesh(new THREE.ConeGeometry(rr,rr*.7,14),flatMat("#9a8f80"));cn.position.set(q[0],rr*.35,q[1]);world.add(cn);});return;}
-    if(k==="bau"){const q=at(40,-40),mast=new THREE.Mesh(new THREE.BoxGeometry(8,360,8),flatMat("#e8b020"));mast.position.set(q[0],180,q[1]);world.add(mast);
-      const q2=at(40,60),boom=new THREE.Mesh(new THREE.BoxGeometry(260,6,6),flatMat("#e8b020"));boom.position.set(q2[0],352,q2[1]);boom.rotation.y=-ang;world.add(boom);boxW(c[0],c[1],ang,110,80,20,"haus",0);return;}
-    if(k==="schule"){r=boxW(c[0],c[1],ang,w,d,H,"haus",0);const q=at(d+40,-w/2+40);boxW(q[0],q[1],ang,80,80,H,"haus",0);}
-    else if(k==="laden"){r=boxW(c[0],c[1],ang,w,d,H,"laden",0);const q=at(-6);const awn=new THREE.Mesh(new THREE.BoxGeometry(w,3,16),flatMat(RED));awn.position.set(q[0],H*.62,q[1]);awn.rotation.y=-ang;world.add(awn);}
+    const sz=SZ[k]||SZ.haus,[w,d,H,R]=sz;let off=d/2+4,c=at(off);
+    /* nie auf der Strasse: so weit nach aussen schieben, bis kein Eckpunkt mehr auf einer Strasse liegt */
+    const hits=cc=>[[0,0],[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5],[0,-.5],[0,.5],[-.5,0],[.5,0]].some(([u,v])=>onRoad(cc[0]+ax[0]*u*w+aw[0]*v*d,cc[1]+ax[1]*u*w+aw[1]*v*d));
+    for(let n=0;n<60&&hits(c);n++){off+=5;c=at(off);}
+    const at2=(dd,al=0)=>at(dd+off-(d/2+4),al);let r=null;
+    if(k==="kies"){[[-30,40,50],[25,30,40],[50,55,28]].forEach(([al,dd,rr])=>{const q=at2(dd,al);const cn=new THREE.Mesh(new THREE.ConeGeometry(rr,rr*.7,14),flatMat("#9a8f80"));cn.position.set(q[0],rr*.35,q[1]);world.add(cn);});return;}
+    if(k==="bau"){const q=at2(40,-40),mast=new THREE.Mesh(new THREE.BoxGeometry(8,360,8),flatMat("#e8b020"));mast.position.set(q[0],180,q[1]);world.add(mast);
+      const q2=at2(40,60),boom=new THREE.Mesh(new THREE.BoxGeometry(260,6,6),flatMat("#e8b020"));boom.position.set(q2[0],352,q2[1]);boom.rotation.y=-ang;world.add(boom);boxW(c[0],c[1],ang,110,80,20,"haus",0);return;}
+    if(k==="schule"){r=boxW(c[0],c[1],ang,w,d,H,"haus",0);const q=at2(d+40,-w/2+40);boxW(q[0],q[1],ang,80,80,H,"haus",0);}
+    else if(k==="laden"){r=boxW(c[0],c[1],ang,w,d,H,"laden",0);const q=at2(-6);const awn=new THREE.Mesh(new THREE.BoxGeometry(w,3,16),flatMat(RED));awn.position.set(q[0],H*.62,q[1]);awn.rotation.y=-ang;world.add(awn);}
     else if(k==="spital"){r=boxW(c[0],c[1],ang,w,d,H,"haus",0);const cr=label("+",{size:18,bg:"#fff",ink:RED,line:RED});cr.position.set(r.c[0],r.top+14,r.c[1]);world.add(cr);}
     else r=boxW(c[0],c[1],ang,w,d,H,k==="laden"?"laden":"haus",R);
     if(r&&KIND_DE[k]){const lb=label(KIND_DE[k],{size:8});lb.position.set(r.c[0],r.top+12,r.c[1]);world.add(lb);}});
@@ -375,7 +384,7 @@ function signTex(kind,v){const key=kind+"|"+(v||"");if(SIGNTEX[key])return SIGNT
 function buildSigns(list){const pole=new THREE.CylinderGeometry(.5,.5,1,6),pm=new THREE.MeshLambertMaterial({color:"#9a9a9a"});
   list.forEach(sg=>{const T=signTex(sg.kind,sg.v),h=sg.kind==="name"?6:9,w=h*T.ar,top=sg.kind==="name"?20:24;
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:T.map,transparent:true,alphaTest:.2}));sp.scale.set(w,h,1);sp.position.set(sg.x,top+h/2,sg.y);world.add(sp);
-    const p=new THREE.Mesh(pole,pm);p.scale.set(1,top+h/2,1);p.position.set(sg.x,(top+h/2)/2,sg.y);world.add(p);});}
+    const p=new THREE.Mesh(pole,pm);p.scale.set(1,top+.5,1);p.position.set(sg.x,(top+.5)/2,sg.y);world.add(p);});}
 /* Bäume in 3D wie in der Draufsicht: runde Krone (Laubbaum), Kegel (Tanne), kleine Kugeln (Busch); Stamm braun; Umriss mit Bleistift */
 function buildTrees(list){if(!list.length)return;seed=71;
   const GEO=[new THREE.IcosahedronGeometry(1,1),new THREE.ConeGeometry(1,1,7),new THREE.IcosahedronGeometry(1,1)],COL=["#41c46a","#2f9a55","#5bbf6c"],trunk=new THREE.CylinderGeometry(.13,.17,1,6);

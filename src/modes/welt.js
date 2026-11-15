@@ -145,7 +145,7 @@ function loadLevel(i,keep){
   lvl=i;curText=getText(i);if(!keep)$("lvtext").value=getText(i);
   if($("lvsel"))$("lvsel").value=String(i);
   syncBuilder(P,keep);
-  if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Siehe unten beim Baukasten.","bad");openMenu("ed");return false;}
+  if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
   holdPos=holdTr=holdOv=holdNpc=null;Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
   if(AUF){JB=AU.newJobs(Wd,null,auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
@@ -1358,6 +1358,8 @@ BAU=attachWeltBau({
   select:(x,y)=>{brush="select";sel=[x,y];drawBrushes();drawGrid();drawInspector();const ed=$("ed");if(ed)ed.open=true;},
   setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);ed.open=true;}},openPanel:()=>{openMenu("ed");},step:()=>STEP,setStep:n=>setStep(n),steps:BSTEPS,
   newEmpty:()=>{$("newLvl").click();},
+  templates:()=>Array.from({length:NB+customs.length},(_,i)=>[i,(getText(i).match(/^name:\s*(.*)$/m)||[,"Welt "+(i+1)])[1],isCustom(i)?"Meine":"Levels"]),
+  newNamed:(name,tpl)=>{let t=tpl==null?CUSTOM_TEMPLATE:getText(tpl);t=/^name:/m.test(t)?t.replace(/^name:.*$/m,"name: "+name):"name: "+name+"\n"+t;newLevel(t);},
   say:(t,k,b)=>say(t,k,b)},OPTS);
 BAU.start();
 

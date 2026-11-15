@@ -203,12 +203,18 @@ def t_mode(dev, pg, base, mode, touch):
     pg.set_input_files("#extra input[type=file]", path); pg.wait_for_timeout(600); check(dev, A, "Laden aus Datei", "geladen" in pg.text_content("#msg").lower(), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
+def newdlg(pg, name):
+    """Neue Welt: Namen eingeben (Vorlage: keine)"""
+    if pg.is_visible("#newdlg"): pg.fill("#ndName", name); pg.click("#ndOk"); pg.wait_for_timeout(500)
+
 def stufe(pg, n, touch):
     if pg.query_selector(f'#mapbau [data-st="{n}"]'): tap_el(pg, f'#mapbau [data-st="{n}"]', touch); pg.wait_for_timeout(150)
 
 def t_editor_strasse(dev, pg, base, touch):
     A = "Editor Strasse"; E = errs_of(pg); pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000)
     tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
+    check(dev, A, "«✎ Bauen» fragt zuerst nach dem Namen", pg.is_visible("#newdlg") and pg.is_disabled("#ndOk"))
+    newdlg(pg, "Teststrasse")
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Strasse", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "fahrzeug"), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-strasse.png"))
@@ -247,15 +253,17 @@ def t_editor_strasse(dev, pg, base, touch):
     pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
     check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
     if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
-    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200); check(dev, A, "«Fertig» schliesst die Bauleiste", not pg.is_visible("#mapbau"))
-    lab = sel_label(pg); pg.reload(); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
+    lab = sel_label(pg); check(dev, A, "neue Strasse heisst wie eingegeben", "Teststrasse" in lab, lab)
+    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Einzelspiel") and not pg.is_visible("#mapbau"))
+    pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
+    check(dev, A, "im Spiel kein Baukasten", not pg.is_visible("#bau")); pg.evaluate("document.body.classList.add('bauen')")
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
     t = text(pg).replace("name: ", "name: Test ", 1); pg.evaluate("document.getElementById('lvtext').closest('details').open=true;document.getElementById('bau').open=true"); pg.fill("#lvtext", t); pg.click("#edtry"); pg.wait_for_timeout(300); check(dev, A, "Text bearbeiten und übernehmen", "Test" in pg.text_content("#lvname"))
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
+    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400); newdlg(pg, "Testwelt")
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Welt", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "kachel: "), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-welt.png"))
@@ -336,7 +344,7 @@ def t_net(b, base, mode):
 def t_bau_group(b, base, mode):
     dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt"}[mode]
     path = "/bauen-strasse" if mode == "strasse" else "/bauen"
-    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500)
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500); newdlg(h, "Gemeinsame " + mode)
     if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
         v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
         if v is not None: h.select_option("#lvsel", v); h.wait_for_timeout(1000)

@@ -45,8 +45,13 @@ function startPage() {
     document.getElementById("multi").innerHTML = `<p class="meta">Dieses Gerät leitet das Spiel. Nach dem Start erscheint ein QR-Code für die anderen Geräte.</p>
       <div class="opts"><a class="btnlink" href="/strasse/leitung">Eine Strasse</a><a class="btnlink" href="/welt/leitung">Die Kachelwelt</a></div>
       <p class="meta" style="margin-top:12px">Gemeinsam eine Welt bauen, alle zusammen oder in Teilen:</p>
-      <div class="opts"><a class="btnlink" href="/bauen-strasse/leitung">Strasse bauen</a><a class="btnlink" href="/bauen/leitung">Kachelwelt bauen</a></div>
-      <div class="hubqr"><div id="hubqr" role="img" aria-label="QR-Code für alle anderen Geräte"></div><div><b>Für alle anderen Geräte</b><br><span class="addr">${esc(hubUrl(p).replace("http://", ""))}</span><p class="meta">Diese eine Adresse genügt: Dort sehen die Kinder die laufenden Spiele, die Einzelspiele und die Downloads.</p></div></div>`;
+      <div class="opts"><a class="btnlink" href="/bauen-strasse/leitung">Strasse bauen</a><a class="btnlink" href="/bauen/leitung">Kachelwelt bauen</a></div>`;
+    /* QR-Code in einem eigenen Rahmen */
+    const md = document.getElementById("multi").closest(".door"), qd = document.createElement("section"); qd.className = "door box qrdoor";
+    qd.innerHTML = `<h2>Mitspielen</h2><p class="meta">Für alle anderen Geräte im gleichen WLAN: QR-Code scannen oder die Adresse eintippen.</p>
+      <div id="hubqr" class="qrbig" role="img" aria-label="QR-Code für alle anderen Geräte"></div><p class="addr">${esc(hubUrl(p).replace("http://", ""))}</p>
+      <p class="meta">Diese eine Adresse genügt: Dort sehen die Kinder die laufenden Spiele, die Einzelspiele und die Downloads.</p>`;
+    if (md) md.after(qd);
     qrInto("hubqr", hubUrl(p)); }).catch(() => {});
   const b = document.getElementById("optVerkehr");
   b.onclick = () => { options.verkehr = !options.verkehr; store.set("verkehr", options.verkehr ? "1" : "0"); b.textContent = "Verkehr in der Kachelwelt: " + (options.verkehr ? "an" : "aus"); b.setAttribute("aria-pressed", options.verkehr); };

@@ -208,3 +208,6 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .druckcols a.druck small{font-size:12px;color:var(--muted,#666);font-weight:400}
 .update{margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-color:var(--blue,#2b6cb0)}
 .update .btnlink{margin:0}
+.qrdoor .qrbig{width:220px;max-width:100%;margin:10px 0}
+.qrdoor .qrbig svg,.qrdoor .qrbig img,.qrdoor .qrbig canvas{width:100%;height:auto;display:block}
+.qrdoor .addr{font-weight:700;font-size:20px;word-break:break-all;margin:4px 0}

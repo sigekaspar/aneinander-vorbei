@@ -1,4 +1,5 @@
 /* Spielart «Eine Strasse» (Version 1) auf dem neuen Zeichenstift. Die Regeln kommen unverändert aus engine/strasse.js. */
+import { randomStreet } from "../zufall-strasse.js";
 import * as E from "../engine/strasse.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
@@ -40,7 +41,12 @@ export function start(root, OPTS) {
     auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
   function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], own: isCustom(i) })), (i) => load(i),
-    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"]]); if (MEINE) MEINE.render(); }
+    [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
+  /* Zufallsstrasse: gewürfelt und mit dem Löser geprüft */
+  function zufall() { say("Ich würfle eine Strasse und prüfe, ob sie lösbar ist …"); setTimeout(() => { const t = randomStreet(4000);
+    if (!t) { say("Diesmal hat der Würfel keine lösbare Strasse gefunden. Nochmals würfeln?", "bad"); return; }
+    const n = customs.filter(c => /^name: Zufallsstrasse/m.test(c)).length + 1; customs.push(t.replace("name: Zufallsstrasse", "name: Zufallsstrasse " + n)); saveCustoms(); nav(); load(NB + customs.length - 1);
+    say((t.match(/^geschichte: (Gewürfelt[^.]*\.)/m) || [, "Gewürfelt."])[1], "good"); }, 40); }
   let MEINE = null;
   let CK = null, VIEWQ = null; const CK_PL = [], CK_TR = []; let CK_BUILD = 0;
   const ckPlace = (g, kind, x, y, up) => { CK_PL.push({ g, kind, x, y, up }); place(g, kind, x, y, up); };
@@ -67,7 +73,7 @@ export function start(root, OPTS) {
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = E.parseLevel(getText(i)); showErrors(P.errors);
     if (i !== lvl) { undoS = []; redoS = []; }
-    if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Siehe unten beim Baukasten.", "bad");
+    if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
       if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); } return false; }
     lvl = i; curText = getText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
@@ -542,7 +548,10 @@ MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit(
     quickMap: () => { if (qmT) return; qmT = requestAnimationFrame(() => { qmT = 0; const P = E.parseLevel(E.toText(M)); if (P.errors.length) return; L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0); arrivedAt = L.vehicles.map(() => null); buildMap(); draw(performance.now()); }); },
     openPanel: () => { $("bau").open = true; $("bau").scrollIntoView({ behavior: "smooth" }); },
     vehPanel: i => { $("bau").open = true; const v = $("vm" + i); if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60); },
-    newEmpty: () => $("newLvl").click(), say: (t, k, b) => say(t, k, b) }, OPTS);
+    newEmpty: () => $("newLvl").click(),
+    templates: () => Array.from({ length: NB + customs.length }, (_, i) => [i, (getText(i).match(/^name:\s*(.*)$/m) || [, "Level " + (i + 1)])[1], isCustom(i) ? "Meine" : "Levels"]),
+    newNamed: (name, tpl) => { let t = tpl == null ? CUSTOM_TEMPLATE : getText(tpl); t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t; newLevel(t); },
+    say: (t, k, b) => say(t, k, b) }, OPTS);
   BAU.start();
   NET.boot(); requestAnimationFrame(loop);
   return { load };
