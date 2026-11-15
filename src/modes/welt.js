@@ -16,6 +16,8 @@ import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
+import { DIRDE, NS, C, readColors, pcol, pvar, el, put, h, esc, STREET_INFO, kindOf, R, scallop, gardenFence, VCACHE, drawVehicle, miniVehicle, AUSEL_ALL, T, HT, axisOf, halfAt, bayAt, freeBands, waterCurve, water, signStop, signYield, signPrio, signSpeed, armPoint, limit2, TYPN, atPlace, setMenu, npcWaiting, WHY_DE, GAUGE, drawTrack, andreas, crossingGeo, closedSpan, crossClosed2, SLOTSEL, drawBerg, blockOn, ARTN, WARN, sightBlock, shuffle, SIDE_DE, FORMS, ROT, rotArms, formOf, PLACE_CHOICES, timeOpts, tileSvg, BSTEPS, inPoly, mRailArms, rnd, chance, NAMES, WHY, STATIONS, HALTS, naiveOk, CK_PL, CK_TR, CK_SG, s3 } from "./welt-hilfen.js";
+import { baukasten as baukastenFn } from "./welt-baukasten.js";
 const {trainRun,trainDep,blauFelder,blauZone,solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
 
 export function start(root,OPTS){
@@ -33,55 +35,37 @@ let curText="";
 let CKo=null,VIEWQ=null,BAU=null,gPics=null,MEINE=null,SAM=null;
 const G={kind:"welt",
   vehicles:()=>Wd?Wd.vehicles:[],color:i=>pcol(Wd.vehicles[i].pi),sig:()=>lvl+"|"+curText+"|"+trafficOn,
-  snapshot:()=>({name:Wd.name,lvl,text:curText,start:Wd.start,S,N:NST,tOn:trafficOn,plan,planLn,round,tries,finished,arrivedAt,warned}),
+  snapshot:()=>({name:Wd.name,lvl,text:curText,start:Wd.start,S,N:NST,lotse:Wd.lotse||null,tOn:trafficOn,plan,planLn,round,tries,finished,arrivedAt,warned}),
   apply(m,o={}){if(!m)return;
     if(m.text!==curText||(m.tOn!==false)!==trafficOn){const P=parseWorld(m.text);if(P.errors.length)return;Wd=P;trafficOn=m.tOn!==false;if(!trafficOn)Wd.traffic=[];lvl=m.lvl;curText=m.text;
       $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;buildMap();buildCards();fitZoom();trafficUi();
       if($("lvsel"))$("lvsel").value=String(lvl);}
     const same=m.round===round&&plan&&plan.length===m.plan.length,keep=same?plan.slice():null,keepL=same?planLn.slice():null;
-    holdPos=holdTr=holdOv=holdNpc=null;S=m.S;plan=m.plan.slice();planLn=(m.planLn||plan.map(()=>0)).slice();round=m.round;NST=m.N||newNpc(Wd);refreshNpc();tries=m.tries||0;finished=!!m.finished;arrivedAt=m.arrivedAt||Wd.vehicles.map(()=>null);warned=!!m.warned;history=[];
+    holdPos=holdTr=holdOv=holdNpc=null;S=m.S;plan=m.plan.slice();planLn=(m.planLn||plan.map(()=>0)).slice();round=m.round;NST=m.N||newNpc(Wd);Wd.lotse=m.lotse||null;refreshNpc();tries=m.tries||0;finished=!!m.finished;arrivedAt=m.arrivedAt||Wd.vehicles.map(()=>null);warned=!!m.warned;history=[];
     if(keep&&o.keepMine)plan.forEach((_,i)=>{if(o.keepMine(i)){plan[i]=keep[i];planLn[i]=keepL[i];}});
     if(!same)fx=[];update();},
   setPlanRemote(i,v,ln){if(!Wd.vehicles[i])return;const list=allowed(Wd,Wd.vehicles[i],S[i],warned).list;plan[i]=list.includes(v)?v:list.reduce((b,s)=>Math.abs(s-v)<Math.abs(b-v)?s:b,list[0]);planLn[i]=ln||0;update();},
   planOf:i=>({v:plan[i],ln:planLn[i]}),planNow:()=>({sp:plan.slice(),lp:planLn.slice()}),
   runMove(sp,lp,remote){if(anim||finished)return;if(remote){plan=sp.slice();planLn=(lp||sp.map(()=>0)).slice();}runMove(sp,lp);},
   busy:()=>!!anim,say:(t,k)=>say(t,k),update:()=>update(),loadDefault:()=>loadLevel(0),onView(v,r){VIEWQ=[v,r];if(CKo)CKo.setView(v,r);},
-  trafficOn:()=>trafficOn,setTraffic(on){trafficOn=on;trafficUi();loadLevel(lvl);}};
+  trafficOn:()=>trafficOn,setTraffic(on){trafficOn=on;trafficUi();loadLevel(lvl);},
+  hasDienst:()=>!!(Wd&&Wd.traffic&&Wd.traffic.length),setLotse(l){if(anim||finished)return;Wd.lotse=l;refreshNpc();update();},onDienst(){dienstUi();}};
 const NET=createNet(G);
 G.chat=(i,t)=>CHAT.sayFrom(i,t);
 /* Wegwahl: an der nächsten Kreuzung einen anderen Weg nehmen */
 const RTC={};
 function routeAlts(i){const st=S[i],k=Wd.vehicles[i].route.goalS+"|"+st.s.toFixed(2)+"|"+round;if(RTC[i]&&RTC[i].k===k)return RTC[i].a;const a=E.routeAlternatives(Wd,Wd.vehicles[i],st);RTC[i]={k,a};return a;}
-const DIRDE={N:"nach oben",S:"nach unten",E:"nach rechts",W:"nach links"};
 function switchRoute(i,want){const a=routeAlts(i),c=want?a.find(q=>q.d===want):a[0];if(!c)return null;const v=Wd.vehicles[i];E.useRoute(v,c.route);delete RTC[i];
   say(`${v.person} biegt an der Kreuzung ${E.kachelName(c.at.x,c.at.y)} ${DIRDE[c.d]} ab${c.extra>0?` (Umweg: ${c.extra} Felder)`:c.extra<0?` (${-c.extra} Felder kürzer)`:""}.`,"good");update();return c.d;}
 G.route=(i,d)=>{switchRoute(i,d);};CHAT.onChange(()=>{if(!anim)update();});
 const sendChat=(i,t)=>{CHAT.sayFrom(i,t);NET.chat(i,t);};
 const canCtl=i=>NET.canCtl(i),netUpdate=()=>NET.update(),netPlan=i=>NET.plan(i),netReady=()=>NET.go(),netSend=m=>{if(m&&m.type==="warn")NET.warn();},netAfterAnim=()=>NET.afterAnim(),renderNetPanel=()=>{};
 const netBoot=()=>NET.boot();
-const NS="http://www.w3.org/2000/svg";
 const svg=document.getElementById("map");
 let rc=pen(svg);
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const C={};
-function readColors(){Object.assign(C,{paper:"#ffffff",npc:"#ffffff",grid:"#e4e4e4",grid2:"#d0d0d0",pencil:"#1d1d1d",light:"#bdbdbd",water:"#8fd0ff",lawn:"#bfeaa8",ink:"#1d1d1d",muted:"#666",yellow:"#ffd23a",
-  p1:PCOL[0],p2:PCOL[1],p3:PCOL[2],p4:PCOL[3],alert:"#cf2059",ok:"#2c8549",window:"#e8f4ff",red:"#e5372a",sign:"#ffffff"});}
 readColors();
-const pcol=i=>[C.p1,C.p2,C.p3,C.p4][i%4];
-const pvar=i=>["--p1","--p2","--p3","--p4"][i%4];
-const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
-const put=(n,p)=>{p.appendChild(n);return n;};
 const $=id=>document.getElementById(id);
-const h=(tag,attrs,html)=>{const e=document.createElement(tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);if(html!=null)e.innerHTML=html;return e;};
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const STREET_INFO={
-  hauptstrasse:"Die Hauptstrasse führt durchs Dorf, bis 60 km/h. Zwei Busse kreuzen sich. Sie kann eine Busspur haben.",
-  dorfstrasse:"Die Dorfstrasse läuft zwischen Häusern, bis 50 km/h. Zwei Busse kreuzen sich knapp. Sie kann eine Busspur haben.",
-  quartierstrasse:"Die Quartierstrasse hat keine Mittellinie, bis 30 km/h. Zwei Autos kommen aneinander vorbei, Bus und Auto nicht.",
-  gasse:"Die Gasse ist alt und eng. Nur ein Fahrzeug hat Platz, Velo und Auto passen gerade noch nebeneinander.",
-  kiesweg:"Der Kiesweg ist schmal, bis 20 km/h. Nur ein Auto hat Platz. Velo und Töff kreuzen sich gerade noch.",
-  "brücke":"Die alte Brücke über den Bach ist einspurig. Velo und Auto passen nebeneinander, zwei Autos nicht."};
-const kindOf=n=>{n=n.toLowerCase();return /bahnhof/.test(n)?"bahnhof":/lädeli|laden|migros|bäck/.test(n)?"laden":/schul/.test(n)?"schule":/sport/.test(n)?"sport":/grosi|oma|opa/.test(n)?"grosi":/baustelle|bau/.test(n)?"bau":/kies/.test(n)?"kies":/spital/.test(n)?"spital":/post/.test(n)?"post":"haus";};
 let customs=[];
 try{const s=JSON.parse(localStorage.getItem("av4-custom")||"null");if(Array.isArray(s))customs=s.filter(t=>typeof t==="string"&&t.trim()!==CUSTOM_TEMPLATE.trim());}catch(e){}
 const saveCustoms=()=>{if(SAM)SAM.changed();try{localStorage.setItem("av4-custom",JSON.stringify(customs));}catch(e){try{say("Der Speicher dieses Browsers ist voll. Alte eigene Welten oder Zeichnungen löschen, oder die Welt als Text sichern.","bad");}catch(x){}}};
@@ -103,19 +87,28 @@ function tone(freqs,type,dur,vol){const a=audio();if(!a||!sound)return;const t=a
 const honk=()=>tone([[392,0,0],[494,0,0],[392,0,.28],[494,0,.28]],"square",.22,.05);
 const ding=()=>tone([[880,0,0],[1320,0,.12]],"sine",.35,.12);
 const brum=()=>tone([[90,140,0]],"sawtooth",.35,.025);
+/* Töne: geschafft, Beinahe-Unfall, Frist knapp */
+const fanfare=()=>tone([[523,0,0],[659,0,.13],[784,0,.26],[1047,0,.42]],"triangle",.34,.1);
+const uff=()=>tone([[900,380,0],[760,320,.16]],"sine",.22,.07);
+const tick=()=>tone([[1050,0,0],[780,0,.22],[1050,0,.44]],"square",.07,.035);
+const knappW=new Set();
+/* Beinahe-Unfall: Zwei Fahrzeuge aus verschiedenen Richtungen kommen sich während der Fahrt sehr nahe */
+function nearMiss(before,sp,lp,res){const V=Wd.vehicles,mv=V.map((v,i)=>sp[i]!==0&&!before[i].gone&&!before[i].lot);if(mv.filter(Boolean).length<2)return null;
+  const pts=B=>(B.polys||[B.poly]).flat();let best=null;
+  for(let q=1;q<=8;q++){const t=q/8*res.t,fp=posAt(Wd,before,sp,t,round),fo=lanesAt(Wd,before,sp,t,round,lp,res.lt),Bs=V.map((v,i)=>mv[i]?bodyAt(v,fp[i],fo[i]):null);
+    for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++){const A=Bs[i],B=Bs[j];if(!A||!B||Math.abs(A.ax*B.ax+A.ay*B.ay)>.6)continue;
+      let g=1e9;const pa=pts(A),pb=pts(B);for(const a of pa)for(const b of pb){const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d<g)g=d;}
+      if(g<9&&(!best||g<best.g))best={g,x:(A.cx+B.cx)/2,y:(A.cy+B.cy)/2,i,j};}}
+  return best;}
 
 
 /* ---------- Zeichnen: Hilfen ---------- */
 let seedN=1;const sd=()=>seedN++;
 const P=x=>({stroke:C.pencil,strokeWidth:1,roughness:.3,bowing:.35,seed:sd(),...x});
 const PF=x=>P({fill:C.light,fillStyle:"hachure",hachureGap:2.4,fillWeight:1.2,...x});
-const R=(n,g)=>put(n,g);
 function win(g,x,y,w,hh){R(rc.rectangle(x,y,w,hh,P()),g);R(rc.line(x+w/2,y,x+w/2,y+hh,P({strokeWidth:.4})),g);R(rc.line(x,y+hh/2,x+w,y+hh/2,P({strokeWidth:.4})),g);}
 function fence(g,x0,x1,y){R(rc.line(x0,y-4,x1,y-4,P({strokeWidth:.4})),g);for(let x=x0;x<=x1;x+=5)R(rc.line(x,y,x,y-6,P({strokeWidth:.4})),g);}
 /* Orte von oben gesehen. Box 100 x 60 ab (x,y). up=true: Strasse liegt oberhalb der Box */
-function scallop(cx,cy,r,n,rot){let d="";for(let k=0;k<n;k++){const a0=rot+k/n*Math.PI*2,a1=rot+(k+1)/n*Math.PI*2,am=(a0+a1)/2;
-  const p0=[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r],p1=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r],c=[cx+Math.cos(am)*r*1.28,cy+Math.sin(am)*r*1.28];
-  d+=(k?"":`M${p0[0].toFixed(1)} ${p0[1].toFixed(1)}`)+` Q${c[0].toFixed(1)} ${c[1].toFixed(1)} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;}return d+"Z";}
 function hipRoof(g,x,y,w,hh,face){R(rc.rectangle(x,y,w,hh,P({fill:C.paper,fillStyle:"solid"})),g);
   const m=hh/2,a=[x+m,y+m],b=[x+w-m,y+m];R(rc.line(a[0],a[1],b[0],b[1],P()),g);
   [[x,y,a],[x,y+hh,a],[x+w,y,b],[x+w,y+hh,b]].forEach(([px,py,q])=>R(rc.line(px,py,q[0],q[1],P({strokeWidth:.45})),g));
@@ -123,29 +116,13 @@ function hipRoof(g,x,y,w,hh,face){R(rc.rectangle(x,y,w,hh,P({fill:C.paper,fillSt
   R(rc.polygon(pts,PF({stroke:"none",hachureAngle:0,hachureGap:2.2})),g);}
 function pathTo(g,cx,from,to){R(rc.line(cx-4,from,cx-4,to,P({strokeWidth:.45})),g);R(rc.line(cx+4,from,cx+4,to,P({strokeWidth:.45})),g);
   for(let yy=Math.min(from,to)+4;yy<Math.max(from,to);yy+=5)R(rc.line(cx-4,yy,cx+4,yy,P({strokeWidth:.3})),g);}
-function gardenFence(g,x,y,w,hh){el("rect",{x,y,width:w,height:hh,fill:"none",stroke:C.pencil,"stroke-width":.4,"stroke-dasharray":"1.5 2"},g);}
 function drawPlace(g,kind,x,y,up){penPlace(g,kind,x,y,up);}
 function tree(g,x,cy,kind,s){penTree(g,x,cy,s||1,kind===1?1:0);}
 /* ---------- Fahrzeuge ---------- */
-const VCACHE=new Map();
-function drawVehicle(parent,v,B,seed,opt={}){
-  const col=opt.color||pcol(v.pi),dx=opt.dx||0;
-  if(opt.ghost){const g=el("g",{transform:`translate(${(B.cx+Math.cos(B.ang)*dx).toFixed(2)},${(B.cy+Math.sin(B.ang)*dx).toFixed(2)}) rotate(${(B.ang*180/Math.PI).toFixed(2)})`},parent);
-    el("rect",{x:-v.L/2,y:-v.W/2,width:v.L,height:v.W,rx:3,fill:"none",stroke:opt.bad?C.alert:col,"stroke-width":1,"stroke-dasharray":"3 2.5"},g);return g;}
-  const parts=B.parts&&B.parts.length>1?B.parts:[{cx:B.cx,cy:B.cy,ang:B.ang,Lp:v.L+3}],n=parts.length,G=el("g",{},parent);
-  const kseg="seg";
-  parts.forEach((Pt,k)=>{const id=(v.npc?"n":v.key==="zug"?"z":"p")+(v.id??v.label)+"|"+k+"|"+col+"|"+(opt.mini?1:0);let g=VCACHE.get(id);
-    if(!g){const len=n>1?Pt.Lp-3:v.L;g=el("g",{});vehicleTop(g,n>1?kseg:v.key,len,v.W,col,{line:k===0&&v.line?(v.line.name||v.line):null,person:col,first:k===0,last:k===n-1,cab2:v.key!=="gelenkbus"});VCACHE.set(id,g);}
-    const cx=Pt.cx+Math.cos(B.ang)*dx,cy=Pt.cy+Math.sin(B.ang)*dx;g.setAttribute("transform",`translate(${cx.toFixed(2)},${cy.toFixed(2)}) rotate(${(Pt.ang*180/Math.PI).toFixed(2)})`);
-    G.appendChild(g);if(k>0){const pv=parts[k-1];el("circle",{cx:(pv.r.x+Pt.f.x)/2,cy:(pv.r.y+Pt.f.y)/2,r:v.key==="gelenkbus"?4:3,fill:C.pencil},G);}});
-  G.querySelectorAll(".blau").forEach(b=>b.setAttribute("fill",Math.floor(performance.now()/260)%2?"#3a7bff":"#ffffff"));
-  return G;}
 
 /* ---------- Mini-Fahrzeug ---------- */
-function miniVehicle(key,pi,maxW){const t=VT[key];return uiMini(key,t.L,t.W,pcol(pi));}
 /* ---------- Welt laden ---------- */
 /* Aufträge: Auswahl der Fahrzeuge und Aufträge (bleibt im Browser gespeichert) */
-const AUSEL_ALL={typen:["pizza","taxi","paket"],jobs:null};
 let auSel=AUSEL_ALL;try{const q=JSON.parse(localStorage.getItem("av-auftrag-wahl")||"null");if(q&&Array.isArray(q.typen)&&q.typen.length)auSel=q;}catch(e){}
 const levelText=i=>AUF?AU.filterText(getText(i),auSel):getText(i);
 function loadLevel(i,keep){
@@ -153,9 +130,9 @@ function loadLevel(i,keep){
   const P=parseWorld(levelText(i));showErrors(P.errors);
   lvl=i;curText=getText(i);if(!keep)$("lvtext").value=getText(i);
   if($("lvsel"))$("lvsel").value=String(i);
-  syncBuilder(P,keep);
+  baukasten.syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
-  holdPos=holdTr=holdOv=holdNpc=null;Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
+  holdPos=holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
   if(AUF){JB=AU.newJobs(Wd,auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
   buildMap();buildCards();if(typeof drawDrivers==="function")drawDrivers();if(keep)setZoom(zoom);else fitZoom();
@@ -163,17 +140,7 @@ function loadLevel(i,keep){
   update();if(MEINE&&!keep&&!AUF)MEINE.offer();return true;}
 
 /* ---------- Kacheln zeichnen ---------- */
-const T=TILE,HT=TILE/2;
 let hash=(x,y,k)=>{let h=(x*73856093)^(y*19349663)^(k*83492791);h=(h^(h>>>13))*1274126177;return((h^(h>>>16))>>>0)/4294967296;};
-function axisOf(t){if(t.arms.length!==2)return null;const [a,b]=t.arms;if(OPP[a]!==b)return null;return(a==="W"||a==="E")?"EW":"NS";}
-function halfAt(t,u){// u 0..150 entlang der Achse von W bzw. N
-  const w=STREETS[t.kind].w;if(!t.to)return w/2;const wb=STREETS[t.to].w,q=Math.max(0,Math.min(1,(u-65)/20));return(w+(wb-w)*q)/2;}
-function bayAt(u){if(u>=25&&u<45)return(u-25)/20*30;if(u>=45&&u<=105)return 30;if(u>105&&u<=125)return(1-(u-105)/20)*30;return 0;}
-function freeBands(t){// freie Flächen in Kachel für Ort/Deko
-  const x0=t.x*T,y0=t.y*T,h=STREETS[t.kind].w/2,ax=axisOf(t),b={};
-  if(ax==="EW"){b.N=[x0+6,y0+4,T-12,HT-h-8-(t.bay==="N"?30:0)];b.S=[x0+6,y0+HT+h+4+(t.bay==="S"?30:0),T-12,HT-h-8-(t.bay==="S"?30:0)];}
-  else if(ax==="NS"){b.W=[x0+4,y0+6,HT-h-8-(t.bay==="W"?30:0),T-12];b.E=[x0+HT+h+4+(t.bay==="E"?30:0),y0+6,HT-h-8-(t.bay==="E"?30:0),T-12];}
-  return b;}
 function drawRoad(gF,gL,t){
   const x0=t.x*T,y0=t.y*T,k=STREETS[t.kind],h=k.w/2,ax=axisOf(t),L=[],F=[];
   const pts=a=>a.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ");
@@ -244,29 +211,6 @@ function drawRoad(gF,gL,t){
     el("text",{x:cx-DIR[d][0]*(Ri+(Ro-Ri)/2),y:cy-DIR[d][1]*(Ri+(Ro-Ri)/2)+3,"text-anchor":"middle",class:"hand","font-size":8,fill:C.muted},gL).textContent="Wendeplatz";}
 }
 /* Wasser in der Kurve: Viertelkreis um die Ecke zwischen den zwei Seiten (z.B. «NE») */
-function waterCurve(g,x0,y0,axis,w){const ns=axis[0],ew=axis[1],cx=x0+(ew==="E"?T:0),cy=y0+(ns==="S"?T:0);
-  const a1=Math.atan2((ns==="N"?y0:y0+T)-cy,x0+HT-cx),a2=Math.atan2(y0+HT-cy,(ew==="E"?x0+T:x0)-cx);let da=a2-a1;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
-  const pts1=[],pts2=[],n=24;for(let k=0;k<=n;k++){const a=a1+da*k/n,wa=Math.sin((x0+y0+k*6)/13)*3,wb=Math.sin((x0+y0+k*6)/11+1)*3,r1=HT-w/2+wa,r2=HT+w/2+wb;
-    pts1.push([cx+Math.cos(a)*r1,cy+Math.sin(a)*r1]);pts2.push([cx+Math.cos(a)*r2,cy+Math.sin(a)*r2]);}
-  const f=a=>a.map(p=>p.map(q=>q.toFixed(1)).join(",")).join(" ");
-  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
-  [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
-  for(let k=1;k<5;k++){const a=a1+da*k/5,r=HT+((k*13)%30)-15,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;el("path",{d:`M${x-6} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
-function water(g,x0,y0,axis,w){if(axis.length===2&&axis!=="NS"&&axis!=="EW")return waterCurve(g,x0,y0,axis,w);const pts1=[],pts2=[];
-  for(let u=-2;u<=T+2;u+=4){const a=Math.sin((x0+y0+u)/13)*3,b=Math.sin((x0+y0+u)/11+1)*3;
-    if(axis==="NS"){pts1.push([x0+HT-w/2+a,y0+u]);pts2.push([x0+HT+w/2+b,y0+u]);}else{pts1.push([x0+u,y0+HT-w/2+a]);pts2.push([x0+u,y0+HT+w/2+b]);}}
-  const f=a=>a.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ");
-  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
-  [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
-  for(let k=0;k<5;k++){const u=15+k*28,o=((k*17)%Math.max(8,w-20))-w/2+10;const [x,y]=axis==="NS"?[x0+HT+o,y0+u]:[x0+u,y0+HT+o];
-    el("path",{d:axis==="NS"?`M${x} ${y} q3 -2.5 6 0 t6 0`:`M${x} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
-function signStop(g,x,y){const r=7,p=[];for(let k=0;k<8;k++){const a=Math.PI/8+k*Math.PI/4;p.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}
-  el("polygon",{points:p.map(q=>q.join(",")).join(" "),fill:C.red,stroke:C.pencil,"stroke-width":.4},g);el("text",{x,y:y+2,"text-anchor":"middle","font-size":4.3,"font-weight":700,fill:"#fff","font-family":"sans-serif"},g).textContent="STOP";}
-function signYield(g,x,y){el("polygon",{points:`${x-8},${y-6} ${x+8},${y-6} ${x},${y+8}`,fill:"#fff",stroke:C.red,"stroke-width":2.2,"stroke-linejoin":"round"},g);}
-function signPrio(g,x,y){el("rect",{x:x-5,y:y-5,width:10,height:10,transform:`rotate(45 ${x} ${y})`,fill:C.yellow,stroke:"#fff","stroke-width":1.4},g);el("rect",{x:x-5.6,y:y-5.6,width:11.2,height:11.2,transform:`rotate(45 ${x} ${y})`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}
-function signSpeed(g,x,y,v){el("circle",{cx:x,cy:y,r:8,fill:C.sign,stroke:C.red,"stroke-width":2},g);el("text",{x,y:y+3.2,"text-anchor":"middle",class:"hand","font-size":8.5,"font-weight":700,fill:"#222"},g).textContent=v;}
-function armPoint(t,d,inward,lateralSide,lat){const c=[t.x*T+HT,t.y*T+HT],m=[c[0]+DIR[d][0]*HT,c[1]+DIR[d][1]*HT],s=DIR[lateralSide];
-  return[m[0]-DIR[d][0]*inward+s[0]*lat,m[1]-DIR[d][1]*inward+s[1]*lat];}
 let gLot=null;
 let placedBands=new Set(),usedTiles=new Set(),ortRects=[];
 const inOrt=(x,y)=>ortRects.some(b=>x>b[0]-12&&x<b[0]+b[2]+12&&y>b[1]-12&&y<b[1]+b[3]+12);
@@ -365,11 +309,10 @@ function buildMap(){VCACHE.clear();
     const fx_=q.x+nx*14,fy_=q.y+ny*14;el("line",{x1:fx_,y1:fy_,x2:fx_,y2:fy_-12,stroke:C.pencil,"stroke-width":.6},gS);el("polygon",{points:`${fx_},${fy_-12} ${fx_+9},${fy_-9} ${fx_},${fy_-6}`,fill:c,stroke:C.pencil,"stroke-width":.4},gS);});
   const clip=el("clipPath",{id:"mapclip"},defs);el("rect",{x:0,y:0,width:Wd.cols*T,height:Wd.rows*T},clip);
   gPlan=el("g",{},svg);gGhost=el("g",{},svg);gBlk=el("g",{},svg);gBar=el("g",{},svg);gNpcG=el("g",{"clip-path":"url(#mapclip)"},svg);gNpc=el("g",{"clip-path":"url(#mapclip)"},svg);gVeh=el("g",{id:"gveh"},svg);gTrain=el("g",{"clip-path":"url(#mapclip)"},svg);
-  gTop=el("g",{},svg);drawTunnels(gTop);gFog=el("g",{},svg);gFx=el("g",{},svg);gHit=el("g",{},svg);
+  gTop=el("g",{},svg);drawTunnels(gTop);gFog=el("g",{},svg);gFx=el("g",{},svg);gHit=el("g",{},svg);el("g",{id:"errmarks","pointer-events":"none"},svg);drawErr();
   Object.values(Wd.tiles).filter(t=>t.type==="parkplatz").forEach(t=>{const key=t.x+","+t.y;lotSlots(key).forEach((q,k)=>{const r=el("rect",{class:"slothit",x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"transparent",cursor:"pointer"},gHit);r.addEventListener("click",()=>tapSlot(key,k));});});
   hits=Wd.vehicles.map((v,i)=>{const r=el("polygon",{class:"hit",fill:"transparent","data-i":i},gHit);r.addEventListener("pointerdown",e=>startDrag(e,i));return r;});
   dirty=true;}
-function limit2(t){const v=STREETS[t.kind].v;return axisOf(t)&&!STREETS[t.kind].bridge?v:Math.min(v,30);}
 
 /* ---------- Bewegung zeichnen ---------- */
 function curOv(now){if(anim&&anim.sp){const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;return lanesAt(Wd,S,anim.sp,p*anim.tEnd,round,anim.lp,anim.lt);}return holdOv||S.map(s=>s.ln||0);}
@@ -492,7 +435,7 @@ function update(){if(Wd)CLK.setTime(Wd.start+round);
   $("clock").textContent=fmtTime(now);
   $("go").disabled=!!anim||finished;planLn=planLn.map((l,i)=>S[i]&&S[i].gone?0:l);$("undo").disabled=!!anim||!history.length;
   $("kies").disabled=warned||!!anim||finished;$("kies").textContent=warned?"Kies ist gewarnt":"Achtung, Kies!";
-  netUpdate();const gm=$("goMap");if(gm){gm.disabled=$("go").disabled;gm.textContent=$("go").textContent;gm.classList.toggle("ready",$("go").classList.contains("ready"));}dirty=true;}
+  dienstUi();netUpdate();const gm=$("goMap");if(gm){gm.disabled=$("go").disabled;gm.textContent=$("go").textContent;gm.classList.toggle("ready",$("go").classList.contains("ready"));}dirty=true;}
 function say(t,kind,btns){NET.lastMsg={t,kind:kind||""};const m=$("msg");m.className="msg box"+(kind?" "+kind:"");m.innerHTML="";const p=document.createElement("span");p.textContent=t;m.appendChild(p);
   (btns||[]).forEach(b=>{const x=h("button",{class:"small"});x.textContent=b[0];x.onclick=b[1];m.appendChild(x);});m.hidden=!t&&!(btns&&btns.length);}
 
@@ -505,6 +448,7 @@ function failed(res,now,sp,lp){
   tries++;const ids=res.fail.ids,V=Wd.vehicles,fp=posAt(Wd,S,sp,res.t,round),fo=lanesAt(Wd,S,sp,res.t,round,lp,res.lt),Bs=ids.map(i=>bodyAt(V[i],fp[i],fo[i]));holdOv=fo;
   holdPos=fp;holdTr=trainsAt(Wd,round,res.t,ticksOf(S,sp,Wd,round));holdNpc=npcPos(NST,NP.sp,res.t,ticksOf(S,sp,Wd,round));
   fx.push({type:"hup",x:Bs.reduce((a,b)=>a+b.cx,0)/Bs.length,y:Bs.reduce((a,b)=>a+b.cy,0)/Bs.length-22,t0:now,life:1300},{type:"shake",ids,t0:now,life:700});honk();
+  setErr([{cx:Bs.reduce((a,b)=>a+b.cx,0)/Bs.length,cy:Bs.reduce((a,b)=>a+b.cy,0)/Bs.length,r:48}]);
   let txt;
   if(res.fail.type==="verkehr"){const nv=Wd.traffic[res.fail.npc],k=NP.sp[res.fail.npc];txt=`Hup! ${V[ids[0]].person} ist dem grauen ${nv.label} vom Verkehr in den Weg gefahren. Der Verkehr fährt genau so, wie er es angekündigt hat${k?`: ${k*10} km/h`:": er bleibt stehen"}.`;}
   else if(res.fail.type==="brücke"){txt=`Ups! Die Klappbrücke geht auf, und ${V[ids[0]].person} (${V[ids[0]].t.n}) steht noch darauf. Vor der Brücke auf die Uhr schauen.`;}
@@ -521,6 +465,8 @@ function failed(res,now,sp,lp){
   setTimeout(()=>{const trFrom=holdTr,trTo=Wd.trains.length?trainsAt(Wd,round,0,1):null,nFrom=holdNpc;holdPos=holdTr=holdOv=holdNpc=null;anim={from,to:back,nFrom,nTo:NST.map(q=>q.s),trFrom:trTo&&trFrom,trTo,t0:performance.now(),dur:reduce?0:450,done:()=>update()};update();},reduce?0:1300);update();}
 function success(sp,res,now,lp){
   history.push({S:S.map(s=>({...s})),N:NST.map(q=>({...q})),round,plan:plan.slice(),planLn:planLn.slice(),arrivedAt:arrivedAt.slice(),...(AUF?auSnap():{})});
+  if(errMarks.length&&!errMarks[0].tile)setErr([]);
+  const nm=AUF?null:nearMiss(S,sp,lp,res);if(nm){uff();fx.push({type:"text",t:"Uff, knapp!",x:nm.x,y:nm.y-26,c:"#8a5a00",t0:now,life:1500});}
   const before=S,clr0=clearedMask(S),nBefore=NST;S=applyMove(Wd,S,sp,res.s1,lp,round);round++;NST=npcSpawn(Wd,S,npcApply(Wd,NST,NP.sp),Wd.start+round);refreshNpc();planLn=S.map(s=>s.ln||0);warned=false;const msgs=[];
   {const m1=clearedMask(S);Wd.blocks.forEach(b=>{if((m1&(1<<b.id))&&!(clr0&(1<<b.id)))msgs.push(`${VT[b.need].n} hat ${b.art==="brand"?"den Brand gelöscht":b.art==="unfall"?"beim Unfall geholfen":"die Sperrung geräumt"}. Die Strasse ist wieder frei.`);});}
   if(AUF){auAfter(before,now,msgs);update();return;}
@@ -528,7 +474,9 @@ function success(sp,res,now,lp){
     if(s.stopIdx>before[i].stopIdx){const st=v.stops[before[i].stopIdx];fx.push({type:"text",t:st.deliver?"Pizza ✓":"Halt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});msgs.push(st.deliver?`${v.person} hat die Pizza bei ${st.name} abgegeben.`:`${v.person} hat in ${st.name} gehalten.`);}
     if(s.arrived&&!before[i].arrived){arrivedAt[i]=Wd.start+round;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();
       msgs.push(`${v.person} ist ${atPlace(v.to)} angekommen${v.deadline!=null?(arrivedAt[i]<=v.deadline?", rechtzeitig.":", aber zu spät."):"."}`);}});
-  if(S.every(s=>s.arrived)){finished=true;if(MEINE)MEINE.forget(curText);
+  S.forEach((s,i)=>{const v=Wd.vehicles[i];if(v.deadline==null||s.arrived||s.gone||knappW.has(i))return;const left=v.deadline-(Wd.start+round),need=Math.ceil(Math.max(0,v.goal-s.s)/Math.max(1,(v.t&&v.t.max)||3));
+    if(left>=0&&need>=left-1){knappW.add(i);const B=bodyAt(v,s.s);fx.push({type:"text",t:"Frist knapp!",x:B.cx,y:B.cy-24,c:"#cf2059",t0:now,life:1700});tick();}});
+  if(S.every(s=>s.arrived)){finished=true;setTimeout(fanfare,380);if(MEINE)MEINE.forget(curText);
     const withD=Wd.vehicles.filter(v=>v.deadline!=null),met=withD.filter(v=>arrivedAt[v.id]<=v.deadline).length,stars=withD.length?Math.round(met/withD.length*3):3;
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
@@ -538,14 +486,13 @@ function success(sp,res,now,lp){
 /* ---------- Aufträge (Einzelspiel) ---------- */
 function auSnap(){return{VR:Wd.vehicles.map(v=>({route:v.route,stops:v.stops,goal:v.goal,from:v.from,to:v.to,via:v.via,deadline:v.deadline,intent:v.intent,job:v.job,pending:v.pending,lastJob:v.lastJob})),JB:JB.map(j=>({...j}))};}
 function auRestore(hh){hh.VR.forEach((o,i)=>Object.assign(Wd.vehicles[i],o));JB=hh.JB.map(j=>({...j}));}
-const TYPN={pizza:"Töff",taxi:"Taxi",paket:"Lastwagen"};
 function auAfter(before,now,msgs){const c=Wd.start+round,q=AU.afterRound(Wd,before,S,NST,JB,c);S=q.S;let star=0;
   q.msgs.forEach(m=>{const v=Wd.vehicles[m.i],B=bodyAt(v,S[m.i].s);msgs.push(m.t);
     if(m.kind==="pick")fx.push({type:"text",t:"abgeholt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});
     if(m.kind==="done"){arrivedAt[m.i]=c;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();if(m.star)star++;}});
   if(q.msgs.some(m=>m.kind==="pick"||m.kind==="done"))buildMap(),buildCards();
   const nu=JB.filter(j=>j.state==="neu"&&j.at===c);nu.forEach(j=>msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${fmtTime(j.until)})`));
-  if(AU.over(JB,c)){finished=true;const sc=AU.score(JB),st=Math.round(sc.stars/sc.all*3);
+  if(AU.over(JB,c)){finished=true;setTimeout(fanfare,380);const sc=AU.score(JB),st=Math.round(sc.stars/sc.all*3);
     say(`${"★".repeat(st)}${"☆".repeat(3-st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`,"good",[["Nochmals spielen",()=>loadLevel(lvl)]]);}
   else{const w=soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Plane die nächste Runde.",w?"warn":msgs.length?"good":"");}}
 function auTake(i,jid){if(anim||finished)return;const res=AU.assign(Wd,S,NST,JB,i,jid);
@@ -602,8 +549,23 @@ function setZoom(z){zoom=Math.max(.45,Math.min(3,z));svg.setAttribute("width",VB
 function fitZoom(){const w=$("mapwrap").clientWidth-6,hh=Math.max(420,window.innerHeight*.78);setZoom(Math.max(.55,Math.min(1.7,w/VB.w,hh/VB.h)));}
 
 /* ---------- Eigene Welten (Text) ---------- */
-function showErrors(errs){const e=$("ederr");e.innerHTML="";errs.forEach(t=>{const li=document.createElement("li");li.textContent=t;e.appendChild(li);});e.hidden=!errs.length;}
-$("edtry").onclick=()=>{const t=$("lvtext").value;if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}setText(lvl,t);buildNav();if(loadLevel(lvl))$("edstate").textContent="Übernommen.";};
+/* ---------- Fehler auf der Karte markieren ---------- */
+let errMarks=[];
+function colOf(c){let n=0;for(const ch of c)n=n*26+(ch.charCodeAt(0)-64);return n-1;}
+function marksFromText(list){const out=[],seen=new Set(),add=(x,y)=>{const k=x+","+y;if(seen.has(k)||!Wd||x<0||y<0||x>=Wd.cols||y>=Wd.rows)return;seen.add(k);out.push({tile:true,x,y});};
+  list.forEach(t=>{let m;const r1=/Kachel ([A-Z]{1,2})(\d+)/g;while((m=r1.exec(t)))add(colOf(m[1]),+m[2]-1);
+    const r2=/(?:Sperrung|Fussgänger|Felsbrocken|Kachel) (\d+),\s?(\d+)/g;while((m=r2.exec(t)))add(+m[1],+m[2]);
+    if(Wd&&Wd.places)Object.values(Wd.places).forEach(p=>{if(p.name&&p.name.length>2&&(t.includes("„"+p.name+"“")||t.includes("«"+p.name+"»")))add(p.x,p.y);});});
+  return out;}
+function setErr(m){errMarks=m||[];drawErr();}
+function drawErr(){const g=svg.querySelector("#errmarks");if(!g)return;g.innerHTML="";
+  errMarks.forEach(m=>{const cx=m.tile?m.x*TILE+TILE/2:m.cx,cy=m.tile?m.y*TILE+TILE/2:m.cy,r=m.tile?TILE/2-4:(m.r||44);
+    if(m.tile)el("rect",{x:cx-r,y:cy-r,width:2*r,height:2*r,rx:10,fill:"rgba(207,32,89,.08)",stroke:"#cf2059","stroke-width":4,"stroke-dasharray":"12 7",class:"errmark"},g);
+    else el("circle",{cx,cy,r,fill:"none",stroke:"#cf2059","stroke-width":3.5,"stroke-dasharray":"10 6",class:"errmark"},g);
+    el("circle",{cx:cx+r*.72,cy:cy-r*.72,r:11,fill:"#cf2059"},g);el("text",{x:cx+r*.72,y:cy-r*.72+5,"text-anchor":"middle","font-size":15,"font-weight":700,fill:"#fff"},g).textContent="!";});}
+window.addEventListener("av-pruefen",e=>{const L=(e.detail||[]).filter(q=>q.kind!=="good").map(q=>q.t);setErr(marksFromText(L));});
+function showErrors(errs){setErr(marksFromText(errs));const e=$("ederr");e.innerHTML="";errs.forEach(t=>{const li=document.createElement("li");li.textContent=t;e.appendChild(li);});e.hidden=!errs.length;}
+$("edtry").onclick=()=>{const t=$("lvtext").value;if(t!==baukasten.lastText){baukasten.undoS.push(baukasten.lastText);baukasten.redoS=[];baukasten.lastText=t;}setText(lvl,t);buildNav();if(loadLevel(lvl))$("edstate").textContent="Übernommen.";};
 $("edcopy").onclick=()=>{const t=$("lvtext").value;const fb=()=>{$("lvtext").select();$("edstate").textContent="Text markiert, jetzt mit Ctrl+C kopieren.";};try{navigator.clipboard.writeText(t).then(()=>{$("edstate").textContent="Text kopiert.";},fb);}catch(e){fb();}};
 function newLevel(t){customs.push(t);saveCustoms();buildNav();loadLevel(NB+customs.length-1);openMenu("ed");}
 $("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Meine Welt","Meine Welt "+(customs.length+1)));
@@ -611,16 +573,14 @@ $("copyLvl").onclick=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`n
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Welt löschen";},3500);return;}
   b.dataset.sure="";b.textContent="Welt löschen";customs.splice(lvl-NB,1);saveCustoms();buildNav();loadLevel(Math.min(lvl,NB+customs.length-1));};
 function buildNav(){levelSelect(lvl,(AUF?LV:LV.concat(customs)).map((t,i)=>({i,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1],stufe:(t.match(/^stufe:\s*(.*)$/m)||[])[1],kap:(t.match(/^kapitel:\s*(.*)$/m)||[])[1],own:isCustom(i)})),i=>loadLevel(i),
-  AUF?[]:[["🗂 Levels",()=>openCards({kind:"welt",title:"Kachelwelt: Level wählen",cur:lvl,items:LV.concat(customs).map((t,i)=>({i,text:t,own:isCustom(i)})),onPick:i=>loadLevel(i)}),"cardsBtn"],["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["📁 Meine",()=>MEINE.toggle(),"meineBtn"],["⚄ Zufall",()=>newRandomWorld()]]);if(MEINE)MEINE.render();}
+  AUF?[]:[["🗂 Levels",()=>openCards({kind:"welt",title:"Kachelwelt: Level wählen",cur:lvl,items:LV.concat(customs).map((t,i)=>({i,text:t,own:isCustom(i)})),onPick:i=>loadLevel(i)}),"cardsBtn"],["✎ Bauen",()=>{if(BAU)BAU.toggle();},"bauBtn"],["📁 Meine",()=>MEINE.toggle(),"meineBtn"],["⚄ Zufall",()=>baukasten.newRandomWorld()]]);if(MEINE)MEINE.render();}
 SAM=AUF?null:sammlung({kind:"welt",template:CUSTOM_TEMPLATE,customs:()=>customs,add:t=>{customs.push(t);saveCustoms();buildNav();return customs.length-1;},load:k=>loadLevel(NB+k),changed:()=>{if(MEINE)MEINE.render();}});
 MEINE=AUF?null:meine({kind:"welt",sammlung:SAM,autor,edit:i=>{loadLevel(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1]})),load:i=>loadLevel(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();buildNav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
   del:i=>{customs.splice(i-NB,1);saveCustoms();buildNav();if(lvl>=i)loadLevel(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
   add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
 
-const atPlace=n=>kindOf(n)==="bahnhof"?"am "+n:"in "+n;
 /* ---------- Menü ---------- */
-function setMenu(on){}
 function openMenu(sec){if(sec&&$(sec)){$(sec).open=true;setTimeout(()=>$(sec).scrollIntoView({block:"start",behavior:reduce?"auto":"smooth"}),40);}}
 $("menuBtn").onclick=()=>setMenu($("menu").hidden);$("menuClose").onclick=()=>setMenu(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("menu").hidden)setMenu(false);});
@@ -628,6 +588,25 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("menu").hidden)s
 $("go").onclick=go;if($("goMap"))$("goMap").onclick=go;$("undo").onclick=undo;$("restart").onclick=()=>loadLevel(lvl);
 $("kies").onclick=()=>{if(NET.mode==="player"){netSend({type:"warn"});return;}warned=true;fx.push({type:"text",t:"Achtung, Kies!",x:VB.w/2,y:30,c:C.alert,t0:performance.now(),life:1300});honk();update();};
 $("trafficBtn").onclick=()=>{G.setTraffic(!trafficOn);};
+/* ---------- Verkehrsdienst: hält den grauen Verkehr an einer Kreuzung an ---------- */
+let dienstOn=false;
+{const b=document.createElement("button");b.type="button";b.id="dienstBtn";b.className="traffic";b.title="Verkehrsdienst: Tippe auf eine Kreuzung. Dort hält der graue Verkehr aus einer Richtung an.";$("extra").appendChild(b);
+  b.onclick=()=>{dienstOn=!dienstOn;dienstUi();if(dienstOn)say("Verkehrsdienst: Tippe auf eine Kreuzung. 1× tippen: Verkehr von oben und unten hält. 2×: von links und rechts. 3×: weg.","good");};}
+function dienstUi(){const b=$("dienstBtn");if(!b)return;const can=NET.canDienst(),has=G.hasDienst();b.hidden=!has||!can;if(!has||!can)dienstOn=false;
+  b.textContent="👮 Verkehrsdienst"+(dienstOn?": an":"");b.classList.toggle("on",dienstOn);b.setAttribute("aria-pressed",dienstOn);svg.classList.toggle("dienst",dienstOn);}
+svg.addEventListener("click",e=>{if(!dienstOn||anim||finished||!NET.canDienst())return;const p=svgPt(e),x=Math.floor(p.x/TILE),y=Math.floor(p.y/TILE),t=E.tileAt(Wd,x,y);
+  if(!t||t.type!=="strasse"||t.arms.length<3){say("Der Verkehrsdienst steht nur auf Kreuzungen.","bad");return;}
+  const L=Wd.lotse,same=L&&L.x===x&&L.y===y,nx=!same?{x,y,ax:t.arms.includes("N")&&t.arms.includes("S")?"NS":"EW"}:L.ax==="NS"&&t.arms.some(d=>d==="E"||d==="W")?{x,y,ax:"EW"}:null;
+  NET.lotse(nx);if(NET.mode!=="player")G.setLotse(nx);
+  say(nx?`Verkehrsdienst auf ${E.kachelName(x,y)}: Der graue Verkehr ${nx.ax==="NS"?"von oben und unten":"von links und rechts"} hält an.`:"Der Verkehrsdienst geht von der Kreuzung weg.","good");});
+function drawLotse(){const L=Wd.lotse;if(!L||!gNpcG)return;const cx=L.x*TILE+TILE/2,cy=L.y*TILE+TILE/2,t=E.tileAt(Wd,L.x,L.y);if(!t)return;
+  const g=el("g",{class:"lotse"},gNpcG),hw=(STREETS[t.kind]?STREETS[t.kind].w:40)/2;
+  (L.ax==="NS"?["N","S"]:["E","W"]).filter(d=>t.arms.includes(d)).forEach(d=>{const [dx,dy]=DIR[d],ex=cx+dx*(hw+6),ey=cy+dy*(hw+6),px=-dy,py=dx;
+    el("line",{x1:ex-px*hw,y1:ey-py*hw,x2:ex+px*hw,y2:ey+py*hw,stroke:"#d22",fill:"none","stroke-width":4,"stroke-linecap":"round","stroke-dasharray":"7 5"},g);});
+  el("circle",{cx,cy:cy-9,r:5,fill:"#ffd23f",stroke:"#333","stroke-width":1.2},g);el("rect",{x:cx-5,y:cy-4,width:10,height:13,rx:3,fill:"#ffd23f",stroke:"#333","stroke-width":1.2},g);
+  const arm=L.ax==="NS"?[[cx-5,cy-1,cx-14,cy-1],[cx+5,cy-1,cx+14,cy-1]]:[[cx,cy-3,cx,cy-16],[cx,cy+8,cx,cy+18]];
+  arm.forEach(([a,b,c2,d2])=>el("line",{x1:a,y1:b,x2:c2,y2:d2,stroke:"#333","stroke-width":2.6,"stroke-linecap":"round"},g));
+  el("text",{x:cx,y:cy+26,"text-anchor":"middle",class:"hand","font-size":9,fill:"#b11",stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},g).textContent="Halt";}
 function trafficUi(){const b=$("trafficBtn");b.textContent="Verkehr: "+(trafficOn?"an":"aus");b.classList.toggle("on",trafficOn);b.setAttribute("aria-pressed",trafficOn);}trafficUi();
 $("snd").onclick=()=>{sound=!sound;$("snd").firstChild.textContent=sound?"🔊":"🔇";};
 $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo":"weiss");try{localStorage.setItem("av-karo",karo?"1":"0");}catch(e){}buildMap();};
@@ -640,13 +619,14 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(boot);else boo
 /* ---------- Verkehr zeichnen (V4) ---------- */
 function curNpc(now){if(anim){const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;if(anim.sp)return npcPos(NST,anim.nsp||[],p*anim.tEnd,anim.T);
   if(anim.nFrom){const e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;return anim.nFrom.map((a,i)=>a+(anim.nTo[i]-a)*e);}}return holdNpc||NST.map(q=>q.s);}
-const npcWaiting=(v,st)=>!st.on||(v.s0<0&&st.s<=v.s0+.01);
 function npcSide(v){if(v.s0>=0)return"ab "+v.dir.split(" → ")[0];const p=sample(v.route,-5),W2=Wd.cols*TILE,H2=Wd.rows*TILE;
   return p.x<=2?"von links":p.x>=W2-2?"von rechts":p.y<=2?"von oben":p.y>=H2-2?"von unten":"";}
-const WHY_DE={"Stopp":"Stopp","Vortritt":"Vortritt","Kreuzung besetzt":"Kreuzung besetzt","Abstand":"Abstand","Zug":"Zug","Schranke":"Schranke","Baustelle":"Baustelle","Unfall":"Unfall","zu eng":"zu eng","wartet":""};
-function drawNpc(now,seed){if(!gNpc)return;gNpc.innerHTML="";gNpcG.innerHTML="";const TV=Wd.traffic||[];if(!TV.length)return;
+function drawNpc(now,seed){if(!gNpc)return;gNpc.innerHTML="";gNpcG.innerHTML="";const TV=Wd.traffic||[];if(!TV.length)return;drawLotse();
   const ns=curNpc(now),c=Wd.start+round,ink="#6f6f6f";
-  TV.forEach((v,i)=>{if(!npcActive(NST[i]))return;drawVehicle(gNpc,v,bodyAt(v,ns[i]),seed+50+i*5,{color:C.npc});});
+  TV.forEach((v,i)=>{if(!npcActive(NST[i]))return;const B=bodyAt(v,ns[i]);drawVehicle(gNpc,v,B,seed+50+i*5,{color:C.npc});
+    /* Blinker vor dem Abbiegen */
+    const tn=E.turnAhead(v,ns[i]);if(tn){const sx=tn==="R"?-B.ay:B.ay,sy=tn==="R"?B.ax:-B.ax,hw=(v.W||20)/2;
+      [[B.f.x,B.f.y],[B.r.x,B.r.y]].forEach(([x,y])=>el("circle",{cx:x+sx*hw,cy:y+sy*hw,r:3.2,fill:"#ffa31a",stroke:"#8a5a00","stroke-width":.8,class:"blinker"},gNpc));}});
   if(anim||finished)return;
   const tag=(B,t,col)=>{const h2=Math.abs(B.ax)>.5,x=B.f.x+B.ax*(h2?5:0),y=B.f.y+B.ay*(h2?0:12)+(h2?3:B.ay>0?6:0);return el("text",{x,y,"text-anchor":h2?(B.ax>0?"start":"end"):"middle",class:"hand","font-size":9,fill:col||ink,stroke:C.paper,"stroke-width":2.8,"paint-order":"stroke"},gNpcG).textContent=t;};
   TV.forEach((v,i)=>{const st=NST[i];if(!npcActive(st))return;const k=NP.sp[i]||0;
@@ -669,34 +649,11 @@ function verkehrHTML(){const TV=Wd.traffic||[];if(!TV.length)return"";const c=Wd
   return`<span class="train"><b>Verkehr</b> <span class="npcchip" aria-hidden="true"></span> ${on} unterwegs${next.length?` <span class="meta">· kommt: ${next.map(o=>`${esc(o.v.label)} ${o.v.from<=c?"jetzt":fmtTime(o.v.from)} ${npcSide(o.v)}`).join(", ")}</span>`:""}</span>`;}
 /* ---------- Gleise, Bahnhof, Schranken, Züge ---------- */
 let gTrain=null,gBar=null,holdPos=null,holdTr=null;
-const GAUGE=16.5/2;   // H0: 16,5 mm Spurweite
+   // H0: 16,5 mm Spurweite
 const bimmel=()=>tone([[1250,0,0],[1250,0,.28],[1250,0,.56]],"triangle",.18,.05);
 function railTiles(){return Object.values(Wd.tiles).filter(t=>railArms(t));}
 /* ein Gleisstück: gerade oder Kurve, mit Schotter, Schwellen und Schienen */
-function drawTrack(gB,gR,t,onRoad){
-  const ra=railArms(t),x0=t.x*T,y0=t.y*T,[a,b]=ra,straight=OPP[a]===b;
-  const ln=(x1,y1,x2,y2,w,c,extra)=>el("line",{x1:x1.toFixed(1),y1:y1.toFixed(1),x2:x2.toFixed(1),y2:y2.toFixed(1),stroke:c,"stroke-width":w,"stroke-linecap":"round",...(extra||{})},gR);
-  if(straight){const ns=a==="N"||a==="S";
-    const P=(u,o)=>ns?[x0+HT+o,y0+u]:[x0+u,y0+HT+o];
-    if(!onRoad){const r=ns?[x0+HT-19,y0,38,T]:[x0,y0+HT-19,T,38];el("rect",{x:r[0],y:r[1],width:r[2],height:r[3],fill:C.light,opacity:.55},gB);}
-    for(let u=onRoad?5:4;u<T;u+=onRoad?6:9){const p=P(u,-15),q=P(u,15);ln(p[0],p[1],q[0],q[1],onRoad?1.2:2.2,onRoad?C.muted:C.pencil,{opacity:onRoad?.6:.7});}
-    [-GAUGE,GAUGE].forEach(o=>{const p=P(0,o),q=P(T,o);ln(p[0],p[1],q[0],q[1],1.3,C.ink);});
-    return;}
-  const cx=x0+((a==="E"||b==="E")?T:0),cy=y0+((a==="S"||b==="S")?T:0);
-  const ang=d=>{const m=[x0+HT+DIR[d][0]*HT,y0+HT+DIR[d][1]*HT];return Math.atan2(m[1]-cy,m[0]-cx);};
-  let a0=ang(a),da=ang(b)-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;const sw=da>0?1:0;
-  const Pp=(r,an)=>[cx+Math.cos(an)*r,cy+Math.sin(an)*r];
-  const arc=(r,w,c,op)=>{const p=Pp(r,a0),q=Pp(r,a0+da);el("path",{d:`M${p[0].toFixed(1)} ${p[1].toFixed(1)} A${r} ${r} 0 0 ${sw} ${q[0].toFixed(1)} ${q[1].toFixed(1)}`,fill:"none",stroke:c,"stroke-width":w,opacity:op||1},w>10?gB:gR);};
-  arc(HT,38,C.light,.55);
-  for(let k=0;k<=12;k++){const an=a0+da*(k+.5)/13,p=Pp(HT-15,an),q=Pp(HT+15,an);ln(p[0],p[1],q[0],q[1],2.2,C.pencil,{opacity:.7});}
-  arc(HT-GAUGE,1.3,C.ink);arc(HT+GAUGE,1.3,C.ink);}
-function andreas(g,x,y){[[-1,1],[1,1]].forEach(([s])=>el("line",{x1:x-6,y1:y-6*s,x2:x+6,y2:y+6*s,stroke:C.red,"stroke-width":2.6,"stroke-linecap":"round"},g));
-  [[-1],[1]].forEach(([s])=>el("line",{x1:x-6,y1:y-6*s,x2:x+6,y2:y+6*s,stroke:"#fff","stroke-width":.9,"stroke-dasharray":"2 2"},g));}
 /* Bahnübergang: Lage der Schranken (zwei pro Übergang, je rechts der Fahrtrichtung) */
-function crossingGeo(t){const c=[t.x*T+HT,t.y*T+HT],h=STREETS[t.kind].w/2,ew=t.rail==="NS",u=ew?[1,0]:[0,1],n=ew?[0,1]:[1,0];
-  const posts=[{p:[c[0]-u[0]*38+n[0]*(h+5),c[1]-u[1]*38+n[1]*(h+5)],dir:[-n[0],-n[1]],out:[-u[0],-u[1]]},
-               {p:[c[0]+u[0]*38-n[0]*(h+5),c[1]+u[1]*38-n[1]*(h+5)],dir:[n[0],n[1]],out:[u[0],u[1]]}];
-  return{c,h,posts};}
 function drawRailStatic(gF,gL,gS){
   railTiles().forEach(t=>{
     if(t.type==="gleis"){drawTrack(gF,gL,t,false);
@@ -734,11 +691,6 @@ function drawTrains(ts,seed){if(!gTrain)return;gTrain.innerHTML="";
     drawVehicle(gTrain,tr,B,seed+j*11,{color:C.red});
     const tx=B.f.x+B.ax*14,ty=B.f.y+B.ay*14+3;el("text",{x:tx,y:ty,"text-anchor":"middle",class:"hand","font-size":10,fill:C.ink,stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},gTrain).textContent=tr.name;});}
 /* Fahrplan: Abfahrt und wann die Schranke ungefähr zu ist */
-function closedSpan(tr,c,n){let first=null,last=null;const d=trainDep(tr,n);
-  for(let m=d-30;m<d+40;m++){const a=trainS(tr,m,n),b=trainS(tr,m+1,n);
-    for(let k=0;k<6;k++){const s=a+Math.min(b-a,k);if(crossClosed2(tr,c,s)){if(first==null)first=m+k/6;last=m+(k+1)/6;}}}
-  return first==null?null:[first,last];}
-const crossClosed2=(tr,c,s)=>s>=c.s-4&&s<=c.s+5+tr.L/30+.3;
 function renderFahrplan(){const box=$("fahrplan");if(!box)return;const m0=clearedMask(S),bl=(Wd.blocks||[]).filter(b=>(b.to==null||Wd.start+round<b.to)&&!(m0&(1<<b.id)));const vk=verkehrHTML();if(!Wd.trains.length&&!bl.length&&!vk){box.hidden=true;return;}
   const now=Wd.start+round;box.hidden=false;
   box.innerHTML=vk+(Wd.trains.length||bl.length?(Wd.trains.length?`<b>Fahrplan</b>`:`<b>Meldungen</b>`):"")+bl.map(b=>`<span class="train"><span class="tlogo" style="background:#ee8620">!</span> ${ARTN[b.art]} bei ${b.x},${b.y} <span class="meta">ab ${fmtTime(b.from)}${b.to==null?`, bis ${VT[b.need].n} da war`:` bis ${fmtTime(b.to)}`}${b.side?", nur eine Spur":""}</span></span>`).join("")+Wd.trains.map((tr,j)=>{let n=trainRun(tr,now);if(tr.takt&&trainDep(tr,n)<now-2)n++;const dep=trainDep(tr,n),left=dep-now;
@@ -771,7 +723,6 @@ function drawParkplatz(g,t){const x0=t.x*T,y0=t.y*T,road=lotRoad(t),ns=road==="N
     [-1,1].forEach(sd=>{const a=dn?[ex+sd*w/2,ey-8]:[ex-8,ey+sd*w/2],b2=dn?[ex+sd*w/2,ey+8+DIR[d][1]*0]:[ex+8,ey+sd*w/2];el("line",{x1:a[0],y1:a[1],x2:b2[0],y2:b2[1],stroke:C.pencil,"stroke-width":1.2},g);});});
   const px=x0+HT+(ns?0:-DIR[road][0]*48),py=y0+HT+(ns?-DIR[road][1]*48:0);
   el("rect",{x:px-9,y:py-9,width:18,height:18,rx:3,fill:"#2f6fc0",stroke:C.pencil,"stroke-width":.8},g);el("text",{x:px,y:py+5.5,"text-anchor":"middle","font-size":14,"font-weight":700,fill:"#fff"},g).textContent="P";}
-const SLOTSEL={};
 function parkTileOf(i){const v=Wd.vehicles[i];if(!v.park)return null;const P=Wd.places[v.to];return P?(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1]):null;}
 function lotUsers(key){return Wd.vehicles.map((v,i)=>i).filter(i=>{const v=Wd.vehicles[i];return(v.lotStart&&v.lotTile===key&&S[i]&&S[i].lot)||parkTileOf(i)===key;});}
 function slotMap(key){const U=lotUsers(key),n=lotSlots(key).length,used=new Set(),m={};
@@ -782,10 +733,6 @@ function tapSlot(key,k){const m=slotMap(key),who=Object.keys(m).map(Number),take
   const cand=who.filter(i=>S[i].lot||!S[i].gone);if(!cand.length)return;const last=SLOTSEL._last&&SLOTSEL._last[key],j=cand[(cand.indexOf(last)+1)%cand.length];
   SLOTSEL[j]=k;(SLOTSEL._last=SLOTSEL._last||{})[key]=j;const v=Wd.vehicles[j];say(`${v.person} (${v.t.n}) ${S[j].lot?"steht jetzt":"parkiert"} im Feld ${k+1}.`);update();}
 /* Berg: drei Hügel wie von Hand gezeichnet. Berg, Wald und Tunnel verdecken die Sicht. */
-function drawBerg(g,x0,y0){[[.30,.62,.42,.5],[.70,.66,.40,.46],[.50,.42,.50,.62]].forEach(([cx,cy,w,hh],k)=>{const x=x0+cx*T,y=y0+cy*T,W=w*T,H=hh*T;
-    el("path",{d:`M${x-W/2} ${y+H/2} Q${x-W/4} ${y-H/2} ${x} ${y-H/2} Q${x+W/4} ${y-H/2} ${x+W/2} ${y+H/2} Z`,fill:k===2?"#e4ddcf":"#ece6da",stroke:C.pencil,"stroke-width":1},g);
-    for(let q=1;q<5;q++){const u=q/5;el("line",{x1:x+W*(u*.45),y1:y-H/2+H*u*.9,x2:x+W*(u*.45)+6,y2:y+H/2-2,stroke:C.pencil,"stroke-width":.5,opacity:.6},g);}
-    if(k===2)el("path",{d:`M${x-W*.13} ${y-H*.3} Q${x} ${y-H*.56} ${x+W*.13} ${y-H*.3} Q${x} ${y-H*.22} ${x-W*.13} ${y-H*.3} Z`,fill:"#fff",stroke:C.pencil,"stroke-width":.6},g);});}
 /* ---------- Tunnel, Sperrungen, Sichtwand ---------- */
 function drawTunnels(g){Object.values(Wd.tiles).forEach(t=>{if(t.type!=="strasse"||!t.tunnel)return;const x0=t.x*T,y0=t.y*T,ns=t.arms.includes("N");
   const h=STREETS[t.kind].w/2+10;
@@ -798,10 +745,7 @@ function drawTunnels(g){Object.values(Wd.tiles).forEach(t=>{if(t.type!=="strasse
   if(Wd.wall){const W_=Wd.wall,a=W_.at*T;const ln=W_.axis==="x"?{x1:a,y1:-8,x2:a,y2:Wd.rows*T+8}:{x1:-8,y1:a,x2:Wd.cols*T+8,y2:a};
     el("line",{...ln,stroke:C.p4,"stroke-width":2.2,"stroke-dasharray":"7 4",opacity:.8},g);
     el("text",{x:W_.axis==="x"?a+4:6,y:W_.axis==="x"?6:a-4,class:"hand","font-size":10,fill:C.p4},g).textContent="Sichtwand";}}
-function blockOn(b,c,m){return b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id));}
-const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
 /* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
-const WARN=5;
 function soonWarn(){const c=Wd.start+round,list=(Wd.blocks||[]).filter(b=>b.zone&&b.from>c&&b.from-c<=WARN);
   const dy=E.dynSoon(Wd,c,3).map(d=>`⚠ In ${d.at-c} ${d.at-c===1?"Minute":"Minuten"} (${fmtTime(d.at)}) kommt ${DYN_NAME[d.art]} (Kachel ${E.kachelName(d.x,d.y)}).`).join(" ");
   if(!list.length)return dy;
@@ -836,7 +780,6 @@ function blauNote(i){const v=Wd.vehicles[i],b=blauBlock(i);if(!b)return"";const 
    Gilt in Welten mit Tunnel, Berg oder Sichtwand, für Mitspielende auf ihrem eigenen Gerät (auch schon beim Einrichten).
    Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut. Liegt dazwischen ein Berg, ein Wald oder ein Tunnel
    (ausser dem, in dem das Fahrzeug gerade ist), bleibt die Kachel weiss. Die Sichtwand verdeckt alles auf ihrer anderen Seite. */
-const sightBlock=t=>!!t&&(t.type==="berg"||t.type==="wald"||t.type==="stadt"||(t.type==="strasse"&&!!t.tunnel));
 const hasSight=()=>!!Wd&&(!!Wd.wall||Object.values(Wd.tiles).some(t=>t.type==="berg"||(t.type==="strasse"&&t.tunnel)));
 function rayFree(ox,oy,tx,ty,skip){let cx=Math.floor(ox),cy=Math.floor(oy);const ex=Math.floor(tx),ey=Math.floor(ty),dx=tx-ox,dy=ty-oy,sx=Math.sign(dx),sy=Math.sign(dy);
   const tdx=dx?Math.abs(1/dx):1e9,tdy=dy?Math.abs(1/dy):1e9;let mx=dx?((sx>0?cx+1-ox:ox-cx)*tdx):1e9,my=dy?((sy>0?cy+1-oy:oy-cy)*tdy):1e9;
@@ -874,7 +817,6 @@ function drawFog(ss){if(!gFog)return;gFog.innerHTML="";const sg=sight(ss);
 
 /* ---------- Zufall: Wer fährt was? ---------- */
 let DRV=[],DRVN=[];try{DRVN=JSON.parse(localStorage.getItem("av-drv")||"[]");}catch(e){}
-function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function drawDrivers(){if(!Wd)return;DRV=Wd.vehicles.map(()=>"");if(!DRVN.length){showDrivers();return;}const ids=shuffle(Wd.vehicles.map((v,i)=>i)),nm=shuffle(DRVN);ids.forEach((i,k)=>{DRV[i]=nm[k%nm.length];});showDrivers();}
 function showDrivers(){if(!Wd)return;Wd.vehicles.forEach((v,i)=>{const e=$("drv"+i);if(!e)return;const n=DRV[i];e.hidden=!n;e.textContent=n?`Fährt: ${n}`:"";});}
 $("drawform").onsubmit=e=>{e.preventDefault();DRVN=$("drawnames").value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);try{localStorage.setItem("av-drv",JSON.stringify(DRVN));}catch(e){}drawDrivers();
@@ -886,422 +828,27 @@ $("netrandom").onclick=()=>{const pl=NET.clients.filter(c=>c.role!=="host");if(!
 
 /* ---------- Gemeinsam spielen im WLAN ---------- */
 
-const SIDE_DE={N:"oben",E:"rechts",S:"unten",W:"links"};
 /* ---------- Baukasten V2 ---------- */
-let M=null,sel=null,undoS=[],redoS=[],lastText="",tmr=null,pendingRun=null,bLvl=-1;
-const FORMS=[["gerade","Gerade",["W","E"]],["kurve","Kurve",["E","S"]],["einm","Einmündung",["W","E","S"]],["kreuz","Kreuzung",["N","E","S","W"]],["ende","Sackgasse",["W"]]];
-const ROT={N:"E",E:"S",S:"W",W:"N"};
-const rotArms=(arms,n)=>{let a=arms.slice();for(let k=0;k<n;k++)a=a.map(d=>ROT[d]);return a;};
-function formOf(arms){const s=new Set(arms);for(const [k,,base] of FORMS)for(let r=0;r<4;r++){const a=rotArms(base,r);if(a.length===s.size&&a.every(d=>s.has(d)))return[k,r];}return["gerade",0];}
-const PLACE_CHOICES=["Zuhause","Grosi","Bahnhof","Lädeli","Schulhaus","Sportplatz","Baustelle","Kiesgrube","Spital","Post","Bäckerei","Park"];
-function fromParsed(P){
-  const tiles={};Object.values(P.tiles).forEach(t=>{if(t.type==="strasse"){const stops=Object.keys(t.signs).filter(d=>t.signs[d]==="stop");
-      tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"strasse",kind:t.kind,arms:t.arms.slice(),stops,prio:t.prio&&!t.prioAuto?t.prio.slice():[],regel:t.regel,bay:t.bay,to:t.to,quer:t.quer||null,rail:t.rail||null,insel:!!t.insel,eng:t.eng||null,tunnel:!!t.tunnel,bus:t.bus||null,velo:!!t.velo};}
-    else if(t.type==="gleis")tiles[t.x+","+t.y]={x:t.x,y:t.y,type:"gleis",arms:t.arms.slice(),station:t.station||null,bridge:!!t.bridge};
-    else tiles[t.x+","+t.y]={x:t.x,y:t.y,type:t.type,axis:t.axis||"NS",zuf:t.zuf||null};});
-  const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):p.auto?0:places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
-  return{name:P.name,start:P.start,story:P.story,outro:P.outro,hint:P.hint,cols:P.cols,rows:P.rows,tiles,places,halts,lines:JSON.parse(JSON.stringify(P.lines)),
-    dyn:(P.dynRaw||[]).map(d=>JSON.parse(JSON.stringify(d))),
-    blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null})),wall:P.wall?{...P.wall}:null,
-    trains:(P.trainsRaw||[]).map(r=>({name:r.name,dep:r.dep,takt:r.takt||0,a:r.a.slice(0,2),b:r.b.slice(0,2)})),verkehr:(P.trafficRaw||[]).map(r=>r.raw),
-    vehicles:P.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from||"",to:v.to||"",via:v.via&&v.via.length>2?v.via.slice(1,-1):[],deadline:v.deadline,intent:v.intent}))};}
-function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
-  if(M.story)o.push(`geschichte: ${M.story}`);if(M.outro)o.push(`ende: ${M.outro}`);if(M.hint)o.push(`hinweis: ${M.hint}`);
-  o.push(`karte: ${M.cols} ${M.rows}`);
-  Object.values(M.tiles).sort((a,b)=>a.y-b.y||a.x-b.x).forEach(t=>{if(t.x>=M.cols||t.y>=M.rows)return;
-    if(t.type==="strasse"){const opt=[];if(t.stops&&t.stops.length)opt.push("stop="+t.stops.join(","));if(t.prio&&t.prio.length)opt.push("vortritt="+t.prio.join(""));
-      if(t.regel==="frei")opt.push("regel=frei");if(t.bay)opt.push("ausweichstelle="+t.bay);if(t.to)opt.push("bis="+STREETS[t.to].n);if(t.quer&&t.arms.length>=3)opt.push("quer="+STREETS[t.quer].n);if(t.rail)opt.push("bahn="+t.rail);if(t.insel)opt.push("insel");if(t.eng)opt.push("engstelle="+t.eng);if(t.tunnel)opt.push("tunnel");if(t.bus)opt.push((t.velo?"veloweg=":"busspur=")+t.bus);
-      o.push(`kachel: ${t.x} ${t.y} ${STREETS[t.kind].n} ${t.arms.join("")}${opt.length?" "+opt.join(" "):""}`);}
-    else if(t.type==="wasser")o.push(`kachel: ${t.x} ${t.y} Wasser ${t.axis}`);
-    else if(t.type==="gleis")o.push(`kachel: ${t.x} ${t.y} Gleis ${t.arms.join("")}${t.station?" bahnhof="+t.station.replace(/\s+/g,"_"):""}${t.bridge?" brücke":""}`);
-    else o.push(`kachel: ${t.x} ${t.y} ${t.type[0].toUpperCase()+t.type.slice(1)}${t.type==="parkplatz"&&t.zuf?" "+t.zuf:""}`);});
-  M.places.forEach(p=>o.push(`ort: ${p.name} ${p.x} ${p.y} ${p.side}`));
-  M.halts.forEach(p=>o.push(`haltestelle: ${p.name} ${p.line} ${p.x} ${p.y}`));
-  Object.entries(M.lines).forEach(([k,l])=>o.push(`linie: ${k} | ${l.join(", ")}`));
-  (M.dyn||[]).forEach(d=>o.push(d.art==="fuss"?`fussgänger: ${d.x} ${d.y} ${fmtTime(d.t0)} schritte=${d.n} pause=${d.p}`:d.art==="fels"?`fels: ${d.x} ${d.y} ${fmtTime(d.t0)} alle=${d.every}${d.von?" von="+d.von:""}`:`schiff: ${d.a[0]} ${d.a[1]} → ${d.b[0]} ${d.b[1]} ${fmtTime(d.t0)} pause=${d.p||5}`));
-  (M.blocks||[]).forEach(b=>o.push(`sperrung: ${b.x} ${b.y} ${fmtTime(b.from)} ${b.to==null?"-":fmtTime(b.to)}${b.side?" seite="+b.side:""}${b.art!=="baustelle"?" "+b.art:""}${b.need?" räumt="+b.need:""}`));
-  if(M.wall)o.push(`sichtwand: ${M.wall.axis} ${M.wall.at}`);
-  (M.trains||[]).forEach(z=>o.push(`zug: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt?` | alle ${z.takt}`:""}`));
-  (M.verkehr||[]).forEach(t=>o.push(`verkehr: ${t}`));
-  M.vehicles.forEach(v=>{const nm=VT[v.key].n;o.push(`fahrzeug: ${nm}${v.line?" "+v.line:""} | ${v.person} | ${[v.from,...(v.via||[]),v.to].join(" → ")} | ${v.deadline!=null?fmtTime(v.deadline):""} | ${v.intent||""}`);});
-  return o.join("\n");}
-function flush(){if(pendingRun){clearTimeout(tmr);pendingRun();}}
-function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=toTextW(M);if(!isCustom(lvl)){customs.push(t);saveCustoms();lvl=NB+customs.length-1;buildNav();}if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
-    setText(lvl,t);$("lvtext").value=t;const nb=document.querySelector(`#levels button[data-i="${lvl}"]`);if(nb)nb.innerHTML=`<span class="n">✎</span>${esc(M.name)}`;
-    loadLevel(lvl,true);if(rebuild)buildBuilder();else{drawGrid();updUndo();}};
-  pendingRun=run;if(now||rebuild)run();else tmr=setTimeout(run,350);}
-function updUndo(){$("undoB").disabled=!undoS.length;$("redoB").disabled=!redoS.length;}
-function restore(t){setText(lvl,t);lastText=t;loadLevel(lvl);}
-const timeOpts=(sel_,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t++)if(t%5===0||t===sel_)o+=`<option value="${t}"${t===sel_?" selected":""}>${fmtTime(t)}</option>`;return o;};
-const allNames=()=>M.places.map(p=>p.name).concat(Wd?Object.values(Wd.places).filter(p=>p.auto).map(p=>p.name):[]).concat(M.halts.map(p=>p.name));
-const nameOpts=sel_=>{const l=allNames();if(sel_&&!l.includes(sel_))l.unshift(sel_);return l.map(n=>`<option${n===sel_?" selected":""}>${esc(n)}</option>`).join("");};
-function bind(id,ev,fn){const e=$(id);if(e)e.addEventListener(ev,fn);}
-
-/* Raster mit Mini-Kacheln */
-function tileSvg(t,cx){const s=44,c=s/2;let g="";
-  if(!t)return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true"></svg>`;
-  if(t.type==="wasser")g=t.axis==="NS"?`<rect x="${c-8}" y="0" width="16" height="${s}" fill="var(--water)"/>`:t.axis==="EW"?`<rect y="${c-8}" x="0" height="16" width="${s}" fill="var(--water)"/>`:
-    (()=>{const cx=t.axis[1]==="E"?s:0,cy=t.axis[0]==="S"?s:0,a=[cx===0?c:s-c,cy],b=[cx,cy===0?c:s-c];return`<path d="M${a[0]} ${a[1]} A${c} ${c} 0 0 ${(t.axis==="NE"||t.axis==="SW")?0:1} ${b[0]} ${b[1]}" fill="none" stroke="var(--water)" stroke-width="16"/>`;})();
-  else if(t.type==="gleis"){const [a,b]=t.arms,P1=[c+DIR[a][0]*c,c+DIR[a][1]*c],P2=[c+DIR[b][0]*c,c+DIR[b][1]*c];
-    g=`<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
-    if(t.station)g+=`<rect x="4" y="4" width="16" height="9" rx="1.5" fill="#fff" stroke="var(--pencil)" stroke-width=".8"/><text x="12" y="11" text-anchor="middle" font-size="7" fill="#222">B</text>`;}
-  else if(t.type!=="strasse")g=`<circle cx="14" cy="16" r="5" fill="var(--lawn)" opacity=".7"/><circle cx="29" cy="27" r="6" fill="var(--lawn)" opacity=".7"/>`;
-  else{const w=Math.max(4,STREETS[t.kind].w/150*s);
-    if(STREETS[t.kind].bridge)g+=t.arms.includes("N")?`<rect y="${c-8}" x="0" height="16" width="${s}" fill="var(--water)"/>`:`<rect x="${c-8}" y="0" width="16" height="${s}" fill="var(--water)"/>`;
-    if(t.arms.length===2&&OPP[t.arms[0]]!==t.arms[1]){const [a,b]=t.arms;
-      const P1=[c+DIR[a][0]*c,c+DIR[a][1]*c],P2=[c+DIR[b][0]*c,c+DIR[b][1]*c];g+=`<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--pencil)" stroke-width="${w}" opacity=".35"/>`;}
-    else t.arms.forEach(d=>{const m=[c+DIR[d][0]*c,c+DIR[d][1]*c];g+=`<line x1="${c}" y1="${c}" x2="${m[0]}" y2="${m[1]}" stroke="var(--pencil)" stroke-width="${w}" opacity=".35" stroke-linecap="square"/>`;});
-    if(t.rail)g+=t.rail==="NS"?`<line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`:`<line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`;
-    if(t.stops&&t.stops.length)g+=`<circle cx="${s-7}" cy="7" r="4" fill="var(--red)"/>`;
-    if(t.regel==="frei")g+=`<text x="${c}" y="${c+4}" text-anchor="middle" font-size="11" fill="var(--p4)">?</text>`;}
-  return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true">${g}</svg>`;}
-function drawGrid(){const box=$("bGrid");if(!box)return;box.innerHTML="";box.style.gridTemplateColumns=`repeat(${M.cols},44px)`;
-  box.onpointermove=e=>{if(!painting)return;const c=document.elementFromPoint(e.clientX,e.clientY);const cell=c&&c.closest(".cell");if(cell)cellEnter(+cell.dataset.x,+cell.dataset.y);};
-  for(let y=0;y<M.rows;y++)for(let x=0;x<M.cols;x++){const t=M.tiles[x+","+y],b=h("button",{class:"cell"+(sel&&sel[0]===x&&sel[1]===y?" on":""),type:"button","aria-label":`Kachel ${E.kachelName(x,y)}`,"data-x":x,"data-y":y});
-    b.innerHTML=tileSvg(t);const marks=M.places.filter(p=>p.x===x&&p.y===y).map(p=>p.name[0]).concat(M.halts.filter(p=>p.x===x&&p.y===y).map(p=>p.line));
-    if(marks.length){const m=h("span",{class:"mk"});m.textContent=marks.join(" ");b.appendChild(m);}
-    b.onpointerdown=e=>{try{b.releasePointerCapture(e.pointerId);}catch(err){}cellDown(x,y,e);};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();cellDown(x,y,e);}};box.appendChild(b);}}
-/* Bauen in vier Stufen: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten. Jede Einstellung gibt es nur in einer Stufe. */
-/* Drei Stufen für die Kinder: 1 Landschaft und Strassen, 2 Orte und Fahrzeuge, 3 Feinheiten. Intern heissen sie 2, 3, 4. */
-const BSTEPS=[["1","Landschaft + Strassen"],["2","Orte + Fahrzeuge"],["3","Feinheiten (freiwillig)"]];
-const stS={get(k,d){try{const v=localStorage.getItem("av5-"+k);return v==null?d:v;}catch(e){return d;}},set(k,v){try{localStorage.setItem("av5-"+k,v);}catch(e){}}};
-let STEP=Math.max(2,+(stS.get("bau-step","2"))||2);
-function setStep(n){STEP=Math.max(2,Math.min(4,n+1));stS.set("bau-step",String(n));sel=null;buildBuilder();if(BAU&&BAU.stepChanged)BAU.stepChanged();}
-function drawSteps(){const box=$("bSteps");if(!box)return;$("edbox").dataset.step=STEP;
-  /* Die Stufen wählt man nur in der Bauleiste über der Karte; hier steht nur, wo man ist */
-  const cur=BSTEPS[STEP-2]||BSTEPS[0];box.innerHTML=`<b class="hand">Stufe ${cur[0]}: ${cur[1]}</b>`;}
-function drawInspector(){const box=$("bInsp");
-  if(STEP===1){box.innerHTML="";return;}
-  if(!sel){box.innerHTML=`<p class="hintline">${STEP===2?"Tippe auf der Karte auf eine Strasse, ein Gleis oder Wasser.":STEP===3?"Tippe auf eine Strasse, um dort einen Ort oder eine Haltestelle zu setzen.":"Tippe auf eine Kreuzung (Vortritt, Stopp) oder eine Strasse (Sperrung)."}</p>`;return;}
-  const [x,y]=sel,k=x+","+y,t=M.tiles[k];
-  const typeBtns=[["leer","Leer"],["strasse","Strasse"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"]].map(([v,l])=>`<button type="button" data-ty="${v}" aria-pressed="${(t?t.type:"leer")===v}">${l}</button>`).join("");
-  let html=`<div class="ihead"><b>Kachel ${E.kachelName(x,y)}</b>${STEP===2?`<span class="seg">${typeBtns}</span>`:t?`<span class="tag">${t.type==="strasse"?STREETS[t.kind].n:t.type}</span>`:""}</div>`;
-  const S2=STEP===2,S3=STEP===3,S4=STEP===4;
-  if(S2&&t&&t.type==="strasse"){const [f,r]=formOf(t.arms);
-    html+=`<div class="frow"><label for="iKind">Strasse</label><select id="iKind">${Object.entries(STREETS).map(([kk,s])=>`<option value="${kk}"${kk===t.kind?" selected":""}>${s.n} (${s.w} mm)</option>`).join("")}</select></div>
-      <div class="frow"><span class="lab">Form</span><span class="seg">${FORMS.map(([fk,fl])=>`<button type="button" data-form="${fk}" aria-pressed="${fk===f}">${fl}</button>`).join("")}</span><button type="button" id="iRot">↻ drehen</button></div>`;
-    if(t.arms.length>=3)html+=`<div class="frow"><label for="iQuer">Querstrasse</label><select id="iQuer"><option value="">gleich wie ${STREETS[t.kind].n}</option>${Object.entries(STREETS).filter(([kk,s2])=>kk!==t.kind&&!s2.bridge).map(([kk,s2])=>`<option value="${kk}"${kk===t.quer?" selected":""}>${s2.n} (${s2.w} mm)</option>`).join("")}</select></div>`;
-    if(false){html+=`<div class="frow"><span class="lab">Stopp-Tafel bei</span><span class="seg">${t.arms.map(d=>`<button type="button" data-stop="${d}" aria-pressed="${t.stops.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
-      <div class="frow"><span class="lab">Hauptstrasse</span><span class="seg">${t.arms.map(d=>`<button type="button" data-prio="${d}" aria-pressed="${t.prio.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
-
-      <div class="frow"><span class="lab">Regel</span><span class="seg"><button type="button" data-regel="rechts" aria-pressed="${t.regel!=="frei"}">Rechtsvortritt / Tafeln</button><button type="button" data-regel="frei" aria-pressed="${t.regel==="frei"}">absprechen</button></span></div>`;}
-    if(f==="gerade"){const sides=t.arms.includes("N")?["W","E"]:["N","S"];
-      html+=`<div class="frow"><span class="lab">Ausweichstelle</span><span class="seg"><button type="button" data-bay="" aria-pressed="${!t.bay}">keine</button>${sides.map(d=>`<button type="button" data-bay="${d}" aria-pressed="${t.bay===d}">${SIDE_DE[d]}</button>`).join("")}</span></div>
-        <div class="frow"><span class="lab">Bahnübergang</span><span class="seg"><button type="button" data-rail="" aria-pressed="${!t.rail}">keiner</button><button type="button" data-rail="1" aria-pressed="${!!t.rail}">Gleis quer</button></span></div>
-        <div class="frow"><span class="lab">Hindernis</span><span class="seg"><button type="button" data-obst="" aria-pressed="${!t.insel&&!t.eng}">keins</button><button type="button" data-obst="insel" aria-pressed="${!!t.insel}">Verkehrsinsel</button>${sides.map(d=>`<button type="button" data-obst="${d}" aria-pressed="${t.eng===d}">Einengung ${SIDE_DE[d]}</button>`).join("")}</span></div>
-        <div class="frow"><span class="lab">Seitenspur</span><span class="seg"><button type="button" data-bus="" aria-pressed="${!t.bus}">keine</button>${t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]?t.arms.map(d=>RIGHTOF[OPP[d]]).map(d=>(STREETS[t.kind].c?`<button type="button" data-bus="${d}" aria-pressed="${t.bus===d&&!t.velo}">Busspur ${SIDE_DE[d]}</button>`:"")+`<button type="button" data-bus="${d}" data-velo="1" aria-pressed="${t.bus===d&&!!t.velo}">Veloweg ${SIDE_DE[d]}</button>`).join(""):""}</span></div>
-        <div class="frow"><span class="lab">Tunnel</span><span class="seg"><button type="button" data-tun="" aria-pressed="${!t.tunnel}">nein</button><button type="button" data-tun="1" aria-pressed="${!!t.tunnel}">Tunnel</button></span></div>
-        <div class="frow"><label for="iTo">Übergang zu</label><select id="iTo"><option value="">kein Übergang</option>${Object.entries(STREETS).filter(([kk])=>kk!==t.kind).map(([kk,s])=>`<option value="${kk}"${kk===t.to?" selected":""}>${s.n} (${t.arms.includes("N")?"unten":"rechts"})</option>`).join("")}</select></div>`;}}
-  if(S4&&t&&t.type==="strasse"&&t.arms.length>=3)html+=`<div class="frow"><span class="lab">Stopp-Tafel bei</span><span class="seg">${t.arms.map(d=>`<button type="button" data-stop="${d}" aria-pressed="${t.stops.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
-      <div class="frow"><span class="lab">Hauptstrasse</span><span class="seg">${t.arms.map(d=>`<button type="button" data-prio="${d}" aria-pressed="${t.prio.includes(d)}">${SIDE_DE[d]}</button>`).join("")}</span></div>
-      <div class="frow"><span class="lab">Regel</span><span class="seg"><button type="button" data-regel="rechts" aria-pressed="${t.regel!=="frei"}">Rechtsvortritt / Tafeln</button><button type="button" data-regel="frei" aria-pressed="${t.regel==="frei"}">absprechen</button></span></div>`;
-  if(S4&&t&&t.type==="strasse"&&t.arms.length<3)html+=`<p class="meta">Vortritt und Tafeln gibt es bei Kreuzungen und Einmündungen.</p>`;
-  if(S2&&t&&t.type==="gleis"){const curve=OPP[t.arms[0]]!==t.arms[1];
-    html+=`<div class="frow"><span class="lab">Form</span><span class="seg"><button type="button" data-gform="g" aria-pressed="${!curve}">Gerade</button><button type="button" data-gform="k" aria-pressed="${curve}">Kurve</button></span><button type="button" id="iGRot">↻ drehen</button></div>
-      <div class="frow"><label for="iStation">Bahnhof</label><input id="iStation" value="${esc(t.station||"")}" placeholder="Name, z.B. Seebach" size="12"></div>
-      ${curve?"":`<div class="frow"><span class="lab">Über Wasser</span><span class="seg"><button type="button" data-gbr="" aria-pressed="${!t.bridge}">nein</button><button type="button" data-gbr="1" aria-pressed="${!!t.bridge}">Eisenbahnbrücke</button></span></div>`}`;}
-  if(S2&&t&&t.type==="parkplatz"){const z=t.zuf||"";html+=`<div class="frow"><span class="lab">Zufahrt</span><span class="seg">${[["N","↑ oben"],["E","→ rechts"],["S","↓ unten"],["W","← links"]].map(([d,l])=>`<button type="button" data-zuf="${d}" aria-pressed="${z.includes(d)}">${l}</button>`).join("")}</span></div><p class="meta">Eine bis vier Seiten. Ohne Angabe: zur nächsten Strasse.</p>`;}
-  if(S2&&t&&t.type==="wasser")html+=`<div class="frow"><span class="lab">Richtung</span><span class="seg">${[["NS","│ senkrecht"],["EW","─ waagrecht"],["NE","└ Kurve"],["SE","┌ Kurve"],["SW","┐ Kurve"],["NW","┘ Kurve"]].map(([a,l])=>`<button type="button" data-axis="${a}" aria-pressed="${t.axis===a}">${l}</button>`).join("")}</span></div>`;
-  if(t&&t.type==="strasse"){
-    const here=M.places.filter(p=>p.x===x&&p.y===y),hh=M.halts.filter(p=>p.x===x&&p.y===y);
-    if(S3)html+=`<div class="frow"><span class="lab">Orte hier</span><span>${here.map(p=>`<span class="tag">${esc(p.name)} (${SIDE_DE[p.side]})</span>`).join(" ")||"–"}</span></div>
-      <p class="meta">Orte setzt du mit dem Pinsel «Ort» direkt auf der Karte.</p>
-      <div class="frow"><span class="lab">Haltestellen hier</span><span>${hh.map(p=>`<span class="tag yel">${esc(p.name)} · ${esc(p.line)}</span>`).join(" ")||"–"}</span></div>
-      <div class="frow"><label for="iHaltName">Haltestelle</label><input id="iHaltName" placeholder="Name, z.B. Post" size="10"><input id="iHaltLine" value="13" size="3" aria-label="Linie"><button type="button" id="iAddHalt">+ Haltestelle</button></div>`;
-    if(S4)html+=`<div class="frow"><span class="lab">Sperrungen hier</span><span>${(M.blocks||[]).map((b,j)=>b.x===x&&b.y===y?`<span class="tag">${({unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"})[b.art]} ${fmtTime(b.from)}–${b.to==null?(VT[b.need]?VT[b.need].n:"?"):fmtTime(b.to)}${b.side?" ("+SIDE_DE[b.side]+")":""} <button type="button" data-blx="${j}" aria-label="entfernen">✕</button></span>`:"").join(" ")||"–"}</span></div>
-      <div class="frow"><label for="iBlA">Sperrung</label><select id="iBlA">${timeOpts(M.start+1)}</select><select id="iBlB" aria-label="bis">${timeOpts(M.start+5)}</select><select id="iBlS" aria-label="Spur"><option value="">ganze Strasse</option>${t.arms.map(d=>`<option value="${d}">nur ${SIDE_DE[d]}</option>`).join("")}</select><select id="iBlK" aria-label="Art"><option value="unfall">Unfall</option><option value="brand">Brand</option><option value="baustelle">Baustelle</option></select><select id="iBlN" aria-label="Wer räumt?"><option value="">Ende nach Zeit</option><option value="polizei">räumt Polizei</option><option value="ambulanz">räumt Ambulanz</option><option value="feuerwehr">räumt Feuerwehr</option></select><button type="button" id="iAddBl">+ Sperrung</button></div>`;}
-  /* Hindernisse im Takt (Stufe 3, intern 4): Fussgänger, Felsbrocken auf gerader Strasse, Schiff auf dem Wasser */
-  const straight=t&&t.type==="strasse"&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1],onWater=t&&(t.type==="wasser"||(t.type==="strasse"&&t.kind==="brücke"));
-  if(S4&&(straight||onWater)){const here=(M.dyn||[]).map((d,j)=>[d,j]).filter(([d])=>d.art==="schiff"?onWater&&(d.a[0]===x&&d.a[1]===y||d.b[0]===x&&d.b[1]===y):d.x===x&&d.y===y);
-    html+=`<div class="frow"><span class="lab">Im Takt</span><span>${here.map(([d,j])=>`<span class="tag">${({fuss:"Fussgänger",fels:"Felsbrocken",schiff:"Schiff"})[d.art]} ab <select data-dt="${j}">${timeOpts(d.t0)}</select>${d.art==="fels"?` alle <input data-de="${j}" type="number" min="5" max="40" value="${d.every}" style="width:3.2em">`:` Pause <input data-dp="${j}" type="number" min="1" max="20" value="${d.p||5}" style="width:3.2em">`} <button type="button" data-dx="${j}" aria-label="entfernen">✕</button></span>`).join(" ")||"–"}</span></div>
-      <div class="frow"><span class="lab"></span><span class="seg">${straight&&t.kind!=="brücke"?`<button type="button" data-dadd="fuss">+ Fussgänger (Zebrastreifen)</button><button type="button" data-dadd="fels">+ Felsbrocken</button>`:""}${onWater?`<button type="button" data-dadd="schiff">+ Schiff auf dem Fluss</button>`:""}</span></div>`;}
-  box.innerHTML=html;
-  box.querySelectorAll("[data-dadd]").forEach(b=>b.onclick=()=>{const art=b.dataset.dadd;M.dyn=M.dyn||[];
-    if(art==="fuss"){M.dyn.push({art,x,y,t0:M.start+1,n:5,p:5});t.insel=true;t.eng=null;t.bay=null;}
-    else if(art==="fels")M.dyn.push({art,x,y,t0:M.start+2,every:12,von:null});
-    else{const W2=q=>{const u=M.tiles[q[0]+","+q[1]];return u&&(u.type==="wasser"||(u.type==="strasse"&&u.kind==="brücke")||(u.type==="gleis"&&u.bridge));};
-      const far=s0=>{const seen={[s0.join()]:1},Q=[s0];let last=s0;while(Q.length){const q=Q.shift();last=q;for(const d of Object.values(DIR)){const n=[q[0]+d[0],q[1]+d[1]];if(W2(n)&&!seen[n.join()]){seen[n.join()]=1;Q.push(n);}}}return last;};
-      const A=far([x,y]),B2=far(A);if(A.join()===B2.join()){say("Der Fluss ist zu kurz für ein Schiff.","bad");return;}M.dyn.push({art,a:A,b:B2,t0:M.start+1,p:5});}
-    commit(true);});
-  box.querySelectorAll("[data-dx]").forEach(b=>b.onclick=()=>{M.dyn.splice(+b.dataset.dx,1);commit(true);});
-  box.querySelectorAll("[data-dt]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.dt].t0=+b.value;commit(true);});
-  box.querySelectorAll("[data-de]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.de].every=Math.max(5,+b.value||12);commit(true);});
-  box.querySelectorAll("[data-dp]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.dp].p=Math.max(1,+b.value||5);commit(true);});
-  box.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const ty=b.dataset.ty;if(ty==="leer")delete M.tiles[k];
-    else if(ty==="gleis"){M.tiles[k]={x,y,type:"gleis",arms:["N","S"],station:null};fixRail(x,y);}
-    else if(ty==="strasse")M.tiles[k]={x,y,type:"strasse",kind:"dorfstrasse",arms:["W","E"],stops:[],prio:[],regel:"rechts",bay:null,to:null};
-    else M.tiles[k]={x,y,type:ty,axis:"NS"};
-    if(ty!=="strasse"){M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
-    commit(true);});
-  bind("iRand","click",()=>{randomTile(x,y);commit(true);});
-  if(!t)return;
-  bind("iKind","change",e=>{t.kind=e.target.value;if(t.to===t.kind)t.to=null;commit(true);});
-  box.querySelectorAll("[data-form]").forEach(b=>b.onclick=()=>{const base=FORMS.find(f=>f[0]===b.dataset.form)[2];t.arms=base.slice();t.stops=[];t.prio=[];t.bay=null;t.to=null;t.rail=null;commit(true);});
-  bind("iRot","click",()=>{t.arms=rotArms(t.arms,1);if(t.rail)t.rail=t.rail==="NS"?"EW":"NS";t.stops=rotArms(t.stops,1);t.prio=rotArms(t.prio,1);if(t.bay)t.bay=ROT[t.bay];commit(true);});
-  box.querySelectorAll("[data-stop]").forEach(b=>b.onclick=()=>{const d=b.dataset.stop;t.stops=t.stops.includes(d)?t.stops.filter(q=>q!==d):t.stops.concat(d);commit(true);});
-  box.querySelectorAll("[data-prio]").forEach(b=>b.onclick=()=>{const d=b.dataset.prio;t.prio=t.prio.includes(d)?t.prio.filter(q=>q!==d):t.prio.concat(d);commit(true);});
-  box.querySelectorAll("[data-regel]").forEach(b=>b.onclick=()=>{t.regel=b.dataset.regel;commit(true);});
-  box.querySelectorAll("[data-bay]").forEach(b=>b.onclick=()=>{t.bay=b.dataset.bay||null;if(t.bay){t.insel=false;t.eng=null;}commit(true);});
-  box.querySelectorAll("[data-axis]").forEach(b=>b.onclick=()=>{t.axis=b.dataset.axis;commit(true);});
-  box.querySelectorAll("[data-zuf]").forEach(b=>b.onclick=()=>{const d=b.dataset.zuf,z=new Set((t.zuf||"").split("").filter(Boolean));z.has(d)?z.delete(d):z.add(d);t.zuf="NESW".split("").filter(q=>z.has(q)).join("")||null;commit(true);});
-  box.querySelectorAll("[data-gbr]").forEach(b=>b.onclick=()=>{t.bridge=!!b.dataset.gbr;commit(true);});
-  box.querySelectorAll("[data-rail]").forEach(b=>b.onclick=()=>{t.rail=b.dataset.rail?(t.arms.includes("N")?"EW":"NS"):null;commit(true);});
-  box.querySelectorAll("[data-gform]").forEach(b=>b.onclick=()=>{t.arms=b.dataset.gform==="g"?["N","S"]:["E","S"];commit(true);});
-  bind("iGRot","click",()=>{t.arms=rotArms(t.arms,1);commit(true);});
-  bind("iStation","change",e=>{t.station=e.target.value.trim()||null;commit(true);});
-  box.querySelectorAll("[data-obst]").forEach(b=>b.onclick=()=>{const o=b.dataset.obst;t.insel=o==="insel";t.eng=o&&o!=="insel"?o:null;if(o)t.bay=null;commit(true);});
-  box.querySelectorAll("[data-tun]").forEach(b=>b.onclick=()=>{t.tunnel=!!b.dataset.tun;commit(true);});
-  box.querySelectorAll("[data-bus]").forEach(b=>b.onclick=()=>{t.bus=b.dataset.bus||null;t.velo=!!(t.bus&&b.dataset.velo);commit(true);});
-  box.querySelectorAll("[data-blx]").forEach(b=>b.onclick=()=>{M.blocks.splice(+b.dataset.blx,1);commit(true);});
-  bind("iAddBl","click",()=>{if(!M.blocks)M.blocks=[];const a=+$("iBlA").value,b2=+$("iBlB").value;const nd=$("iBlN").value||null;M.blocks.push({x,y,from:Math.min(a,b2),to:nd?null:Math.max(a,b2)+(a===b2?1:0),side:$("iBlS").value||null,art:$("iBlK").value,need:nd});if(nd&&!M.vehicles.some(v=>v.key===nd))M.vehicles.push({key:nd,line:"",person:"Blaulicht",from:M.places[0]?M.places[0].name:"",to:M.places[1]?M.places[1].name:"",via:[],deadline:null,intent:"Räumt die Sperrung."});commit(true);});
-  bind("iTo","change",e=>{t.to=e.target.value||null;commit(true);});
-  bind("iQuer","change",e=>{t.quer=e.target.value||null;commit(true);});
-  bind("iAddPlace","click",()=>{let n=$("iPlace").value;let k2=2;while(allNames().includes(n))n=$("iPlace").value+" "+(k2++);M.places.push({name:n,x,y,side:$("iSide").value});commit(true);});
-  bind("iAddHalt","click",()=>{let n=$("iHaltName").value.trim()||"Halt";let k2=2;const base=n;while(allNames().includes(n))n=base+" "+(k2++);const line=$("iHaltLine").value.trim()||"13";
-    M.halts.push({name:n,line,x,y});if(!M.lines[line])M.lines[line]=[];M.lines[line].push(n);commit(true);});}
-function drawLists(){
-  // Orte und Haltestellen
-  const pl=$("bPlaces");pl.innerHTML="";
-  M.places.forEach((p,i)=>{const r=h("div",{class:"row"});r.innerHTML=`<span class="tag">Ort</span><input id="pN${i}" value="${esc(p.name)}" size="12" aria-label="Name"><span class="meta">${E.kachelName(p.x,p.y)} · ${SIDE_DE[p.side]}</span><button type="button" id="pX${i}" aria-label="entfernen">✕</button>`;pl.appendChild(r);
-    bind("pN"+i,"change",e=>{const old=p.name,nw=e.target.value.trim()||old;p.name=nw;M.vehicles.forEach(v=>{if(v.from===old)v.from=nw;if(v.to===old)v.to=nw;});Object.values(M.lines).forEach(l=>l.forEach((n,j)=>{if(n===old)l[j]=nw;}));commit(true);});
-    bind("pX"+i,"click",()=>{M.places.splice(i,1);commit(true);});});
-  M.halts.forEach((p,i)=>{const r=h("div",{class:"row"});r.innerHTML=`<span class="tag yel">Halt ${esc(p.line)}</span><input id="hN${i}" value="${esc(p.name)}" size="12" aria-label="Name"><span class="meta">${E.kachelName(p.x,p.y)}</span><button type="button" id="hX${i}" aria-label="entfernen">✕</button>`;pl.appendChild(r);
-    bind("hN"+i,"change",e=>{const old=p.name,nw=e.target.value.trim()||old;p.name=nw;Object.values(M.lines).forEach(l=>l.forEach((n,j)=>{if(n===old)l[j]=nw;}));commit(true);});
-    bind("hX"+i,"click",()=>{M.halts.splice(i,1);Object.values(M.lines).forEach(l=>{for(let j=l.length-1;j>=0;j--)if(l[j]===p.name)l.splice(j,1);});commit(true);});});
-  // Linien
-  const ll=$("bLines");ll.innerHTML="";
-  Object.entries(M.lines).forEach(([ln,stops])=>{const loop=stops.length>2&&stops[0]===stops[stops.length-1],core=loop?stops.slice(0,-1):stops;
-    const r=h("div",{class:"vcard box"});r.innerHTML=`<div class="vtop"><b class="hand">Linie ${esc(ln)}</b><label class="rk"><input type="checkbox" id="lR${ln}" ${loop?"checked":""}> Rundkurs</label><button type="button" id="lX${ln}" aria-label="Linie entfernen">✕</button></div>
-      <ol class="stops">${core.map((n,j)=>`<li><span>${esc(n)}</span><span class="ctl"><button type="button" data-up="${j}" ${j?"":"disabled"} aria-label="früher">↑</button><button type="button" data-dn="${j}" ${j<core.length-1?"":"disabled"} aria-label="später">↓</button><button type="button" data-rm="${j}" aria-label="entfernen">✕</button></span></li>`).join("")}</ol>
-      <div class="frow"><select id="lA${ln}" aria-label="Halt hinzufügen">${nameOpts("")}</select><button type="button" id="lAB${ln}">+ Halt</button></div>`;ll.appendChild(r);
-    const save=a=>{M.lines[ln]=$("lR"+ln).checked&&a.length>1?a.concat(a[0]):a;commit(true);};
-    bind("lR"+ln,"change",()=>save(core));bind("lX"+ln,"click",()=>{delete M.lines[ln];commit(true);});
-    bind("lAB"+ln,"click",()=>save(core.concat($("lA"+ln).value)));
-    r.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{const j=+b.dataset.up,a=core.slice();[a[j-1],a[j]]=[a[j],a[j-1]];save(a);});
-    r.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{const j=+b.dataset.dn,a=core.slice();[a[j+1],a[j]]=[a[j],a[j+1]];save(a);});
-    r.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const a=core.slice();a.splice(+b.dataset.rm,1);save(a);});});
-  // Züge
-  const tl=$("bTrains");if(tl){tl.innerHTML="";const ends=railEnds();
-    (M.trains||[]).forEach((z,i)=>{const r=h("div",{class:"vcard box"}),opt=sel_=>ends.map(e=>`<option value="${e}"${e===sel_.join(",")?" selected":""}>Kachel ${E.kachelName(+e.split(",")[0],+e.split(",")[1])}</option>`).join("");
-      r.innerHTML=`<div class="vtop"><b class="hand">Zug</b><input id="zN${i}" value="${esc(z.name)}" size="8" aria-label="Name"><button type="button" id="zX${i}" aria-label="Zug entfernen">✕</button></div>
-        <div class="frow"><label for="zD${i}">${M.tiles[z.a[0]+","+z.a[1]]&&railStationOnTrack(z)?"fährt im Bahnhof ab":"kommt"} um</label><select id="zD${i}">${timeOpts(z.dep)}</select></div>
-        <div class="frow"><label for="zA${i}">kommt von</label><select id="zA${i}">${opt(z.a)}</select></div><div class="frow"><label for="zB${i}">fährt nach</label><select id="zB${i}">${opt(z.b)}</select></div>`;tl.appendChild(r);
-      bind("zN"+i,"change",e=>{z.name=(e.target.value.trim()||"Zug").replace(/\|/g,"/");commit(true);});
-      bind("zX"+i,"click",()=>{M.trains.splice(i,1);commit(true);});
-      bind("zD"+i,"change",e=>{z.dep=+e.target.value;commit(false,true);});
-      bind("zA"+i,"change",e=>{z.a=e.target.value.split(",").map(Number);commit(true);});
-      bind("zB"+i,"change",e=>{z.b=e.target.value.split(",").map(Number);commit(true);});});
-    if(!ends.length)tl.innerHTML=`<p class="hintline">Für einen Zug braucht es ein Gleis, das am Kartenrand beginnt und endet.</p>`;}
-  // Fahrzeuge
-  const vl=$("bVehs");vl.innerHTML="";
-  M.vehicles.forEach((v,i)=>{const isLine=/bus|tram/.test(v.key),r=h("div",{class:"vcard box"});r.style.setProperty("--pc",`var(${pvar(i)})`);
-    r.innerHTML=`<div class="vtop"><span class="vmini" id="vm${i}"></span><select id="vT${i}" aria-label="Fahrzeugart">${Object.entries(VT).filter(([,tt])=>!tt.rail).map(([kk,tt])=>`<option value="${kk}"${kk===v.key?" selected":""}>${kk==="kies"?"Kiesfahrzeug":tt.n}</option>`).join("")}</select><button type="button" id="vX${i}" aria-label="Fahrzeug entfernen">✕</button></div>
-      <div class="frow"><label for="vP${i}">Person</label><input id="vP${i}" value="${esc(v.person)}"></div>
-      ${isLine?`<div class="frow"><label for="vL${i}">Linie</label><select id="vL${i}"><option value="">ohne Linie</option>${Object.keys(M.lines).map(l=>`<option${l===v.line?" selected":""}>${esc(l)}</option>`).join("")}</select></div>`:""}
-      ${isLine&&v.line?`<p class="meta">Fährt die Linie ${esc(v.line)} ab.</p>`:`<div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${nameOpts(v.from)}</select></div>
-        ${(v.via||[]).map((w,k)=>`<div class="frow"><label for="vV${i}_${k}">über</label><select id="vV${i}_${k}">${nameOpts(w)}</select><button type="button" class="small" id="vVx${i}_${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
-        <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${nameOpts(v.to)}</select><button type="button" class="small" id="vVp${i}" title="Noch einen Ort dazwischen besuchen">+ Halt</button></div>`}
-      <div class="frow"><label for="vD${i}">bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
-      <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent||"")}" placeholder="Warum muss diese Person dorthin?"></div>
-`;
-    vl.appendChild(r);$("vm"+i).appendChild(miniVehicle(v.key,i,110));
-    bind("vT"+i,"change",e=>{v.key=e.target.value;if(!/bus|tram/.test(v.key))v.line="";commit(true);});
-    bind("vX"+i,"click",()=>{M.vehicles.splice(i,1);commit(true);});
-    bind("vP"+i,"input",e=>{v.person=e.target.value||"Person";commit();});
-    bind("vL"+i,"change",e=>{v.line=e.target.value;commit(true);});
-    bind("vF"+i,"change",e=>{v.from=e.target.value;commit(false,true);});bind("vZ"+i,"change",e=>{v.to=e.target.value;commit(false,true);});
-    (v.via||[]).forEach((w,k)=>{bind(`vV${i}_${k}`,"change",e=>{v.via[k]=e.target.value;commit(false,true);});bind(`vVx${i}_${k}`,"click",()=>{v.via.splice(k,1);commit(true);});});
-    bind("vVp"+i,"click",()=>{const nm=allNames().find(n=>n!==v.from&&n!==v.to&&!(v.via||[]).includes(n));if(!nm){say("Es gibt keinen weiteren Ort. Setze zuerst einen Ort auf die Karte.","bad");return;}v.via=(v.via||[]).concat([nm]);commit(true);});
-    bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
-    bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});
-});
-  const tl2=$("bTimes");if(tl2)tl2.innerHTML="";
-  const vp=$("bVehPal");vp.innerHTML="";
-  Object.entries(VT).filter(([,tt])=>!tt.rail).forEach(([kk,tt])=>{const b=h("button",{class:"tile veh",type:"button"});b.appendChild(miniVehicle(kk,M.vehicles.length,100));const lb=h("b");lb.textContent=kk==="kies"?"Kiesfahrzeug":tt.n;b.appendChild(lb);
-    b.onclick=()=>{const names=allNames(),n=M.vehicles.length,isLine=/bus|tram/.test(kk),line=isLine?(Object.keys(M.lines)[0]||""):"";
-      M.vehicles.push({key:kk,line,person:"Person "+String.fromCharCode(65+n),from:names[0]||"",to:names[1]||names[0]||"",deadline:M.start+15,intent:""});commit(true);};vp.appendChild(b);});}
-function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j],xi=a.x!=null?a.x:a[0],yi=a.y!=null?a.y:a[1],xj=q.x!=null?q.x:q[0],yj=q.y!=null?q.y:q[1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}return c;}
-/* Fahrzeug auf der Karte antippen: kurz ändern, wie bei der Strasse */
-function vehPop(i,e){const v=M.vehicles[i];if(!v)return;
-  BPOP(e,`<div class="frow"><label>Fahrzeug</label><select id="pT">${Object.entries(VT).filter(([,tt])=>!tt.rail).map(([kk,tt])=>`<option value="${kk}"${kk===v.key?" selected":""}>${tt.n}</option>`).join("")}</select></div>
-    <div class="frow"><label>Person</label><input id="pP" value="${esc(v.person)}"></div>
-    ${v.line?`<p class="meta">Fährt die Linie ${esc(v.line)}.</p>`:`<div class="frow"><label>von</label><select id="pF">${nameOpts(v.from)}</select></div><div class="frow"><label>nach</label><select id="pZ">${nameOpts(v.to)}</select></div>`}
-    <div class="frow"><label>bis</label><select id="pD">${timeOpts(v.deadline,true)}</select></div>
-    <div class="opts"><button type="button" id="pOk">Fertig</button><button type="button" id="pX">Löschen</button></div>`,d=>{
-    const q=id=>d.querySelector("#"+id);q("pOk").onclick=()=>{v.key=q("pT").value;v.person=q("pP").value.trim()||v.person;if(q("pF")){v.from=q("pF").value;v.to=q("pZ").value;}v.deadline=q("pD").value===""?null:+q("pD").value;BPOPX();commit(true);};
-    q("pX").onclick=()=>{M.vehicles.splice(i,1);BPOPX();commit(true);};});}
-function buildBuilder(){const own=isCustom(lvl);$("edbox").hidden=!own;$("edlocked").hidden=own;if(!own||!M)return;
-  $("bName").value=M.name;$("bStart").innerHTML=timeOpts(M.start);$("bStory").value=M.story||"";$("bOutro").value=M.outro||"";
-  $("bCols").textContent=M.cols;$("bRows").textContent=M.rows;
-  if(sel&&(sel[0]>=M.cols||sel[1]>=M.rows))sel=null;
-  drawSteps();drawBrushes();drawGrid();drawInspector();drawLists();updUndo();}
-$("bName").addEventListener("input",e=>{M.name=e.target.value||"Welt";commit();});
-$("bStart").addEventListener("change",e=>{M.start=+e.target.value;commit(false,true);});
-$("bStory").addEventListener("input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});
-$("bOutro").addEventListener("input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});
-
-[["bColsM","cols",-1],["bColsP","cols",1],["bRowsM","rows",-1],["bRowsP","rows",1]].forEach(([id,k,d])=>$(id).onclick=()=>{M[k]=Math.max(1,Math.min(k==="cols"?20:14,M[k]+d));commit(true);});
-$("randWorld").onclick=()=>randomWorldInto();
-if($("addTrain"))$("addTrain").onclick=()=>{const ends=railEnds();if(ends.length<2){say("Zuerst ein Gleis von Rand zu Rand bauen.","bad");return;}
-  if(!M.trains)M.trains=[];M.trains.push({name:"S"+(M.trains.length+1),dep:M.start+6,a:ends[0].split(",").map(Number),b:ends[ends.length-1].split(",").map(Number)});commit(true);};
-$("addLine").onclick=()=>{let n=1;while(M.lines[String(n)])n++;M.lines[String(n)]=[];commit(true);};
-$("undoB").onclick=()=>{flush();if(!undoS.length)return;redoS.push(getText(lvl));restore(undoS.pop());say("Rückgängig gemacht.");};
-$("redoB").onclick=()=>{flush();if(!redoS.length)return;undoS.push(getText(lvl));restore(redoS.pop());say("Wiederhergestellt.");};
-/* Wird von loadLevel aufgerufen */
-function syncBuilder(P,keep){if(keep)return;if(lvl!==bLvl){undoS=[];redoS=[];sel=null;bLvl=lvl;}M=fromParsed(P);lastText=getText(lvl);buildBuilder();}
-/* Gleise: Randkacheln, Bahnhof auf der Strecke, Arme nachführen */
-const mRailArms=t=>!t?null:t.type==="gleis"?t.arms:t.type==="strasse"&&t.rail?t.rail.split(""):null;
-function railEnds(){return Object.values(M.tiles).filter(t=>{const a=mRailArms(t);if(!a||t.x>=M.cols||t.y>=M.rows)return false;
-  return a.some(d=>{const nx=t.x+DIR[d][0],ny=t.y+DIR[d][1];return nx<0||ny<0||nx>=M.cols||ny>=M.rows;});}).sort((a,b)=>a.y-b.y||a.x-b.x).map(t=>t.x+","+t.y);}
-function railStationOnTrack(z){return Object.values(M.tiles).some(t=>t.type==="gleis"&&t.station);}
-function fixRail(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="gleis")return;
-  const nb=["N","E","S","W"].filter(d=>{const n=M.tiles[(x+DIR[d][0])+","+(y+DIR[d][1])];if(!n)return false;if(n.type==="gleis")return true;const a=mRailArms(n);return a&&a.includes(OPP[d]);});
-  let arms;if(nb.length===0)arms=t.arms&&t.arms.length===2?t.arms:["N","S"];else if(nb.length===1)arms=[nb[0],OPP[nb[0]]];
-  else{const st=nb.find(d=>nb.includes(OPP[d]));arms=st?[st,OPP[st]]:nb.slice(0,2);}
-  t.arms=arms;}
-
-/* ---------- Pinsel und Zufall ---------- */
-let brush="select",brushKind="dorfstrasse",painting=false,paintedAny=false;
-const inside=(x,y)=>x>=0&&y>=0&&x<M.cols&&y<M.rows;
-const isRoad=(x,y)=>{const t=M.tiles[x+","+y];return!!t&&t.type==="strasse";};
-function fixTile(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return;
-  let arms=["N","E","S","W"].filter(d=>isRoad(x+DIR[d][0],y+DIR[d][1])||(!inside(x+DIR[d][0],y+DIR[d][1])&&(t.arms||[]).includes(d)));
-  if(arms.length===0)arms=t.arms&&t.arms.length?t.arms:["W","E"];
-  else if(arms.length===1)arms=[arms[0],OPP[arms[0]]];
-  t.arms=arms;t.stops=(t.stops||[]).filter(d=>arms.includes(d));t.prio=(t.prio||[]).filter(d=>arms.includes(d));
-  const straight=arms.length===2&&OPP[arms[0]]===arms[1];if(!straight){t.bay=null;t.to=null;t.rail=null;t.insel=false;t.eng=null;t.tunnel=false;}else if(t.rail&&arms.join("").replace(/[^NS]/g,"").length===(t.rail==="NS"?2:0))t.rail=null;if(arms.length<3)t.regel="rechts";}
-function paintCell(x,y){const k=x+","+y,old=M.tiles[k];
-  if(brush==="gleis"){
-    if(old&&old.type==="strasse"){const st=old.arms.length===2&&OPP[old.arms[0]]===old.arms[1];if(st)old.rail=old.arms.includes("N")?"EW":"NS";}
-    else M.tiles[k]={x,y,type:"gleis",arms:old&&old.type==="gleis"?old.arms:["N","S"],station:old&&old.station||null};
-    fixRail(x,y);["N","E","S","W"].forEach(d=>fixRail(x+DIR[d][0],y+DIR[d][1]));paintedAny=true;return;}
-  if(brush==="kind"){if(old&&old.type==="strasse"&&old.kind!==brushKind){old.kind=brushKind;if(old.to===old.kind)old.to=null;paintedAny=true;}return;}
-  if(brush==="road"&&old&&old.type==="strasse")return; // Stufe 1: Strasse bleibt, wie sie ist
-  if(brush==="erase"){delete M.tiles[k];M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
-  else if(brush==="road"){if(!old||old.type!=="strasse"||old.kind!==brushKind){const g=old&&old.type==="gleis"&&OPP[old.arms[0]]===old.arms[1]?(old.arms.includes("N")?"NS":"EW"):null;
-    M.tiles[k]={x,y,type:"strasse",kind:brushKind,arms:old&&old.type==="strasse"&&old.arms?old.arms:g?(g==="NS"?["W","E"]:["N","S"]):[],stops:[],prio:[],regel:"rechts",bay:null,to:null,rail:g||(old&&old.rail)||null};}}
-  else M.tiles[k]={x,y,type:brush,axis:(old&&old.axis)||"NS"};
-  if(brush!=="road"&&old&&old.type==="strasse"){M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
-  fixTile(x,y);["N","E","S","W"].forEach(d=>fixTile(x+DIR[d][0],y+DIR[d][1]));paintedAny=true;}
-document.addEventListener("pointerup",()=>{if(painting){painting=false;if(paintedAny){paintedAny=false;commit(true);}}});
-function cellDown(x,y,e){if(brush==="select"){sel=[x,y];drawGrid();drawInspector();return;}e.preventDefault();painting=true;paintCell(x,y);drawGrid();}
-function cellEnter(x,y){if(painting&&brush!=="select"){paintCell(x,y);drawGrid();}}
-function drawBrushes(){const box=$("bBrush");if(!box)return;
-  const B=[["select","Auswählen"],["road","Strasse malen"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"],["erase","Radieren"]];
-  box.innerHTML=`<span class="seg">${B.map(([k,l])=>`<button type="button" data-brush="${k}" aria-pressed="${brush===k}">${l}</button>`).join("")}</span>
-    <select id="brushKind" aria-label="Strassenart zum Malen"${brush==="road"?"":" hidden"}>${Object.entries(STREETS).filter(([k])=>!STREETS[k].bridge).map(([k,s])=>`<option value="${k}"${k===brushKind?" selected":""}>${s.n}</option>`).join("")}</select>
-    <span class="hintline">${brush==="select"?"Kachel antippen und unten genau einstellen.":brush==="road"?"Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.":brush==="gleis"?"Gleis über die Kacheln ziehen. Über eine gerade Strasse entsteht ein Bahnübergang.":"Über die Kacheln streichen."}</span>`;
-  box.querySelectorAll("[data-brush]").forEach(b=>b.onclick=()=>{brush=b.dataset.brush;drawBrushes();});
-  const k=$("brushKind");if(k)k.onchange=e=>{brushKind=e.target.value;};}
-
-/* Zufall */
-const rnd=a=>a[Math.floor(Math.random()*a.length)],chance=p=>Math.random()<p;
-const NAMES=["Mira","Jonas","Lea","Nico","Sara","Tim","Ayla","Luca","Noah","Elin","Mats","Nora","Frau Keller","Herr Brunner"];
-const WHY={bahnhof:["Muss den Zug erwischen.","Holt Besuch vom Bahnhof ab."],laden:["Will frisches Brot holen.","Kauft Milch fürs Frühstück."],schule:["Will vor dem Läuten da sein.","Hat heute Turnen in der ersten Stunde."],
-  spital:["Besucht jemanden im Spital.","Beginnt gleich den Dienst."],post:["Bringt ein Paket zur Post.","Holt einen Brief ab."],sport:["Hat gleich Training.","Bringt die Bälle zum Match."],
-  bau:["Bringt Werkzeug zur Baustelle.","Die Bauleute warten auf Material."],grosi:["Bringt Grosi Zeitung und Eier.","Hilft Grosi im Garten."],kies:["Holt Kies für die Baustelle."],haus:["Will nach Hause.","Holt das vergessene Znüni."]};
-function randomTile(x,y){const k=x+","+y,nb=["N","E","S","W"].filter(d=>isRoad(x+DIR[d][0],y+DIR[d][1]));
-  if(nb.length&&chance(.75)){M.tiles[k]={x,y,type:"strasse",kind:(M.tiles[x+DIR[nb[0]][0]+","+(y+DIR[nb[0]][1])]||{}).kind||"dorfstrasse",arms:[],stops:[],prio:[],regel:"rechts",bay:null,to:null};
-    fixTile(x,y);nb.forEach(d=>fixTile(x+DIR[d][0],y+DIR[d][1]));const t=M.tiles[k];
-    if(t.arms.length>=3){const r=Math.random();if(r<.3)t.stops=[rnd(t.arms)];else if(r<.45)t.regel="frei";}
-    else if(t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&chance(.3)&&t.kind==="gasse")t.bay=t.arms.includes("N")?rnd(["W","E"]):rnd(["N","S"]);}
-  else{const ty=rnd(["park","wald","wasser","wiese",null]);if(!ty)delete M.tiles[k];else M.tiles[k]={x,y,type:ty,axis:rnd(["NS","EW"])};
-    ["N","E","S","W"].forEach(d=>fixTile(x+DIR[d][0],y+DIR[d][1]));}}
-const STATIONS=["Seebach","Mühlental","Oberried","Dorf","Lindenhof","Bachtel"],HALTS=["Post","Dorfplatz","Kirche","Brunnen","Linde","Rössli"];
-/* Alle fahren immer so schnell wie möglich: klappt das ohne Absprache? */
-function naiveOk(P){let st=newStates(P);for(let r=0;r<40;r++){const sp=P.vehicles.map((v,i)=>{const l=allowed(P,v,st[i],true).list;return l[l.length-1];});
-    const res=simulate(P,st,sp,3,r);if(res.fail)return false;st=applyMove(P,st,sp,res.s1);
-    if(P.vehicles.some((v,i)=>!st[i].arrived&&v.deadline!=null&&P.start+r+1>=v.deadline))return false;if(st.every(s=>s.arrived))return true;}return false;}
-function soloRounds(M2,i){const keep=M2.vehicles;M2.vehicles=[keep[i]];const P=parseWorld(toTextW(M2));M2.vehicles=keep;return P.errors.length?null:solve(P,25,2e4);}
-function genWorld(cols,rows,start,opts){opts=opts||{};let best=null;const T0=performance.now();
-  for(let attempt=0;attempt<80;attempt++){const el_=performance.now()-T0;if(el_>9000||(best&&el_>3500))return best;
-    const W2={name:"Zufallswelt",start:start||450,story:"",outro:"",hint:"",cols,rows,tiles:{},places:[],halts:[],lines:{},vehicles:[],trains:[],blocks:[],wall:null};const oldM=M;M=W2;
-    const kr=Math.random(),kind=kr<.55?"dorfstrasse":kr<.88?"quartierstrasse":"kiesweg";
-    const rowsSel=[],colsSel=[];const nr=rows>=4&&chance(.5)?2:1,nc=cols>=5&&chance(.5)?2:1;
-    for(let g=0;g<30&&rowsSel.length<nr;g++){const r=Math.floor(Math.random()*rows);if(!rowsSel.some(q=>Math.abs(q-r)<2))rowsSel.push(r);}
-    for(let g=0;g<30&&colsSel.length<nc;g++){const c=Math.floor(Math.random()*cols);if(!colsSel.some(q=>Math.abs(q-c)<2))colsSel.push(c);}
-    const road=(x,y)=>{M.tiles[x+","+y]={x,y,type:"strasse",kind,arms:[],stops:[],prio:[],regel:"rechts",bay:null,to:null,rail:null};};
-    rowsSel.forEach(r=>{const cut=Math.random();const a=cut<.2&&Math.min(...colsSel)>0?Math.min(...colsSel):0,b=cut>.8&&Math.max(...colsSel)<cols-1?Math.max(...colsSel):cols-1;for(let x=a;x<=b;x++)road(x,r);});
-    colsSel.forEach(c=>{const cut=Math.random();const a=cut<.25&&Math.min(...rowsSel)>0?Math.min(...rowsSel):0,b=cut>.75&&Math.max(...rowsSel)<rows-1?Math.max(...rowsSel):rows-1;for(let y=a;y<=b;y++)road(c,y);});
-    Object.values(M.tiles).forEach(t=>fixTile(t.x,t.y));
-    Object.values(M.tiles).forEach(t=>{if(t.arms.length>=3){const r=Math.random();
-      if(r<.3)t.stops=t.arms.filter(d=>d==="N"||d==="S");else if(r<.45)t.prio=t.arms.filter(d=>d==="W"||d==="E");else if(r<.6)t.regel="frei";}});
-    // Bahnlinie quer durchs Dorf
-    let railC=-1,train=null,bahnhof=null;
-    if(rows>=3&&cols>=4&&(opts.rail===true||(opts.rail!==false&&chance(.45)))){
-      const cs=[];for(let c=1;c<cols-1;c++){if(colsSel.includes(c))continue;let ok=true;for(let y=0;y<rows;y++){const t=M.tiles[c+","+y];if(t&&!(t.arms.length===2&&t.arms.includes("W")&&t.arms.includes("E")))ok=false;}if(ok&&rowsSel.some(r=>M.tiles[c+","+r]))cs.push(c);}
-      if(cs.length){railC=rnd(cs);for(let y=0;y<rows;y++){const t=M.tiles[railC+","+y];if(t)t.rail="NS";else M.tiles[railC+","+y]={x:railC,y,type:"gleis",arms:["N","S"],station:null};}
-        const stc=[];rowsSel.forEach(r=>[-1,1].forEach(dy=>{const y=r+dy,g=M.tiles[railC+","+y];if(!g||g.type!=="gleis")return;
-          [-1,1].forEach(dx=>{const rt=M.tiles[(railC+dx)+","+r],bt=M.tiles[(railC+dx)+","+y];if(rt&&rt.type==="strasse"&&rt.arms.length===2&&rt.arms.includes("W")&&rt.arms.includes("E")&&(!bt||bt.type!=="strasse"&&bt.type!=="gleis"))stc.push({y,r,dx});});}));
-        const name=rnd(STATIONS);
-        if(stc.length){const q=rnd(stc);M.tiles[railC+","+q.y].station=name;delete M.tiles[(railC+q.dx)+","+q.y];bahnhof={name:"Bahnhof",x:railC+q.dx,y:q.r,side:q.y<q.r?"N":"S"};M.places.push(bahnhof);}
-        const down=chance(.5);train={name:rnd(["S3","S5","S12","RE","S7"]),dep:M.start+4+Math.floor(Math.random()*5),a:[railC,down?0:rows-1],b:[railC,down?rows-1:0]};M.trains.push(train);}}
-    // Engstelle mit Gasse, Ausweichstelle oder Brücke
-    const runs=[];rowsSel.forEach(r=>{for(let x=1;x<cols-1;x++){if(Math.abs(x-railC)<=1)continue;const ok=[x-1,x,x+1].every(q=>{const t=M.tiles[q+","+r];return t&&t.type==="strasse"&&!t.rail&&t.arms.length===2&&t.arms.includes("W")&&t.arms.includes("E");});if(ok)runs.push([x,r]);}});
-    if(runs.length&&chance(train?.5:.85)){const [x,r]=rnd(runs),colFree=[...Array(rows).keys()].every(y=>y===r||!M.tiles[x+","+y]);
-      M.tiles[(x-1)+","+r].to="gasse";const mid=M.tiles[x+","+r];mid.kind="gasse";const right=M.tiles[(x+1)+","+r];right.kind="gasse";right.to=kind;
-      if(colFree&&chance(.55)){mid.kind="brücke";for(let y=0;y<rows;y++)if(y!==r)M.tiles[x+","+y]={x,y,type:"wasser",axis:"NS"};}
-      else if(chance(.7))mid.bay=rnd(["N","S"]);}
-    const stt=Object.values(M.tiles).filter(t=>t.type==="strasse"&&!t.rail&&!t.to&&!t.bay&&t.kind!=="gasse"&&t.kind!=="kiesweg"&&!STREETS[t.kind].bridge&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]);
-    if(stt.length&&chance(.4)){const t=rnd(stt);if(chance(.5))t.insel=true;else t.eng=t.arms.includes("N")?rnd(["W","E"]):rnd(["N","S"]);}
-    for(let x=0;x<cols;x++)for(let y=0;y<rows;y++)if(!M.tiles[x+","+y]&&!(bahnhof&&x===railC+(bahnhof.x-railC)&&y===bahnhof.y+(bahnhof.side==="N"?-1:1))){const q=Math.random();if(q<.2)M.tiles[x+","+y]={x,y,type:"park"};else if(q<.32)M.tiles[x+","+y]={x,y,type:"wald"};}
-    // Orte an geraden Strassen mit freier Nachbarkachel
-    const cand=[];Object.values(M.tiles).forEach(t=>{if(t.type!=="strasse"||t.rail||t.arms.length!==2||OPP[t.arms[0]]!==t.arms[1]||STREETS[t.kind].bridge)return;if(bahnhof&&t.x===bahnhof.x&&t.y===bahnhof.y)return;
-      const sides=t.arms.includes("N")?["W","E"]:["N","S"];sides.forEach(sd=>{const nx=t.x+DIR[sd][0],ny=t.y+DIR[sd][1],n=M.tiles[nx+","+ny];if(inside(nx,ny)&&(!n||n.type!=="strasse"&&n.type!=="gleis")&&!(t.bay===sd))cand.push([t.x,t.y,sd]);});});
-    if(cand.length<4){M=oldM;continue;}
-    const names=PLACE_CHOICES.filter(n=>!(bahnhof&&n==="Bahnhof")).sort(()=>Math.random()-.5).slice(0,Math.min(bahnhof?5:6,cand.length));const used=new Set();
-    names.forEach(n=>{const c=cand.filter(q=>!used.has(q[0]+","+q[1])).sort(()=>Math.random()-.5)[0];if(!c)return;used.add(c[0]+","+c[1]);
-      const nk=(c[0]+DIR[c[2]][0])+","+(c[1]+DIR[c[2]][1]);if(M.tiles[nk]&&M.tiles[nk].type!=="wasser")delete M.tiles[nk];
-      M.places.push({name:n,x:c[0],y:c[1],side:c[2]});});
-    // Buslinie
-    let bus=false;const bc=Object.values(M.tiles).filter(t=>t.type==="strasse"&&!t.rail&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&!STREETS[t.kind].bridge&&t.kind!=="gasse"&&!(bahnhof&&t.x===bahnhof.x&&t.y===bahnhof.y));
-    if(bc.length>=2&&(opts.bus===true||(opts.bus!==false&&chance(.3)))){const A=rnd(bc),Bs=bc.filter(t=>Math.abs(t.x-A.x)+Math.abs(t.y-A.y)>=3);
-      if(Bs.length){const B=rnd(Bs),hn=HALTS.slice().sort(()=>Math.random()-.5);M.halts.push({name:hn[0],line:"7",x:A.x,y:A.y},{name:hn[1],line:"7",x:B.x,y:B.y});M.lines["7"]=[hn[0],hn[1]];bus=true;}}
-    // Personen
-    const people=NAMES.slice().sort(()=>Math.random()-.5),pl=M.places.filter(p=>p!==bahnhof).sort(()=>Math.random()-.5);let pi=0;
-    if(bahnhof&&pl.length){const from=pl.pop();M.vehicles.push({key:"auto",line:"",person:people[pi++],from:from.name,to:"Bahnhof",deadline:null,intent:`Will den Zug ${train.name} um ${fmtTime(train.dep)} erwischen.`,train:true});}
-    if(bus)M.vehicles.push({key:"bus",line:"7",person:people[pi++],from:"",to:"",deadline:null,intent:"Fährt die Linie 7. An beiden Haltestellen warten Leute."});
-    const nWant=Math.max(chance(.35)?3:2,M.vehicles.length+1);
-    while(M.vehicles.length<nWant&&pl.length>=2){const from=pl.pop(),to=pl.pop(),ty=rnd(["auto","auto","velo",kind==="dorfstrasse"?"lastwagen":"auto"]);
-      M.vehicles.push({key:ty,line:"",person:people[pi++],from:from.name,to:to.name,deadline:null,intent:rnd(WHY[kindOf(to.name)]||WHY.haus)});}
-    if(M.vehicles.length<2){M=oldM;continue;}
-    const P=parseWorld(toTextW(M));
-    if(P.errors.length||P.vehicles.some(v=>v.goal<6)){M=oldM;continue;}
-    const tilesOf=v=>new Set(v.route.segs.map(sg=>sg.tile.x+","+sg.tile.y));const sets=P.vehicles.map(tilesOf);
-    let meet=false;for(let i=0;i<sets.length;i++)for(let j=i+1;j<sets.length;j++)if([...sets[i]].some(k=>{if(!sets[j].has(k))return false;const t=P.tiles[k];return t.arms.length>=3||STREETS[t.kind].w<=50||t.bay;}))meet=true;
-    if(P.trains.length&&sets.some(st=>[...st].some(k=>P.tiles[k].rail)))meet=true;
-    if(!meet){M=oldM;continue;}
-    if(chance(.25)){const used=new Set();P.vehicles.forEach(v=>v.route.segs.forEach(sg=>{const t=sg.tile;if(sg.entry&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&!t.rail&&!t.insel&&!t.eng)used.add(t.x+","+t.y);}));
-      if(used.size){const [bx,by]=rnd([...used]).split(",").map(Number),t=M.tiles[bx+","+by],a=M.start+1+Math.floor(Math.random()*3);
-        M.blocks=[{x:bx,y:by,from:a,to:a+3+Math.floor(Math.random()*2),side:t.arms.includes("N")?rnd(["W","E"]):rnd(["N","S"]),art:chance(.6)?"unfall":"baustelle"}];}}
-    // Wunschzeiten: so knapp, dass man sich absprechen muss, aber machbar
-    const solo=M.vehicles.map((v,i)=>soloRounds(M,i));if(solo.some(s=>s==null)){M=oldM;continue;}
-    let found=null;
-    for(let slack=1;slack<=3&&!found&&performance.now()-T0<9000;slack++){
-      M.vehicles.forEach((v,i)=>{v.deadline=M.start+solo[i]+slack+(i%2&&slack>1?1:0);});
-      const tv=M.vehicles.find(v=>v.train);if(tv){if(tv.deadline>=train.dep){M.vehicles.forEach(v=>v.deadline=null);break;}tv.deadline=Math.min(train.dep-1,tv.deadline+1);}
-      const P2=parseWorld(toTextW(M));const r=solve(P2,25,1.2e4);if(r!=null)found={r,naive:naiveOk(P2)};}
-    if(!found){M=oldM;continue;}
-    const V=M.vehicles.map(v=>{const c={...v};delete c.train;return c;});M.vehicles=V;
-    const first=V.filter(v=>!v.line).map(v=>`${v.person} will ${v.to==="Bahnhof"?"zum Bahnhof":"nach "+v.to}`).join(", ");
-    M.name=rnd(train?["Am Bahnübergang","Bevor die Schranke zugeht","Der Zug kommt","Rund um den Bahnhof"]:bus?["Die Linie 7","Bus und Velo","Rund um den Platz","Kreuz und quer"]:["Quer durchs Dorf","Am Bach","Rund um den Platz","Die Abkürzung","Morgens im Quartier","Kreuz und quer"]);
-    M.story=`${first}${bus?". Der Bus 7 fährt nach Fahrplan":""}${train?`. Der Zug ${train.name} fährt um ${fmtTime(train.dep)} durchs Dorf, dann geht die Schranke zu`:""}. Wer wartet wo, damit alle rechtzeitig ankommen?`;
-    M.outro="Alle sind angekommen. Gut abgesprochen!";M.hint=train?"Schaut auf den Fahrplan: Wann geht die Schranke zu? Wer muss vorher über die Gleise?":"Schaut euch zuerst die gepunkteten Linien an: Wo kreuzen sich eure Pläne?";
-    const W3=M;M=oldM;
-    if(!found.naive)return W3;   // gut: ohne Absprache klappt es nicht
-    if(!best)best=W3;if(attempt>=24)return best;}
-  return best;}
-function randomWorldInto(){say("Ich würfle eine Welt …");setTimeout(randomWorldInto2,40);}
-function randomWorldInto2(){const g=genWorld(M.cols,M.rows,M.start);if(!g){say("Diesmal hat der Würfel keine gute Welt gefunden. Nochmals würfeln?","bad");return;}M=g;sel=null;commit(true);say("Neue Zufallswelt gewürfelt.","good");}
-function newRandomWorld(){say("Ich würfle eine Welt …");setTimeout(newRandomWorld2,40);}
-function newRandomWorld2(){const g=genWorld(rnd([4,5,5,6]),rnd([3,4,4]),450);if(!g){say("Diesmal hat der Würfel keine gute Welt gefunden. Nochmals würfeln?","bad");return;}customs.push(toTextW(g));saveCustoms();buildNav();loadLevel(NB+customs.length-1);}
+const baukasten=baukastenFn({
+  get BAU(){return BAU;},set BAU(q){BAU=q;},
+  get $(){return $;},
+  get customs(){return customs;},set customs(q){customs=q;},
+  get saveCustoms(){return saveCustoms;},
+  get NB(){return NB;},
+  get getText(){return getText;},
+  get setText(){return setText;},
+  get isCustom(){return isCustom;},
+  get lvl(){return lvl;},set lvl(q){lvl=q;},
+  get Wd(){return Wd;},set Wd(q){Wd=q;},
+  get loadLevel(){return loadLevel;},
+  get say(){return say;},
+  get buildNav(){return buildNav;}});
 
 
 
 /* ---------- Cockpit (aus Version 3): Anschluss fürs Cockpit ---------- */
-const CK_PL=[],CK_TR=[],CK_SG=[];let CK_BUILD=0;
+let CK_BUILD=0;
 /* Tafel als eigene Gruppe: im Cockpit wird sie zu einem stehenden Schild */
-function s3(par,kind,x,y,v){const g=el("g",{class:"s3d"},par);CK_SG.push({kind,x,y,v});return g;}
 {const _dp=drawPlace;drawPlace=function(g,kind,x,y,up){CK_PL.push({g,kind,x,y,up});return _dp.apply(this,arguments);};
  const _tr=tree;tree=function(g,x,cy,kind,s){CK_TR.push({g,x,y:cy,kind,s});return _tr.apply(this,arguments);};
  const _bm=buildMap;buildMap=function(){CK_PL.length=0;CK_TR.length=0;CK_SG.length=0;const r=_bm.apply(this,arguments);CK_BUILD++;if(CKo)CKo.onBuild();return r;};
@@ -1360,33 +907,33 @@ if(VIEWQ)CKo.setView(VIEWQ[0],VIEWQ[1]);
 
 
 /* ---------- Schritt 4: Welten-Editor auf der Karte, Zeichnungen, gemeinsam bauen ---------- */
-{const _fp=fromParsed;fromParsed=P=>{const m=_fp(P);m.pics=(P.pics||[]).map(q=>({...q}));m.bilder={...(P.bilder||{})};return m;};
- const _tt=toTextW;toTextW=m=>_tt(m)+picLines(m);
+{const _fp=baukasten.fromParsed;baukasten.fromParsed=P=>{const m=_fp(P);m.pics=(P.pics||[]).map(q=>({...q}));m.bilder={...(P.bilder||{})};return m;};
+ const _tt=baukasten.toTextW;baukasten.toTextW=m=>_tt(m)+picLines(m);
  const _bm2=buildMap;buildMap=function(){const r=_bm2.apply(this,arguments);try{gPics=drawPics(svg,Wd,T,gVeh);}catch(e){console.warn(e);}if(BAU)BAU.afterMap();return r;};}
 BAU=attachWeltBau({
-  M:()=>M,W:()=>Wd,svg:()=>svg,T,
+  M:()=>baukasten.M,W:()=>Wd,svg:()=>svg,T,
   streets:()=>Object.entries(STREETS).filter(([k])=>!STREETS[k].bridge).map(([k,s])=>[k,s.n]),
-  commit:(r,n)=>commit(r,n),setBrush:(b,k)=>{brush=b;brushKind=k;},paintCell:(x,y)=>paintCell(x,y),
-  fixAround:(x,y)=>{if(M&&inside(x,y)){fixTile(x,y);fixRail(x,y);}},
+  commit:(r,n)=>baukasten.commit(r,n),setBrush:(b,k)=>{baukasten.brush=b;baukasten.brushKind=k;},paintCell:(x,y)=>baukasten.paintCell(x,y),
+  fixAround:(x,y)=>{if(baukasten.M&&baukasten.inside(x,y)){baukasten.fixTile(x,y);baukasten.fixRail(x,y);}},
   lvl:()=>lvl,isCustom:i=>isCustom(i),getText:i=>getText(i),setText:(i,t)=>setText(i,t),
   addCustom:t=>{customs.push(t);saveCustoms();buildNav();return NB+customs.length-1;},
   copy:()=>{customs.push(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (eigene)`));saveCustoms();buildNav();loadLevel(NB+customs.length-1);},
-  load:(i,keep)=>{loadLevel(i,keep);if(keep&&Wd){M=fromParsed(Wd);lastText=getText(i);$("lvtext").value=lastText;buildBuilder();}},
-  parse:t=>parseWorld(t),model:t=>{const P=parseWorld(t);return P.errors.length?null:fromParsed(P);},
+  load:(i,keep)=>{loadLevel(i,keep);if(keep&&Wd){baukasten.M=baukasten.fromParsed(Wd);baukasten.lastText=getText(i);$("lvtext").value=baukasten.lastText;baukasten.buildBuilder();}},
+  parse:t=>parseWorld(t),model:t=>{const P=parseWorld(t);return P.errors.length?null:baukasten.fromParsed(P);},
   vehAt:(px,py)=>{if(!Wd||!S)return -1;for(let i=Wd.vehicles.length-1;i>=0;i--){const v=Wd.vehicles[i];if(S[i].gone)continue;let poly;if(S[i].lot){const q=parkSlot(i);if(!q)continue;poly=[[q.cx-q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy+q.h/2],[q.cx-q.w/2,q.cy+q.h/2]];if(px>=poly[0][0]&&px<=poly[1][0]&&py>=poly[0][1]&&py<=poly[2][1])return i;continue;}
     const B=bodyAt(v,S[i].s,S[i].ln||0);if((B.polys||[B.poly]).some(pl=>pl&&inPoly(px,py,pl)))return i;}return -1;},
-  vehMenu:(i,e)=>vehPop(i,e),
+  vehMenu:(i,e)=>baukasten.vehPop(i,e),
   vehTypes:()=>Object.entries(VT).filter(([,tt])=>!tt.rail).map(([k,tt])=>[k,k==="kies"?"Kiesfahrzeug":tt.n]),
   addVehAt:(px,py,key,e)=>{const P=Wd?Object.values(Wd.places).filter(p=>p.kind==="ort"):[];if(P.length<2){say("Zuerst zwei Orte an die Strassen setzen (Pinsel «Ort»).","bad");return;}
-    const d=p=>Math.hypot(p.x*T+HT-px,p.y*T+HT-py),srt=P.slice().sort((a,b)=>d(a)-d(b)),from=srt[0].name,to=(srt.find(p=>p.x!==srt[0].x||p.y!==srt[0].y)||srt.find(p=>p.name!==from)||srt[0]).name,n=M.vehicles.length;
-    const isLine=/bus|tram/.test(key)&&Object.keys(M.lines).length;M.vehicles.push({key,line:isLine?Object.keys(M.lines)[0]:"",person:"Person "+String.fromCharCode(65+n%26),from,to,deadline:M.start+15,intent:""});commit(true);
-    say(`Neues Fahrzeug bei ${from}. Im Fenster Person, Ziel und Zeit einstellen.`,"good");setTimeout(()=>vehPop(n,e),50);},
-  moveVeh:(i,px,py)=>{const v=M.vehicles[i];if(!v||v.line)return;let best=null,bd=1e9;Object.values(Wd.places).forEach(p=>{if(p.kind!=="ort")return;const d=Math.hypot(p.x*T+HT-px,p.y*T+HT-py);if(d<bd){bd=d;best=p;}});
-    if(!best||bd>T*1.2){say("Zieh das Fahrzeug zu einem Ort an der Strasse.","bad");return;}if(best.name===v.to){say("Dort ist schon das Ziel.","bad");return;}v.from=best.name;commit(true);say(`${v.person} startet jetzt bei ${best.name}.`,"good");},
-  select:(x,y)=>{brush="select";sel=[x,y];drawBrushes();drawGrid();drawInspector();},
-  deselect:()=>{sel=null;drawGrid();drawInspector();},
-  checklist:()=>{const T=Object.values(M.tiles||{});return[["Strasse",T.some(t=>t.type==="strasse")],["2 Orte",(M.places||[]).length>=2],["1 Fahrzeug",(M.vehicles||[]).length>=1]];},
-  setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);ed.open=true;}},openPanel:()=>{openMenu("ed");},step:()=>STEP-1,setStep:n=>setStep(n),steps:BSTEPS,
+    const d=p=>Math.hypot(p.x*T+HT-px,p.y*T+HT-py),srt=P.slice().sort((a,b)=>d(a)-d(b)),from=srt[0].name,to=(srt.find(p=>p.x!==srt[0].x||p.y!==srt[0].y)||srt.find(p=>p.name!==from)||srt[0]).name,n=baukasten.M.vehicles.length;
+    const isLine=/bus|tram/.test(key)&&Object.keys(baukasten.M.lines).length;baukasten.M.vehicles.push({key,line:isLine?Object.keys(baukasten.M.lines)[0]:"",person:"Person "+String.fromCharCode(65+n%26),from,to,deadline:baukasten.M.start+15,intent:""});baukasten.commit(true);
+    say(`Neues Fahrzeug bei ${from}. Im Fenster Person, Ziel und Zeit einstellen.`,"good");setTimeout(()=>baukasten.vehPop(n,e),50);},
+  moveVeh:(i,px,py)=>{const v=baukasten.M.vehicles[i];if(!v||v.line)return;let best=null,bd=1e9;Object.values(Wd.places).forEach(p=>{if(p.kind!=="ort")return;const d=Math.hypot(p.x*T+HT-px,p.y*T+HT-py);if(d<bd){bd=d;best=p;}});
+    if(!best||bd>T*1.2){say("Zieh das Fahrzeug zu einem Ort an der Strasse.","bad");return;}if(best.name===v.to){say("Dort ist schon das Ziel.","bad");return;}v.from=best.name;baukasten.commit(true);say(`${v.person} startet jetzt bei ${best.name}.`,"good");},
+  select:(x,y)=>{baukasten.brush="select";baukasten.sel=[x,y];baukasten.drawBrushes();baukasten.drawGrid();baukasten.drawInspector();},
+  deselect:()=>{baukasten.sel=null;baukasten.drawGrid();baukasten.drawInspector();},
+  checklist:()=>{const T=Object.values(baukasten.M.tiles||{});return[["Strasse",T.some(t=>t.type==="strasse")],["2 Orte",(baukasten.M.places||[]).length>=2],["1 Fahrzeug",(baukasten.M.vehicles||[]).length>=1]];},
+  setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);ed.open=true;}},openPanel:()=>{openMenu("ed");},step:()=>baukasten.STEP-1,setStep:n=>baukasten.setStep(n),steps:BSTEPS,
   newEmpty:()=>{$("newLvl").click();},
   templates:()=>Array.from({length:NB+customs.length},(_,i)=>[i,(getText(i).match(/^name:\s*(.*)$/m)||[,"Welt "+(i+1)])[1],isCustom(i)?"Meine":"Levels"]),
   newNamed:(name,tpl)=>{let t=tpl==null?CUSTOM_TEMPLATE:getText(tpl);t=/^name:/m.test(t)?t.replace(/^name:.*$/m,"name: "+name):"name: "+name+"\n"+t;newLevel(t);},

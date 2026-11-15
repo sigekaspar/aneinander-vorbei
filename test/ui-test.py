@@ -359,6 +359,22 @@ def t_net(b, base, mode):
     for p, _ in players: p.context.close()
     h.close()
 
+def t_dienst(b, base):
+    dev = "Mehrspiel"; A = "Verkehrsdienst"
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/welt/leitung"); h.wait_for_timeout(1500)
+    v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stopp an der Haupt'));return o?o.value:null}")
+    h.select_option("#lvsel", v); h.wait_for_timeout(1000)
+    c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); errs = errs_of(pg)
+    pg.goto(f"{base}/welt"); pg.wait_for_timeout(800); pg.fill("#joinname", "Pia"); pg.press("#joinname", "Enter"); pg.wait_for_timeout(1200)
+    check(dev, A, "Spielleitung kann den Verkehrsdienst zuteilen", h.query_selector("#nadienst") is not None)
+    pid = h.eval_on_selector("#nadienst", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Pia'));return o?o.value:''}")
+    h.select_option("#nadienst", pid); h.wait_for_timeout(300); h.click("#netstart"); h.wait_for_timeout(1000)
+    check(dev, A, "Gerät sieht den Knopf «👮 Verkehrsdienst»", pg.is_visible("#dienstBtn") and "Verkehrsdienst" in pg.text_content("#netstatus"), pg.text_content("#netstatus"))
+    pg.tap("#dienstBtn"); pg.wait_for_timeout(200); svg_tap(pg, 2 * 150 + 100, 150 + 100, True); h.wait_for_timeout(1200)
+    check(dev, A, "Spielleitung sieht den Verkehrsdienst auf der Kreuzung", h.eval_on_selector_all("g.lotse", "e=>e.length") == 1 and pg.eval_on_selector_all("g.lotse", "e=>e.length") == 1)
+    check(dev, A, "keine Fehler im Browser", not He and not errs, (He + errs)[:3])
+    c.close(); h.close()
+
 def t_bau_group(b, base, mode):
     dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt"}[mode]
     path = "/bauen-strasse" if mode == "strasse" else "/bauen"
@@ -503,6 +519,8 @@ def main():
                 except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
                 try: t_hub(b)
                 except Exception as e: check("Server", "t_hub", "Ablauf", False, repr(e)[:300])
+                try: t_dienst(b, base)
+                except Exception as e: check("Server", "t_dienst", "Ablauf", False, repr(e)[:300])
                 for mode in ["strasse", "welt"]:
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)

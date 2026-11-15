@@ -1,0 +1,161 @@
+/* Aus welt.js herausgelöst: reine Hilfen ohne Spielzustand (automatisch verschoben). */
+import * as E from "../engine/welt.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
+import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
+import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
+const {trainRun,trainDep,blauFelder,blauZone,solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
+export const DIRDE={N:"nach oben",S:"nach unten",E:"nach rechts",W:"nach links"};
+export const NS="http://www.w3.org/2000/svg";
+export const C={};
+export function readColors(){Object.assign(C,{paper:"#ffffff",npc:"#ffffff",grid:"#e4e4e4",grid2:"#d0d0d0",pencil:"#1d1d1d",light:"#bdbdbd",water:"#8fd0ff",lawn:"#bfeaa8",ink:"#1d1d1d",muted:"#666",yellow:"#ffd23a",
+  p1:PCOL[0],p2:PCOL[1],p3:PCOL[2],p4:PCOL[3],alert:"#cf2059",ok:"#2c8549",window:"#e8f4ff",red:"#e5372a",sign:"#ffffff"});}
+export const pcol=i=>[C.p1,C.p2,C.p3,C.p4][i%4];
+export const pvar=i=>["--p1","--p2","--p3","--p4"][i%4];
+export const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+export const put=(n,p)=>{p.appendChild(n);return n;};
+export const h=(tag,attrs,html)=>{const e=document.createElement(tag);for(const k in attrs||{})e.setAttribute(k,attrs[k]);if(html!=null)e.innerHTML=html;return e;};
+export const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+export const STREET_INFO={
+  hauptstrasse:"Die Hauptstrasse führt durchs Dorf, bis 60 km/h. Zwei Busse kreuzen sich. Sie kann eine Busspur haben.",
+  dorfstrasse:"Die Dorfstrasse läuft zwischen Häusern, bis 50 km/h. Zwei Busse kreuzen sich knapp. Sie kann eine Busspur haben.",
+  quartierstrasse:"Die Quartierstrasse hat keine Mittellinie, bis 30 km/h. Zwei Autos kommen aneinander vorbei, Bus und Auto nicht.",
+  gasse:"Die Gasse ist alt und eng. Nur ein Fahrzeug hat Platz, Velo und Auto passen gerade noch nebeneinander.",
+  kiesweg:"Der Kiesweg ist schmal, bis 20 km/h. Nur ein Auto hat Platz. Velo und Töff kreuzen sich gerade noch.",
+  "brücke":"Die alte Brücke über den Bach ist einspurig. Velo und Auto passen nebeneinander, zwei Autos nicht."};
+export const kindOf=n=>{n=n.toLowerCase();return /bahnhof/.test(n)?"bahnhof":/lädeli|laden|migros|bäck/.test(n)?"laden":/schul/.test(n)?"schule":/sport/.test(n)?"sport":/grosi|oma|opa/.test(n)?"grosi":/baustelle|bau/.test(n)?"bau":/kies/.test(n)?"kies":/spital/.test(n)?"spital":/post/.test(n)?"post":"haus";};
+export const R=(n,g)=>put(n,g);
+export function scallop(cx,cy,r,n,rot){let d="";for(let k=0;k<n;k++){const a0=rot+k/n*Math.PI*2,a1=rot+(k+1)/n*Math.PI*2,am=(a0+a1)/2;
+  const p0=[cx+Math.cos(a0)*r,cy+Math.sin(a0)*r],p1=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r],c=[cx+Math.cos(am)*r*1.28,cy+Math.sin(am)*r*1.28];
+  d+=(k?"":`M${p0[0].toFixed(1)} ${p0[1].toFixed(1)}`)+` Q${c[0].toFixed(1)} ${c[1].toFixed(1)} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;}return d+"Z";}
+export function gardenFence(g,x,y,w,hh){el("rect",{x,y,width:w,height:hh,fill:"none",stroke:C.pencil,"stroke-width":.4,"stroke-dasharray":"1.5 2"},g);}
+export const VCACHE=new Map();
+export function drawVehicle(parent,v,B,seed,opt={}){
+  const col=opt.color||pcol(v.pi),dx=opt.dx||0;
+  if(opt.ghost){const g=el("g",{transform:`translate(${(B.cx+Math.cos(B.ang)*dx).toFixed(2)},${(B.cy+Math.sin(B.ang)*dx).toFixed(2)}) rotate(${(B.ang*180/Math.PI).toFixed(2)})`},parent);
+    el("rect",{x:-v.L/2,y:-v.W/2,width:v.L,height:v.W,rx:3,fill:"none",stroke:opt.bad?C.alert:col,"stroke-width":1,"stroke-dasharray":"3 2.5"},g);return g;}
+  const parts=B.parts&&B.parts.length>1?B.parts:[{cx:B.cx,cy:B.cy,ang:B.ang,Lp:v.L+3}],n=parts.length,G=el("g",{},parent);
+  const kseg="seg";
+  parts.forEach((Pt,k)=>{const id=(v.npc?"n":v.key==="zug"?"z":"p")+(v.id??v.label)+"|"+k+"|"+col+"|"+(opt.mini?1:0);let g=VCACHE.get(id);
+    if(!g){const len=n>1?Pt.Lp-3:v.L;g=el("g",{});vehicleTop(g,n>1?kseg:v.key,len,v.W,col,{line:k===0&&v.line?(v.line.name||v.line):null,person:col,first:k===0,last:k===n-1,cab2:v.key!=="gelenkbus"});VCACHE.set(id,g);}
+    const cx=Pt.cx+Math.cos(B.ang)*dx,cy=Pt.cy+Math.sin(B.ang)*dx;g.setAttribute("transform",`translate(${cx.toFixed(2)},${cy.toFixed(2)}) rotate(${(Pt.ang*180/Math.PI).toFixed(2)})`);
+    G.appendChild(g);if(k>0){const pv=parts[k-1];el("circle",{cx:(pv.r.x+Pt.f.x)/2,cy:(pv.r.y+Pt.f.y)/2,r:v.key==="gelenkbus"?4:3,fill:C.pencil},G);}});
+  G.querySelectorAll(".blau").forEach(b=>b.setAttribute("fill",Math.floor(performance.now()/260)%2?"#3a7bff":"#ffffff"));
+  return G;}
+export function miniVehicle(key,pi,maxW){const t=VT[key];return uiMini(key,t.L,t.W,pcol(pi));}
+export const AUSEL_ALL={typen:["pizza","taxi","paket"],jobs:null};
+export const T=TILE,HT=TILE/2;
+export function axisOf(t){if(t.arms.length!==2)return null;const [a,b]=t.arms;if(OPP[a]!==b)return null;return(a==="W"||a==="E")?"EW":"NS";}
+export function halfAt(t,u){// u 0..150 entlang der Achse von W bzw. N
+  const w=STREETS[t.kind].w;if(!t.to)return w/2;const wb=STREETS[t.to].w,q=Math.max(0,Math.min(1,(u-65)/20));return(w+(wb-w)*q)/2;}
+export function bayAt(u){if(u>=25&&u<45)return(u-25)/20*30;if(u>=45&&u<=105)return 30;if(u>105&&u<=125)return(1-(u-105)/20)*30;return 0;}
+export function freeBands(t){// freie Flächen in Kachel für Ort/Deko
+  const x0=t.x*T,y0=t.y*T,h=STREETS[t.kind].w/2,ax=axisOf(t),b={};
+  if(ax==="EW"){b.N=[x0+6,y0+4,T-12,HT-h-8-(t.bay==="N"?30:0)];b.S=[x0+6,y0+HT+h+4+(t.bay==="S"?30:0),T-12,HT-h-8-(t.bay==="S"?30:0)];}
+  else if(ax==="NS"){b.W=[x0+4,y0+6,HT-h-8-(t.bay==="W"?30:0),T-12];b.E=[x0+HT+h+4+(t.bay==="E"?30:0),y0+6,HT-h-8-(t.bay==="E"?30:0),T-12];}
+  return b;}
+export function waterCurve(g,x0,y0,axis,w){const ns=axis[0],ew=axis[1],cx=x0+(ew==="E"?T:0),cy=y0+(ns==="S"?T:0);
+  const a1=Math.atan2((ns==="N"?y0:y0+T)-cy,x0+HT-cx),a2=Math.atan2(y0+HT-cy,(ew==="E"?x0+T:x0)-cx);let da=a2-a1;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+  const pts1=[],pts2=[],n=24;for(let k=0;k<=n;k++){const a=a1+da*k/n,wa=Math.sin((x0+y0+k*6)/13)*3,wb=Math.sin((x0+y0+k*6)/11+1)*3,r1=HT-w/2+wa,r2=HT+w/2+wb;
+    pts1.push([cx+Math.cos(a)*r1,cy+Math.sin(a)*r1]);pts2.push([cx+Math.cos(a)*r2,cy+Math.sin(a)*r2]);}
+  const f=a=>a.map(p=>p.map(q=>q.toFixed(1)).join(",")).join(" ");
+  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
+  [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
+  for(let k=1;k<5;k++){const a=a1+da*k/5,r=HT+((k*13)%30)-15,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;el("path",{d:`M${x-6} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
+export function water(g,x0,y0,axis,w){if(axis.length===2&&axis!=="NS"&&axis!=="EW")return waterCurve(g,x0,y0,axis,w);const pts1=[],pts2=[];
+  for(let u=-2;u<=T+2;u+=4){const a=Math.sin((x0+y0+u)/13)*3,b=Math.sin((x0+y0+u)/11+1)*3;
+    if(axis==="NS"){pts1.push([x0+HT-w/2+a,y0+u]);pts2.push([x0+HT+w/2+b,y0+u]);}else{pts1.push([x0+u,y0+HT-w/2+a]);pts2.push([x0+u,y0+HT+w/2+b]);}}
+  const f=a=>a.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ");
+  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
+  [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
+  for(let k=0;k<5;k++){const u=15+k*28,o=((k*17)%Math.max(8,w-20))-w/2+10;const [x,y]=axis==="NS"?[x0+HT+o,y0+u]:[x0+u,y0+HT+o];
+    el("path",{d:axis==="NS"?`M${x} ${y} q3 -2.5 6 0 t6 0`:`M${x} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
+export function signStop(g,x,y){const r=7,p=[];for(let k=0;k<8;k++){const a=Math.PI/8+k*Math.PI/4;p.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}
+  el("polygon",{points:p.map(q=>q.join(",")).join(" "),fill:C.red,stroke:C.pencil,"stroke-width":.4},g);el("text",{x,y:y+2,"text-anchor":"middle","font-size":4.3,"font-weight":700,fill:"#fff","font-family":"sans-serif"},g).textContent="STOP";}
+export function signYield(g,x,y){el("polygon",{points:`${x-8},${y-6} ${x+8},${y-6} ${x},${y+8}`,fill:"#fff",stroke:C.red,"stroke-width":2.2,"stroke-linejoin":"round"},g);}
+export function signPrio(g,x,y){el("rect",{x:x-5,y:y-5,width:10,height:10,transform:`rotate(45 ${x} ${y})`,fill:C.yellow,stroke:"#fff","stroke-width":1.4},g);el("rect",{x:x-5.6,y:y-5.6,width:11.2,height:11.2,transform:`rotate(45 ${x} ${y})`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}
+export function signSpeed(g,x,y,v){el("circle",{cx:x,cy:y,r:8,fill:C.sign,stroke:C.red,"stroke-width":2},g);el("text",{x,y:y+3.2,"text-anchor":"middle",class:"hand","font-size":8.5,"font-weight":700,fill:"#222"},g).textContent=v;}
+export function armPoint(t,d,inward,lateralSide,lat){const c=[t.x*T+HT,t.y*T+HT],m=[c[0]+DIR[d][0]*HT,c[1]+DIR[d][1]*HT],s=DIR[lateralSide];
+  return[m[0]-DIR[d][0]*inward+s[0]*lat,m[1]-DIR[d][1]*inward+s[1]*lat];}
+export function limit2(t){const v=STREETS[t.kind].v;return axisOf(t)&&!STREETS[t.kind].bridge?v:Math.min(v,30);}
+export const TYPN={pizza:"Töff",taxi:"Taxi",paket:"Lastwagen"};
+export const atPlace=n=>kindOf(n)==="bahnhof"?"am "+n:"in "+n;
+export function setMenu(on){}
+export const npcWaiting=(v,st)=>!st.on||(v.s0<0&&st.s<=v.s0+.01);
+export const WHY_DE={"Stopp":"Stopp","Vortritt":"Vortritt","Kreuzung besetzt":"Kreuzung besetzt","Abstand":"Abstand","Zug":"Zug","Schranke":"Schranke","Baustelle":"Baustelle","Unfall":"Unfall","zu eng":"zu eng","Verkehrsdienst":"Verkehrsdienst","wartet":""};
+export const GAUGE=16.5/2;
+export function drawTrack(gB,gR,t,onRoad){
+  const ra=railArms(t),x0=t.x*T,y0=t.y*T,[a,b]=ra,straight=OPP[a]===b;
+  const ln=(x1,y1,x2,y2,w,c,extra)=>el("line",{x1:x1.toFixed(1),y1:y1.toFixed(1),x2:x2.toFixed(1),y2:y2.toFixed(1),stroke:c,"stroke-width":w,"stroke-linecap":"round",...(extra||{})},gR);
+  if(straight){const ns=a==="N"||a==="S";
+    const P=(u,o)=>ns?[x0+HT+o,y0+u]:[x0+u,y0+HT+o];
+    if(!onRoad){const r=ns?[x0+HT-19,y0,38,T]:[x0,y0+HT-19,T,38];el("rect",{x:r[0],y:r[1],width:r[2],height:r[3],fill:C.light,opacity:.55},gB);}
+    for(let u=onRoad?5:4;u<T;u+=onRoad?6:9){const p=P(u,-15),q=P(u,15);ln(p[0],p[1],q[0],q[1],onRoad?1.2:2.2,onRoad?C.muted:C.pencil,{opacity:onRoad?.6:.7});}
+    [-GAUGE,GAUGE].forEach(o=>{const p=P(0,o),q=P(T,o);ln(p[0],p[1],q[0],q[1],1.3,C.ink);});
+    return;}
+  const cx=x0+((a==="E"||b==="E")?T:0),cy=y0+((a==="S"||b==="S")?T:0);
+  const ang=d=>{const m=[x0+HT+DIR[d][0]*HT,y0+HT+DIR[d][1]*HT];return Math.atan2(m[1]-cy,m[0]-cx);};
+  let a0=ang(a),da=ang(b)-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;const sw=da>0?1:0;
+  const Pp=(r,an)=>[cx+Math.cos(an)*r,cy+Math.sin(an)*r];
+  const arc=(r,w,c,op)=>{const p=Pp(r,a0),q=Pp(r,a0+da);el("path",{d:`M${p[0].toFixed(1)} ${p[1].toFixed(1)} A${r} ${r} 0 0 ${sw} ${q[0].toFixed(1)} ${q[1].toFixed(1)}`,fill:"none",stroke:c,"stroke-width":w,opacity:op||1},w>10?gB:gR);};
+  arc(HT,38,C.light,.55);
+  for(let k=0;k<=12;k++){const an=a0+da*(k+.5)/13,p=Pp(HT-15,an),q=Pp(HT+15,an);ln(p[0],p[1],q[0],q[1],2.2,C.pencil,{opacity:.7});}
+  arc(HT-GAUGE,1.3,C.ink);arc(HT+GAUGE,1.3,C.ink);}
+export function andreas(g,x,y){[[-1,1],[1,1]].forEach(([s])=>el("line",{x1:x-6,y1:y-6*s,x2:x+6,y2:y+6*s,stroke:C.red,"stroke-width":2.6,"stroke-linecap":"round"},g));
+  [[-1],[1]].forEach(([s])=>el("line",{x1:x-6,y1:y-6*s,x2:x+6,y2:y+6*s,stroke:"#fff","stroke-width":.9,"stroke-dasharray":"2 2"},g));}
+export function crossingGeo(t){const c=[t.x*T+HT,t.y*T+HT],h=STREETS[t.kind].w/2,ew=t.rail==="NS",u=ew?[1,0]:[0,1],n=ew?[0,1]:[1,0];
+  const posts=[{p:[c[0]-u[0]*38+n[0]*(h+5),c[1]-u[1]*38+n[1]*(h+5)],dir:[-n[0],-n[1]],out:[-u[0],-u[1]]},
+               {p:[c[0]+u[0]*38-n[0]*(h+5),c[1]+u[1]*38-n[1]*(h+5)],dir:[n[0],n[1]],out:[u[0],u[1]]}];
+  return{c,h,posts};}
+export function closedSpan(tr,c,n){let first=null,last=null;const d=trainDep(tr,n);
+  for(let m=d-30;m<d+40;m++){const a=trainS(tr,m,n),b=trainS(tr,m+1,n);
+    for(let k=0;k<6;k++){const s=a+Math.min(b-a,k);if(crossClosed2(tr,c,s)){if(first==null)first=m+k/6;last=m+(k+1)/6;}}}
+  return first==null?null:[first,last];}
+export const crossClosed2=(tr,c,s)=>s>=c.s-4&&s<=c.s+5+tr.L/30+.3;
+export const SLOTSEL={};
+export function drawBerg(g,x0,y0){[[.30,.62,.42,.5],[.70,.66,.40,.46],[.50,.42,.50,.62]].forEach(([cx,cy,w,hh],k)=>{const x=x0+cx*T,y=y0+cy*T,W=w*T,H=hh*T;
+    el("path",{d:`M${x-W/2} ${y+H/2} Q${x-W/4} ${y-H/2} ${x} ${y-H/2} Q${x+W/4} ${y-H/2} ${x+W/2} ${y+H/2} Z`,fill:k===2?"#e4ddcf":"#ece6da",stroke:C.pencil,"stroke-width":1},g);
+    for(let q=1;q<5;q++){const u=q/5;el("line",{x1:x+W*(u*.45),y1:y-H/2+H*u*.9,x2:x+W*(u*.45)+6,y2:y+H/2-2,stroke:C.pencil,"stroke-width":.5,opacity:.6},g);}
+    if(k===2)el("path",{d:`M${x-W*.13} ${y-H*.3} Q${x} ${y-H*.56} ${x+W*.13} ${y-H*.3} Q${x} ${y-H*.22} ${x-W*.13} ${y-H*.3} Z`,fill:"#fff",stroke:C.pencil,"stroke-width":.6},g);});}
+export function blockOn(b,c,m){return b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id));}
+export const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
+export const WARN=5;
+export const sightBlock=t=>!!t&&(t.type==="berg"||t.type==="wald"||t.type==="stadt"||(t.type==="strasse"&&!!t.tunnel));
+export function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+export const SIDE_DE={N:"oben",E:"rechts",S:"unten",W:"links"};
+export const FORMS=[["gerade","Gerade",["W","E"]],["kurve","Kurve",["E","S"]],["einm","Einmündung",["W","E","S"]],["kreuz","Kreuzung",["N","E","S","W"]],["ende","Sackgasse",["W"]]];
+export const ROT={N:"E",E:"S",S:"W",W:"N"};
+export const rotArms=(arms,n)=>{let a=arms.slice();for(let k=0;k<n;k++)a=a.map(d=>ROT[d]);return a;};
+export function formOf(arms){const s=new Set(arms);for(const [k,,base] of FORMS)for(let r=0;r<4;r++){const a=rotArms(base,r);if(a.length===s.size&&a.every(d=>s.has(d)))return[k,r];}return["gerade",0];}
+export const PLACE_CHOICES=["Zuhause","Grosi","Bahnhof","Lädeli","Schulhaus","Sportplatz","Baustelle","Kiesgrube","Spital","Post","Bäckerei","Park"];
+export const timeOpts=(sel_,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t++)if(t%5===0||t===sel_)o+=`<option value="${t}"${t===sel_?" selected":""}>${fmtTime(t)}</option>`;return o;};
+export function tileSvg(t,cx){const s=44,c=s/2;let g="";
+  if(!t)return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true"></svg>`;
+  if(t.type==="wasser")g=t.axis==="NS"?`<rect x="${c-8}" y="0" width="16" height="${s}" fill="var(--water)"/>`:t.axis==="EW"?`<rect y="${c-8}" x="0" height="16" width="${s}" fill="var(--water)"/>`:
+    (()=>{const cx=t.axis[1]==="E"?s:0,cy=t.axis[0]==="S"?s:0,a=[cx===0?c:s-c,cy],b=[cx,cy===0?c:s-c];return`<path d="M${a[0]} ${a[1]} A${c} ${c} 0 0 ${(t.axis==="NE"||t.axis==="SW")?0:1} ${b[0]} ${b[1]}" fill="none" stroke="var(--water)" stroke-width="16"/>`;})();
+  else if(t.type==="gleis"){const [a,b]=t.arms,P1=[c+DIR[a][0]*c,c+DIR[a][1]*c],P2=[c+DIR[b][0]*c,c+DIR[b][1]*c];
+    g=`<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
+    if(t.station)g+=`<rect x="4" y="4" width="16" height="9" rx="1.5" fill="#fff" stroke="var(--pencil)" stroke-width=".8"/><text x="12" y="11" text-anchor="middle" font-size="7" fill="#222">B</text>`;}
+  else if(t.type!=="strasse")g=`<circle cx="14" cy="16" r="5" fill="var(--lawn)" opacity=".7"/><circle cx="29" cy="27" r="6" fill="var(--lawn)" opacity=".7"/>`;
+  else{const w=Math.max(4,STREETS[t.kind].w/150*s);
+    if(STREETS[t.kind].bridge)g+=t.arms.includes("N")?`<rect y="${c-8}" x="0" height="16" width="${s}" fill="var(--water)"/>`:`<rect x="${c-8}" y="0" width="16" height="${s}" fill="var(--water)"/>`;
+    if(t.arms.length===2&&OPP[t.arms[0]]!==t.arms[1]){const [a,b]=t.arms;
+      const P1=[c+DIR[a][0]*c,c+DIR[a][1]*c],P2=[c+DIR[b][0]*c,c+DIR[b][1]*c];g+=`<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--pencil)" stroke-width="${w}" opacity=".35"/>`;}
+    else t.arms.forEach(d=>{const m=[c+DIR[d][0]*c,c+DIR[d][1]*c];g+=`<line x1="${c}" y1="${c}" x2="${m[0]}" y2="${m[1]}" stroke="var(--pencil)" stroke-width="${w}" opacity=".35" stroke-linecap="square"/>`;});
+    if(t.rail)g+=t.rail==="NS"?`<line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`:`<line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`;
+    if(t.stops&&t.stops.length)g+=`<circle cx="${s-7}" cy="7" r="4" fill="var(--red)"/>`;
+    if(t.regel==="frei")g+=`<text x="${c}" y="${c+4}" text-anchor="middle" font-size="11" fill="var(--p4)">?</text>`;}
+  return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true">${g}</svg>`;}
+export const BSTEPS=[["1","Landschaft + Strassen"],["2","Orte + Fahrzeuge"],["3","Feinheiten (freiwillig)"]];
+export function inPoly(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j],xi=a.x!=null?a.x:a[0],yi=a.y!=null?a.y:a[1],xj=q.x!=null?q.x:q[0],yj=q.y!=null?q.y:q[1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}return c;}
+export const mRailArms=t=>!t?null:t.type==="gleis"?t.arms:t.type==="strasse"&&t.rail?t.rail.split(""):null;
+export const rnd=a=>a[Math.floor(Math.random()*a.length)],chance=p=>Math.random()<p;
+export const NAMES=["Mira","Jonas","Lea","Nico","Sara","Tim","Ayla","Luca","Noah","Elin","Mats","Nora","Frau Keller","Herr Brunner"];
+export const WHY={bahnhof:["Muss den Zug erwischen.","Holt Besuch vom Bahnhof ab."],laden:["Will frisches Brot holen.","Kauft Milch fürs Frühstück."],schule:["Will vor dem Läuten da sein.","Hat heute Turnen in der ersten Stunde."],
+  spital:["Besucht jemanden im Spital.","Beginnt gleich den Dienst."],post:["Bringt ein Paket zur Post.","Holt einen Brief ab."],sport:["Hat gleich Training.","Bringt die Bälle zum Match."],
+  bau:["Bringt Werkzeug zur Baustelle.","Die Bauleute warten auf Material."],grosi:["Bringt Grosi Zeitung und Eier.","Hilft Grosi im Garten."],kies:["Holt Kies für die Baustelle."],haus:["Will nach Hause.","Holt das vergessene Znüni."]};
+export const STATIONS=["Seebach","Mühlental","Oberried","Dorf","Lindenhof","Bachtel"],HALTS=["Post","Dorfplatz","Kirche","Brunnen","Linde","Rössli"];
+export function naiveOk(P){let st=newStates(P);for(let r=0;r<40;r++){const sp=P.vehicles.map((v,i)=>{const l=allowed(P,v,st[i],true).list;return l[l.length-1];});
+    const res=simulate(P,st,sp,3,r);if(res.fail)return false;st=applyMove(P,st,sp,res.s1);
+    if(P.vehicles.some((v,i)=>!st[i].arrived&&v.deadline!=null&&P.start+r+1>=v.deadline))return false;if(st.every(s=>s.arrived))return true;}return false;}
+export const CK_PL=[],CK_TR=[],CK_SG=[];
+export function s3(par,kind,x,y,v){const g=el("g",{class:"s3d"},par);CK_SG.push({kind,x,y,v});return g;}

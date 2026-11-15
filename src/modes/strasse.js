@@ -7,7 +7,7 @@ import { HINUEBER } from "../levels/hinueber.js";
 import { LERN_STRASSE } from "../levels/lernpfad.js";
 const LEVELS = LERN_STRASSE.concat(LEVELS0, HINUEBER);
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
-import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, sound, pcol } from "../ui.js";
+import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, fanfare, tick, sound, pcol } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
@@ -15,6 +15,8 @@ import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
+import { pvar, bauMini, PLACES, VEH_INFO, CK_PL, CK_TR, ckPlace, ckTree, ORDER, zoneOf, WARN, showErrors, timeOpts, placeOpts, bind } from "./strasse-hilfen.js";
+import { baukasten as baukastenFn } from "./strasse-baukasten.js";
 
 const FELD = E.FELD, BAYD = 30;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -32,19 +34,18 @@ export function start(root, OPTS) {
   const clk = shell(root, BAUEN ? "Gemeinsam bauen · Strasse" : "Eine Strasse");
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
   let lvl = 0, L, S, plan, planLn, round, history, finished, anim, fx = [], arrivedAt, zoom = 1.4, VB, warned = false, drag = null;
+  /* Fehlerstelle auf der Karte markieren (bleibt bis zur nächsten Runde) */
+  let gErr = null, errMark = null;
+  const drawErr = () => { if (!gErr) return; gErr.innerHTML = ""; if (!errMark) return; const { x, y } = errMark;
+    el("ellipse", { cx: x, cy: y, rx: 52, ry: 30, fill: "none", stroke: "#cf2059", "stroke-width": 3, "stroke-dasharray": "9 6", class: "errmark" }, gErr);
+    el("circle", { cx: x + 40, cy: y - 24, r: 10, fill: "#cf2059" }, gErr); const t = el("text", { x: x + 40, y: y - 19, "text-anchor": "middle", "font-size": 14, "font-weight": 700, fill: "#fff" }, gErr); t.textContent = "!"; };
   let gGhost, gBlk, gVeh, gBub, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
   const say = (t, k, b) => { NET.setMsg(t, k); uiSay(t, k, b); };
   let SAM = null, customs = []; try { const s = JSON.parse(localStorage.getItem("av-custom-1") || "null"); if (Array.isArray(s)) customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim()); } catch (e) {}
   const saveCustoms = () => { try { localStorage.setItem("av-custom-1", JSON.stringify(customs)); } catch (e) {} if (SAM) SAM.changed(); };
   const NB = LEVELS.length, getText = i => i < NB ? LEVELS[i] : customs[i - NB], setText = (i, t) => { if (i >= NB) { customs[i - NB] = t; saveCustoms(); if (BAU) BAU.onSetText(i, t); } }, isCustom = i => i >= NB;
   let M = null, undoS = [], redoS = [], lastText = "";
-  const pvar = i => ["--p1", "--p2", "--p3", "--p4"][i % 4];
-  const bauMini = (key, pi, maxW) => miniVehicle(key, E.VT[key].L, E.VT[key].W, pcol(pi));
-  const PLACES = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post"];
-  const VEH_INFO = { velo: "Das schmalste Fahrzeug. Langsam, leise und passt fast überall durch.", "töff": "Schmal und flink, bis 50 km/h.", pizza: "Hält bei jeder Lieferung eine Runde.",
-    auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
-    bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
-  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, kap: !isCustom(i) ? (t.match(/^kapitel:\s*(.*)$/m) || [])[1] : undefined, own: isCustom(i) })), (i) => load(i),
+          function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, kap: !isCustom(i) ? (t.match(/^kapitel:\s*(.*)$/m) || [])[1] : undefined, own: isCustom(i) })), (i) => load(i),
     [["🗂 Levels", () => openCards({ kind: "strasse", title: "Eine Strasse: Level wählen", cur: lvl, items: LEVELS.concat(customs).map((t, i) => ({ i, text: t, own: isCustom(i) })), onPick: i => load(i) }), "cardsBtn"], ["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
   /* Zufallsstrasse: gewürfelt und mit dem Löser geprüft */
   function zufall() { say("Ich würfle eine Strasse und prüfe, ob sie lösbar ist …"); setTimeout(() => { const t = randomStreet(4000);
@@ -52,10 +53,8 @@ export function start(root, OPTS) {
     const n = customs.filter(c => /^name: Zufallsstrasse/m.test(c)).length + 1; customs.push(t.replace("name: Zufallsstrasse", "name: Zufallsstrasse " + n)); saveCustoms(); nav(); load(NB + customs.length - 1);
     say((t.match(/^geschichte: (Gewürfelt[^.]*\.)/m) || [, "Gewürfelt."])[1], "good"); }, 40); }
   let MEINE = null;
-  let CK = null, VIEWQ = null; const CK_PL = [], CK_TR = []; let CK_BUILD = 0;
-  const ckPlace = (g, kind, x, y, up) => { CK_PL.push({ g, kind, x, y, up }); place(g, kind, x, y, up); };
-  const ckTree = (g, x, y, s = 1, kind = 0) => { CK_TR.push({ g, x, y, kind, s }); tree(g, x, y, s, kind); };
-  const G = { kind: "strasse",
+  let CK = null, VIEWQ = null;  let CK_BUILD = 0;
+      const G = { kind: "strasse",
     vehicles: () => L ? L.vehicles : [], color: (i) => pcol(L.vehicles[i].pi), sig: () => lvl + "|" + curText,
     snapshot: () => ({ name: L.name, lvl, text: curText, start: L.start, round, S, plan, planLn, finished, arrivedAt, warned }),
     apply(m, o = {}) { if (!m) return;
@@ -74,7 +73,7 @@ export function start(root, OPTS) {
   const sendChat = (i, t) => { CHAT.sayFrom(i, t); NET.chat(i, t); };
 
   /* «Hinüber»: gewählte Reihenfolge gilt fürs Spiel (bei eigenen Levels wird sie auch gespeichert) */
-  const ORDER = {}; const playText = i => ORDER[i] || getText(i);
+   const playText = i => ORDER[i] || getText(i);
   function moveQ(i, d) { if (round || history.length || anim) return; const t = E.moveInQueue(playText(lvl), i, d); if (t === playText(lvl)) return;
     if (isCustom(lvl)) setText(lvl, t); else ORDER[lvl] = t; load(lvl, true); renderQueue(); }
   function renderQueue() { let box = $("queue"); const show = L && L.art === "hinueber" && !round && !history.length && !document.body.classList.contains("bauen");
@@ -85,15 +84,16 @@ export function start(root, OPTS) {
         <button type="button" class="small" data-q="${i}" data-d="-1" aria-label="${esc(v.label)} nach vorne"${k === 0 || !NET.canCtl(i) ? " disabled" : ""}>▲</button><button type="button" class="small" data-q="${i}" data-d="1" aria-label="${esc(v.label)} nach hinten"${k === q.length - 1 || !NET.canCtl(i) ? " disabled" : ""}>▼</button></li>`).join("")}</ol></div>`; };
     box.innerHTML = `<b>Reihenfolge wählen</b> <span class="meta">Oben in der Liste = fährt zuerst los (steht vorne). Nach dem ersten «Los!» bleibt die Reihenfolge.</span><div class="qcols">${col(1)}${col(-1)}</div>`;
     box.querySelectorAll("[data-q]").forEach(b => b.onclick = () => moveQ(+b.dataset.q, +b.dataset.d)); }
-  function load(i, keep) {
+  const knappW = new Set();
+  function load(i, keep) { knappW.clear(); errMark = null;
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = E.parseLevel(playText(i)); showErrors(P.errors);
     if (i !== lvl) { undoS = []; redoS = []; }
     if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
-      if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); } return false; }
+      if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); baukasten.buildBuilder(); $("lvtext").value = getText(i); } return false; }
     lvl = i; curText = playText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
-    nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
+    nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); baukasten.buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
     buildMap(); buildCards(); if (keep) setZoom(zoom); else fit(); say(""); update(); if (MEINE && !keep) MEINE.offer(); return true;
   }
@@ -179,7 +179,7 @@ export function start(root, OPTS) {
       hatch(gTop, "rectangle", [o.x0, -hh, o.x1 - o.x0, 2 * hh], "#9a9a9a", { gap: 5, off: 0 });
       [o.x0, o.x1 - 6].forEach(x => el("rect", { x, y: -hh, width: 6, height: 2 * hh, fill: INK, opacity: .75 }, gTop));
       txt(gTop, (o.x0 + o.x1) / 2, 4, "Tunnel", { size: 13, halo: 3 }); });
-    gFog = el("g", {}, svg); gFx = el("g", {}, svg); gHit = el("g", {}, svg);
+    gFog = el("g", {}, svg); gFx = el("g", {}, svg); gHit = el("g", {}, svg); gErr = el("g", { "pointer-events": "none" }, svg); drawErr();
     vehG = L.vehicles.map((v, i) => vehicleTop(gVeh, v.key, v.L, v.W, pcol(v.pi), { line: v.line, person: pcol(v.pi) }));
     hits = L.vehicles.map((v, i) => { const r = el("rect", { class: "hit", fill: "transparent", "data-i": i }, gHit); r.addEventListener("pointerdown", e => startDrag(e, i)); return r; });
     try { drawPics(svg, L, gGhost); } catch (e) { console.warn(e); }
@@ -288,8 +288,7 @@ export function start(root, OPTS) {
   function sightCuts() { const T = (L.tunnels || []).slice().sort((a, b) => a.x0 - b.x0), cuts = T.map(o => ({ a: o.x0, b: o.x1, m: (o.x0 + o.x1) / 2, tun: 1 }));
     if (L.wall && !T.some(o => L.wall.x > o.x0 && L.wall.x < o.x1)) cuts.push({ a: L.wall.x, b: L.wall.x, m: L.wall.x, tun: 0 });
     return cuts.sort((p, q) => p.m - q.m); }
-  const zoneOf = (cuts, x) => cuts.filter(c => c.m < x).length;
-  function sight(xs) { if (NET.mode !== "player") return null; const cuts = sightCuts(); if (!cuts.length) return null;
+    function sight(xs) { if (NET.mode !== "player") return null; const cuts = sightCuts(); if (!cuts.length) return null;
     const mine = L.vehicles.map((v, i) => i).filter(i => NET.assign[i] === NET.id && !S[i].gone), vis = new Set();
     mine.forEach(i => { const [a, b] = E.span(L.vehicles[i], xs[i]); let inT = false; // im Tunnel: beide Seiten
       cuts.forEach((c, k) => { if (c.tun && b > c.a + 5 && a < c.b - 5) { inT = true; vis.add(k); vis.add(k + 1); } });
@@ -311,8 +310,7 @@ export function start(root, OPTS) {
         n.hidden = !hv.size; n.textContent = hv.size === 1 ? "Ein Fahrzeug ist auf der anderen Seite. Fragt nach, wo es ist!" : `${hv.size} Fahrzeuge sind auf der anderen Seite. Fragt nach, wo sie sind!`; } }
     return hv; }
   /* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
-  const WARN = 5;
-  function soonWarn() { const c = L.start + round, list = (L.blocks || []).filter(b => b.from > c && b.from - c <= WARN);
+    function soonWarn() { const c = L.start + round, list = (L.blocks || []).filter(b => b.from > c && b.from - c <= WARN);
     const dy = E.dynSoon(L, c, 3).map(d => `⚠ In ${d.at - c} ${d.at - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(d.at)}) kommt ${DYN_NAME[d.art]} bei Feld ${Math.round(d.x0 / FELD) + 1}${d.side ? (d.side > 0 ? ", untere Seite" : ", obere Seite") : ""}.`).join(" ");
     if (!list.length) return dy;
     return (dy ? dy + " " : "") + list.map(b => `⚠ Achtung: In ${b.from - c} ${b.from - c === 1 ? "Minute" : "Minuten"} (${E.fmtTime(b.from)}) kommt ${b.art === "baustelle" ? "eine Baustelle" : b.art === "brand" ? "ein Brand" : "ein Unfall"} auf der ${b.side > 0 ? "unteren" : b.side < 0 ? "oberen" : "ganzen"} Strasse bei Feld ${Math.round(b.x0 / FELD) + 1}–${Math.round(b.x1 / FELD)}. Plant schon jetzt!`).join(" "); }
@@ -353,10 +351,11 @@ export function start(root, OPTS) {
   function failed(res, now, sp, lp) { const ids = res.fail.ids, V = L.vehicles, fp = E.posAt(L, S, sp, res.t), fo = E.lanesAt(L, S, sp, res.t, lp, res.lt);
     const pos = ids.map(i => { const v = V[i]; return { x: fp[i] - v.dir * v.L / 2, y: E.placeY(L, v, fp[i], fo[i]).y }; });
     fx.push({ type: "hup", x: pos.reduce((a, p) => a + p.x, 0) / pos.length, y: pos.reduce((a, p) => a + p.y, 0) / pos.length - 20, t0: now, life: 1300 }, { type: "shake", ids, t0: now, life: 700 }); honk();
+    errMark = { x: pos.reduce((a, p) => a + p.x, 0) / pos.length, y: pos.reduce((a, p) => a + p.y, 0) / pos.length }; drawErr();
     const bk = res.fail.block, t = res.fail.type === "brücke" ? `Ups! Die Klappbrücke geht auf, und ${V[ids[0]].person} (${V[ids[0]].label}) steht noch darauf. Vor der Brücke auf die Uhr schauen.` : res.fail.type === "block" && bk.art === "brücke" ? `${V[ids[0]].person}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!` : res.fail.type === "block" ? `${V[ids[0]].person}: Hier ist gesperrt (${E.ARTN[bk.art]}). Warten oder auf der anderen Spur vorbei.` : res.fail.type === "road" ? `${V[ids[0]].person}: ${V[ids[0]].label} ist zu breit für diese Stelle.` : `Ups! Bei Schritt ${res.fail.tick} kommen ${V[ids[0]].label} (${V[ids[0]].person}) und ${V[ids[1]].label} (${V[ids[1]].person}) nicht aneinander vorbei.`;
     say(t + " Wessen Plan kann warten oder ausweichen? Die Runde wird zurückgesetzt.", "bad");
     const back = S.map(s => s.x); setTimeout(() => { anim = { from: fp, to: back, t0: performance.now(), dur: reduce ? 0 : 450, done: () => update() }; update(); }, reduce ? 0 : 1100); update(); }
-  function success(sp, res, now, lp) {
+  function success(sp, res, now, lp) { if (errMark) { errMark = null; drawErr(); }
     history.push({ S: S.map(s => ({ ...s })), round, plan: plan.slice(), planLn: planLn.slice(), arrivedAt: arrivedAt.slice() });
     const before = S, clr0 = E.clearedMask(S); S = E.applyMove(L, S, sp, res.x1, lp, round); round++; planLn = S.map(s => s.ln || 0); const msgs = [];
     const m1 = E.clearedMask(S); (L.blocks || []).forEach(b => { if ((m1 & (1 << b.id)) && !(clr0 & (1 << b.id))) msgs.push(`${E.VT[b.need].n} war da. Die Strasse ist wieder frei.`); });
@@ -364,7 +363,10 @@ export function start(root, OPTS) {
       if (s.stopIdx > before[i].stopIdx) { const st0 = v.stops[before[i].stopIdx]; fx.push({ type: "text", t: st0.deliver ? "Pizza ✓" : "Halt ✓", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 22, c: pcol(v.pi), t0: now, life: 1300 }); msgs.push(st0.deliver ? `${v.person} hat die Pizza bei ${st0.name} abgegeben.` : `${v.person} hat an der Haltestelle gehalten.`); }
       if (s.arrived && !before[i].arrived) { arrivedAt[i] = L.start + round; fx.push({ type: "stars", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y, c: pcol(v.pi), t0: now, life: 1100 }); ding();
         msgs.push(`${v.person} ist ${v.to ? "in " + v.to + " " : ""}angekommen${v.deadline != null ? (arrivedAt[i] <= v.deadline ? ", rechtzeitig." : ", aber zu spät.") : "."}`); } });
-    if (S.every(s => s.arrived)) { finished = true; if (MEINE) MEINE.forget(curText); const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
+    /* Frist knapp: Ton und Hinweis, einmal pro Fahrzeug */
+    S.forEach((s, i) => { const v = L.vehicles[i]; if (v.deadline == null || s.arrived || s.gone || knappW.has(i)) return; const left = v.deadline - (L.start + round), need = Math.ceil(Math.abs(v.goal - s.x) / (Math.max(1, v.t.max || 3) * E.FELD));
+      if (left >= 0 && need >= left - 1) { knappW.add(i); fx.push({ type: "text", t: "Frist knapp!", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 26, c: "#cf2059", t0: now, life: 1700 }); tick(); } });
+    if (S.every(s => s.arrived)) { finished = true; setTimeout(fanfare, 380); if (MEINE) MEINE.forget(curText); const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
       say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
         (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
     else { const w = soonWarn(); say((msgs.concat(w ? [w] : [])).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", w ? "warn" : msgs.length ? "good" : ""); }
@@ -386,144 +388,23 @@ export function start(root, OPTS) {
   $("bauslot").innerHTML = BAU_HTML;
   /* ---------- Baukasten (aus Version 1) ---------- */
 /* ---------- Baukasten ---------- */
-function showErrors(errs){[$("ederr"),$("bauerr")].forEach(e=>{e.innerHTML="";errs.forEach(t=>{const li=document.createElement("li");li.textContent=t;e.appendChild(li);});e.hidden=!errs.length;});}
-let tmr=null;
-let pendingRun=null;
-function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=E.toText(M);if(!isCustom(lvl)){customs.push(t);saveCustoms();lvl=NB+customs.length-1;nav();}if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
-    setText(lvl,t);$("lvtext").value=t;const nb=document.querySelector(`#levels button[data-i="${lvl}"]`);if(nb)nb.innerHTML=`<span class="n">✎</span>${esc(M.name)}`;if(!load(lvl,true))showErrors(E.parseLevel(t).errors);if(rebuild)buildBuilder();updUndo();};
-  pendingRun=run;
-  if(now||rebuild)run();else tmr=setTimeout(run,350);}
-const lenOf=()=>M.sections.reduce((a,s)=>a+s.len,0);
-const timeOpts=(sel,withNone)=>{let o=withNone?`<option value="">keine</option>`:"";for(let t=6*60;t<=9*60;t+=1)if(t%5===0||t===sel)o+=`<option value="${t}"${t===sel?" selected":""}>${E.fmtTime(t)}</option>`;return o;};
-const placeOpts=sel=>{const list=!sel||PLACES.includes(sel)?PLACES:[sel,...PLACES];return `<option value=""${!sel?" selected":""}>– kein Ort –</option>`+list.map(p=>`<option${p===sel?" selected":""}>${esc(p)}</option>`).join("");};
-function bind(id,ev,fn){const e=$(id);if(e)e.addEventListener(ev,fn);}
-function buildBuilder(){
-  $("bauBody").hidden=!isCustom(lvl);$("bauLocked").hidden=isCustom(lvl);updUndo();
-  if(!isCustom(lvl))return;
-  // Level
-  $("bLevel").innerHTML=`<div class="frow"><label for="bName">Name</label><input id="bName" value="${esc(M.name)}"></div>
-    <div class="frow"><label for="bStart">Startzeit</label><select id="bStart">${timeOpts(M.start)}</select></div>
-    <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3">${esc(M.story||"")}</textarea></div>
-    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>
-    <div class="frow wide"><span class="lab">Spielart</span><span class="seg"><button type="button" id="bArtO" aria-pressed="${M.art!=="hinueber"}">Orte und Zeiten</button><button type="button" id="bArtH" aria-pressed="${M.art==="hinueber"}">Hinüber: zwei Gruppen, alle auf die andere Seite</button></span></div>`;
-  bind("bArtO","click",()=>{M.art=null;commit(true);});bind("bArtH","click",()=>{M.art="hinueber";M.vehicles.forEach(v=>{v.from="";v.to="";v.deadline=null;});commit(true);});
-  bind("bName","input",e=>{M.name=e.target.value;commit();});bind("bStart","change",e=>{M.start=+e.target.value;commit(false,true);});
-  bind("bStory","input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});
-  // Strassen
-  const pal=$("bStreetPal");pal.innerHTML="";
-  Object.entries(E.STREETS).forEach(([k,t])=>{const b=h("button",{class:"tile",type:"button"});
-    const s=`<svg viewBox="0 0 64 34" width="64" height="34" aria-hidden="true"><line x1="2" x2="62" y1="${17-t.w/5}" y2="${17-t.w/5}" stroke="currentColor" stroke-width="1.2"/><line x1="2" x2="62" y1="${17+t.w/5}" y2="${17+t.w/5}" stroke="currentColor" stroke-width="1.2"/>${t.c?`<line x1="4" x2="60" y1="17" y2="17" stroke="currentColor" stroke-width=".8" stroke-dasharray="5 4"/>`:""}</svg>`;
-    b.innerHTML=`${s}<b>${t.n}</b><span>${t.w} mm · ${t.v} km/h</span>`;b.title=STREET_INFO[k];
-    b.onclick=()=>{M.sections.push({key:k,len:k==="gasse"?210:270});commit(true);};pal.appendChild(b);});
-  const list=$("bStreets");list.innerHTML="";
-  M.sections.forEach((s,i)=>{const r=h("div",{class:"row"});
-    r.innerHTML=`<span class="idx">${i+1}</span><select id="sT${i}" aria-label="Strassenart">${Object.entries(E.STREETS).map(([k,t])=>`<option value="${k}"${k===s.key?" selected":""}>${t.n}</option>`).join("")}</select>
-      <span class="step"><button type="button" id="sM${i}" aria-label="kürzer">−</button><b>${(s.len/10).toLocaleString("de-CH")} cm</b><button type="button" id="sP${i}" aria-label="länger">+</button></span>
-      <span class="ctl"><button type="button" id="sU${i}" aria-label="nach links schieben" ${i?"":"disabled"}>←</button><button type="button" id="sD${i}" aria-label="nach rechts schieben" ${i<M.sections.length-1?"":"disabled"}>→</button><button type="button" id="sX${i}" aria-label="entfernen" ${M.sections.length>1?"":"disabled"}>✕</button></span>`;
-    list.appendChild(r);
-    bind("sT"+i,"change",e=>{s.key=e.target.value;commit(true);});
-    bind("sM"+i,"click",()=>{s.len=Math.max(90,s.len-30);commit(true);});bind("sP"+i,"click",()=>{s.len+=30;commit(true);});
-    bind("sU"+i,"click",()=>{M.sections.splice(i-1,0,M.sections.splice(i,1)[0]);commit(true);});
-    bind("sD"+i,"click",()=>{M.sections.splice(i+1,0,M.sections.splice(i,1)[0]);commit(true);});
-    bind("sX"+i,"click",()=>{M.sections.splice(i,1);commit(true);});});
-  // Ausweichstellen und Haltestellen
-  const ex=$("bExtras");ex.innerHTML="";const total=lenOf();
-  M.bays.forEach((b,i)=>{const c=Math.round((b.x0+b.x1)/2),r=h("div",{class:"row"});
-    r.innerHTML=`<span class="tag">Ausweichstelle</span><label class="rng">bei <input type="range" id="bB${i}" min="60" max="${total-60}" step="10" value="${c}"><b id="bBl${i}">${c/10} cm</b></label>
-      <span class="seg"><button type="button" id="bU${i}" aria-pressed="${b.side<0}">oben</button><button type="button" id="bN${i}" aria-pressed="${b.side>0}">unten</button></span><button type="button" id="bX${i}" aria-label="entfernen">✕</button>`;
-    ex.appendChild(r);
-    bind("bB"+i,"input",e=>{const v=+e.target.value;b.x0=v-55;b.x1=v+55;$("bBl"+i).textContent=v/10+" cm";commit();});
-    bind("bU"+i,"click",()=>{b.side=-1;commit(true);});bind("bN"+i,"click",()=>{b.side=1;commit(true);});bind("bX"+i,"click",()=>{M.bays.splice(i,1);commit(true);});});
-  M.stops.forEach((s,i)=>{const c=Math.round((s.x0+s.x1)/2),r=h("div",{class:"row"});
-    r.innerHTML=`<span class="tag yel">Haltestelle</span><label class="lin">Linie <input id="hL${i}" value="${esc(s.line)}" size="3"></label><label class="rng">bei <input type="range" id="hB${i}" min="40" max="${total-40}" step="10" value="${c}"><b id="hBl${i}">${c/10} cm</b></label><button type="button" id="hX${i}" aria-label="entfernen">✕</button>`;
-    ex.appendChild(r);
-    bind("hL"+i,"input",e=>{s.line=e.target.value.trim()||"1";commit();});
-    bind("hB"+i,"input",e=>{const v=+e.target.value;s.x0=v-30;s.x1=v+30;$("hBl"+i).textContent=v/10+" cm";commit();});
-    bind("hX"+i,"click",()=>{M.stops.splice(i,1);commit(true);});});
-  // Hindernisse
-  const ob=$("bObst");if(ob){ob.innerHTML="";
-    const row=(tag,inner,ix)=>{const r=h("div",{class:"row"});r.innerHTML=`<span class="tag">${tag}</span>${inner}`;ob.appendChild(r);return r;};
-    (M.islands||[]).forEach((o,i)=>{row("Verkehrsinsel",`<label class="rng">bei <input type="range" id="oI${i}" min="60" max="${total-60}" step="10" value="${o.x}"><b id="oIl${i}">${o.x/10} cm</b></label><button type="button" id="oIx${i}" aria-label="entfernen">✕</button>`);
-      bind("oI"+i,"input",e=>{o.x=+e.target.value;$("oIl"+i).textContent=o.x/10+" cm";commit();});bind("oIx"+i,"click",()=>{M.islands.splice(i,1);commit(true);});});
-    (M.narrows||[]).forEach((o,i)=>{row("Einengung",`<label class="rng">bei <input type="range" id="oN${i}" min="60" max="${total-60}" step="10" value="${o.x}"><b id="oNl${i}">${o.x/10} cm</b></label><span class="seg"><button type="button" id="oNo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oNu${i}" aria-pressed="${o.side>0}">unten</button></span><button type="button" id="oNx${i}" aria-label="entfernen">✕</button>`);
-      bind("oN"+i,"input",e=>{o.x=+e.target.value;$("oNl"+i).textContent=o.x/10+" cm";commit();});bind("oNo"+i,"click",()=>{o.side=-1;commit(true);});bind("oNu"+i,"click",()=>{o.side=1;commit(true);});bind("oNx"+i,"click",()=>{M.narrows.splice(i,1);commit(true);});});
-    (M.tunnels||[]).forEach((o,i)=>{const c=Math.round((o.x0+o.x1)/2);row("Tunnel",`<label class="rng">bei <input type="range" id="oT${i}" min="120" max="${total-120}" step="10" value="${c}"><b id="oTl${i}">${c/10} cm</b></label><button type="button" id="oTx${i}" aria-label="entfernen">✕</button>`);
-      bind("oT"+i,"input",e=>{const v=+e.target.value;o.x0=v-120;o.x1=v+120;$("oTl"+i).textContent=v/10+" cm";commit();});bind("oTx"+i,"click",()=>{M.tunnels.splice(i,1);commit(true);});});
-    (M.blocks||[]).forEach((o,i)=>{const c=Math.round((o.x0+o.x1)/2);row(E.ARTN[o.art]+(o.need?" bis "+E.VT[o.need].n:""),`<label class="rng">bei <input type="range" id="oB${i}" min="60" max="${total-60}" step="10" value="${c}"><b id="oBl${i}">${c/10} cm</b></label>
-        <select id="oBa${i}" aria-label="von">${timeOpts(o.from)}</select><select id="oBb${i}" aria-label="bis">${timeOpts(o.to)}</select>
-        <span class="seg"><button type="button" id="oBo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oBu${i}" aria-pressed="${o.side>0}">unten</button><button type="button" id="oBg${i}" aria-pressed="${o.side===0}">ganz</button></span><button type="button" id="oBx${i}" aria-label="entfernen">✕</button>`);
-      bind("oB"+i,"input",e=>{const v=+e.target.value;o.x0=v-40;o.x1=v+40;$("oBl"+i).textContent=v/10+" cm";commit();});
-      bind("oBa"+i,"change",e=>{o.from=+e.target.value;if(o.to<=o.from)o.to=o.from+1;commit(true);});bind("oBb"+i,"change",e=>{o.to=Math.max(o.from+1,+e.target.value);commit(true);});
-      bind("oBo"+i,"click",()=>{o.side=-1;commit(true);});bind("oBu"+i,"click",()=>{o.side=1;commit(true);});bind("oBg"+i,"click",()=>{o.side=0;commit(true);});bind("oBx"+i,"click",()=>{M.blocks.splice(i,1);commit(true);});});
-    (M.buses||[]).forEach((o,i)=>{row("Busspur",`<span>${o.x0/10} bis ${o.x1/10} cm, ${o.side>0?"unten":"oben"}</span><span class="seg"><button type="button" id="oSo${i}" aria-pressed="${o.side<0}">oben</button><button type="button" id="oSu${i}" aria-pressed="${o.side>0}">unten</button></span><button type="button" id="oSx${i}" aria-label="entfernen">✕</button>`);
-      bind("oSo"+i,"click",()=>{o.side=-1;commit(true);});bind("oSu"+i,"click",()=>{o.side=1;commit(true);});bind("oSx"+i,"click",()=>{M.buses.splice(i,1);commit(true);});});
-    (M.deliveries||[]).forEach((o,i)=>{row("Lieferung",`<label class="rng">bei <input type="range" id="oD${i}" min="60" max="${total-60}" step="10" value="${Math.round((o.x0+o.x1)/2)}"><b id="oDl${i}">${Math.round((o.x0+o.x1)/2)/10} cm</b></label><input id="oDn${i}" value="${esc(o.name)}" size="8" aria-label="Name"><button type="button" id="oDx${i}" aria-label="entfernen">✕</button>`);
-      bind("oD"+i,"input",e=>{const v=+e.target.value;o.x0=v-20;o.x1=v+20;$("oDl"+i).textContent=v/10+" cm";commit();});bind("oDn"+i,"change",e=>{o.name=e.target.value.trim()||"Kunde";commit(true);});bind("oDx"+i,"click",()=>{M.deliveries.splice(i,1);commit(true);});});
-    if(M.wall){row("Sichtwand",`<label class="rng">bei <input type="range" id="oW" min="60" max="${total-60}" step="10" value="${M.wall.x}"><b id="oWl">${M.wall.x/10} cm</b></label><button type="button" id="oWx" aria-label="entfernen">✕</button>`);
-      bind("oW","input",e=>{M.wall.x=+e.target.value;$("oWl").textContent=M.wall.x/10+" cm";commit();});bind("oWx","click",()=>{M.wall=null;commit(true);});}}
-  // Fahrzeuge
-  const vp=$("bVehPal");vp.innerHTML="";
-  Object.entries(E.VT).forEach(([k,t])=>{const b=h("button",{class:"tile veh",type:"button"});b.title=VEH_INFO[k];
-    b.appendChild(bauMini(k,M.vehicles.length,110));const lb=h("b");lb.textContent=t.n;b.appendChild(lb);
-    const sp=h("span");sp.textContent=`${t.W} × ${t.L} mm`;b.appendChild(sp);
-    b.onclick=()=>{const n=M.vehicles.length,dir=n%2?-1:1,tl=lenOf();
-      const nv={key:k,line:/bus|tram/.test(k)?(k==="tram"?"2":"13"):"",person:"Person "+String.fromCharCode(65+n),from:dir>0?"Zuhause":"Schulhaus",to:dir>0?"Lädeli":"Bahnhof",dir,x:0,deadline:M.start+20,intent:""};
-      if(M.art==="hinueber"){nv.from="";nv.to="";nv.deadline=null;}
-      M.vehicles.push(nv);
-      for(let s=0;s<tl;s+=10){nv.x=dir>0?t.L+10+s:tl-t.L-10-s;if(!E.parseLevel(E.toText(M)).errors.length)break;}
-      commit(true);};
-    vp.appendChild(b);});
-  const vl=$("bVehs");vl.innerHTML="";
-  M.vehicles.forEach((v,i)=>{const t=E.VT[v.key],r=h("div",{class:"vcard box"});r.style.setProperty("--pc",`var(${pvar(i)})`);
-    r.innerHTML=`<div class="vtop"><span class="vmini" id="vm${i}"></span><select id="vT${i}" aria-label="Fahrzeugart">${Object.entries(E.VT).map(([k,tt])=>`<option value="${k}"${k===v.key?" selected":""}>${k==="kies"?"Kiesfahrzeug":tt.n}</option>`).join("")}</select><button type="button" id="vX${i}" aria-label="Fahrzeug entfernen">✕</button></div>
-      <div class="frow"><label for="vP${i}">Person</label><input id="vP${i}" value="${esc(v.person)}"></div>
-      ${/bus|tram/.test(v.key)?`<div class="frow"><label for="vL${i}">Linie</label><input id="vL${i}" value="${esc(v.line)}" size="4"></div>`:""}
-      <div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${placeOpts(v.from)}</select></div>
-      <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${placeOpts(v.to)}</select></div>
-      <div class="frow"><span class="lab">fährt</span><span class="seg"><button type="button" id="vR${i}" aria-pressed="${v.dir>0}">nach rechts →</button><button type="button" id="vLi${i}" aria-pressed="${v.dir<0}">← nach links</button></span></div>
-      <div class="frow"><label for="vS${i}">Start bei</label><span class="rng"><input type="range" id="vS${i}" min="${v.dir>0?t.L:0}" max="${v.dir>0?total:total-t.L}" step="10" value="${v.x}"><b id="vSl${i}">${v.x/10} cm</b></span></div>
-      <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
-      <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent||"")}" placeholder="Warum muss diese Person dorthin?"></div>`;
-    vl.appendChild(r);$("vm"+i).appendChild(bauMini(v.key,i,120));
-    bind("vT"+i,"change",e=>{v.key=e.target.value;const tl=lenOf(),L2=E.VT[v.key].L;if(/bus|tram/.test(v.key)&&!v.line)v.line=v.key==="tram"?"2":"13";if(!/bus|tram/.test(v.key))v.line="";v.x=v.dir>0?Math.max(v.x,L2+10):Math.min(v.x,tl-L2-10);commit(true);});
-    bind("vX"+i,"click",()=>{M.vehicles.splice(i,1);commit(true);});
-    bind("vP"+i,"input",e=>{v.person=e.target.value||"Person";commit();});bind("vL"+i,"input",e=>{v.line=e.target.value.trim();commit();});
-    bind("vF"+i,"change",e=>{v.from=e.target.value;commit(false,true);});bind("vZ"+i,"change",e=>{v.to=e.target.value;commit(false,true);});
-    bind("vR"+i,"click",()=>{v.dir=1;v.x=Math.max(t.L+10,Math.min(v.x,lenOf()));commit(true);});
-    bind("vLi"+i,"click",()=>{v.dir=-1;v.x=Math.min(lenOf()-t.L-10,v.x);commit(true);});
-    bind("vS"+i,"input",e=>{v.x=+e.target.value;$("vSl"+i).textContent=v.x/10+" cm";commit();});
-    bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
-    if(M.art==="hinueber"){/* Hinüber: keine Orte, Zeiten und Startpositionen, dafür die Reihenfolge in der Gruppe */
-      ["vF","vZ","vS","vD"].forEach(id=>{const e=$(id+i);if(e)e.closest(".frow").remove();});
-      const grp=M.vehicles.map((q,k)=>[q,k]).filter(([q])=>q.dir===v.dir),pos=grp.findIndex(([,k])=>k===i);
-      const row=h("div",{class:"frow"});row.innerHTML=`<span class="lab">Platz ${pos+1} ${v.dir>0?"links":"rechts"}</span><span class="seg"><button type="button" id="vUp${i}"${pos===0?" disabled":""}>▲ nach vorne</button><button type="button" id="vDn${i}"${pos===grp.length-1?" disabled":""}>▼ nach hinten</button></span>`;
-      r.appendChild(row);const swap=d=>{const o=grp[pos+d];if(!o)return;const j=o[1];[M.vehicles[i],M.vehicles[j]]=[M.vehicles[j],M.vehicles[i]];commit(true);};
-      bind("vUp"+i,"click",()=>swap(-1));bind("vDn"+i,"click",()=>swap(1));}
-    bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});});
-}
-const addO=(id,fn)=>{if($(id))$(id).onclick=()=>{fn(Math.round(lenOf()/2/10)*10);commit(true);};};
-addO("addIsl",c=>{(M.islands=M.islands||[]).push({x:c});});addO("addNar",c=>{(M.narrows=M.narrows||[]).push({x:c,side:1});});
-addO("addTun",c=>{(M.tunnels=M.tunnels||[]).push({x0:c-120,x1:c+120});});addO("addBlk",c=>{(M.blocks=M.blocks||[]).push({x0:c-40,x1:c+40,from:M.start+1,to:M.start+4,side:1,art:"unfall"});});
-addO("addWall",c=>{M.wall={x:c};});
-addO("addBus",c=>{(M.buses=M.buses||[]).push({x0:Math.max(40,c-200),x1:c+200,side:1});});addO("addLief",c=>{(M.deliveries=M.deliveries||[]).push({x0:c-20,x1:c+20,name:"Kunde"});if(!M.vehicles.some(v=>v.key==="pizza"))M.vehicles.push({key:"pizza",line:"",person:"Pizzakurier",from:"Pizzeria",to:"Kunde",dir:1,x:Math.min(lenOf()-60,60+90*M.vehicles.length),deadline:null,intent:"Bringt Pizzas."});});
-addO("addBlau",c=>{(M.blocks=M.blocks||[]).push({x0:c-40,x1:c+40,from:M.start,to:null,side:1,art:"unfall",need:"polizei"});if(!M.vehicles.some(v=>v.key==="polizei"))M.vehicles.push({key:"polizei",line:"",person:"Polizei",from:"Wache",to:"Posten",dir:1,x:Math.min(lenOf()-60,60+90*M.vehicles.length),deadline:null,intent:"Nimmt den Unfall auf."});});
-$("addBay").onclick=()=>{const c=Math.round(lenOf()/2/10)*10;M.bays.push({x0:c-55,x1:c+55,side:1});commit(true);};
-$("addStop").onclick=()=>{const c=Math.round(lenOf()/3/10)*10;M.stops.push({line:(M.vehicles.find(v=>v.line)||{}).line||"13",x0:c-30,x1:c+30});commit(true);};
-$("edtry").onclick=()=>{const t=$("lvtext").value;if(t!==lastText){undoS.push(lastText);redoS=[];}setText(lvl,t);lastText=t;if(load(lvl))$("edstate").textContent="Übernommen.";updUndo();};
-$("edcopy").onclick=()=>{const t=$("lvtext").value;const fb=()=>{$("lvtext").select();$("edstate").textContent="Text markiert, jetzt mit Ctrl+C kopieren.";};
-  try{navigator.clipboard.writeText(t).then(()=>{$("edstate").textContent="Text kopiert.";},fb);}catch(e){fb();}};
-function flush(){if(pendingRun){clearTimeout(tmr);pendingRun();}}
-function updUndo(){$("undoB").disabled=!undoS.length;$("redoB").disabled=!redoS.length;}
-function restore(t){setText(lvl,t);lastText=t;load(lvl);updUndo();}
-$("undoB").onclick=()=>{flush();if(!undoS.length)return;redoS.push(getText(lvl));restore(undoS.pop());say("Rückgängig gemacht.");};
-$("redoB").onclick=()=>{flush();if(!redoS.length)return;undoS.push(getText(lvl));restore(redoS.pop());say("Wiederhergestellt.");};
-function newLevel(t){customs.push(t);saveCustoms();nav();load(NB+customs.length-1);$("bau").open=true;}
-$("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Mein Level","Mein Level "+(customs.length+1)));
-const copyCur=()=>newLevel(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
-$("copyLvl").onclick=copyCur;$("copyLvl2").onclick=copyCur;
-$("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Level löschen";},3500);return;}
-  b.dataset.sure="";b.textContent="Level löschen";customs.splice(lvl-NB,1);saveCustoms();nav();load(Math.min(lvl,NB+customs.length-1));};
-SAM=sammlung({kind:"strasse",template:CUSTOM_TEMPLATE,customs:()=>customs,add:t=>{customs.push(t);saveCustoms();nav();return customs.length-1;},load:k=>load(NB+k),changed:()=>{if(MEINE)MEINE.render();}});
+const baukasten=baukastenFn({
+  get lvl(){return lvl;},set lvl(q){lvl=q;},
+  get say(){return say;},
+  get SAM(){return SAM;},set SAM(q){SAM=q;},
+  get customs(){return customs;},set customs(q){customs=q;},
+  get saveCustoms(){return saveCustoms;},
+  get NB(){return NB;},
+  get getText(){return getText;},
+  get setText(){return setText;},
+  get isCustom(){return isCustom;},
+  get M(){return M;},set M(q){M=q;},
+  get undoS(){return undoS;},set undoS(q){undoS=q;},
+  get redoS(){return redoS;},set redoS(q){redoS=q;},
+  get lastText(){return lastText;},set lastText(q){lastText=q;},
+  get nav(){return nav;},
+  get MEINE(){return MEINE;},set MEINE(q){MEINE=q;},
+  get load(){return load;}});
 MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Level"])[1]})),load:i=>load(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();nav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
   del:i=>{customs.splice(i-NB,1);saveCustoms();nav();if(lvl>=i)load(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
@@ -564,18 +445,18 @@ MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit(
   let qmT = 0;
   BAU = attachStrasseBau({
     E, M: () => M, L: () => L, svg: () => svg, vb: () => VB,
-    commit: (r, n) => commit(r, n), lvl: () => lvl, isCustom: i => isCustom(i), getText: i => getText(i), setText: (i, t) => setText(i, t),
+    commit: (r, n) => baukasten.commit(r, n), lvl: () => lvl, isCustom: i => isCustom(i), getText: i => getText(i), setText: (i, t) => setText(i, t),
     addCustom: t => { customs.push(t); saveCustoms(); nav(); return NB + customs.length - 1; },
     copy: () => { customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`)); saveCustoms(); nav(); load(NB + customs.length - 1); },
-    load: (i, keep) => { load(i, keep); if (keep && L) { M = E.toModel(L); lastText = getText(i); $("lvtext").value = lastText; buildBuilder(); } },
+    load: (i, keep) => { load(i, keep); if (keep && L) { M = E.toModel(L); lastText = getText(i); $("lvtext").value = lastText; baukasten.buildBuilder(); } },
     model: t => { const P = E.parseLevel(t); return P.errors.length ? null : E.toModel(P); },
-    restoreModel: j => { M = JSON.parse(j); buildBuilder(); },
+    restoreModel: j => { M = JSON.parse(j); baukasten.buildBuilder(); },
     quickMap: () => { if (qmT) return; qmT = requestAnimationFrame(() => { qmT = 0; const P = E.parseLevel(E.toText(M)); if (P.errors.length) return; L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0); arrivedAt = L.vehicles.map(() => null); buildMap(); draw(performance.now()); }); },
     openPanel: () => { $("bau").open = true; $("bau").scrollIntoView({ behavior: "smooth" }); },
     vehPanel: i => { $("bau").open = true; const v = $("vm" + i); if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60); },
     newEmpty: () => $("newLvl").click(),
     templates: () => Array.from({ length: NB + customs.length }, (_, i) => [i, (getText(i).match(/^name:\s*(.*)$/m) || [, "Level " + (i + 1)])[1], isCustom(i) ? "Meine" : "Levels"]),
-    newNamed: (name, tpl) => { let t = tpl == null ? CUSTOM_TEMPLATE : getText(tpl); t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t; newLevel(t); },
+    newNamed: (name, tpl) => { let t = tpl == null ? CUSTOM_TEMPLATE : getText(tpl); t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t; baukasten.newLevel(t); },
     say: (t, k, b) => say(t, k, b) }, OPTS);
   BAU.start();
   NET.boot(); requestAnimationFrame(loop);

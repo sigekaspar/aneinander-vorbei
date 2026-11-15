@@ -15,14 +15,14 @@ export function meine(api) {
   function forget(text) { write(read().filter(s => s.game.text !== text)); if (open) render(); }
   function offer() { const t = api.text(), s = read().find(x => x.game.text === t); if (!s || api.busy()) return;
     say(`Hier habt ihr schon gespielt (bis ${clock(s.game)}).`, "", [["Weiterspielen", () => { api.apply(s.game); say("Weiter geht's!", "good"); }], ["Neu beginnen", () => { forget(t); say("Neu beginnen.", ""); }]]); }
-  let open = false, sure = null, more = 20, filt = "";
+  let open = false, sure = null, more = 20, filt = ""; const gemeldet = new Set();
   const SA = api.sammlung || null;
   function alle() { if (!SA) return "";
     const st = SA.state(), pend = SA.pending(), list = SA.list().filter(a => !filt || (a.name + " " + (a.autor || "")).toLowerCase().includes(filt.toLowerCase()));
     const stat = st === "offline" ? `offline${pend ? ` · ${pend} warten aufs Hochladen` : ""}` : st === "ok" ? (pend ? "lädt hoch …" : "online ✓") : "verbinde …";
     return `<div class="mrow mt"><b>Alle Karten</b><span class="meta">${stat}</span><button type="button" class="small" data-m="aload" aria-label="Neu laden">⟳</button></div>
       <div class="mrow"><label class="meta">Dein Name <input type="text" id="mautor" maxlength="40" value="${esc(autorName())}" placeholder="freiwillig"></label><input type="search" id="mfilt" value="${esc(filt)}" placeholder="suchen" aria-label="Karten suchen"></div>
-      ${list.length ? list.slice(0, more).map(a => `<div class="mrow" data-id="${esc(a.id)}"><span class="mn">${a.mine ? "✎ " : ""}${esc(a.name)}</span><span class="meta">${esc(a.autor || "")} ${day(a.geaendert)}</span><button type="button" class="small" data-m="aplay">▶ Spielen</button></div>`).join("") + (list.length > more ? `<div class="mrow"><button type="button" class="small" data-m="anext">mehr zeigen</button></div>` : "")
+      ${list.length ? list.slice(0, more).map(a => `<div class="mrow" data-id="${esc(a.id)}"><span class="mn">${a.empfohlen ? `<span class="star" title="Empfohlen">★</span> ` : ""}${a.mine ? "✎ " : ""}${esc(a.name)}</span><span class="meta">${esc(a.autor || "")} ${day(a.geaendert)}</span><button type="button" class="small" data-m="aplay">▶ Spielen</button>${a.mine ? "" : `<button type="button" class="small melden" data-m="amelden" title="Diese Karte ist nicht in Ordnung">${sure === "m" + a.id ? "Wirklich melden?" : gemeldet.has(a.id) ? "gemeldet ✓" : "⚑ melden"}</button>`}</div>`).join("") + (list.length > more ? `<div class="mrow"><button type="button" class="small" data-m="anext">mehr zeigen</button></div>` : "")
         : `<div class="meta">${st === "offline" ? "Ohne Internet sind nur die eigenen Karten da." : "Noch keine Karten. Baut die erste!"}</div>`}`; }
   const autorName = () => (api.autor ? api.autor.get() : "");
   const box = () => { let b = $("meine"); if (!b) { b = document.createElement("div"); b.id = "meine"; b.className = "meine box"; const hd = $("levels").closest("header") || $("levels"); hd.after(b); } return b; };
@@ -43,6 +43,8 @@ export function meine(api) {
       if (m === "play") { autosave(); api.load(i); render(); return; }
       if (m === "edit") { autosave(); api.edit(i); open = false; render(); return; }
       if (m === "aplay") { const id = row.dataset.id; autosave(); btn.textContent = "…"; SA.play(id).then(ok => { if (!ok) say("Die Karte lässt sich gerade nicht laden. Ist das Internet da?", "bad"); open = false; render(); }); return; }
+      if (m === "amelden") { const id = row.dataset.id; if (gemeldet.has(id)) return; if (sure !== "m" + id) { sure = "m" + id; render(); setTimeout(() => { if (sure === "m" + id) { sure = null; render(); } }, 4000); return; }
+        sure = null; SA.melden(id, "").then(() => { gemeldet.add(id); say("Danke! Die Karte wird angeschaut.", "good"); render(); }).catch(() => say("Melden geht gerade nicht. Ist das Internet da?", "bad")); return; }
       if (m === "anext") { more += 20; render(); return; }
       if (m === "aload") { SA.refresh(); return; }
       if (m === "ren") { const sp = row.querySelector(".mn"), old = own.find(o => o.i === i).name; sp.innerHTML = `<input type="text" value="${esc(old)}" aria-label="Neuer Name">`; const inp = sp.querySelector("input"); inp.focus(); inp.select();

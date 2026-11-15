@@ -208,7 +208,9 @@ function buildRoute(W,stops,veh){
    Gibt [{d, route, extra}] zurück (extra = Umweg in Feldern). */
 function routeAlternatives(W,v,st){
   if(!v.route||v.line||v.t.rail||v.t.fixed||v.key==="pizza"||(v.via&&v.via.length>2)||st.arrived||st.gone)return[];
-  const segs=v.route.segs,goalTile=roadTile(W,W.places[v.to].x,W.places[v.to].y);if(!goalTile)return[];
+  const P=W.places[v.to];if(!P)return[];return altCore(W,v,st.s,P,[W.places[v.from],P]);}
+function altCore(W,v,s0,goalPlace,stopsList){
+  const st={s:s0},segs=v.route.segs,goalTile=roadTile(W,goalPlace.x,goalPlace.y);if(!goalTile)return[];
   let ci=0;segs.forEach((sg,k)=>{if(sg.s0!=null&&st.s>=sg.s0-1e-6)ci=k;});
   const gi=segs.findIndex(sg=>sg.goal);let j=-1;
   for(let k=ci+1;k<(gi<0?segs.length:gi);k++){const sg=segs[k];if(sg.exit&&sg.tile.arms.length>=3){j=k;break;}}
@@ -218,11 +220,22 @@ function routeAlternatives(W,v,st){
     const nb=roadTile(W,J.tile.x+DIR[d][0],J.tile.y+DIR[d][1]);if(!nb||!nb.arms.includes(OPP[d]))return;
     let tail;if(nb===goalTile)tail=[];else{const leg=legPath(W,nb,goalTile,OPP[d]);if(!leg||!leg.length)return;if(leg.some(q=>q.tile===J.tile))return;tail=leg.map(q=>({tile:q.tile,entry:q.entry,exit:q.exit}));}
     const pre=segs.slice(0,j).map(copy),last=tail.length?OPP[tail[tail.length-1].exit]:OPP[d];
-    const segs2=pre.concat([{tile:J.tile,entry:J.entry,exit:d}],tail,[{tile:goalTile,entry:last,exit:null,mark:W.places[v.to],goal:true}]);
+    const segs2=pre.concat([{tile:J.tile,entry:J.entry,exit:d}],tail,[{tile:goalTile,entry:last,exit:null,mark:goalPlace,goal:true}]);
     const g=segs2[segs2.length-1],vl=v.L||0,lang=vl>WENDE_L;let ext=exitPath(W,g.tile,g.entry,v);if(ext&&lang&&ext[0].exit===g.entry)ext=null;
     if(ext){g.exit=ext[0].exit;segs2.push(...ext.slice(1));segs2[segs2.length-1].off=true;if(ext.length===1)g.off=true;}
-    let r;try{r=geometry(W,segs2,[W.places[v.from],W.places[v.to]]);}catch(e){return;}
+    let r;try{r=geometry(W,segs2,stopsList);}catch(e){return;}
     if(!r||r.error)return;const extra=Math.round(r.goalS-v.route.goalS);if(extra>Math.max(15,(v.route.goalS-st.s)*.6))return;/* kein riesiger Umweg */out.push({d,route:r,extra,at:J.tile});});
+  return out;}
+/* Blinker: biegt das Fahrzeug in den nächsten «ahead» Feldern ab? "L" oder "R" oder null */
+function turnAhead(v,s,ahead=6){const segs=v.route.segs;for(const sg of segs){if(sg.s0==null||!sg.entry||!sg.exit)continue;if(sg.s0+sg.n<s)continue;if(sg.s0>s+ahead)break;
+    const head=OPP[sg.entry];if(sg.exit===head)continue;if(sg.tile.arms.length<3&&!sg.goal)continue;return sg.exit===RIGHTOF[head]?"R":sg.exit===LEFTOF[head]?"L":null;}return null;}
+/* Verkehr: an einer der ersten Kreuzungen abbiegen und dort die Karte verlassen */
+function npcTurns(W,R,proto,pts){const segs=R.segs,out=[],copy=sg=>({tile:sg.tile,entry:sg.entry,exit:sg.exit,mark:sg.mark});let seen=0;
+  for(let j=1;j<segs.length&&seen<3;j++){const J=segs[j];if(!J.entry||!J.exit||J.goal||J.tile.arms.length<3)continue;seen++;
+    J.tile.arms.forEach(d=>{if(d===J.entry||d===J.exit||!fitsTile(J.tile,J.entry,d,proto))return;const nb=roadTile(W,J.tile.x+DIR[d][0],J.tile.y+DIR[d][1]);if(!nb||!nb.arms.includes(OPP[d]))return;
+      const ext=exitPath(W,nb,OPP[d],proto);if(!ext||!ext.length||ext.some(q=>q.tile===J.tile))return;
+      const segs2=segs.slice(0,j).map(copy).concat([{tile:J.tile,entry:J.entry,exit:d}],ext.map(q=>({tile:q.tile,entry:q.entry,exit:q.exit})));
+      const g=segs2[segs2.length-1];g.goal=true;g.off=true;let r;try{r=geometry(W,segs2,pts);}catch(e){return;}if(r&&!r.error)out.push({route:r,at:J.tile,d});});}
   return out;}
 function useRoute(v,r){v.route=r;v.goal=r.goalS;v.stops=r.stops||[];v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;}
 /* Aufträge: neuer Weg ab der Kachel, auf der ein Fahrzeug steht. Ohne Wenden, wenn es geht. Kein Weg zum Kartenrand: am Ziel bleibt es stehen. */
@@ -526,9 +539,12 @@ function buildTraffic(W){
     const t=VT[r.key],proto={t,key:r.key,W:t.W,L:t.L};
     const R=buildRoute(W,pts,proto);if(R.error){W.errors.push(`Verkehr (Zeile ${r.line+1}): ${R.error}`);return;}
     const q=sample(R,-5.6),s0=inMap(q.x,q.y)?0:-5;
-    for(let c=r.from;c<=r.until&&W.traffic.length<40;c+=r.every||1e9){
-      W.traffic.push({...proto,npc:true,label:t.n,person:"Verkehr",pi:-1,line:null,id:W.traffic.length,from:c,route:R,s0,stops:[],
-        goal:R.goalS,offS:R.edgeS!=null?R.edgeS+t.L/30+.5:null,dir:pts[0].name+" → "+pts[pts.length-1].name});
+    /* Der Verkehr wählt ab und zu einen anderen Weg (fest ausgewürfelt, damit alle Geräte das Gleiche sehen) */
+    let alts=[];if(W.npcWege!==false&&pts.length===2){try{alts=npcTurns(W,R,proto,pts);}catch(e){alts=[];}}
+    let k=0;
+    for(let c=r.from;c<=r.until&&W.traffic.length<40;c+=r.every||1e9){const hsh=((c*7919+r.line*104729+k*31)%97)/97,R2=alts.length&&hsh<.4?alts[k%alts.length].route:R;k++;
+      W.traffic.push({...proto,npc:true,label:t.n,person:"Verkehr",pi:-1,line:null,id:W.traffic.length,from:c,route:R2,s0,stops:[],
+        goal:R2.goalS,offS:R2.edgeS!=null?R2.edgeS+t.L/30+.5:null,dir:pts[0].name+" → "+pts[pts.length-1].name});
       if(!r.every)break;}});
   W.traffic.sort((a,b)=>a.from-b.from);W.traffic.forEach((v,i)=>v.id=i);}
 function newNpc(W){return(W.traffic||[]).map(v=>({s:v.s0,on:false,gone:false,stopAt:null,wait:0}));}
@@ -545,6 +561,8 @@ function npcYield(W,S,N,i){const v=W.traffic[i],st=N[i];
   for(const seg of v.route.segs){if(!seg.entry||seg.s0==null)continue;if(seg.s0<st.s-.01)continue;if(seg.s0-st.s>7)break;
     const tile=seg.tile;if(tile.arms.length<3&&!tile.rail)continue;
     const cap=Math.max(0,Math.floor(seg.s0-st.s+1e-6)),key=tile.x+","+tile.y,sign=tile.signs?tile.signs[seg.entry]:null;
+    /* Verkehrsdienst: hält den grauen Verkehr aus einer Richtung an */
+    if(W.lotse&&W.lotse.x===tile.x&&W.lotse.y===tile.y&&(W.lotse.ax==="NS"?"NS":"EW").includes(seg.entry))return{cap,why:"Verkehrsdienst"};
     if(tile.rail){/* Bahnübergang: nicht anhalten, die Schranke prüft die Probefahrt */continue;}
     if(sign==="stop"&&st.stopAt!==key)return{cap,why:"Stopp"};
     const md=moveDir(seg.entry);
@@ -611,4 +629,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {routeAlternatives,useRoute,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

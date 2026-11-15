@@ -13,6 +13,12 @@ const body = t => (t || "").replace(/^name:.*$/m, "").trim();
 export const autor = { get: () => ls.get("av-autor", ""), set: v => ls.set("av-autor", String(v || "").slice(0, 40)) };
 let OFF = false; /* für Tests: ?offline */
 try { OFF = /[?&]offline\b/.test(location.search) || location.protocol === "about:"; } catch (e) { /* */ }
+/* Datenbank-Funktion aufrufen (Melden, Verwaltung) */
+export async function rpc(fn, args) {
+  if (OFF) throw new Error("offline");
+  const r = await fetch(URL.replace(/\/karten$/, "/rpc/") + fn, { method: "POST", headers: { apikey: APIKEY, "x-schluessel": schluessel(), "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
+  const t = await r.text(); if (!r.ok) { const e = new Error("HTTP " + r.status + " " + t.slice(0, 120)); e.status = r.status; e.body = t; throw e; } return t ? JSON.parse(t) : null;
+}
 async function rest(method, q, data, prefer) {
   if (OFF) throw new Error("offline");
   const h = { apikey: APIKEY, "x-schluessel": schluessel() }; if (data) h["Content-Type"] = "application/json"; if (prefer) h.Prefer = prefer;
@@ -62,7 +68,9 @@ export function sammlung(api) {
     busy = false; ls.set(ALL, all); api.changed(); if (again) { again = false; flush(); }
   }
   async function refresh() {
-    try { const r = await rest("GET", `?art=eq.${api.kind}&select=id,name,autor,geaendert&order=geaendert.desc&limit=300`);
+    try { const q = `?art=eq.${api.kind}&order=geaendert.desc&limit=300&select=id,name,autor,geaendert`;
+      const r0 = await rest("GET", q + ",empfohlen").catch(er => { if (er.status === 400) return rest("GET", q); throw er; }); /* «empfohlen» gibt es erst mit der Verwaltung */
+      const r = r0.slice().sort((a, b) => (b.empfohlen ? 1 : 0) - (a.empfohlen ? 1 : 0));
       const mine = new Set(idx.filter(e => e.own).map(e => e.id));
       all = r.map(a => Object.assign(a, { mine: mine.has(a.id) })); ls.set(ALL, all); state = state === "offline" ? "ok" : state || "ok"; }
     catch (er) { state = "offline"; }
@@ -81,6 +89,7 @@ export function sammlung(api) {
   try { window.addEventListener("online", () => refresh()); } catch (e) { /* */ }
   return {
     changed, refresh, play, flush,
+    melden: (id, grund) => rpc("karte_melden", { karte: id, grund: grund || "" }),
     state: () => state, list: () => all,
     mine: () => idx.filter(e => e.own && !skip(e.text)).length,
     pending: () => idx.filter(e => e.own && !skip(e.text) && e.sent !== e.text).length + gone.length,

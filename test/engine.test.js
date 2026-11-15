@@ -49,7 +49,7 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   console.log("Prüfen",ok?"ok":"FEHLER",[r1,r2,r3,r4].map(r=>r[0].t).join(" | "));if(!ok)bad++;}
 { // «Hinüber»: Aufstellung und Reihenfolge
   const {HINUEBER}=await import("../src/levels/hinueber.js");const S=await import("../src/engine/strasse.js");
-  const t=HINUEBER[0],L=S.parseLevel(t),left=L.vehicles.filter(v=>v.dir>0),right=L.vehicles.filter(v=>v.dir<0);
+  const t=HINUEBER.find(x=>/grosse Stau/.test(x)),L=S.parseLevel(t),left=L.vehicles.filter(v=>v.dir>0),right=L.vehicles.filter(v=>v.dir<0);
   const noOverlap=g=>g.every((v,k)=>k===0||(v.dir>0?g[k-1].x-g[k-1].L>=v.x:v.x>=g[k-1].x+g[k-1].L));
   const t2=S.moveInQueue(t,0,1),L2=S.parseLevel(t2);
   const ok=!L.errors.length&&L.art==="hinueber"&&left.length===5&&right.length===5&&left[0].x>left[1].x&&right[0].x<right[1].x&&noOverlap(left)&&noOverlap(right)&&L2.vehicles[0].key===L.vehicles[1].key&&/art: hinüber/.test(S.toText(S.toModel(L)));
@@ -60,4 +60,10 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const g0=v.route.goalS,a=W.routeAlternatives(P,v,st[i]);W.useRoute(v,a[0].route);const back=W.routeAlternatives(P,v,st[i]);
   const ok=i>=0&&W.bodyAt(v,st[i].s,0).ok&&v.goal!==g0&&back.some(q=>Math.abs(q.route.goalS-g0)<1e-6)&&W.solve(W.parseWorld(LW[0]),30,2e4)!=null;
   console.log("Wegwahl",ok?"ok":"FEHLER");if(!ok)bad++;}
+{ // Verkehr: andere Wege mit Blinker, Verkehrsdienst hält an
+  const W=Wd;let varianten=0,blink=0;LW.forEach(t=>{const P=W.parseWorld(t),m=new Map();(P.traffic||[]).forEach(q=>{if(!m.has(q.dir))m.set(q.dir,new Set());m.get(q.dir).add(q.route.goalS.toFixed(1));for(let s=0;s<q.route.goalS;s+=2)if(W.turnAhead(q,s))blink++;});m.forEach(x=>{if(x.size>1)varianten++;});});
+  const t=LW.find(x=>/Stopp an der Haupt/.test(x)).split("\n").filter(l=>!/^fahrzeug/.test(l)).join("\n");
+  const run=L=>{const P=W.parseWorld(t);P.lotse=L;let St=W.newStates(P),N=W.npcSpawn(P,St,W.newNpc(P),P.start),why=[];for(let r=0;r<10;r++){const a=W.npcPlan(P,St,N,r);why.push(...a.why);N=W.npcApply(P,N,a.sp);N=W.npcSpawn(P,St,N,P.start+r+1);}return why;};
+  const ok=varianten>=3&&blink>0&&!run(null).includes("Verkehrsdienst")&&run({x:2,y:1,ax:"NS"}).includes("Verkehrsdienst");
+  console.log("Verkehr Wege/Dienst",ok?"ok":"FEHLER",varianten,blink);if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

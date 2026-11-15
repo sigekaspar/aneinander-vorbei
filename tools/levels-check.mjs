@@ -15,6 +15,7 @@ import { AUFTRAG_TEXT } from "../src/engine/auftrag.js";
 /* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
 let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
+const NPCV = 2; /* Verkehr mit Wegwahl: Zwischenstand gilt nur, wenn mit dieser Version gerechnet */
 const SEK = +(process.env.SEK || 8), bad = [], warn = []; let ok = 0;
 const name = t => (t.match(/^name:\s*(.*)$/m) || [, "?"])[1];
 function solo(E, parse, txt, i) { let n = -1; const t = txt.split("\n").filter(l => { if (/^sperrung\s*:/.test(l) && /räumt=/.test(l)) return false; return !/^fahrzeug\s*:/.test(l) || ++n === i; }).join("\n");
@@ -26,7 +27,7 @@ function check(art, txt) {
   P.vehicles.forEach((v, i) => { if (v.deadline == null) return; if (P.vehicles.length === 1) return; const blau = ["polizei", "ambulanz", "feuerwehr"].includes(v.key);
     const keep = blau ? txt : txt; const r = solo(E, parse, keep, i); if (r === null) bad.push(`${art} «${nm}»: ${v.person} schafft die Frist allein nicht`); });
   // 3. zusammen
-  const c = cache[art] && cache[art][nm]; if (c && c.txt === txt && c.rounds) { ok++; return; }
+  const c = !process.env.NOCACHE && cache[art] && cache[art][nm]; if (c && c.txt === txt && c.rounds && !(art === "welt" && P.traffic && P.traffic.length && c.npc !== NPCV)) { ok++; return; }
   const r = E.solve(P, 60, 3e6, [], { until: performance.now() + SEK * 1000 });
   if (r != null) { ok++; return; }
   if (art === "strasse" && P.vehicles.length <= 3 && S.solve(P, 60, 3e6, P.vehicles.map((v, i) => i), { until: performance.now() + SEK * 1000 }) != null) { ok++; return; } // mit Überholen

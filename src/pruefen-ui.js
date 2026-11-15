@@ -8,7 +8,8 @@ export function showPruefen(list, anchor) {
   d.innerHTML = `<b>🔍 Prüfen</b><ul>${list.map(m => `<li class="${m.kind}">${m.kind === "good" ? "✓" : m.kind === "warn" ? "…" : "✗"} ${m.t.replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}</li>`).join("")}</ul><button type="button" class="small" id="pruefX">OK</button>`;
   document.body.appendChild(d);
   if (anchor) { const r = anchor.getBoundingClientRect(); d.style.top = Math.min(innerHeight - 40, r.bottom + 6) + "px"; }
-  d.querySelector("#pruefX").onclick = () => d.remove();
+  d.querySelector("#pruefX").onclick = () => { d.remove(); window.dispatchEvent(new CustomEvent("av-pruefen", { detail: [] })); };
+  window.dispatchEvent(new CustomEvent("av-pruefen", { detail: list })); /* die Spielart markiert die Stellen auf der Karte */
   return d;
 }
 export function busyPruefen(anchor) { return showPruefen([{ t: "Ich probiere aus …", kind: "warn" }], anchor); }

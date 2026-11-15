@@ -125,5 +125,7 @@ function tone(fs, type, dur, vol) { const a = audio(); if (!a || !sound.on) retu
 export const honk = () => tone([[392, 0, 0], [494, 0, 0], [392, 0, .28], [494, 0, .28]], "square", .22, .05);
 export const ding = () => tone([[880, 0, 0], [1320, 0, .12]], "sine", .35, .12);
 export const brum = () => tone([[90, 140, 0]], "sawtooth", .35, .025);
+export const fanfare = () => tone([[523, 0, 0], [659, 0, .13], [784, 0, .26], [1047, 0, .42]], "triangle", .34, .1);
+export const tick = () => tone([[1050, 0, 0], [780, 0, .22], [1050, 0, .44]], "square", .07, .035);
 export const pcol = (i) => PCOL[i % PCOL.length];
 export const rtext = v => v.from && v.to ? `${v.from} → ${v.to}` : v.from ? `ab ${v.from}` : v.to ? `nach ${v.to}` : "fährt durch";

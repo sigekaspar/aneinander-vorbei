@@ -208,3 +208,16 @@ body:not(.bauen) #ed, body:not(.bauen) #bau{display:none}
   #mapbau .seg button.bico{min-width:52px;padding:3px 5px}#mapbau .bico .bi{font-size:20px}#mapbau .bico .bl{font-size:10px}
   .mbcheck{font-size:11px;gap:2px 8px}.mbcheck b{display:none}
 }
+.blinker{animation:blink .9s steps(1) infinite}@keyframes blink{50%{opacity:.15}}
+svg.dienst{cursor:crosshair}
+@keyframes errpulse{50%{opacity:.35}}.errmark{animation:errpulse 1.2s ease-in-out infinite}
+/* Verwaltung der Online-Karten */
+.vwmsg.bad{border-color:#cf2059;color:#a3123f}.vwmsg.good{border-color:#2c8549}
+.vwlogin{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:560px}.vwlogin input{font-size:1.1em;letter-spacing:.08em;padding:6px 10px}
+.vwbar{display:flex;flex-direction:column;gap:6px}.vwbar .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.vwbar .on{background:#1d1d1d;color:#fff}
+.vwgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;margin-top:10px}
+.vwcard{display:flex;flex-direction:column;gap:6px;padding:10px}.vwcard.gemeldet{border-color:#cf2059;box-shadow:0 0 0 2px rgba(207,32,89,.15)}
+.vwmini svg{width:100%;height:auto;max-height:150px;border-radius:8px;display:block}.vwhead{display:flex;flex-direction:column}
+.vwcard .tag{font-size:.8em;padding:1px 7px;border-radius:9px;background:#eee}.vwcard .tag.bad{background:#fde3ea;color:#a3123f}.vwcard .tag.warn{background:#fff3c4}.vwcard .tag.good{background:#e1f4e5}
+.vwbtns{display:flex;flex-wrap:wrap;gap:5px}.vwbtns .danger{border-color:#cf2059;color:#a3123f}.vwtext{max-height:220px;overflow:auto;font-size:.75em;background:#f7f7f7;padding:6px;border-radius:6px;white-space:pre-wrap}
+.meine .melden{opacity:.75}.meine .star{color:#e3a400}

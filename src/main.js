@@ -1,5 +1,7 @@
 /* Aneinander vorbei · neue Engine (Schritt 1): Startseite und Weiche zu den Spielarten. Läuft offline aus einer Datei. */
 import { checkUpdate, VERSION } from "./update.js";
+import { startIcons } from "./icons.js";
+import { startVerwaltung } from "./verwaltung.js";
 import "./style.css";
 import "./bau.css";
 import * as Strasse from "./modes/strasse.js";
@@ -84,7 +86,7 @@ function hub(p, DRUCK) {
   poll(); const t = setInterval(() => { if (!document.getElementById("laufend")) return clearInterval(t); poll(); }, 3000);
 }
 function route() {
-  const m = location.pathname.replace(/\/+$/, "").match(/\/(strasse|welt|auftrag|bauen|bauen-strasse|strasse-bauen|welt-bauen)(\/leitung|\/allein)?$/);
+  const m = location.pathname.replace(/\/+$/, "").match(/\/(strasse|welt|auftrag|bauen|bauen-strasse|strasse-bauen|welt-bauen|verwaltung)(\/leitung|\/allein)?$/);
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") { document.title = "Aneinander vorbei · Eine Strasse"; Strasse.start(root); }
   else if (r === "welt") { document.title = "Aneinander vorbei · Kachelwelt"; Welt.start(root, options); }
@@ -92,8 +94,10 @@ function route() {
   else if (r === "bauen") { document.title = "Aneinander vorbei · Gemeinsam bauen"; Welt.start(root, { ...options, bauen: true }); }
   else if (r === "strasse-bauen" || r === "welt-bauen") { const st = r === "strasse-bauen"; document.title = "Aneinander vorbei · " + (st ? "Strasse" : "Kachelwelt") + " bauen"; if (st) Strasse.start(root); else Welt.start(root, options);
     setTimeout(() => { const b = document.getElementById("bauBtn"); if (b && !document.body.classList.contains("bauen")) b.click(); }, 400); }
+  else if (r === "verwaltung") startVerwaltung(root);
   else if (r === "auftrag") { document.title = "Aneinander vorbei · Aufträge"; Welt.start(root, { ...options, auftrag: true }); }
   else startPage();
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", () => location.reload()); route();
+try { startIcons(); } catch (e) { /* Symbole sind Zierde */ }

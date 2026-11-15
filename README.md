@@ -109,7 +109,12 @@ src/levels/*.js         Levels und Welten als Text
 src/draw/pen.js         Zeichenstift Stil D: Fahrzeuge von oben, Orte, Bäume, Tafeln, Uhr
 src/ui.js               gemeinsame Bedienung: Kopf, Karten, Meldungen, Töne
 src/modes/strasse.js    Spielart Strasse (neu geschrieben)
-src/modes/welt.js       Spielart Kachelwelt (einmal aus Version 4 übernommen und umgestellt, ab jetzt direkt hier weiterarbeiten)
+src/modes/welt.js       Spielart Kachelwelt (Spielablauf, Zeichnen, Verkehrsdienst)
+src/modes/welt-hilfen.js     reine Hilfen der Kachelwelt ohne Spielzustand (Farben, Tafeln, Gleise, Wasser, Texte)
+src/modes/welt-baukasten.js  Baukasten der Kachelwelt; X = Zugang zum Spielzustand
+src/modes/strasse-hilfen.js, strasse-baukasten.js  dasselbe für «Eine Strasse»
+src/icons.js            handgezeichnete Symbole; ersetzen die Emoji in Knöpfen und Hinweisen automatisch
+src/verwaltung.js       Verwaltung der Online-Karten (…/#verwaltung)
 src/net.js              gemeinsam spielen: Spielleitung, Beitreten, QR-Code, Sicht, Speichern
 druck/*.js              Druckvorlagen (Spielhefte, Bögen) im Stil D, Karten direkt aus dem Spiel
 tools/karten.py         holt die Karten aller Levels und Welten aus dem gebauten Spiel (druck/karten.json)
@@ -167,3 +172,21 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 
 ## Lernpfad
 - Kapitel «Lernpfad» zuoberst in der Levelliste (`src/levels/lernpfad.js`). Eine Strasse: 1 Los geht's, 2 Gegenverkehr, 3 Überholen, 4 Die enge Gasse. Kachelwelt: 1 Um die Kurve, 2 Rechts vor links, 3 Stopp!
+
+## Verkehr: andere Wege, Blinker, Verkehrsdienst
+- Der graue Verkehr biegt ab und zu an einer der ersten Kreuzungen ab und verlässt dort die Karte (fest ausgewürfelt, alle Geräte sehen dasselbe). Einen Feldschritt vorher blinkt er (orange Punkte).
+- **👮 Verkehrsdienst:** Knopf neben «Verkehr». Auf eine Kreuzung tippen: der graue Verkehr von oben/unten hält an; nochmals tippen: von links/rechts; ein drittes Mal: weg. Im Mehrspiel teilt die Spielleitung die Rolle einem Gerät zu (Zeile «👮 Verkehrsdienst»); dieses Gerät ist dann auch bei «Bereit?» dabei.
+- `npm run levels` rechnet Welten mit Verkehr neu nach, wenn sich die Verkehrsregeln ändern (`NPCV` in tools/levels-check.mjs und tools/fristen-check.mjs).
+
+## Töne und Fehlerstellen
+- Töne: Fanfare bei «geschafft», «Uff, knapp!» bei einem Beinahe-Unfall an der Kreuzung, Tick-Tack bei «Frist knapp!» (einmal pro Fahrzeug).
+- Nach einem Unfall bleibt die Stelle rot markiert bis zur nächsten Runde. Fehler beim Bauen und Prüfen, die eine Kachel nennen («Kachel C2», «Sperrung 3,4», „Ortname“), werden auf der Karte rot umrandet.
+
+## Verwaltung der Online-Karten
+Adresse `…/#verwaltung` (oder `/verwaltung` am Server). Nur mit dem Verwaltungs-Code; der Code steht nirgends im Spiel und nicht im Repo, die Datenbank kennt nur seinen SHA-256.
+- Alle selbst gebauten Karten als Kärtchen mit Mini-Karte, Name, Autor, Datum, Spielart. Filter: Alle, Gemeldet, Zur Freigabe, Empfohlen, Archiv.
+- Umbenennen, ins Archiv (unsichtbar, zurückholbar), löschen (zweimal tippen), ★ empfehlen (steht bei allen zuoberst), freigeben, «Meldung erledigt», 🔍 Prüfen, Text ansehen.
+- Freigabe-Modus: neue und geänderte Karten sehen die anderen erst nach der Freigabe.
+- Sicherung herunterladen (JSON) und wieder einspielen.
+- Kinder können fremde Karten mit «⚑ melden» melden (einmal pro Gerät); gemeldete stehen in der Verwaltung zuoberst.
+- Datenbank: `supabase/verwaltung.sql` (Spalten archiv, freigegeben, empfohlen, meldungen; Funktionen verwaltung_liste, verwaltung_aktion, verwaltung_einspielen, karte_melden). Code ändern: siehe Kopf der Datei.
