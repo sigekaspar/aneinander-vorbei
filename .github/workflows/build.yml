@@ -2,6 +2,7 @@ name: Bauen
 
 # Baut bei jedem Push auf main: Spiel, Programmdateien für Windows, Mac und Linux, Android-App.
 # Ergebnis: Release «neuste» mit allen Dateien.
+# Zwischenablage: ein Entwurfs-Release «bau-N» (statt Artifacts – deren Speicher ist bei privaten Repos knapp).
 on:
   push:
     branches: [main]
@@ -24,8 +25,12 @@ jobs:
       - run: npx vite build
         env: { AV_VERSION: "${{ github.run_number }}" }
       - run: node test/engine.test.js
-      - uses: actions/upload-artifact@v4
-        with: { name: spiel, path: dist/index.html, retention-days: 1 }
+      - name: Zwischenablage anlegen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp dist/index.html Aneinander-vorbei.html
+          gh release delete bau-${{ github.run_number }} --yes --cleanup-tag || true
+          gh release create bau-${{ github.run_number }} Aneinander-vorbei.html --prerelease --target ${{ github.sha }} --title "Zwischenablage Bau ${{ github.run_number }}" --notes "wird nach dem Bau gelöscht"
 
   desktop:
     needs: spiel
@@ -43,8 +48,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - run: npm ci
-      - uses: actions/download-artifact@v4
-        with: { name: spiel, path: dist }
+      - name: Spiel holen
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p dist && gh release download bau-${{ github.run_number }} -p Aneinander-vorbei.html -O dist/index.html
       - name: Node für Mac Intel holen
         if: matrix.kind == 'macx64'
         run: |
@@ -85,16 +92,19 @@ jobs:
           curl -sf http://127.0.0.1:8099/ping
           curl -sf -o /dev/null http://127.0.0.1:8099/
           cat ../server.log
-      - uses: actions/upload-artifact@v4
-        with: { name: "desktop-${{ matrix.kind }}", path: out/*, retention-days: 1 }
+      - name: In die Zwischenablage
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload bau-${{ github.run_number }} "out/${{ matrix.name }}" --clobber
 
   android:
     needs: spiel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: spiel, path: dist }
+      - name: Spiel holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p dist && gh release download bau-${{ github.run_number }} -p Aneinander-vorbei.html -O dist/index.html
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
@@ -142,16 +152,18 @@ jobs:
           mkdir -p out
           cp app/android/app/build/outputs/apk/release/*.apk "out/Aneinander-vorbei-Android.apk"
           ls -la out
-      - uses: actions/upload-artifact@v4
-        with: { name: android, path: out/*, retention-days: 1 }
+      - name: In die Zwischenablage
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload bau-${{ github.run_number }} out/Aneinander-vorbei-Android.apk --clobber
 
   android-test:
     needs: android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: android, path: out }
+      - name: App holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p out && gh release download bau-${{ github.run_number }} -p "*.apk" -D out
       - name: KVM einschalten
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -164,9 +176,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash tools/android-test.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: android-test, path: test-android/, retention-days: 1 }
       - name: Testbilder in Zweig «testbilder» ablegen
         if: always()
         run: |
@@ -182,14 +191,11 @@ jobs:
     env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: alle }
       - name: Release «neuste» erneuern
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p files
-          find alle -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.apk" -o -name "index.html" \) -exec cp {} files/ \;
-          mv files/index.html "files/Aneinander-vorbei.html"
+          gh release download bau-${{ github.run_number }} -D files
           for f in Druckvorlagen/*.pdf; do cp "$f" "files/Druckvorlage $(basename "$f")"; done
           ls -la files
           gh release delete neuste --yes --cleanup-tag || true
@@ -204,3 +210,7 @@ jobs:
           gh release delete neuste --repo $R --yes --cleanup-tag || true
           gh release create neuste files/* --repo $R --latest --title "Neuste Version (Bau ${{ github.run_number }})" \
             --notes "Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html». Analog spielen: die Druckvorlagen (PDF). Die installierten Apps melden sich auf der Startseite, sobald es eine neue Version gibt."
+      - name: Zwischenablage löschen
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release delete bau-${{ github.run_number }} --yes --cleanup-tag || true
