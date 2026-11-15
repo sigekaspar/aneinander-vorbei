@@ -128,12 +128,12 @@ export function bauBar(cfg) {
   function draw() {
     const b = cfg.brush(), kinds = cfg.kinds[b], lib = cfg.lib(), cur = cfg.cur();
     const BR = typeof cfg.brushes === "function" ? cfg.brushes() : cfg.brushes, ST = cfg.steps ? cfg.steps() : null;
-    bar.innerHTML = `${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}"><b>${n}</b> ${l}</button>`).join("")}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(([k, t]) => `<button type="button" data-b="${k}" aria-pressed="${b === k}">${t}</button>`).join("")}</span>
+    bar.innerHTML = `${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}" aria-label="Stufe ${n}: ${l}"><b>${n}</b><span class="stl"> ${l}</span></button>`).join("")}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(([k, t]) => { const m = t.match(/^(\S+)\s(.+)$/), ic = m && /\p{Extended_Pictographic}|[✏⛰]/u.test(m[1]); return `<button type="button" data-b="${k}" aria-pressed="${b === k}"${ic ? ` class="bico" aria-label="${m[2]}"` : ""}>${ic ? `<span class="bi" aria-hidden="true">${m[1]}</span><span class="bl">${m[2]}</span>` : t}</button>`; }).join("")}</span>
       ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
       <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button>${cfg.check ? `<button type="button" class="small" id="mbCheck" aria-label="Prüfen">🔍<span class="mbl"> Prüfen</span></button>` : ""}<button type="button" class="small" id="mbDone">Fertig</button></div>
       ${b === "bild" ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Zeichnung einscannen</button>
         <span class="piclib">${Object.entries(lib).map(([id, u]) => `<button type="button" class="pic" data-pic="${id}" aria-pressed="${cur === id}"><img src="${u}" alt=""></button>`).join("")}</span></div>` : ""}
-      <p class="meta mbhint">${cfg.hint(b) || ""}</p>`;
+      <p class="meta mbhint">${cfg.hint(b) || ""}</p>${checkHtml()}`;
     bar.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { cfg.setBrush(x.dataset.b); draw(); });
     bar.querySelectorAll("[data-st]").forEach(x => x.onclick = () => { cfg.setStep(+x.dataset.st); draw(); });
     const k = $("mbKind"); if (k) k.onchange = e => cfg.setKind(b, e.target.value);
@@ -143,7 +143,10 @@ export function bauBar(cfg) {
     const sc = $("mbScan"); if (sc) sc.onclick = () => openScanner(r => cfg.scanned(r));
     bar.querySelectorAll("[data-pic]").forEach(x => x.onclick = () => { cfg.setCur(x.dataset.pic); draw(); });
   }
-  return { el: bar, draw };
+  function checkHtml() { const cl = cfg.checklist ? cfg.checklist() : null; return cl ? `<div class="mbcheck" aria-label="Was fehlt noch?"><b>Was fehlt noch?</b> ${cl.map(([l, ok]) => `<span class="${ok ? "ok" : ""}">${ok ? "☑" : "☐"} ${l}</span>`).join("")}</div>` : ""; }
+  /* nur die Liste «Was fehlt noch?» neu zeichnen */
+  function check() { const o = bar.querySelector(".mbcheck"); if (!o) return; const t = document.createElement("div"); t.innerHTML = checkHtml(); if (t.firstElementChild) o.replaceWith(t.firstElementChild); }
+  return { el: bar, draw, check };
 }
 const NSs = "http://www.w3.org/2000/svg";
 export function svgEl(tag, attrs, parent) { const e = document.createElementNS(NSs, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }

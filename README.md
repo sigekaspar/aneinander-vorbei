@@ -90,11 +90,11 @@ Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbu
 ## Kacheln: Breiten, Kreuzungen
 - Kachelnamen wie in Excel: Spalte als Buchstabe, Zeile als Zahl (A1 oben links). Im Bau-Modus stehen sie auf jeder Kachel.
 - Orte stehen auf der Strassenkachel (im Streifen zwischen Strassenrand und Kachelrand).
-- Parkplatz: `kachel: 3 2 Parkplatz NW` = Zufahrten oben und links (1–4 Richtungen; ohne Angabe zur nächsten Strasse). Im Bau-Modus Stufe 2: «Zufahrt».
+- Parkplatz: `kachel: 3 2 Parkplatz NW` = Zufahrten oben und links (1–4 Richtungen; ohne Angabe zur nächsten Strasse). Im Bau-Modus Stufe 1, Parkplatz antippen: «Zufahrt».
 - Verschieden breite Strassen laufen an der Kachelkante schräg aufeinander zu (nur Optik).
 - **Parkplatz**: 6 Felder (2 × 3). Wer dort startet oder ankommt, steht auf einem Feld und ist nicht im Weg. Feld wählen: auf ein freies Feld tippen.
 - **Stadt**: nur Häuser bis an den Rand, nicht befahrbar, verdeckt die Sicht. Im Cockpit Häuser 1:87 mit Balkonen, Dachaufbauten, Hof und Velo.
-- Bau-Modus Kachelwelt: Fahrzeug auf der Karte antippen (ändern, löschen) oder zu einem anderen Ort ziehen (neuer Start). Mehrere Orte pro Fahrzeug («+ Halt»), die Frist gilt beim letzten Ziel. Stufe 3 «Orte + Fahrzeuge» (mit den Zeiten), Stufe 4 «Schilder» ist freiwillig.
+- Bau-Modus Kachelwelt: Fahrzeug auf der Karte antippen (ändern, löschen) oder zu einem anderen Ort ziehen (neuer Start). Mehrere Orte pro Fahrzeug («+ Halt»), die Frist gilt beim letzten Ziel. Drei Stufen: 1 «Landschaft + Strassen» (Kachel antippen: Fenster gleich bei der Kachel), 2 «Orte + Fahrzeuge» (mit den Zeiten), 3 «Feinheiten» (Strassenart, Schilder, Vortritt; freiwillig). Die Bauleiste zeigt «Was fehlt noch?». Der Leveltext liegt unter «Für Profis».
 - Verschiedene Strassen dürfen direkt aneinanderstossen. Der Übergang ist die Kachelkante: Wer auf die schmalere Kachel fährt, muss schon in seiner Spur sein. `bis=…` (Übergangskachel) geht weiterhin.
 - Einmündungen und Kreuzungen können zwei Strassenarten haben: `kachel: 2 1 Hauptstrasse NESW quer=Gasse`. Die Hauptstrasse läuft links–rechts (sonst oben–unten), die Arme quer dazu sind Gasse. Ohne Tafeln hat die breitere Strasse Vortritt. Im Bau-Modus: Feld «Querstrasse».
 - Die Kreuzungsmitte ist in vier Viertel geteilt (gestrichelt): rechts abbiegen 1 Viertel, geradeaus 2, links 3.
@@ -154,3 +154,7 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 - Die Reihenfolge der `fahrzeug:`-Zeilen ist die Aufstellung (erste Zeile = vorne). Vor dem ersten «Los!» stellt jede Seite ihre Reihenfolge mit ▲▼ um (Kasten «Reihenfolge wählen»).
 - Bau-Modus: Baukasten → «Spielart: Hinüber»; bei den Fahrzeugen «▲ nach vorne / ▼ nach hinten».
 - Level «Der grosse Stau» (`src/levels/hinueber.js`): 10 Fahrzeuge. Erst die eine, dann die andere Seite: 36 Runden.
+
+## Levelwahl
+- Knopf «🗂 Levels» (Strasse und Kachelwelt): Kärtchen mit Mini-Karte, Schwierigkeit (★), Anzahl Fahrzeuge und Symbolen für das Besondere (⛴ Schiff, 🚌 Bus, 🚨 Blaulicht, 🚧 Baustelle, 🪨 Steinschlag, 🚸 Fussgänger, 🍕 Lieferung, 🚂 Bahnübergang …).
+- Filter nach Schwierigkeit, Anzahl Spielende und Besonderheit. Ein Kärtchen antippen: Vorschau mit grosser Karte, Geschichte, «Neu in diesem Level» und allen Fahrzeugen, dann «▶ Spielen». Code: `src/levelcards.js`.

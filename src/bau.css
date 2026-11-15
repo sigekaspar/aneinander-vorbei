@@ -192,3 +192,19 @@ body:not(.bauen) #ed, body:not(.bauen) #bau{display:none}
 .newdlg .frow .lab{min-width:5.5em}
 .newdlg input,.newdlg select{flex:1;min-width:0;font-size:16px;padding:6px 8px}
 .newdlg::backdrop{background:rgba(0,0,0,.35)}
+
+/* Bildknöpfe in der Bauleiste */
+#mapbau .seg button.bico{display:inline-flex;flex-direction:column;align-items:center;gap:0;padding:4px 8px;min-width:62px;line-height:1.1}
+#mapbau .bico .bi{font-size:24px}#mapbau .bico .bl{font-size:12px}
+.mbcheck{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:2px}.mbcheck span{opacity:.7}.mbcheck span.ok{opacity:1;color:#1f7a3a;font-weight:700}
+/* Kachel-Einstellungen gleich bei der Kachel */
+.inspop{position:fixed;z-index:70;max-width:min(94vw,520px);max-height:70vh;overflow:auto;padding:10px 12px 12px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.inspop .ipx{position:sticky;top:0;float:right;margin:-2px -4px 4px 8px}
+.inspop #bInsp{display:block!important}
+
+@media (max-width:560px){
+  #mapbau .mbsteps button:not([aria-pressed="true"]) .stl{display:none}
+  #mapbau .mbrow > .seg{flex-wrap:wrap}
+  #mapbau .seg button.bico{min-width:52px;padding:3px 5px}#mapbau .bico .bi{font-size:20px}#mapbau .bico .bl{font-size:10px}
+  .mbcheck{font-size:11px;gap:2px 8px}.mbcheck b{display:none}
+}
