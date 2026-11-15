@@ -40,6 +40,7 @@ function parseLevel(txt){
     const key=m[1].toLowerCase(), val=m[2].trim(), parts=val.split(/\s+/);
     if(key==="name")L.name=val;
     else if(key==="stufe")L.stufe=val;
+    else if(key==="art")L.art=/hin(ü|ue)ber/i.test(val)?"hinueber":"orte";
     else if(key==="hinweis")L.hint=val;
     else if(key==="bild"){const p=val.split(/\s+/),x=+p[1],y=+p[2];L.pics=L.pics||[];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else L.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
     else if(key==="bilddaten"){const p=val.split(/\s+/);L.bilder=L.bilder||{};if(/^data:image\//.test(p[1]||""))L.bilder[p[0]]=p[1];}
@@ -86,6 +87,7 @@ function parseLevel(txt){
     else err(i,`„${m[1]}“ kenne ich nicht`);
   });
   L.length=x;
+  if(L.art==="hinueber")queueX(L);
   if(!L.sections.length)L.errors.push("Es braucht mindestens eine Strasse.");
   const persons=[];
   L.vehicles.forEach((v,i)=>{
@@ -93,6 +95,7 @@ function parseLevel(txt){
     v.goal=v.dir>0?L.length-50:50;v.offX=v.dir>0?L.length+v.L+2:-v.L-2;v.offS=v.offX;
     if(!persons.includes(v.person))persons.push(v.person);
     v.pi=persons.indexOf(v.person);
+    if(L.art==="hinueber")v.pi=v.dir>0?0:1;/* Farbe nach Seite */
     v.stops=(k=>k==="pizza"?L.deliveries.filter(d=>v.dir>0?d.x1>v.x:d.x0<v.x):L.stops.filter(s=>v.line&&s.line===v.line))(v.key).sort((a,b)=>v.dir<0?b.x0-a.x0:a.x0-b.x0);
     const [a,b]=span(v,v.x); if(a<-1||b>L.length+1)L.errors.push(`${v.label} steht nicht ganz auf der Strasse (Start ${v.x}).`);
   });
@@ -117,6 +120,14 @@ function busW(L,x,side){let d=0;for(const b of L.buses||[]){if(b.side!==side)con
 function islandF(L,x){let f=0;for(const o of L.islands||[])f=Math.max(f,obstF(x-o.x));return f;}
 function narrowD(L,x,side){let d=0;for(const o of L.narrows||[])if(o.side===side)d=Math.max(d,ENG*obstF(x-o.x));return d;}
 const topE=(L,x)=>-half(L,x)-bay(L,x,-1)-busW(L,x,-1)-INSEL/2*islandF(L,x)+narrowD(L,x,-1), botE=(L,x)=>half(L,x)+bay(L,x,1)+busW(L,x,1)+INSEL/2*islandF(L,x)-narrowD(L,x,1);
+/* «Hinüber»: Jede Gruppe steht hintereinander am eigenen Ende, in der Reihenfolge der Zeilen (erstes Fahrzeug = vorne, am nächsten zur Mitte) */
+const QGAP=6;
+function queueX(L){[1,-1].forEach(d=>{const q=L.vehicles.filter(v=>v.dir===d);let edge=4;
+  for(let k=q.length-1;k>=0;k--){const v=q[k],len=(v.t&&v.t.L)||v.L||45;v.x=d>0?edge+len:L.length-edge-len;edge+=len+QGAP;}});}
+/* Reihenfolge im Text ändern: Fahrzeug i um delta Plätze in seiner Gruppe verschieben */
+function moveInQueue(txt,i,delta){const lines=txt.split("\n"),vi=[];lines.forEach((l,k)=>{if(/^fahrzeug\s*:/.test(l))vi.push(k);});
+  const dirOf=k=>/\|\s*links\s*\|/i.test(lines[k])?-1:1,me=vi[i];if(me==null)return txt;const grp=vi.filter(k=>dirOf(k)===dirOf(me)),pos=grp.indexOf(me),to=pos+delta;
+  if(to<0||to>=grp.length)return txt;const a=grp[pos],b=grp[to],t=lines[a];lines[a]=lines[b];lines[b]=t;return lines.join("\n");}
 function span(v,x){return v.dir>0?[x-v.L,x]:[x,x+v.L];}
 /* Jedes Fahrzeug hält sich selbst rechts. Gibt y und ob es passt. */
 /* ov: 0 rechte Spur, 1 linke Spur (überholen). Bei einer Verkehrsinsel bleibt jede Spur auf ihrer Seite. */
@@ -255,11 +266,11 @@ function solve(L,maxR=40,budget=1e6,ovIdx,opt){
     frontier=next;if(!frontier.length)return null;}
   return null;}
 /* Level als Bearbeitungs-Modell und zurück in Text */
-function toModel(L){return{pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
+function toModel(L){return{art:L.art,pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
   sections:L.sections.map(s=>({key:s.key,len:s.x1-s.x0})),bays:L.bays.map(b=>({...b})),stops:L.stops.map(s=>({...s})),
   islands:(L.islands||[]).map(o=>({...o})),buses:(L.buses||[]).map(o=>({...o})),deliveries:(L.deliveries||[]).map(o=>({...o})),narrows:(L.narrows||[]).map(o=>({...o})),tunnels:(L.tunnels||[]).map(o=>({...o})),blocks:(L.blocks||[]).map(o=>({...o})),dyn:(L.dyn||[]).map(o=>({...o})),wall:L.wall?{...L.wall}:null,
   vehicles:L.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from,to:v.to,dir:v.dir,x:v.x,deadline:v.deadline,intent:v.intent}))};}
-function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
+function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];if(M.art==="hinueber")o.push("art: hinüber");
   if(M.story)o.push(`geschichte: ${M.story}`);if(M.outro)o.push(`ende: ${M.outro}`);if(M.hint)o.push(`hinweis: ${M.hint}`);
   M.sections.forEach(s=>o.push(`strasse: ${STREETS[s.key].n} ${s.len}`));
   M.bays.forEach(b=>o.push(`ausweichstelle: ${Math.round(b.x0)} ${Math.round(b.x1)} ${b.side>0?"unten":"oben"}`));
@@ -278,4 +289,5 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
 const routeText=v=>v.from&&v.to?`${v.from} → ${v.to}`:v.from?`ab ${v.from}`:v.to?`nach ${v.to}`:"fährt durch";
+export {queueX,moveInQueue};
 export {routeText,tiltFor,dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};

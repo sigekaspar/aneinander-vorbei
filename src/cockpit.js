@@ -341,7 +341,12 @@ const SZ={haus:[100,85,60,38],grosi:[92,80,56,36],post:[120,90,70,0],laden:[120,
 function roadTester(svg){const L=[...svg.querySelectorAll(".road")].map(el=>{const m=matOf(el,svg),det=m[0]*m[3]-m[1]*m[2]||1;
     let bb;try{const b=el.getBBox(),P=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(q=>ap(m,q[0],q[1]));bb=[Math.min(...P.map(q=>q[0])),Math.min(...P.map(q=>q[1])),Math.max(...P.map(q=>q[0])),Math.max(...P.map(q=>q[1]))];}catch(e){bb=[-1e9,-1e9,1e9,1e9];}
     return{el,bb,inv:[m[3]/det,-m[1]/det,-m[2]/det,m[0]/det,(m[2]*m[5]-m[3]*m[4])/det,(m[1]*m[4]-m[0]*m[5])/det]};});
-  return(x,y)=>L.some(({el,bb,inv})=>{if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])return false;try{return el.isPointInFill(new DOMPoint(inv[0]*x+inv[2]*y+inv[4],inv[1]*x+inv[3]*y+inv[5]));}catch(e){return false;}});}
+  /* eigene Prüfung für Vielecke und Rechtecke (läuft in jedem Browser); Bögen: Browser fragen, sonst vorsichtig «ja» */
+  const inPoly=(px,py,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a.y>py)!==(b.y>py)&&px<(b.x-a.x)*(py-a.y)/(b.y-a.y)+a.x)c=!c;}return c;};
+  return(x,y)=>L.some(({el,bb,inv})=>{if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])return false;const lx=inv[0]*x+inv[2]*y+inv[4],ly=inv[1]*x+inv[3]*y+inv[5],tag=el.tagName.toLowerCase();
+    if(tag==="polygon"){const P=[...el.points].map(q=>({x:q.x,y:q.y}));return inPoly(lx,ly,P);}
+    if(tag==="rect"){const rx=+el.getAttribute("x")||0,ry=+el.getAttribute("y")||0,rw=+el.getAttribute("width")||0,rh=+el.getAttribute("height")||0;return lx>=rx&&lx<=rx+rw&&ly>=ry&&ly<=ry+rh;}
+    try{const pt=svg.createSVGPoint?svg.createSVGPoint():new DOMPoint();pt.x=lx;pt.y=ly;return el.isPointInFill(pt);}catch(e){return true;}});}
 function buildPlaces(){const svg=A.svg(),extraT=[],onRoad=roadTester(svg);
   (A.places()||[]).forEach(p=>{const k=p.kind;
     if(k==="stadt"){stadtHouses(p.x,p.y,extraT);return;}

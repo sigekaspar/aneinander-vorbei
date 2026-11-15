@@ -171,12 +171,11 @@ export function askNew({ what, templates }, cb, cancel) {
     <label class="frow"><span class="lab">Name</span><input id="ndName" required maxlength="40" placeholder="z.B. ${what === "Strasse" ? "Gasse beim Bach" : "Unser Dorf"}" autocomplete="off"></label>
     <label class="frow"><span class="lab">Vorlage</span><select id="ndTpl"><option value="">– keine, ganz leer –</option>${templates.map(([i, n, g]) => `<option value="${i}">${g ? esc(g) + " · " : ""}${esc(n)}</option>`).join("")}</select></label>
     <p class="meta">Mit Vorlage beginnst du mit einer Kopie und baust sie um. Das Original bleibt, wie es ist.</p>
-    <div class="opts"><button type="submit" id="ndOk" disabled>Los, bauen</button><button type="button" id="ndX" class="small">Abbrechen</button></div></form>`;
+    <div class="opts"><button type="submit" id="ndOk" disabled>Los, bauen</button></div></form>`;
   document.body.appendChild(d);
   const nm = d.querySelector("#ndName"), ok = d.querySelector("#ndOk");
   nm.oninput = () => { ok.disabled = !nm.value.trim(); };
   d.querySelector("form").onsubmit = e => { e.preventDefault(); const name = nm.value.trim(); if (!name) return; const v = d.querySelector("#ndTpl").value; d.close(); d.remove(); cb({ name, tpl: v === "" ? null : +v }); };
-  d.querySelector("#ndX").onclick = () => { d.close(); d.remove(); if (cancel) cancel(); };
   d.addEventListener("cancel", () => { d.remove(); if (cancel) cancel(); });
   if (d.showModal) d.showModal(); else d.setAttribute("open", ""); nm.focus();
 }

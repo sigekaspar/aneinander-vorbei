@@ -127,6 +127,7 @@ export function attachStrasseBau(B, OPTS) {
     if (brush === "fahrzeug") { const k = kinds.fahrzeug, t = E.VT[k], dir = side > 0 ? 1 : -1, n = M.vehicles.length;
       const fx = Math.max(dir > 0 ? t.L + 10 : 10, Math.min(len() - 10, dir > 0 ? r10(x + t.L / 2) : r10(x - t.L / 2)));
       const nv = { key: k, line: /bus|tram/.test(k) ? (k === "tram" ? "2" : "13") : "", person: "Person " + String.fromCharCode(65 + n), from: dir > 0 ? "Zuhause" : "Schulhaus", to: dir > 0 ? "Lädeli" : "Bahnhof", dir, x: fx, deadline: M.start + 20, intent: "" };
+      if (M.art === "hinueber") { nv.from = ""; nv.to = ""; nv.deadline = null; M.vehicles.push(nv); if (tryCommit(before, t.n)) B.say(`${t.n} stellt sich ${dir > 0 ? "links" : "rechts"} hinten an. Reihenfolge im Baukasten mit ▲▼.`, "good"); return; }
       M.vehicles.push(nv); freePlace(nv, fx);
       if (tryCommit(before, t.n)) B.say(`${t.n} gesetzt. Person, Ziel und Zeit stellst du im Baukasten ein (antippen).`, "good"); return; }
     if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];

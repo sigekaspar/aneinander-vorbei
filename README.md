@@ -148,3 +148,9 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 - Jeder Bau hat eine Nummer («Bau N», unten auf der Startseite).
 - Die Startseite fragt bei GitHub nach, ob es im öffentlichen Repo `sigekaspar/aneinander-vorbei-download` einen neueren Bau gibt. Wenn ja, erscheint ein Hinweis mit dem passenden Download (Windows, Mac, Linux, Android oder Spieldatei).
 - Der Bau legt die Dateien dort ab, sobald das Secret `DOWNLOAD_TOKEN` gesetzt ist (Fine-grained Token, nur für dieses Repo, «Contents: Read and write»).
+
+## Eine Strasse: «Hinüber»
+- `art: hinüber` im Leveltext: zwei Gruppen. Wer `rechts` fährt, startet links; wer `links` fährt, startet rechts. Ziel: alle auf die andere Seite, keine Orte und Fristen.
+- Die Reihenfolge der `fahrzeug:`-Zeilen ist die Aufstellung (erste Zeile = vorne). Vor dem ersten «Los!» stellt jede Seite ihre Reihenfolge mit ▲▼ um (Kasten «Reihenfolge wählen»).
+- Bau-Modus: Baukasten → «Spielart: Hinüber»; bei den Fahrzeugen «▲ nach vorne / ▼ nach hinten».
+- Level «Der grosse Stau» (`src/levels/hinueber.js`): 10 Fahrzeuge. Erst die eine, dann die andere Seite: 36 Runden.

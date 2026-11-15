@@ -1,7 +1,9 @@
 /* Spielart «Eine Strasse» (Version 1) auf dem neuen Zeichenstift. Die Regeln kommen unverändert aus engine/strasse.js. */
 import { randomStreet } from "../zufall-strasse.js";
 import * as E from "../engine/strasse.js";
-import { LEVELS, CUSTOM_TEMPLATE } from "../levels/strasse.js";
+import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
+import { HINUEBER } from "../levels/hinueber.js";
+const LEVELS = LEVELS0.concat(HINUEBER);
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
 import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, sound, pcol } from "../ui.js";
 import { createNet } from "../net.js";
@@ -40,7 +42,7 @@ export function start(root, OPTS) {
   const VEH_INFO = { velo: "Das schmalste Fahrzeug. Langsam, leise und passt fast überall durch.", "töff": "Schmal und flink, bis 50 km/h.", pizza: "Hält bei jeder Lieferung eine Runde.",
     auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
-  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], own: isCustom(i) })), (i) => load(i),
+  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, own: isCustom(i) })), (i) => load(i),
     [["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
   /* Zufallsstrasse: gewürfelt und mit dem Löser geprüft */
   function zufall() { say("Ich würfle eine Strasse und prüfe, ob sie lösbar ist …"); setTimeout(() => { const t = randomStreet(4000);
@@ -69,13 +71,25 @@ export function start(root, OPTS) {
   G.chat = (i, t) => CHAT.sayFrom(i, t); CHAT.onChange(() => { if (!anim) update(); });
   const sendChat = (i, t) => { CHAT.sayFrom(i, t); NET.chat(i, t); };
 
+  /* «Hinüber»: gewählte Reihenfolge gilt fürs Spiel (bei eigenen Levels wird sie auch gespeichert) */
+  const ORDER = {}; const playText = i => ORDER[i] || getText(i);
+  function moveQ(i, d) { if (round || history.length || anim) return; const t = E.moveInQueue(playText(lvl), i, d); if (t === playText(lvl)) return;
+    if (isCustom(lvl)) setText(lvl, t); else ORDER[lvl] = t; load(lvl, true); renderQueue(); }
+  function renderQueue() { let box = $("queue"); const show = L && L.art === "hinueber" && !round && !history.length && !document.body.classList.contains("bauen");
+    if (!show) { if (box) box.hidden = true; return; }
+    if (!box) { box = document.createElement("section"); box.id = "queue"; box.className = "box queue"; $("msg").insertAdjacentElement("afterend", box); }
+    box.hidden = false; const col = d => { const q = L.vehicles.map((v, i) => [v, i]).filter(([v]) => v.dir === d);
+      return `<div><h3>${d > 0 ? "Startet links, fährt nach rechts →" : "← Startet rechts, fährt nach links"}</h3><ol>${q.map(([v, i], k) => `<li><span class="qn" style="--c:var(${pvar(v.pi)})">${esc(v.label)}</span> <span class="meta">${esc(v.person)}</span>
+        <button type="button" class="small" data-q="${i}" data-d="-1" aria-label="${esc(v.label)} nach vorne"${k === 0 || !NET.canCtl(i) ? " disabled" : ""}>▲</button><button type="button" class="small" data-q="${i}" data-d="1" aria-label="${esc(v.label)} nach hinten"${k === q.length - 1 || !NET.canCtl(i) ? " disabled" : ""}>▼</button></li>`).join("")}</ol></div>`; };
+    box.innerHTML = `<b>Reihenfolge wählen</b> <span class="meta">Oben in der Liste = fährt zuerst los (steht vorne). Nach dem ersten «Los!» bleibt die Reihenfolge.</span><div class="qcols">${col(1)}${col(-1)}</div>`;
+    box.querySelectorAll("[data-q]").forEach(b => b.onclick = () => moveQ(+b.dataset.q, +b.dataset.d)); }
   function load(i, keep) {
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
-    const P = E.parseLevel(getText(i)); showErrors(P.errors);
+    const P = E.parseLevel(playText(i)); showErrors(P.errors);
     if (i !== lvl) { undoS = []; redoS = []; }
     if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
       if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); } return false; }
-    lvl = i; curText = getText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
+    lvl = i; curText = playText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
     nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
@@ -222,7 +236,7 @@ export function start(root, OPTS) {
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else n = `${sec.n}: höchstens ${sec.v} km/h`;
       $("note" + i).textContent = n; });
-    $("go").disabled = !!anim || finished; $("undo").disabled = !!anim || !history.length;
+    $("go").disabled = !!anim || finished; $("undo").disabled = !!anim || !history.length; renderQueue();
     NET.update(); draw(performance.now()); if (CK) CK.onUpdate();
   }
 
@@ -388,7 +402,9 @@ function buildBuilder(){
   $("bLevel").innerHTML=`<div class="frow"><label for="bName">Name</label><input id="bName" value="${esc(M.name)}"></div>
     <div class="frow"><label for="bStart">Startzeit</label><select id="bStart">${timeOpts(M.start)}</select></div>
     <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3">${esc(M.story||"")}</textarea></div>
-    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>`;
+    <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(M.outro||"")}</textarea></div>
+    <div class="frow wide"><span class="lab">Spielart</span><span class="seg"><button type="button" id="bArtO" aria-pressed="${M.art!=="hinueber"}">Orte und Zeiten</button><button type="button" id="bArtH" aria-pressed="${M.art==="hinueber"}">Hinüber: zwei Gruppen, alle auf die andere Seite</button></span></div>`;
+  bind("bArtO","click",()=>{M.art=null;commit(true);});bind("bArtH","click",()=>{M.art="hinueber";M.vehicles.forEach(v=>{v.from="";v.to="";v.deadline=null;});commit(true);});
   bind("bName","input",e=>{M.name=e.target.value;commit();});bind("bStart","change",e=>{M.start=+e.target.value;commit(false,true);});
   bind("bStory","input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});
   // Strassen
@@ -450,6 +466,7 @@ function buildBuilder(){
     const sp=h("span");sp.textContent=`${t.W} × ${t.L} mm`;b.appendChild(sp);
     b.onclick=()=>{const n=M.vehicles.length,dir=n%2?-1:1,tl=lenOf();
       const nv={key:k,line:/bus|tram/.test(k)?(k==="tram"?"2":"13"):"",person:"Person "+String.fromCharCode(65+n),from:dir>0?"Zuhause":"Schulhaus",to:dir>0?"Lädeli":"Bahnhof",dir,x:0,deadline:M.start+20,intent:""};
+      if(M.art==="hinueber"){nv.from="";nv.to="";nv.deadline=null;}
       M.vehicles.push(nv);
       for(let s=0;s<tl;s+=10){nv.x=dir>0?t.L+10+s:tl-t.L-10-s;if(!E.parseLevel(E.toText(M)).errors.length)break;}
       commit(true);};
@@ -474,6 +491,12 @@ function buildBuilder(){
     bind("vLi"+i,"click",()=>{v.dir=-1;v.x=Math.min(lenOf()-t.L-10,v.x);commit(true);});
     bind("vS"+i,"input",e=>{v.x=+e.target.value;$("vSl"+i).textContent=v.x/10+" cm";commit();});
     bind("vD"+i,"change",e=>{v.deadline=e.target.value===""?null:+e.target.value;commit(false,true);});
+    if(M.art==="hinueber"){/* Hinüber: keine Orte, Zeiten und Startpositionen, dafür die Reihenfolge in der Gruppe */
+      ["vF","vZ","vS","vD"].forEach(id=>{const e=$(id+i);if(e)e.closest(".frow").remove();});
+      const grp=M.vehicles.map((q,k)=>[q,k]).filter(([q])=>q.dir===v.dir),pos=grp.findIndex(([,k])=>k===i);
+      const row=h("div",{class:"frow"});row.innerHTML=`<span class="lab">Platz ${pos+1} ${v.dir>0?"links":"rechts"}</span><span class="seg"><button type="button" id="vUp${i}"${pos===0?" disabled":""}>▲ nach vorne</button><button type="button" id="vDn${i}"${pos===grp.length-1?" disabled":""}>▼ nach hinten</button></span>`;
+      r.appendChild(row);const swap=d=>{const o=grp[pos+d];if(!o)return;const j=o[1];[M.vehicles[i],M.vehicles[j]]=[M.vehicles[j],M.vehicles[i]];commit(true);};
+      bind("vUp"+i,"click",()=>swap(-1));bind("vDn"+i,"click",()=>swap(1));}
     bind("vI"+i,"input",e=>{v.intent=e.target.value.replace(/\|/g,"/");commit();});});
 }
 const addO=(id,fn)=>{if($(id))$(id).onclick=()=>{fn(Math.round(lenOf()/2/10)*10);commit(true);};};

@@ -47,4 +47,11 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const r1=await pruefen("welt",K,{ms:5000}),r2=await pruefen("welt",K.replace("Lastwagen","Auto").replace("| | Kies","| 7:31 | Kies"),{ms:5000}),r3=await pruefen("welt",K.replace("Lastwagen","Auto"),{ms:5000}),r4=await pruefen("strasse",LS[0],{ms:20000});
   const ok=r1[0].t.includes("Kurve")&&r2[0].t.includes("Frist")&&r3[0].kind==="good"&&r4[0].kind==="good";
   console.log("Prüfen",ok?"ok":"FEHLER",[r1,r2,r3,r4].map(r=>r[0].t).join(" | "));if(!ok)bad++;}
+{ // «Hinüber»: Aufstellung und Reihenfolge
+  const {HINUEBER}=await import("../src/levels/hinueber.js");const S=await import("../src/engine/strasse.js");
+  const t=HINUEBER[0],L=S.parseLevel(t),left=L.vehicles.filter(v=>v.dir>0),right=L.vehicles.filter(v=>v.dir<0);
+  const noOverlap=g=>g.every((v,k)=>k===0||(v.dir>0?g[k-1].x-g[k-1].L>=v.x:v.x>=g[k-1].x+g[k-1].L));
+  const t2=S.moveInQueue(t,0,1),L2=S.parseLevel(t2);
+  const ok=!L.errors.length&&L.art==="hinueber"&&left.length===5&&right.length===5&&left[0].x>left[1].x&&right[0].x<right[1].x&&noOverlap(left)&&noOverlap(right)&&L2.vehicles[0].key===L.vehicles[1].key&&/art: hinüber/.test(S.toText(S.toModel(L)));
+  console.log("Hinüber",ok?"ok":"FEHLER");if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");
