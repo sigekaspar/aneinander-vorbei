@@ -158,3 +158,8 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Levelwahl
 - Knopf «🗂 Levels» (Strasse und Kachelwelt): Kärtchen mit Mini-Karte, Schwierigkeit (★), Anzahl Fahrzeuge und Symbolen für das Besondere (⛴ Schiff, 🚌 Bus, 🚨 Blaulicht, 🚧 Baustelle, 🪨 Steinschlag, 🚸 Fussgänger, 🍕 Lieferung, 🚂 Bahnübergang …).
 - Filter nach Schwierigkeit, Anzahl Spielende und Besonderheit. Ein Kärtchen antippen: Vorschau mit grosser Karte, Geschichte, «Neu in diesem Level» und allen Fahrzeugen, dann «▶ Spielen». Code: `src/levelcards.js`.
+
+## Wegwahl in der Kachelwelt
+- Liegt auf dem Weg eines Fahrzeugs eine Kreuzung mit einem sinnvollen anderen Weg zum Ziel, erscheint auf seiner Karte «↱ Anderer Weg». Antippen: Es biegt an der nächsten Kreuzung anders ab (Meldung mit Kachel und Umweg). Nochmals antippen: zurück zum alten Weg.
+- Nur Wege mit höchstens 15 Feldern Umweg (oder 60 % des Restwegs). Nicht für Linienbusse, Trams, Pizza-Töff und Fahrzeuge mit Zwischenhalten.
+- Im Mehrspiel wird die Wahl an alle Geräte geschickt. Code: `routeAlternatives`, `useRoute` in `src/engine/welt.js`.

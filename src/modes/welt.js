@@ -47,7 +47,14 @@ const G={kind:"welt",
   busy:()=>!!anim,say:(t,k)=>say(t,k),update:()=>update(),loadDefault:()=>loadLevel(0),onView(v,r){VIEWQ=[v,r];if(CKo)CKo.setView(v,r);},
   trafficOn:()=>trafficOn,setTraffic(on){trafficOn=on;trafficUi();loadLevel(lvl);}};
 const NET=createNet(G);
-G.chat=(i,t)=>CHAT.sayFrom(i,t);CHAT.onChange(()=>{if(!anim)update();});
+G.chat=(i,t)=>CHAT.sayFrom(i,t);
+/* Wegwahl: an der nächsten Kreuzung einen anderen Weg nehmen */
+const RTC={};
+function routeAlts(i){const st=S[i],k=Wd.vehicles[i].route.goalS+"|"+st.s.toFixed(2)+"|"+round;if(RTC[i]&&RTC[i].k===k)return RTC[i].a;const a=E.routeAlternatives(Wd,Wd.vehicles[i],st);RTC[i]={k,a};return a;}
+const DIRDE={N:"nach oben",S:"nach unten",E:"nach rechts",W:"nach links"};
+function switchRoute(i,want){const a=routeAlts(i),c=want?a.find(q=>q.d===want):a[0];if(!c)return null;const v=Wd.vehicles[i];E.useRoute(v,c.route);delete RTC[i];
+  say(`${v.person} biegt an der Kreuzung ${E.kachelName(c.at.x,c.at.y)} ${DIRDE[c.d]} ab${c.extra>0?` (Umweg: ${c.extra} Felder)`:c.extra<0?` (${-c.extra} Felder kürzer)`:""}.`,"good");update();return c.d;}
+G.route=(i,d)=>{switchRoute(i,d);};CHAT.onChange(()=>{if(!anim)update();});
 const sendChat=(i,t)=>{CHAT.sayFrom(i,t);NET.chat(i,t);};
 const canCtl=i=>NET.canCtl(i),netUpdate=()=>NET.update(),netPlan=i=>NET.plan(i),netReady=()=>NET.go(),netSend=m=>{if(m&&m.type==="warn")NET.warn();},netAfterAnim=()=>NET.afterAnim(),renderNetPanel=()=>{};
 const netBoot=()=>NET.boot();
@@ -432,7 +439,7 @@ function buildCards(){
       <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
-      <div class="lanes"><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus&&v.route.S.some(p=>p.bR>0&&!p.vel)?`<button class="small ovb" id="bs${i}" type="button">Busspur</button>`:""}</div></div>
+      <div class="lanes"><button class="small ovb" id="rt${i}" type="button" hidden>↱ Anderer Weg</button><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus&&v.route.S.some(p=>p.bR>0&&!p.vel)?`<button class="small ovb" id="bs${i}" type="button">Busspur</button>`:""}</div></div>
       <p class="driver" id="drv${i}" hidden></p>
       <p class="cnote" id="note${i}"></p>`;
     box.appendChild(c);$("mini"+i).appendChild(miniVehicle(v.key,v.pi,70));
@@ -442,6 +449,7 @@ function buildCards(){
     const fwd=()=>{if(plan[i]<=0){const l=allowed(Wd,v,S[i],warned).list;plan[i]=l.find(s=>s>0)||0;}};
     $("ov"+i).onclick=()=>{const cur=S[i].ln||0;planLn[i]=cur===1?(planLn[i]===1?0:1):(planLn[i]===1?cur:1);if(planLn[i]!==cur)fwd();update();netPlan(i);};
     if($("bs"+i))$("bs"+i).onclick=()=>{const cur=S[i].ln||0;planLn[i]=cur===-1?(planLn[i]===-1?0:-1):(planLn[i]===-1?cur:-1);if(planLn[i]!==cur)fwd();update();netPlan(i);};
+    $("rt"+i).onclick=()=>{if(anim||finished)return;const d=switchRoute(i);if(d)NET.route(i,d);};
     if(v.t.fixed)$("ov"+i).hidden=true;});
   showDrivers();
   $("kies").hidden=true;}
@@ -455,6 +463,7 @@ function update(){if(Wd)CLK.setTime(Wd.start+round);
     const busy=!!anim||finished||st.gone||(st.arrived&&v.offS==null)||!canCtl(i);
     $("minus"+i).disabled=busy||al.list.indexOf(plan[i])<=0;$("plus"+i).disabled=busy||al.list.indexOf(plan[i])>=al.list.length-1;
     $("card"+i).classList.toggle("done",st.arrived);$("card"+i).classList.toggle("weg",!!st.gone&&!anim&&!v.park);
+    {const rb=$("rt"+i);if(rb){const al2=AUF?[]:routeAlts(i);rb.hidden=!al2.length;rb.disabled=busy;if(al2.length)rb.title=`An der Kreuzung ${E.kachelName(al2[0].at.x,al2[0].at.y)} anders abbiegen`;}}
     const cur=st.ln||0,ob=$("ov"+i),onL=cur===1,act=onL?planLn[i]!==1:planLn[i]===1;ob.disabled=busy;ob.textContent=(onL?"↩ Zurück nach rechts":"⇆ Überholen")+(act?" ✓":"");
     ob.classList.toggle("on",act);
     const bb=$("bs"+i);if(bb){const onB=cur===-1,ab=onB?planLn[i]!==-1:planLn[i]===-1;bb.disabled=busy;bb.textContent=(onB?"↩ Busspur verlassen":"Busspur")+(ab?" ✓":"");bb.classList.toggle("on",ab);}

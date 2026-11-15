@@ -107,6 +107,7 @@ export function createNet(G) {
     if (msg.from === N.id && msg.type !== "clients") return;
     if (msg.type === "clients") { N.clients = msg.list; renderPanel(); decorate(); return; }
     if (msg.type === "chat") { if (G.chat) G.chat(msg.i, msg.text); return; }
+    if (msg.type === "route") { if (G.route) G.route(msg.i, msg.d); return; }
     if (N.mode === "host") {
       if (msg.type === "plan") { if (N.assign[msg.i] !== msg.from || G.busy()) return; G.setPlanRemote(msg.i, msg.v, msg.ln); }
       if (msg.type === "ready") { N.ready[msg.from] = !!msg.on; G.update(); if (N.auto && allReady() && !G.busy()) setTimeout(() => { if (allReady() && !G.busy()) hostGo(); }, 400); }
@@ -183,6 +184,7 @@ export function createNet(G) {
     afterAnim() { if (N.mode === "player" && N.pending) { const m = N.pending; N.pending = null; applyState(m); } if (N.mode === "host") { N.ready = {}; G.update(); } },
     warn() { send({ type: "warn" }); },
     chat(i, text) { if (N.mode !== "solo" && N.es) send({ type: "chat", i, text }); },
+    route(i, d) { if (N.mode !== "solo" && N.es) send({ type: "route", i, d }); },
     async boot() {
       let ping = null;
       if (!/\/allein\/?$/.test(location.pathname) && !/\/(auftrag|bauen|bauen-strasse)(\/|$)/.test(location.pathname) && (location.protocol === "http:" || location.protocol === "https:")) { try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) ping = await r.json(); } catch (e) {} }

@@ -54,4 +54,10 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const t2=S.moveInQueue(t,0,1),L2=S.parseLevel(t2);
   const ok=!L.errors.length&&L.art==="hinueber"&&left.length===5&&right.length===5&&left[0].x>left[1].x&&right[0].x<right[1].x&&noOverlap(left)&&noOverlap(right)&&L2.vehicles[0].key===L.vehicles[1].key&&/art: hinüber/.test(S.toText(S.toModel(L)));
   console.log("Hinüber",ok?"ok":"FEHLER");if(!ok)bad++;}
+{ // Wegwahl in der Kachelwelt
+  const W=await import("../src/engine/welt.js"),{LEVELS:LW}=await import("../src/levels/welt.js");
+  const P=W.parseWorld(LW[17]),st=W.newStates(P),i=P.vehicles.findIndex((v,k)=>W.routeAlternatives(P,v,st[k]).length),v=P.vehicles[i];
+  const g0=v.route.goalS,a=W.routeAlternatives(P,v,st[i]);W.useRoute(v,a[0].route);const back=W.routeAlternatives(P,v,st[i]);
+  const ok=i>=0&&W.bodyAt(v,st[i].s,0).ok&&v.goal!==g0&&back.some(q=>Math.abs(q.route.goalS-g0)<1e-6)&&W.solve(W.parseWorld(LW[0]),30,2e4)!=null;
+  console.log("Wegwahl",ok?"ok":"FEHLER");if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

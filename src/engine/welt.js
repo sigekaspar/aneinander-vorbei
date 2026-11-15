@@ -204,6 +204,27 @@ function buildRoute(W,stops,veh){
   if(lang&&segs.some(sg=>sg.exit&&sg.exit===sg.entry))return{error:"Zu lang für den Wendeplatz in der Sackgasse."};
   if(ext){g.exit=ext[0].exit;segs.push(...ext.slice(1));segs[segs.length-1].off=true;if(ext.length===1)g.off=true;}
   return geometry(W,segs,stops);}
+/* Wegwahl: an der nächsten Kreuzung auf dem Weg einen anderen Arm nehmen. Der Weg bis dorthin bleibt gleich (die Position s auch).
+   Gibt [{d, route, extra}] zurück (extra = Umweg in Feldern). */
+function routeAlternatives(W,v,st){
+  if(!v.route||v.line||v.t.rail||v.t.fixed||v.key==="pizza"||(v.via&&v.via.length>2)||st.arrived||st.gone)return[];
+  const segs=v.route.segs,goalTile=roadTile(W,W.places[v.to].x,W.places[v.to].y);if(!goalTile)return[];
+  let ci=0;segs.forEach((sg,k)=>{if(sg.s0!=null&&st.s>=sg.s0-1e-6)ci=k;});
+  const gi=segs.findIndex(sg=>sg.goal);let j=-1;
+  for(let k=ci+1;k<(gi<0?segs.length:gi);k++){const sg=segs[k];if(sg.exit&&sg.tile.arms.length>=3){j=k;break;}}
+  if(j<0)return[];
+  const J=segs[j],out=[],copy=sg=>({tile:sg.tile,entry:sg.entry,exit:sg.exit,mark:sg.mark});
+  J.tile.arms.forEach(d=>{if(d===J.entry||d===J.exit)return;if(!fitsTile(J.tile,J.entry,d,v))return;
+    const nb=roadTile(W,J.tile.x+DIR[d][0],J.tile.y+DIR[d][1]);if(!nb||!nb.arms.includes(OPP[d]))return;
+    let tail;if(nb===goalTile)tail=[];else{const leg=legPath(W,nb,goalTile,OPP[d]);if(!leg||!leg.length)return;if(leg.some(q=>q.tile===J.tile))return;tail=leg.map(q=>({tile:q.tile,entry:q.entry,exit:q.exit}));}
+    const pre=segs.slice(0,j).map(copy),last=tail.length?OPP[tail[tail.length-1].exit]:OPP[d];
+    const segs2=pre.concat([{tile:J.tile,entry:J.entry,exit:d}],tail,[{tile:goalTile,entry:last,exit:null,mark:W.places[v.to],goal:true}]);
+    const g=segs2[segs2.length-1],vl=v.L||0,lang=vl>WENDE_L;let ext=exitPath(W,g.tile,g.entry,v);if(ext&&lang&&ext[0].exit===g.entry)ext=null;
+    if(ext){g.exit=ext[0].exit;segs2.push(...ext.slice(1));segs2[segs2.length-1].off=true;if(ext.length===1)g.off=true;}
+    let r;try{r=geometry(W,segs2,[W.places[v.from],W.places[v.to]]);}catch(e){return;}
+    if(!r||r.error)return;const extra=Math.round(r.goalS-v.route.goalS);if(extra>Math.max(15,(v.route.goalS-st.s)*.6))return;/* kein riesiger Umweg */out.push({d,route:r,extra,at:J.tile});});
+  return out;}
+function useRoute(v,r){v.route=r;v.goal=r.goalS;v.stops=r.stops||[];v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;}
 /* Aufträge: neuer Weg ab der Kachel, auf der ein Fahrzeug steht. Ohne Wenden, wenn es geht. Kein Weg zum Kartenrand: am Ziel bleibt es stehen. */
 function routeFrom(W,tile,entry,stops){
   const tiles=[tile,...stops.map(p=>roadTile(W,p.x,p.y))];
@@ -590,4 +611,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {routeAlternatives,useRoute,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
