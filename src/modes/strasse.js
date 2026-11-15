@@ -4,7 +4,8 @@ import { openCards } from "../levelcards.js";
 import * as E from "../engine/strasse.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { HINUEBER } from "../levels/hinueber.js";
-const LEVELS = LEVELS0.concat(HINUEBER);
+import { LERN_STRASSE } from "../levels/lernpfad.js";
+const LEVELS = LERN_STRASSE.concat(LEVELS0, HINUEBER);
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
 import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, sound, pcol } from "../ui.js";
 import { createNet } from "../net.js";
@@ -43,7 +44,7 @@ export function start(root, OPTS) {
   const VEH_INFO = { velo: "Das schmalste Fahrzeug. Langsam, leise und passt fast überall durch.", "töff": "Schmal und flink, bis 50 km/h.", pizza: "Hält bei jeder Lieferung eine Runde.",
     auto: "Das häufigste Fahrzeug. Neben ihm hat noch ein Velo Platz.", "neunplätzer": "Grosses Auto für neun Personen.", kleinbus: "Kleiner Bus, so gross wie eine Ambulanz. Kann eine Linie fahren.", polizei: "Blaulicht: räumt Unfälle.", ambulanz: "Blaulicht.", feuerwehr: "Blaulicht: löscht Brände.",
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
-  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, own: isCustom(i) })), (i) => load(i),
+  function nav() { levelSelect(lvl, LEVELS.concat(customs).map((t, i) => ({ i, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1], stufe: (t.match(/^stufe:\s*(.*)$/m) || [])[1], grp: !isCustom(i) && /^art:\s*hin/mi.test(t) ? "Hinüber: alle auf die andere Seite" : undefined, kap: !isCustom(i) ? (t.match(/^kapitel:\s*(.*)$/m) || [])[1] : undefined, own: isCustom(i) })), (i) => load(i),
     [["🗂 Levels", () => openCards({ kind: "strasse", title: "Eine Strasse: Level wählen", cur: lvl, items: LEVELS.concat(customs).map((t, i) => ({ i, text: t, own: isCustom(i) })), onPick: i => load(i) }), "cardsBtn"], ["✎ Bauen", () => { if (BAU) BAU.toggle(); }, "bauBtn"], ["📁 Meine", () => MEINE.toggle(), "meineBtn"], ["⚄ Zufall", () => zufall(), "zufallBtn"]]); if (MEINE) MEINE.render(); }
   /* Zufallsstrasse: gewürfelt und mit dem Löser geprüft */
   function zufall() { say("Ich würfle eine Strasse und prüfe, ob sie lösbar ist …"); setTimeout(() => { const t = randomStreet(4000);

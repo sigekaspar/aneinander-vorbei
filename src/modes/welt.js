@@ -13,6 +13,7 @@ import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
+import { LERN_WELT } from "../levels/lernpfad.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 const {trainRun,trainDep,blauFelder,blauZone,solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
@@ -84,7 +85,7 @@ const kindOf=n=>{n=n.toLowerCase();return /bahnhof/.test(n)?"bahnhof":/lädeli|l
 let customs=[];
 try{const s=JSON.parse(localStorage.getItem("av4-custom")||"null");if(Array.isArray(s))customs=s.filter(t=>typeof t==="string"&&t.trim()!==CUSTOM_TEMPLATE.trim());}catch(e){}
 const saveCustoms=()=>{if(SAM)SAM.changed();try{localStorage.setItem("av4-custom",JSON.stringify(customs));}catch(e){try{say("Der Speicher dieses Browsers ist voll. Alte eigene Welten oder Zeichnungen löschen, oder die Welt als Text sichern.","bad");}catch(x){}}};
-const LV=AUF?[AU.AUFTRAG_TEXT]:LEVELS;
+const LV=AUF?[AU.AUFTRAG_TEXT]:LERN_WELT.concat(LEVELS);
 const NB=LV.length,getText=i=>i<NB?LV[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB){customs[i-NB]=t;saveCustoms();if(BAU)BAU.onSetText(i,t);}},isCustom=i=>i>=NB;
 let karo=false;
 let showGrid=false;

@@ -40,6 +40,7 @@ function parseLevel(txt){
     const key=m[1].toLowerCase(), val=m[2].trim(), parts=val.split(/\s+/);
     if(key==="name")L.name=val;
     else if(key==="stufe")L.stufe=val;
+    else if(key==="kapitel")L.kapitel=val;
     else if(key==="art")L.art=/hin(ü|ue)ber/i.test(val)?"hinueber":"orte";
     else if(key==="hinweis")L.hint=val;
     else if(key==="bild"){const p=val.split(/\s+/),x=+p[1],y=+p[2];L.pics=L.pics||[];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else L.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
