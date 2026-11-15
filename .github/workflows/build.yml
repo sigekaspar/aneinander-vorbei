@@ -25,6 +25,8 @@ jobs:
       - run: npx vite build
         env: { AV_VERSION: "${{ github.run_number }}" }
       - run: node test/engine.test.js
+      - name: Alle Levels prüfen (Fehler, Fristen, lösbar)
+        run: node tools/levels-check.mjs
       - name: Zwischenablage anlegen
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

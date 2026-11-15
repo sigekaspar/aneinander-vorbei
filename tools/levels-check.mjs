@@ -1,0 +1,49 @@
+/* Prüft alle eingebauten Levels (läuft bei jedem Bau):
+   1. keine Fehler im Leveltext
+   2. jedes Fahrzeug schafft seine Frist, wenn es allein unterwegs ist
+   3. zusammen lösbar: aus tools/fristen-check.json, sonst kurz nachrechnen (Löser mit Zeitlimit)
+   Fehler bei 1 und 2 brechen den Bau ab. Bei 3 gibt es nur eine Warnung, wenn die Zeit nicht reicht. */
+import fs from "fs";
+import * as S from "../src/engine/strasse.js";
+import * as W from "../src/engine/welt.js";
+import { LEVELS as LS } from "../src/levels/strasse.js";
+import { LEVELS as LW } from "../src/levels/welt.js";
+import { HINUEBER } from "../src/levels/hinueber.js";
+import { LERN_STRASSE, LERN_WELT } from "../src/levels/lernpfad.js";
+import { AUFTRAG_TEXT } from "../src/engine/auftrag.js";
+
+/* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026) */
+const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
+let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
+const SEK = +(process.env.SEK || 8), bad = [], warn = []; let ok = 0;
+const name = t => (t.match(/^name:\s*(.*)$/m) || [, "?"])[1];
+function solo(E, parse, txt, i) { let n = -1; const t = txt.split("\n").filter(l => { if (/^sperrung\s*:/.test(l) && /räumt=/.test(l)) return false; return !/^fahrzeug\s*:/.test(l) || ++n === i; }).join("\n");
+  const P = parse(t); if (P.errors.length || !P.vehicles.length) return "?"; return E.solve(P, 60, 4e5, [0], { rev: [0], bus: [0], until: performance.now() + 3000 }); }
+function check(art, txt) {
+  const E = art === "strasse" ? S : W, parse = art === "strasse" ? S.parseLevel : W.parseWorld, P = parse(txt), nm = name(txt);
+  if (P.errors.length) { bad.push(`${art} «${nm}»: ${P.errors[0]}`); return; }
+  // 2. allein
+  P.vehicles.forEach((v, i) => { if (v.deadline == null) return; if (P.vehicles.length === 1) return; const blau = ["polizei", "ambulanz", "feuerwehr"].includes(v.key);
+    const keep = blau ? txt : txt; const r = solo(E, parse, keep, i); if (r === null) bad.push(`${art} «${nm}»: ${v.person} schafft die Frist allein nicht`); });
+  // 3. zusammen
+  const c = cache[art] && cache[art][nm]; if (c && c.txt === txt && c.rounds) { ok++; return; }
+  const r = E.solve(P, 60, 3e6, [], { until: performance.now() + SEK * 1000 });
+  if (r != null) { ok++; return; }
+  if (art === "strasse" && P.vehicles.length <= 3 && S.solve(P, 60, 3e6, P.vehicles.map((v, i) => i), { until: performance.now() + SEK * 1000 }) != null) { ok++; return; } // mit Überholen
+  if (BEWIESEN[nm]) { ok++; return; }
+  if (art === "strasse" && P.art === "hinueber" && greedy(P)) { ok++; return; }
+  warn.push(`${art} «${nm}»: zusammen in ${SEK} s nicht nachgerechnet (${r === null ? "keine Lösung gefunden" : "Zeit reicht nicht"})`);
+}
+/* «Hinüber»: zuerst alle von links, dann alle von rechts – geht das? */
+function greedy(L) { let st = S.newStates(L), r = 0; for (const act of [1, -1]) { while (r < 120 && L.vehicles.some((v, i) => v.dir === act && !st[i].arrived && !st[i].gone)) {
+    const sp = L.vehicles.map(() => 0), lp = sp.map(() => 0), ord = L.vehicles.map((v, i) => i).filter(i => L.vehicles[i].dir === act && !st[i].gone).sort((a, b) => act * (st[b].x - st[a].x));
+    for (const i of ord) { const al = S.allowed(L, L.vehicles[i], st[i], true).list.filter(s => s >= 0).sort((a, b) => b - a); for (const s of al) { sp[i] = s; if (!S.simulate(L, st, sp, 4, r, lp).fail) break; sp[i] = 0; } }
+    const res = S.simulate(L, st, sp, 4, r, lp); if (res.fail) return false; st = S.applyMove(L, st, sp, res.x1, lp, r); r++; } }
+  return st.every(s => s.arrived || s.gone); }
+
+LERN_STRASSE.concat(LS, HINUEBER).forEach(t => check("strasse", t));
+LERN_WELT.concat(LW).forEach(t => check("welt", t));
+{ const P = W.parseWorld(AUFTRAG_TEXT); if (P.errors.length) bad.push(`Aufträge: ${P.errors[0]}`); }
+console.log(`Levels geprüft: ${ok} sicher lösbar, ${warn.length} Warnungen, ${bad.length} Fehler.`);
+warn.forEach(w => console.log("  Warnung:", w)); bad.forEach(b => console.log("  FEHLER:", b));
+if (bad.length) process.exit(1);

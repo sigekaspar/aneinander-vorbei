@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "levels": "node tools/levels-check.mjs",
     "test": "eslint src && node test/engine.test.js",
     "test:geraete": "vite build && python3 test/ui-test.py",
     "druck": "vite build && python3 tools/karten.py && vite build --config vite.druck.config.js && python3 tools/druck.py",
