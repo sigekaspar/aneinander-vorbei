@@ -147,7 +147,7 @@ function loadLevel(i,keep){
   syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
   holdPos=holdTr=holdOv=holdNpc=null;Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
-  if(AUF){JB=AU.newJobs(Wd,null,auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
+  if(AUF){JB=AU.newJobs(Wd,auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
   buildMap();buildCards();if(typeof drawDrivers==="function")drawDrivers();if(keep)setZoom(zoom);else fitZoom();
   say("");
@@ -560,6 +560,22 @@ function renderJobs(){const box=$("auftraege");if(!box||!JB)return;const c=Wd.st
   box.querySelectorAll("input[data-job]").forEach(x=>x.onchange=()=>{const id=+x.dataset.job;let js=auSel.jobs?auSel.jobs.slice():AU.JOBS.map((q,k)=>k);js=js.filter(q=>q!==id);if(x.checked)js.push(id);auSet({typen:auSel.typen,jobs:js.length===AU.JOBS.length?null:js});});
   box.querySelectorAll("[data-auall]").forEach(b=>b.onclick=()=>auSet(b.dataset.auall==="alle"?AUSEL_ALL:{typen:auSel.typen,jobs:[]}));
   const tv=box.querySelector("#auVerkehr");if(tv)tv.onchange=()=>{trafficOn=tv.checked;trafficUi();loadLevel(lvl);};}
+/* Schwierigkeit der Aufträge: 1 leicht (mehr Zeit, kein Verkehr), 2 mittel, 3 schwer (knappere Zeit, Verkehr) */
+let auStufe=2;try{auStufe=+(localStorage.getItem("av-auftrag-stufe")||2)||2;}catch(e){}
+function auUntil(){const add=auStufe===1?10:auStufe===3?-4:0;return AU.JOBS.map(j=>{const at=E.parseTime(j[1]),u=E.parseTime(j[4])+add;return Math.max(at+8,u);});}
+/* Start der Aufträge: zuerst wählen, was man fährt, und wie schwer */
+function auStart(){const old=$("audlg");if(old)old.remove();const d=document.createElement("dialog");d.id="audlg";d.className="box audlg";
+  const pre=auSel.typen.length===1?auSel.typen[0]:"pizza";
+  d.innerHTML=`<form method="dialog"><h2>Was fährst du heute?</h2>
+    <div class="aupick">${[["pizza","🍕","Pizza","mit dem Töff"],["taxi","🚕","Taxi","mit dem Auto"],["paket","📦","Pakete","mit dem Lastwagen"]].map(([k,ic,n,s2])=>`<button type="button" class="aucard" data-k="${k}" aria-pressed="${k===pre}"><span class="ic">${ic}</span><b>${n}</b><small>${s2}</small></button>`).join("")}</div>
+    <h3>Wie schwer?</h3><div class="seg austufe">${[[1,"Leicht","mehr Zeit, kein Verkehr"],[2,"Mittel","mit Verkehr"],[3,"Schwer","wenig Zeit, mit Verkehr"]].map(([n,l,t])=>`<button type="button" data-st="${n}" aria-pressed="${n===auStufe}" title="${t}">${l}<small>${t}</small></button>`).join("")}</div>
+    <div class="opts"><button type="submit" id="auGo" class="big">Los!</button></div></form>`;
+  document.body.appendChild(d);let k=pre;
+  d.querySelectorAll(".aucard").forEach(b=>b.onclick=()=>{k=b.dataset.k;d.querySelectorAll(".aucard").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
+  d.querySelectorAll(".austufe [data-st]").forEach(b=>b.onclick=()=>{auStufe=+b.dataset.st;d.querySelectorAll(".austufe [data-st]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
+  d.querySelector("form").onsubmit=e=>{e.preventDefault();d.close();d.remove();try{localStorage.setItem("av-auftrag-stufe",String(auStufe));}catch(er){}
+    trafficOn=auStufe>1;trafficUi();auSet({typen:[k],jobs:null});say({pizza:"Pizza ausliefern",taxi:"Taxi fahren",paket:"Pakete bringen"}[k]+" · "+["","leicht","mittel","schwer"][auStufe]+". Wähle unten den ersten Auftrag.","good");};
+  if(d.showModal)d.showModal();else d.setAttribute("open","");}
 function auSet(q){auSel=q;try{localStorage.setItem("av-auftrag-wahl",JSON.stringify(q));}catch(e){}loadLevel(lvl);}
 /* Vor dem Start: Wer fährt, welche Aufträge zählen, Verkehr an/aus */
 function auPickHTML(){const T=[["pizza","Pizza-Töff"],["taxi","Taxi"],["paket","Lastwagen (Pakete)"]],on=id=>!auSel.jobs||auSel.jobs.includes(id);
@@ -607,7 +623,7 @@ $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo
 $("gridBtn").onclick=()=>{showGrid=!showGrid;$("gridBtn").textContent="Kacheln: "+(showGrid?"sichtbar":"aus");buildMap();};
 $("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);
 if(AUF){const ed=$("ed");if(ed)ed.hidden=true;}
-const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();};
+const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();if(AUF&&!(OPTS&&OPTS.net))setTimeout(auStart,300);};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(boot);else boot();
 
 /* ---------- Verkehr zeichnen (V4) ---------- */

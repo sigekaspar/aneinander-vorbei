@@ -119,6 +119,10 @@ def t_start(dev, pg, base, touch):
 def t_mode(dev, pg, base, mode, touch):
     A = {"strasse": "Eine Strasse", "welt": "Kachelwelt", "auftrag": "Aufträge"}[mode]; E = errs_of(pg)
     pg.goto(f"{base}/{mode}/allein"); pg.wait_for_timeout(1200)
+    if mode == "auftrag":
+        check(dev, A, "Start: Wahl Pizza/Taxi/Pakete und Schwierigkeit", pg.is_visible("#audlg") and len(pg.query_selector_all("#audlg .aucard")) == 3 and len(pg.query_selector_all("#audlg .austufe button")) == 3)
+        if pg.is_visible("#audlg"): tap_el(pg, '#audlg .aucard[data-k="taxi"]', touch); tap_el(pg, '#audlg .austufe [data-st="1"]', touch); tap_el(pg, "#auGo", touch); pg.wait_for_timeout(800)
+        check(dev, A, "nach der Wahl: nur Taxi, leicht", not pg.is_visible("#audlg") and "Taxi" in pg.text_content("#msg") and "leicht" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
     check(dev, A, "lädt ohne Fehler", not E, E[:3])
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:8])
