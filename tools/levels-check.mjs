@@ -12,7 +12,7 @@ import { HINUEBER } from "../src/levels/hinueber.js";
 import { LERN_STRASSE, LERN_WELT } from "../src/levels/lernpfad.js";
 import { AUFTRAG_TEXT } from "../src/engine/auftrag.js";
 
-/* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026) */
+/* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026; Seebach 6 nach dem Umbau der Orte am 15.11.2026 neu nachgewiesen: alle vor der Frist) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
 let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
 const NPCV = 2; /* Verkehr mit Wegwahl: Zwischenstand gilt nur, wenn mit dieser Version gerechnet */

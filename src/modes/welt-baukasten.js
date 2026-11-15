@@ -162,7 +162,7 @@ function drawInspector(){const box=X.$("bInsp");
   bind("iAddBl","click",()=>{if(!M.blocks)M.blocks=[];const a=+X.$("iBlA").value,b2=+X.$("iBlB").value;const nd=X.$("iBlN").value||null;M.blocks.push({x,y,from:Math.min(a,b2),to:nd?null:Math.max(a,b2)+(a===b2?1:0),side:X.$("iBlS").value||null,art:X.$("iBlK").value,need:nd});if(nd&&!M.vehicles.some(v=>v.key===nd))M.vehicles.push({key:nd,line:"",person:"Blaulicht",from:M.places[0]?M.places[0].name:"",to:M.places[1]?M.places[1].name:"",via:[],deadline:null,intent:"Räumt die Sperrung."});commit(true);});
   bind("iTo","change",e=>{t.to=e.target.value||null;commit(true);});
   bind("iQuer","change",e=>{t.quer=e.target.value||null;commit(true);});
-  bind("iAddPlace","click",()=>{let n=X.$("iPlace").value;let k2=2;while(allNames().includes(n))n=X.$("iPlace").value+" "+(k2++);M.places.push({name:n,x,y,side:X.$("iSide").value});commit(true);});
+  bind("iAddPlace","click",()=>{const tt=M.tiles[x+","+y];if(tt&&tt.type==="strasse"&&tt.arms.length===1){X.say("Auf dem Wendeplatz darf kein Ort stehen.","bad");return;}if(tt&&tt.bay===X.$("iSide").value){X.say("Dort ist die Ausweichstelle. Wähle die andere Seite.","bad");return;}let n=X.$("iPlace").value;let k2=2;while(allNames().includes(n))n=X.$("iPlace").value+" "+(k2++);M.places.push({name:n,x,y,side:X.$("iSide").value});commit(true);});
   bind("iAddHalt","click",()=>{let n=X.$("iHaltName").value.trim()||"Halt";let k2=2;const base=n;while(allNames().includes(n))n=base+" "+(k2++);const line=X.$("iHaltLine").value.trim()||"13";
     M.halts.push({name:n,line,x,y});if(!M.lines[line])M.lines[line]=[];M.lines[line].push(n);commit(true);});}
 function drawLists(){

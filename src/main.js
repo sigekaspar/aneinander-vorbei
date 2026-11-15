@@ -54,6 +54,11 @@ function startPage() {
       <div id="hubqr" class="qrbig" role="img" aria-label="QR-Code für alle anderen Geräte"></div><p class="addr">${esc(hubUrl(p).replace("http://", ""))}</p>
       <p class="meta">Diese eine Adresse genügt: Dort sehen die Kinder die laufenden Spiele, die Einzelspiele und die Downloads.</p>`;
     if (md) md.after(qd);
+    /* Nur auf dem Server-Gerät: Verwaltung der Online-Karten */
+    const vd = document.createElement("section"); vd.className = "door box vwdoor";
+    vd.innerHTML = `<h2>Verwaltung</h2><p class="meta">Für die Erwachsenen, die das Spiel betreuen: die selbst gebauten Online-Karten der Kinder ansehen, prüfen, umbenennen, empfehlen, ins Archiv schieben oder löschen. Gemeldete Karten stehen zuoberst.</p>
+      <div class="opts"><a class="btnlink" href="/verwaltung" id="vwlink">Online-Karten verwalten</a></div><p class="meta">Nur mit dem Verwaltungs-Code. Diese Kachel sehen nur Sie auf diesem Gerät, nicht die Kinder.</p>`;
+    qd.after(vd);
     qrInto("hubqr", hubUrl(p)); }).catch(() => {});
   const b = document.getElementById("optVerkehr");
   b.onclick = () => { options.verkehr = !options.verkehr; store.set("verkehr", options.verkehr ? "1" : "0"); b.textContent = "Verkehr in der Kachelwelt: " + (options.verkehr ? "an" : "aus"); b.setAttribute("aria-pressed", options.verkehr); };

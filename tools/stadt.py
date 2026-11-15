@@ -10,7 +10,7 @@ KARTE = [  # x 0 … 17
     "^^^..G.p.#..~..Q.w",  # 2
     "DDDDDDDDD=DDBDDDDD",  # 3
     "sQsQsD..P#ss~..Q..",  # 4
-    "sQ.psD..w#ss~..Q.P",  # 5
+    "sQ.QsD..w#ss~..Q.P",  # 5  (3,5): Wendeplatz am Ende von Grosis Sackgässli
     "HHHHHHHHH=HHBHHHHH",  # 6
     "..QsssGss#ss~.Q.p.",  # 7
     "~~B~~~B~~I~~~.Q.w.",  # 8
@@ -30,6 +30,7 @@ OPT = {  # Zusätze pro Kachel
     (3, 6): "busspur=S", (4, 6): "busspur=S", (7, 6): "busspur=S", (8, 6): "busspur=S",
     (2, 10): "veloweg=N", (3, 10): "veloweg=N", (4, 10): "veloweg=N", (5, 10): "veloweg=N", (6, 10): "veloweg=N", (7, 10): "veloweg=N", (8, 10): "veloweg=N",
 }
+CUT = {((3, 5), "S")}  # nicht verbunden: Grosis Sackgässli endet vor der Hauptstrasse
 NOQUER = {(5, 3)}  # Rechtsvortritt-Kreuzung beim Lindenplatz
 D = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
 OPP = {"N": "S", "S": "N", "E": "W", "W": "E"}
@@ -45,7 +46,7 @@ def kind_of(x, y):
     return KIND.get(ch)
 
 def arms(x, y, ok):
-    a = [d for d in "NESW" if c(x + D[d][0], y + D[d][1]) in ok]
+    a = [d for d in "NESW" if c(x + D[d][0], y + D[d][1]) in ok and ((x, y), d) not in CUT and ((x + D[d][0], y + D[d][1]), OPP[d]) not in CUT]
     if (x, y) in EDGE and EDGE[(x, y)] not in a: a.append(EDGE[(x, y)])
     return "".join(d for d in "NESW" if d in a)
 
@@ -87,22 +88,22 @@ for y in range(ROWS):
             TILES[(x, y)] = f"{k} {a}" + ("".join(" " + s for s in o))
 
 ORTE = [  # Name, x, y, Seite
-    ("Bauer Moser", 0, 3, "N"), ("Bäckerei Krümel", 2, 3, "N"), ("Lädeli", 2, 3, "S"), ("Kirche", 4, 3, "N"), ("Coiffeur Locke", 4, 3, "S"),
+    ("Bauer Moser", 0, 3, "N"), ("Bäckerei Krümel", 2, 3, "N"), ("Lädeli", 2, 3, "S"), ("Kirche", 4, 3, "N"), ("Coiffeur Locke", 4, 3, "N"),
     ("Pfarrhaus", 6, 3, "N"), ("Zuhause Huber", 6, 3, "S"), ("Schulhaus", 7, 3, "S"), ("Turnhalle", 7, 3, "N"), ("Parkplatz Schule", 8, 3, "S"),
-    ("Velogeschäft", 10, 3, "N"), ("Café Seeblick", 11, 3, "N"), ("Bootshaus", 13, 3, "S"), ("Hotel Krone", 14, 3, "N"), ("Zoo", 16, 3, "S"), ("Bauernhof Sonnenhang", 17, 3, "N"),
+    ("Velogeschäft", 10, 3, "N"), ("Café Seeblick", 11, 3, "N"), ("Bootshaus", 13, 3, "S"), ("Hotel Krone", 14, 3, "N"), ("Zoo", 16, 3, "N"), ("Bauernhof Sonnenhang", 17, 3, "N"),
     ("Mühle", 5, 1, "E"), ("Steinbruch", 3, 1, "S"), ("Kiesgrube", 4, 1, "S"), ("Bergbeiz", 0, 1, "S"),
     ("Gärtnerei", 1, 4, "E"), ("Tankstelle", 1, 5, "W"), ("Grosi", 3, 4, "W"), ("Post", 5, 4, "W"), ("Kiosk", 5, 4, "E"), ("Polizeiposten", 5, 5, "E"),
-    ("Garage", 0, 6, "S"), ("Spital", 3, 6, "N"), ("Rathaus", 4, 6, "S"), ("Fabrik", 7, 6, "N"), ("Bahnhof", 8, 6, "N"), ("Kino", 10, 6, "S"),
+    ("Garage", 0, 6, "N"), ("Spital", 3, 6, "N"), ("Rathaus", 4, 6, "N"), ("Fabrik", 7, 6, "N"), ("Bahnhof", 8, 6, "N"), ("Kino", 10, 6, "N"),
     ("Feuerwehr", 11, 6, "N"), ("Rettungswache", 13, 6, "S"), ("Werkhof", 16, 6, "N"), ("Parkplatz Ost", 17, 6, "N"),
     ("Freibad", 2, 7, "E"), ("Zuhause Keller", 2, 9, "W"), ("Wasserwerk", 6, 7, "W"), ("Gemüsegarten", 6, 9, "E"),
-    ("Minigolf", 14, 7, "E"), ("Altersheim", 14, 9, "W"), ("Campingplatz", 15, 1, "W"), ("Sternwarte", 15, 2, "E"), ("Museum", 15, 4, "W"), ("Bibliothek", 15, 5, "E"),
+    ("Minigolf", 14, 7, "E"), ("Altersheim", 14, 9, "W"), ("Campingplatz", 15, 2, "W"), ("Sternwarte", 15, 2, "E"), ("Museum", 15, 4, "W"), ("Bibliothek", 15, 5, "E"),
     ("Pizzeria", 1, 10, "S"), ("Kindergarten", 3, 10, "S"), ("Parkplatz Süd", 4, 10, "S"), ("Einkaufszentrum", 7, 10, "N"), ("Spielplatz", 8, 10, "S"),
     ("Parkplatz Stadion", 11, 10, "S"), ("Hallenbad", 12, 10, "N"), ("Stadion", 13, 10, "S"), ("Zuhause Meier", 16, 10, "N"), ("Tierheim", 17, 10, "S"),
 ]
 HALTE = [  # Name, Linie, x, y
     ("Westtor", "3", 0, 6), ("Spitalplatz", "3", 4, 6), ("Stadthaus", "3", 7, 6), ("Bahnhofplatz", "3", 10, 6), ("Ostend", "3", 16, 6),
-    ("Bergli", "8", 0, 3), ("Lindenplatz", "8", 4, 3), ("Schule", "8", 8, 3), ("Seeblick", "8", 11, 3), ("Zoo Eingang", "8", 16, 3),
-    ("Westend", "5", 0, 10), ("Hallenbad", "5", 11, 10), ("Tierheim Halt", "5", 16, 10),
+    ("Bergli", "8", 0, 3), ("Lindenplatz", "8", 4, 3), ("Schule", "8", 10, 3), ("Seeblick", "8", 11, 3), ("Zoo Eingang", "8", 16, 3),
+    ("Westend", "5", 0, 10), ("Hallenbad", "5", 12, 10), ("Tierheim Halt", "5", 16, 10),
 ]
 LINIEN = {"3": ["Westtor", "Spitalplatz", "Stadthaus", "Bahnhofplatz", "Ostend"], "8": ["Bergli", "Lindenplatz", "Schule", "Seeblick", "Zoo Eingang"],
           "5": ["Westend", "Hallenbad", "Tierheim Halt"]}
@@ -118,12 +119,12 @@ DYN = {
 # Levels: Ausschnitt (x0, y0, Breite, Höhe). Fahrzeuge: "Art | Person | Weg | Absicht" (Frist rechnet tools/stadt.mjs aus).
 # v: grauer Verkehr, s: Sperrungen, d: Hindernisse im Takt, zug=True: Züge auf dem Gleis x=9.
 LEVELS = [
- dict(n="Erster Schultag", st="leicht", r=(3, 3, 4, 2),
+ dict(n="Erster Schultag", st="leicht", r=(3, 3, 4, 3),
   g="Willkommen in Seebach! Heute ist der erste Schultag. Mama Huber bringt Tim zur Schule, und Herr Locke, der Coiffeur, will sein Geschäft aufmachen. Er hat den Schlüssel vergessen.",
   e="Tim ist in der Schule, Herr Locke hat den Schlüssel gefunden: in seiner Hosentasche.", h="Auf der Dorfstrasse haben zwei Autos nebeneinander Platz. Zieht euer Fahrzeug nach vorne und drückt «Los!».",
   f=["Auto | Mama Huber | Zuhause Huber → Kirche | Bringt Tim zur Schule. Tim will lieber in die Kirche, dort ist es ruhig.",
      "Velo | Herr Locke | Kiosk → Coiffeur Locke | Will sein Geschäft aufmachen."]),
- dict(n="Der Zebrastreifen", st="leicht", r=(3, 2, 5, 3), d=["zebra"],
+ dict(n="Der Zebrastreifen", st="leicht", r=(3, 2, 5, 4), d=["zebra"],
   g="Vor dem Schulhaus ist ein Zebrastreifen. Um 7:32 kommt die ganze erste Klasse, Hand in Hand, und in der Mitte winken alle von der Insel.",
   e="Alle Kinder sind drüben. Die Lehrerin hat gezählt: 21, keines fehlt.", h="Über den Zebrastreifen darf niemand fahren, solange dort Kinder gehen. Schaut die Uhr an.",
   f=["Auto | Herr Rossi | Kiosk → Pfarrhaus | Bringt dem Pfarrer die Zeitung.", "Velo | Lina | Turnhalle → Coiffeur Locke | Will eine Frisur wie ein Pferd.", "Auto | Mama Huber | Kirche → Schulhaus | Tim hat den Thek vergessen. Schon wieder."]),
@@ -132,7 +133,7 @@ LEVELS = [
   e="Alle haben beim Stopp gut geschaut. Das Spital und das Rathaus sind erreicht.", h="Beim Stopp ganz anhalten. Die Hauptstrasse hat Vortritt. Wartet auf eine Lücke im grauen Verkehr.",
   f=["Auto | Mama Huber | Zuhause Huber → Spital | Arbeitet heute im Spital.", "Lastwagen | Sara | Rathaus → Post | Bringt 300 Pakete. Alle für den Bürgermeister.", "Velo | Tim | Kirche → Fabrik | Will zuschauen, wie Schokolade gemacht wird."]),
  dict(n="Grosi im Sackgässli", st="leicht", r=(2, 2, 6, 5),
-  g="Grosi wohnt am Ende eines Sackgässlis. Dort kann man wenden, aber nur mit kleinen Fahrzeugen. Heute hat Grosi Geburtstag, und alle kommen.",
+  g="Grosi wohnt in einem Sackgässli, ganz hinten vor dem Wendeplatz. Dort kann man wenden, aber nur mit kleinen Fahrzeugen. Heute hat Grosi Geburtstag, und alle kommen.",
   e="Grosi hat Kuchen, Blumen und einen Kuss bekommen. Und das Sackgässli war nie verstopft.", h="Im Wendeplatz können Autos umkehren. Wer zuerst hineinfährt, muss auch wieder heraus.",
   f=["Auto | Onkel Ben | Grosi → Spital | Hat zu viel Kuchen gegessen. Nur ein Witz, er arbeitet dort.", "Velo | Lina | Lädeli → Grosi | Bringt Blumen.", "Auto | Mama Rossi | Post → Grosi | Bringt den Kuchen. Vorsichtig fahren!"]),
  dict(n="Die Gasse zur Mühle", st="leicht", r=(2, 1, 6, 6),
@@ -161,7 +162,7 @@ LEVELS = [
   f=["Auto | Kapitän Kuno | Bootshaus → Kirche | Hat das Schiff verpasst. Er ist der Kapitän.", "Bus 8 | Nico | | Fährt die Linie 8 bis zum Seeblick.", "Velo | Tim | Turnhalle → Bootshaus | Will der Blaskapelle zuwinken.", "Neunplätzer | Herr Krümel | Bäckerei Krümel → Café Seeblick | Bringt Kuchen fürs Café."]),
  dict(n="Ferien am Ostufer", st="mittel", r=(0, 0, 18, 7), zug=True, d=["schiff"], v=["Auto | 17 6 → 0 6 | 7:32 | alle 6 bis 7:44"],
   g="Hinter dem Fluss liegen der Zoo, der Campingplatz und der Bauernhof Sonnenhang. Familie Meier fährt in die Ferien, mit Wohnwagen-Gefühl, aber ohne Wohnwagen.",
-  e="Die Ferien beginnen! Der Zoo hat seine Bananen, der Campingplatz seine Gäste.", h="Der Campingplatz ist am Ende einer Sackgasse. Lange Fahrzeuge können dort nicht wenden.",
+  e="Die Ferien beginnen! Der Zoo hat seine Bananen, der Campingplatz seine Gäste.", h="Der Campingplatz liegt in einer Sackgasse. Gewendet wird im Wendeplatz am Ende, aber lange Fahrzeuge passen dort nicht hinein.",
   f=["Auto | Familie Meier | Zuhause Huber → Campingplatz | Fährt in die Ferien. Zwei Kilometer weit.", "Lastwagen | Sara | Bahnhof → Zoo | Bringt 500 Bananen für die Affen.", "Velo | Lina | Zoo → Kirche | Hat beim Zoo einem Lama Hallo gesagt.", "Auto | Bauer Sepp | Bauernhof Sonnenhang → Post | Schickt ein Paket mit Eiern. Vorsichtig!", "Bus 3 | Frau Keller | | Fährt die Linie 3 bis Ostend."]),
  dict(n="Der lange Fluss", st="schwer", r=(0, 0, 18, 9), zug=True, d=["schiff2", "zebra"],
   g="Im Süden fliesst der Fluss quer durch die Stadt. Heute fährt das grosse Schiff den ganzen Fluss entlang. Unter allen Brücken durch! Wer vorher noch rüber muss, muss schnell sein.",

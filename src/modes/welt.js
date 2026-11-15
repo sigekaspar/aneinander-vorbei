@@ -850,7 +850,7 @@ const baukasten=baukastenFn({
 /* ---------- Cockpit (aus Version 3): Anschluss fürs Cockpit ---------- */
 let CK_BUILD=0;
 /* Tafel als eigene Gruppe: im Cockpit wird sie zu einem stehenden Schild */
-{const _dp=drawPlace;drawPlace=function(g,kind,x,y,up){CK_PL.push({g,kind,x,y,up});return _dp.apply(this,arguments);};
+{const _dp=drawPlace;drawPlace=function(g,kind,x,y,up){const g2=el("g",{class:"p3d"},g);CK_PL.push({g:g2,kind,x,y,up});return _dp.call(this,g2,kind,x,y,up);};/* p3d: im Cockpit steht das Haus in 3D, das flache Bild fällt weg */
  const _tr=tree;tree=function(g,x,cy,kind,s){CK_TR.push({g,x,y:cy,kind,s});return _tr.apply(this,arguments);};
  const _bm=buildMap;buildMap=function(){CK_PL.length=0;CK_TR.length=0;CK_SG.length=0;const r=_bm.apply(this,arguments);CK_BUILD++;if(CKo)CKo.onBuild();return r;};
  const _up=update;update=function(){const r=_up.apply(this,arguments);if(CKo)CKo.onUpdate();return r;};}

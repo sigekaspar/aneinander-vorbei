@@ -66,4 +66,8 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const run=L=>{const P=W.parseWorld(t);P.lotse=L;let St=W.newStates(P),N=W.npcSpawn(P,St,W.newNpc(P),P.start),why=[];for(let r=0;r<10;r++){const a=W.npcPlan(P,St,N,r);why.push(...a.why);N=W.npcApply(P,N,a.sp);N=W.npcSpawn(P,St,N,P.start+r+1);}return why;};
   const ok=varianten>=3&&blink>0&&!run(null).includes("Verkehrsdienst")&&run({x:2,y:1,ax:"NS"}).includes("Verkehrsdienst");
   console.log("Verkehr Wege/Dienst",ok?"ok":"FEHLER",varianten,blink);if(!ok)bad++;}
+{ // Orte nie auf Wendeplatz, Haltestelle oder Ausweichstelle (alle eingebauten Welten und Aufträge)
+  const L=[...LW,A.AUFTRAG_TEXT],k=[];L.forEach(t=>{const P=Wd.parseWorld(t);Wd.ortKonflikte(P).forEach(q=>k.push(P.name+": "+q.p.name+" "+q.why));});
+  const T=Wd.parseWorld("name: T\nkarte: 2 1\nkachel: 0 0 Quartierstrasse E\nkachel: 1 0 Quartierstrasse W\nort: Grosi 0 0 N\nort: Post 1 0 S"),kt=Wd.ortKonflikte(T).length;
+  const ok=!k.length&&kt===2;console.log("Orte auf Sonderflächen",ok?"ok":"FEHLER",k.slice(0,3),kt);if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

@@ -1,0 +1,14 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Fahrzeug-Vorschläge</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff}#wrap{position:relative;width:1500px}canvas{display:block}
+h1{position:absolute;top:8px;left:16px;margin:0;font-size:24px}.rh{position:absolute;left:16px;font-size:20px;font-weight:700}
+.lb{position:absolute;font-size:15px;color:#333;width:500px;text-align:center}</style>
+<div id="wrap"><canvas id="c"></canvas><h1>Aneinander vorbei · Vorschläge für die 3D-Fahrzeuge</h1></div>
+<script type="module">
+import { SETS, render } from "./vorschau.js";
+const CW = 500, CH = 300, HEAD = 46, RH = 34, wrap = document.getElementById("wrap");
+render(document.getElementById("c"), CW, CH, HEAD, RH);
+SETS.forEach(([name, list], row) => { const top = HEAD + row * (CH + RH);
+  const h = document.createElement("div"); h.className = "rh"; h.style.top = top + 4 + "px"; h.textContent = name; wrap.appendChild(h);
+  list.forEach(([t], col) => { const l = document.createElement("div"); l.className = "lb"; l.style.left = col * CW + "px"; l.style.top = top + RH + CH - 26 + "px"; l.textContent = t; wrap.appendChild(l); }); });
+document.title = "fertig";
+</script></html>

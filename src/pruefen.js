@@ -54,6 +54,8 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   if (L.errors.length) { L.errors.slice(0, 4).forEach(bad); return out; }
   if (!L.vehicles.length) { bad("Es gibt noch kein Fahrzeug."); return out; }
   const E = art === "strasse" ? S : W;
+  // 0. Orte nicht auf Wendeplatz, Haltestelle oder Ausweichstelle
+  if (art === "welt") W.ortKonflikte(L).forEach(k => bad(`Der Ort „${k.p.name}“ ${k.why} (Kachel ${W.kachelName(k.p.x, k.p.y)}). Dort darf kein Ort sein – eine Kachel weiter oder auf die andere Strassenseite setzen.`));
   // 1. Kommt jedes Fahrzeug um die Kurven? (nur Welt: lange Fahrzeuge in engen Kurven)
   if (art === "welt") L.vehicles.forEach(v => { if (!v.route || v.line) return;
     for (let s = 0; s <= v.goal; s += .5) { const B = W.bodyAt(v, s, 0); if (!B.ok) { const t = B.tile; bad(`${label(v)} kommt nicht um die Kurve${t ? ` (Kachel ${W.kachelName(t.x, t.y)})` : ""}.`); return; } } });

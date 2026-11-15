@@ -226,6 +226,15 @@ function altCore(W,v,s0,goalPlace,stopsList){
     let r;try{r=geometry(W,segs2,stopsList);}catch(e){return;}
     if(!r||r.error)return;const extra=Math.round(r.goalS-v.route.goalS);if(extra>Math.max(15,(v.route.goalS-st.s)*.6))return;/* kein riesiger Umweg */out.push({d,route:r,extra,at:J.tile});});
   return out;}
+/* Orte dürfen nicht auf Sonderflächen stehen: Wendeplatz (Sackgasse), Haltestelle, Busbucht/Ausweichstelle. Liefert [{p, why}] */
+function haltSides(W,t,line){const sides=new Set();(W.vehicles||[]).filter(v=>v.line===line&&v.route).forEach(v=>v.route.segs.forEach(sg=>{if(sg.tile===t&&sg.entry)sides.add(RIGHTOF[moveDir(sg.entry)]);}));
+  if(!sides.size)sides.add(t.arms.includes("N")&&t.arms.includes("S")&&!(t.arms.includes("E")||t.arms.includes("W"))?"E":"S");return sides;}
+function ortKonflikte(W){const out=[],P=Object.values(W.places||{});
+  P.forEach(p=>{if(p.kind!=="ort"||p.auto)return;const t=W.tiles[p.x+","+p.y];if(!t||t.type!=="strasse")return;
+    if(t.arms.length===1&&!t.rail){out.push({p,why:"steht auf dem Wendeplatz"});return;}
+    if(t.bay&&t.bay===p.side){out.push({p,why:"steht in der Ausweichstelle"});return;}
+    const h=P.find(q=>q.kind==="halt"&&q.x===p.x&&q.y===p.y&&haltSides(W,t,q.line).has(p.side));if(h)out.push({p,why:`steht auf der Haltestelle «${h.name}»`});});
+  return out;}
 /* Blinker: biegt das Fahrzeug in den nächsten «ahead» Feldern ab? "L" oder "R" oder null */
 function turnAhead(v,s,ahead=6){const segs=v.route.segs;for(const sg of segs){if(sg.s0==null||!sg.entry||!sg.exit)continue;if(sg.s0+sg.n<s)continue;if(sg.s0>s+ahead)break;
     const head=OPP[sg.entry];if(sg.exit===head)continue;if(sg.tile.arms.length<3&&!sg.goal)continue;return sg.exit===RIGHTOF[head]?"R":sg.exit===LEFTOF[head]?"L":null;}return null;}
@@ -629,4 +638,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

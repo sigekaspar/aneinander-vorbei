@@ -8,6 +8,7 @@ import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
+import { fahrzeug3d, NEU3D } from "./fahrzeuge3d.js";
 export function createCockpit(A) {
 "use strict";
 const STUB = { setView() {}, onBuild() {}, onUpdate() {}, view: () => "draufsicht" };
@@ -160,6 +161,8 @@ const MAXTEX=Math.min(4096,R.capabilities.maxTextureSize||4096),ANISO=R.capabili
 const scene=new THREE.Scene();scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,900,4200);
 const cam=new THREE.PerspectiveCamera(55,1.8,1.5,9000),mcam=new THREE.PerspectiveCamera(16,2.4,1.5,9000);
 const world=new THREE.Group(),dyn=new THREE.Group();scene.add(world,dyn);
+/* Licht für die neuen Fahrzeug-Modelle (die gezeichnete Welt bleibt flach ausgemalt) */
+{const hl=new THREE.HemisphereLight("#ffffff","#b9b2a4",1.05),dl=new THREE.DirectionalLight("#ffffff",1.4);dl.position.set(300,600,400);scene.add(hl,dl);}
 const mk=(w,h)=>{const c=document.createElement("canvas");c.width=Math.max(2,Math.round(w));c.height=Math.max(2,Math.round(h));return c;};
 const tx=(c,rep)=>{const t=new THREE.CanvasTexture(c);t.anisotropy=ANISO;if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;}return t;};
 const basic=o=>new THREE.MeshBasicMaterial({side:THREE.DoubleSide,...o});
@@ -249,7 +252,8 @@ function wheelsFor(g,key,len,W,H){if(key==="tram"||key==="zug")return;const r=Ma
 function extras(g,key,len,W,H,first){if(!first)return;
   if(key==="auto"||key==="polizei"||key==="neunplätzer"){const mg=new THREE.BoxGeometry(2,2,2.4);[-1,1].forEach(sd=>{const m=new THREE.Mesh(mg,basic({color:"#fff"}));m.position.set(len*.2,H*.55,sd*(W/2+1.2));g.add(m);edgeLines(mg,m,0);});}
   const bg=new THREE.BoxGeometry(1.6,H*.12,W*.96),b=new THREE.Mesh(bg,basic({color:"#e9e9e6"}));b.position.set(len/2+.6,H*.18,0);g.add(b);edgeLines(bg,b,0);}
-function makePart(info,len,first,last,col){
+function makePart(info,len,first,last,col,vi=0){
+  if(NEU3D[info.key]&&first&&last){const m=fahrzeug3d(info.key,{...info,L:len},col,vi);if(m){const g=new THREE.Group();g.add(m);return g;}}
   const g=new THREE.Group(),key=info.key,H=hgt(key),W=info.W;
   if(BIKE[key]){const s=new THREE.Mesh(new THREE.PlaneGeometry(len,H),bikeTex(key,col,false));s.position.y=H/2;g.add(s);
     const f=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(W,8),H),bikeTex(key,col,true));f.rotation.y=Math.PI/2;f.position.y=H/2;g.add(f);return g;}
@@ -350,7 +354,7 @@ function roadTester(svg){const L=[...svg.querySelectorAll(".road")].map(el=>{con
 function buildPlaces(){const svg=A.svg(),extraT=[],onRoad=roadTester(svg);
   (A.places()||[]).forEach(p=>{const k=p.kind;
     if(k==="stadt"){stadtHouses(p.x,p.y,extraT);return;}
-    if(k==="berg"){[[.30,.62,.42,.5,260],[.70,.66,.40,.46,220],[.50,.42,.50,.62,380]].forEach(([cx,cy,w,hh,H],j)=>{const r=w*150*.62,geo=new THREE.ConeGeometry(r,H,9,1);
+    if(k==="berg"){[[.30,.62,.42,.5,120],[.70,.66,.40,.46,100],[.50,.42,.50,.62,165]].forEach(([cx,cy,w,hh,H],j)=>{const r=w*150*.7,geo=new THREE.ConeGeometry(r,H,9,1);
         const mm=new THREE.Mesh(geo,inkMat(j===2?"#d9cfbd":"#cfc4ae",1));mm.position.set(p.x*150+cx*150,H/2,p.y*150+cy*150);mm.rotation.y=j*.7;world.add(mm);edgeLines(geo,mm,0);
         if(j===2){const sg=new THREE.ConeGeometry(r*.32,H*.32,9,1),sm=new THREE.Mesh(sg,flatMat("#ffffff"));sm.position.set(mm.position.x,H*.84,mm.position.z);sm.rotation.y=j*.7;world.add(sm);}});
       extraT.push({x:p.x*150+22,z:p.y*150+130,s:1.2,kind:1},{x:p.x*150+128,z:p.y*150+24,s:1.1,kind:1});return;}
@@ -412,6 +416,7 @@ async function raster(vx,vy,vw,vh,pw,ph,withDyn){
   cl.setAttribute("viewBox",`${vx} ${vy} ${vw} ${vh}`);cl.setAttribute("width",pw);cl.setAttribute("height",ph);cl.setAttribute("preserveAspectRatio","none");cl.removeAttribute("style");cl.removeAttribute("class");
   cl.querySelectorAll('[fill="url(#karo)"]').forEach(e=>e.remove());
   cl.querySelectorAll(".s3d").forEach(e=>e.remove());/* Tafeln stehen in 3D */
+  cl.querySelectorAll(".p3d").forEach(e=>e.remove());/* Orte stehen als Häuser in 3D */
   /* im Cockpit wirken die Filzstiftlinien sehr dick: alle Linien dünner zeichnen */
   cl.querySelectorAll("[stroke-width]").forEach(e=>{const w=parseFloat(e.getAttribute("stroke-width"));if(w>.6)e.setAttribute("stroke-width",String(Math.max(.6,w*.5)));});
   const st=document.createElementNS(NS,"style");st.textContent=".hand{font-family:'Comic Sans MS','Architects Daughter',cursive}";cl.insertBefore(st,cl.firstChild);
@@ -450,8 +455,8 @@ let builtKey=null;
 function rebuild(){if(!A.ready())return;disposeGroup(world);disposeGroup(dyn);pool=[];tpool=[];npool=[];nlab=[];blab=[];builtKey=A.key();
   buildHills();buildPlaces();infos=A.vehs().map((v,i)=>A.info(i));needGlobal=true;pump();markSig=blockSig=ghostSig="";sync();}
 function ensurePool(fr){
-  fr.vehs.forEach((f,i)=>{if(!f||pool[i])return;const inf=infos[i]||A.info(i);pool[i]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color);dyn.add(g);return g;});});
-  (fr.npcs||[]).forEach((f,j)=>{if(!f||npool[j])return;const inf=A.npcInfo(j);npool[j]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color);dyn.add(g);return g;});});
+  fr.vehs.forEach((f,i)=>{if(!f||pool[i])return;const inf=infos[i]||A.info(i);pool[i]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color,i);dyn.add(g);return g;});});
+  (fr.npcs||[]).forEach((f,j)=>{if(!f||npool[j])return;const inf=A.npcInfo(j);npool[j]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color,j+1);dyn.add(g);return g;});});
   (fr.trains||[]).forEach((f,j)=>{if(!f||tpool[j])return;tpool[j]=f.parts.map((p,k)=>{const g=makePart({key:"zug",W:A.trainW?A.trainW(j):29,line:""},p.len,k===0,k===f.parts.length-1,RED);dyn.add(g);return g;});});}
 
 /* Blockaden, Ziel, Plan-Schatten */

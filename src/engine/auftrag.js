@@ -57,14 +57,14 @@ kachel: 15 3 Dorfstrasse NESW quer=Quartierstrasse
 kachel: 16 3 Dorfstrasse EW
 kachel: 17 3 Dorfstrasse EW
 kachel: 1 4 Quartierstrasse NS
-kachel: 3 4 Quartierstrasse N
+kachel: 3 4 Quartierstrasse NS
 kachel: 5 4 Dorfstrasse NS
 kachel: 8 4 Parkplatz
 kachel: 9 4 Gleis NS
 kachel: 12 4 Wasser NS
 kachel: 15 4 Quartierstrasse NS
 kachel: 1 5 Quartierstrasse NS bis=Hauptstrasse
-kachel: 3 5 Park
+kachel: 3 5 Quartierstrasse N
 kachel: 5 5 Dorfstrasse NS bis=Hauptstrasse
 kachel: 8 5 Wald
 kachel: 9 5 Gleis NS bahnhof=Seebach
@@ -168,7 +168,7 @@ ort: Bauer Moser 0 3 N
 ort: Bäckerei Krümel 2 3 N
 ort: Lädeli 2 3 S
 ort: Kirche 4 3 N
-ort: Coiffeur Locke 4 3 S
+ort: Coiffeur Locke 4 3 N
 ort: Pfarrhaus 6 3 N
 ort: Zuhause Huber 6 3 S
 ort: Schulhaus 7 3 S
@@ -178,7 +178,7 @@ ort: Velogeschäft 10 3 N
 ort: Café Seeblick 11 3 N
 ort: Bootshaus 13 3 S
 ort: Hotel Krone 14 3 N
-ort: Zoo 16 3 S
+ort: Zoo 16 3 N
 ort: Bauernhof Sonnenhang 17 3 N
 ort: Mühle 5 1 E
 ort: Steinbruch 3 1 S
@@ -190,12 +190,12 @@ ort: Grosi 3 4 W
 ort: Post 5 4 W
 ort: Kiosk 5 4 E
 ort: Polizeiposten 5 5 E
-ort: Garage 0 6 S
+ort: Garage 0 6 N
 ort: Spital 3 6 N
-ort: Rathaus 4 6 S
+ort: Rathaus 4 6 N
 ort: Fabrik 7 6 N
 ort: Bahnhof 8 6 N
-ort: Kino 10 6 S
+ort: Kino 10 6 N
 ort: Feuerwehr 11 6 N
 ort: Rettungswache 13 6 S
 ort: Werkhof 16 6 N
@@ -206,7 +206,7 @@ ort: Wasserwerk 6 7 W
 ort: Gemüsegarten 6 9 E
 ort: Minigolf 14 7 E
 ort: Altersheim 14 9 W
-ort: Campingplatz 15 1 W
+ort: Campingplatz 15 2 W
 ort: Sternwarte 15 2 E
 ort: Museum 15 4 W
 ort: Bibliothek 15 5 E
@@ -227,11 +227,11 @@ haltestelle: Bahnhofplatz 3 10 6
 haltestelle: Ostend 3 16 6
 haltestelle: Bergli 8 0 3
 haltestelle: Lindenplatz 8 4 3
-haltestelle: Schule 8 8 3
+haltestelle: Schule 8 10 3
 haltestelle: Seeblick 8 11 3
 haltestelle: Zoo Eingang 8 16 3
 haltestelle: Westend 5 0 10
-haltestelle: Hallenbad 5 11 10
+haltestelle: Hallenbad 5 12 10
 haltestelle: Tierheim Halt 5 16 10
 linie: 3 | Westtor, Spitalplatz, Stadthaus, Bahnhofplatz, Ostend
 linie: 8 | Bergli, Lindenplatz, Schule, Seeblick, Zoo Eingang

@@ -111,6 +111,7 @@ def t_start(dev, pg, base, touch):
     links = pg.eval_on_selector_all("a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
     check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung"]), links)
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
+    pg.wait_for_timeout(600); check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
     b = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch); b2 = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch)
     check(dev, A, "Verkehr-Schalter", b != b2, f"{b} → {b2}")
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:6])
@@ -158,7 +159,9 @@ def t_mode(dev, pg, base, mode, touch):
         if pg.eval_on_selector("#dplus", "e=>!e.disabled"): tap_el(pg, "#dplus", touch); pg.wait_for_timeout(80)
     k1 = pg.text_content("#dkmh"); check(dev, A, "Tempo + in der Leiste", k1 != k0, f"{k0} → {k1}")
     if pg.eval_on_selector("#dminus", "e=>!e.disabled"): tap_el(pg, "#dminus", touch)
-    pg.wait_for_timeout(120); check(dev, A, "Tempo − in der Leiste", pg.text_content("#dkmh") != k1, f"{k1} → {pg.text_content('#dkmh')}")
+    try: pg.wait_for_function("k=>document.getElementById('dkmh').textContent!==k", arg=k1, timeout=2500)
+    except Exception: pass
+    check(dev, A, "Tempo − in der Leiste", pg.text_content("#dkmh") != k1, f"{k1} → {pg.text_content('#dkmh')}")
     # Ziehen auf der Karte
     pg.evaluate("document.querySelector('.hit[data-i]').scrollIntoView({block:'center',inline:'center'})"); pg.wait_for_timeout(150)
     i0 = pg.eval_on_selector(".hit[data-i]", "e=>e.dataset.i"); kb = pg.text_content(f"#kmh{i0}")
@@ -464,6 +467,7 @@ def t_hub(b):
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
         check("Server", A, "Startschirm zeigt die drei Bereiche", all(t in pg.text_content("body") for t in ["Jetzt läuft", "Allein spielen", "Downloads"]))
+        check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
         check("Server", A, "Kachel-Sortiment bei den Downloads", pg.query_selector('a[href*="Kachel-Sortiment"]') is not None)

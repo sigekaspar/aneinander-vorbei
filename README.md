@@ -190,3 +190,9 @@ Adresse `…/#verwaltung` (oder `/verwaltung` am Server). Nur mit dem Verwaltung
 - Sicherung herunterladen (JSON) und wieder einspielen.
 - Kinder können fremde Karten mit «⚑ melden» melden (einmal pro Gerät); gemeldete stehen in der Verwaltung zuoberst.
 - Datenbank: `supabase/verwaltung.sql` (Spalten archiv, freigegeben, empfohlen, meldungen; Funktionen verwaltung_liste, verwaltung_aktion, verwaltung_einspielen, karte_melden). Code ändern: siehe Kopf der Datei.
+
+## Orte: wo sie stehen dürfen
+Ein Ort steht am Strassenrand einer Strassenkachel, aber nie auf dem Wendeplatz (Sackgasse), nie auf der Seite einer Haltestelle und nie in einer Ausweichstelle. Der Baukasten lässt das nicht zu, «🔍 Prüfen» meldet es mit Markierung auf der Karte, und `npm test` prüft alle eingebauten Welten (`ortKonflikte` in src/engine/welt.js). In Seebach ist Grosis Sackgässli darum eine Kachel länger.
+
+## 3D-Fahrzeuge
+`src/fahrzeuge3d.js`: Velo mit Fahrerin, Auto (Bastelbogen-Kiste / Familien-Kombi), Bus (Stadtbus / Postauto-Form), Lastwagen (Kasten / Plane), im Stil der Bastelbögen und in den Spielerfarben. Gleiche Fahrzeugarten wechseln ab. Die übrigen Fahrzeuge zeichnet noch `src/cockpit.js`. Vorschau: `tools/fahrzeug-vorschau/` (mit `python3 -m http.server` im Projektordner öffnen).

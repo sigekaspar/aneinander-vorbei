@@ -127,8 +127,11 @@ export function attachWeltBau(B, OPTS) {
   function ortAt(x, y, p, e) {
     const M = B.M(), t = M.tiles[x + "," + y];
     if (!t || t.type !== "strasse") { B.say("Ein Ort steht immer an einer Strasse. Tippe auf eine Strassenkachel.", "bad"); return; }
+    if (t.arms.length === 1) { B.say("Auf dem Wendeplatz darf kein Ort stehen. Setze ihn eine Kachel weiter vorne an die Strasse.", "bad"); return; }
     const dx = p.x - x - .5, dy = p.y - y - .5, sides = [["N", -dy], ["S", dy], ["E", dx], ["W", -dx]].filter(([d]) => !t.arms.includes(d)).sort((a, b) => b[1] - a[1]);
     const side = sides.length ? sides[0][0] : (t.arms.includes("N") ? (dx > 0 ? "E" : "W") : (dy > 0 ? "S" : "N"));
+    if (t.bay === side) { B.say("Dort ist die Ausweichstelle. Setze den Ort auf die andere Strassenseite.", "bad"); return; }
+    const halt = (M.halts || []).find(q => q.x === x && q.y === y); if (halt) B.say(`Achtung: Auf dieser Kachel ist die Haltestelle «${halt.name}». Der Ort darf nicht auf der Seite der Haltestelle stehen – «🔍 Prüfen» zeigt es.`, "warn");
     const here = M.places.filter(q => q.x === x && q.y === y), used = new Set(M.places.map(q => q.name));
     pop(e, `<b>Ort ${side === "N" ? "oben" : side === "S" ? "unten" : side === "E" ? "rechts" : "links"} an der Strasse · Kachel ${kachelName(x, y)}</b>
       <div class="orte">${ORTE.filter(n => !used.has(n)).map(n => `<button type="button" class="small" data-o="${esc(n)}">${esc(n)}</button>`).join("")}</div>
