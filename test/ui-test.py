@@ -147,7 +147,8 @@ def t_mode(dev, pg, base, mode, touch):
         ok = pg.eval_on_selector_all("#map *", "e=>e.length") > (5 if eigen else 30) and (eigen or (pg.eval_on_selector_all(".card", "e=>e.length") > 0 and pg.eval_on_selector_all(".dchip", "e=>e.length") > 0))
         if not ok or E: bad.append((v, sel_label(pg), E[-1:] if E else ""))
     check(dev, A, f"alle {len(opts)} Levels laden (Karte, Personen, Steuerleiste)", not bad, bad[:4])
-    pg.select_option("#lvsel", opts[0]); pg.wait_for_timeout(300)
+    first = pg.evaluate("(()=>{const o=[...document.querySelectorAll('#lvsel option')].find(o=>!o.closest('optgroup')||o.closest('optgroup').label!=='Lernpfad');return o?o.value:null})()") or opts[0]
+    pg.select_option("#lvsel", first); pg.wait_for_timeout(300)
     # Steuern über die Leiste
     chips = pg.query_selector_all(".dchip"); k0 = pg.text_content("#dkmh")
     if chips: chips[-1].click(); pg.wait_for_timeout(100)

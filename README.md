@@ -164,3 +164,6 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 - Liegt auf dem Weg eines Fahrzeugs eine Kreuzung mit einem sinnvollen anderen Weg zum Ziel, erscheint auf seiner Karte «↱ Anderer Weg». Antippen: Es biegt an der nächsten Kreuzung anders ab (Meldung mit Kachel und Umweg). Nochmals antippen: zurück zum alten Weg.
 - Nur Wege mit höchstens 15 Feldern Umweg (oder 60 % des Restwegs). Nicht für Linienbusse, Trams, Pizza-Töff und Fahrzeuge mit Zwischenhalten.
 - Im Mehrspiel wird die Wahl an alle Geräte geschickt. Code: `routeAlternatives`, `useRoute` in `src/engine/welt.js`.
+
+## Lernpfad
+- Kapitel «Lernpfad» zuoberst in der Levelliste (`src/levels/lernpfad.js`). Eine Strasse: 1 Los geht's, 2 Gegenverkehr, 3 Überholen, 4 Die enge Gasse. Kachelwelt: 1 Um die Kurve, 2 Rechts vor links, 3 Stopp!
