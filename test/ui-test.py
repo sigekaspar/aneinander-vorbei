@@ -326,6 +326,8 @@ def t_editor_welt(dev, pg, base, touch):
 def t_net(b, base, mode):
     dev = "Mehrspiel"; A = {"strasse": "Mehrspiel Strasse", "welt": "Mehrspiel Kachelwelt"}[mode]
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/{mode}/leitung"); h.wait_for_timeout(1500)
+    fv = h.evaluate("(()=>{const o=[...document.querySelectorAll('#lvsel option')].find(o=>!o.closest('optgroup')||o.closest('optgroup').label!=='Lernpfad');return o?o.value:null})()")
+    if fv is not None: h.select_option("#lvsel", fv); h.wait_for_timeout(1000)
     check(dev, A, "Spielleitung: QR-Code und Geräteliste", h.is_visible("#netqr svg") and h.is_visible("#netassign"))
     players = []
     for n, ctx in [("Lea", dict(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)), ("Tim", dict(viewport={"width": 820, "height": 1180}, has_touch=True, is_mobile=True))]:
