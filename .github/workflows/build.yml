@@ -196,7 +196,8 @@ jobs:
 
   release:
     needs: [spiel, desktop, android]
-    if: always() && needs.spiel.result == 'success'
+    # nur veröffentlichen, wenn alle Dateien gebaut sind (sonst bleibt die letzte vollständige Version stehen)
+    if: always() && needs.spiel.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
     steps:
