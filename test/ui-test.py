@@ -362,6 +362,24 @@ def t_net(b, base, mode):
     for p, _ in players: p.context.close()
     h.close()
 
+def t_teilen(b, base):
+    import base64
+    dev = "Mehrspiel"; A = "Level per QR-Code teilen"
+    txt = "name: Geteilte Testwelt\nkarte: 3 3\nkachel: 0 1 Dorfstrasse EW\nkachel: 1 1 Dorfstrasse WS\nkachel: 1 2 Dorfstrasse NS\nort: Zuhause 0 1 N\nort: Schule 1 2 E\nfahrzeug: Auto | Mira | Zuhause → Schule | 7:45"
+    code = "t" + base64.urlsafe_b64encode(txt.encode()).decode().rstrip("=")
+    c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); E = errs_of(pg)
+    pg.goto(f"{base}/welt/allein?level={code}"); pg.wait_for_timeout(1800)
+    check(dev, A, "geteiltes Level startet auf dem anderen Gerät", "Geteilte Testwelt" in pg.text_content("#lvname") and "level=" not in pg.url, pg.text_content("#lvname"))
+    pg.tap("#meineBtn"); pg.wait_for_timeout(400)
+    row = pg.query_selector("#meine .mrow:has-text('Geteilte Testwelt') [data-m=qr]")
+    check(dev, A, "liegt bei «Meine» mit Knopf «QR teilen»", row is not None)
+    if row: row.tap(); pg.wait_for_timeout(1200)
+    check(dev, A, "QR-Code-Fenster mit Adresse zum Level", pg.is_visible("#teilendlg svg"))
+    t2 = "name: Geteilte Teststrasse\nstart: 7:30\nstrasse: Dorfstrasse 600\nfahrzeug: Auto | Mira | Zuhause → Bäckerei | rechts | 70 | 7:40"
+    pg.goto(f"{base}/strasse/allein?level=t" + base64.urlsafe_b64encode(t2.encode()).decode().rstrip("=")); pg.wait_for_timeout(1800)
+    check(dev, A, "auch bei «Eine Strasse»", "Geteilte Teststrasse" in pg.text_content("#lvname"), pg.text_content("#lvname"))
+    check(dev, A, "keine Fehler im Browser", not E, E[:3]); c.close()
+
 def t_dienst(b, base):
     dev = "Mehrspiel"; A = "Verkehrsdienst"
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/welt/leitung"); h.wait_for_timeout(1500)
@@ -489,6 +507,18 @@ def t_hub(b):
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)
 
+def t_parkplatz(dev, pg, base, touch):
+    A = "Parkplatz: Feld wählen"; E = errs_of(pg)
+    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1200)
+    v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stadtfest'));return o?o.value:null}")
+    pg.select_option("#lvsel", v); pg.wait_for_timeout(1200)
+    n = pg.eval_on_selector_all(".slothit", "e=>e.length"); check(dev, A, "Parkfelder sind antippbar", n >= 2, n)
+    if n >= 2:
+        pg.evaluate("document.querySelectorAll('.slothit')[1].scrollIntoView({block:'center',inline:'center'})"); pg.wait_for_timeout(200)
+        tap_el(pg, ".slothit >> nth=1", touch); pg.wait_for_timeout(400)
+        check(dev, A, "Feld gewählt: Meldung mit Feldnummer", "im Feld 2" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
+    check(dev, A, "keine Fehler im Browser", not E, E[:3])
+
 def t_sammlung(dev, pg, base, touch):
     A = "Alle Karten (online)"; E = errs_of(pg)
     for mode in ["strasse", "welt"]:
@@ -513,7 +543,7 @@ def main():
             for dev, opts in DEVICES:
                 if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
-                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_sammlung, ())]:
+                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ())]:
                     c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])
@@ -523,6 +553,8 @@ def main():
                 except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
                 try: t_hub(b)
                 except Exception as e: check("Server", "t_hub", "Ablauf", False, repr(e)[:300])
+                try: t_teilen(b, base)
+                except Exception as e: check("Server", "t_teilen", "Ablauf", False, repr(e)[:300])
                 try: t_dienst(b, base)
                 except Exception as e: check("Server", "t_dienst", "Ablauf", False, repr(e)[:300])
                 for mode in ["strasse", "welt"]:

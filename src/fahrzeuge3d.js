@@ -185,6 +185,21 @@ export function tramTeil(col, line, len, first, last, W0 = 27) { const g = new T
   if (last) lights(g, -h + 2, -h + 2, 6.5, W); else bellows(g, -h + 2.2, W, 34);
   const bogie = box(Math.min(26, len * .5), 3, W - 6, "#3a3a3a"); bogie.position.set(0, 1.6, 0); g.add(bogie); return g; }
 
+/* ---------------- Zug: Lok mit runder Nase, Wagen mit Fensterreihe (B 34, H 45) ---------------- */
+export function zugTeil(col, len, first, last, W0 = 34) { const g = new THREE.Group(), W = W0 - 4, h = len / 2, H = 40, gap = 1.6;
+  const nose = first ? [[h - 6, 6, 3], [h, 16, 6], [h - 3, H - 6, 6], [h - 10, H, 4]] : [[h - gap, 6, 1.5], [h - gap, H, 3]];
+  const tail = last && !first ? [[-h + 2, H, 3], [-h + 2, 6, 1.5]] : [[-h + gap, H, 3], [-h + gap, 6, 1.5]];
+  const b = profile([...nose, ...tail], W, first ? col : WHITE, 1.4); add(g, b);
+  if (!first) { const sk = rbox(len - 2 * gap - 1, 9, W + .3, 1.6, col); sk.position.y = 6; add(g, sk, 40); const top = rbox(len - 2 * gap - 1, 2.2, W + .3, 1, shade(col, -.25)); top.position.y = H - 2.2; g.add(top); }
+  if (first) { slope(g, [h, 16], [h - 3, H - 6], W - 6, GLASS2, 1.2, 1.2); [1, -1].forEach(s => pane(g, h - 14, 27, 7, 7, W / 2, s, GLASS, 1.2));
+    [1, -1].forEach(s => { const st = box(len - 12, 1.6, .5, WHITE); st.position.set(-5, 13, s * (W / 2 + .3)); g.add(st); });
+    tube(g, [-6, H + .5, 0], [4, H + 7, 0], .45, "#555"); tube(g, [4, H + 7, 0], [-1, H + 10, 0], .45, "#555"); const bow = box(1, .6, 14, "#555"); bow.position.set(-1, H + 10.2, 0); g.add(bow);
+    lights(g, h - 4, h - 4, 10, W); }
+  else { const n = Math.max(2, Math.round((len - 22) / 13)); [1, -1].forEach(s => { for (let i = 0; i < n; i++) pane(g, -h + 11 + (len - 22) / n * (i + .5), 25, (len - 22) / n - 3.5, 9, W / 2, s, GLASS2, 1.2);
+      [h - 6, -h + 6].forEach(x => pane(g, x, 21, 5, 21, W / 2, s, "#8fb3cc", .8)); }); if (last) lights(g, -h + 1, -h + 1, 10, W); }
+  [-h + len * .2, h - len * .2].forEach(x => { const bo = box(14, 4, W - 6, "#3a3a3a"); bo.position.set(x, 3, 0); g.add(bo); [-4, 4].forEach(dx => [-1, 1].forEach(sd => wheel(g, x + dx, sd * (W / 2 - 4), 3, 1.6))); });
+  return g; }
+
 /* Für das Spiel: neues Modell oder null (dann bleibt das bisherige) */
 export function fahrzeug3d(key, info, col, variant = 0) {
   const L = info.L, W = info.W, v = variant % 2;
@@ -205,7 +220,8 @@ export function fahrzeug3d(key, info, col, variant = 0) {
 export function fahrzeugTeil3d(key, info, col, len, first, last) {
   if (key === "gelenkbus") return busTeil(col, info.line || "", len, first, last, info.W);
   if (key === "tram") return tramTeil(col, info.line || "", len, first, last, info.W);
+  if (key === "zug") return zugTeil(col, len, first, last, info.W);
   return null;
 }
 export const NEU3D = { velo: 1, auto: 1, bus: 1, lastwagen: 1, "töff": 1, pizza: 1, polizei: 1, ambulanz: 1, feuerwehr: 1, "neunplätzer": 1, kleinbus: 1 };
-export const NEU3D_TEILE = { gelenkbus: 1, tram: 1 };
+export const NEU3D_TEILE = { gelenkbus: 1, tram: 1, zug: 1 };

@@ -13,7 +13,8 @@ const items = [["Velo mit Fahrerin", () => velo(P[1])], ["Velo", () => velo(P[0]
   ["Bus: Stadtbus (Linie 3)", () => stadtbus(P[0], "3")], ["Bus: Postauto-Form (Linie 8)", () => postbus(P[2], "8")], ["Lastwagen: Kasten", () => kastenwagen(P[3])], ["Lastwagen: Plane", () => planenwagen(P[1])],
   ["Töff", () => F.toeff(P[2])], ["Pizzakurier", () => F.pizza(P[0])], ["Polizei", () => F.polizei(P[1])], ["Ambulanz", () => F.ambulanz(P[0])],
   ["Feuerwehr", () => F.feuerwehr(P[0])], ["Neunplätzer", () => F.neunplaetzer(P[2])], ["Kleinbus (Linie 12)", () => F.kleinbus(P[3], "12")], ["Gelenkbus (Linie 31)", lang((len, a, b) => F.busTeil(P[1], "31", len, a, b), 207, 2, [.56, .44])],
-  ["Tram (Linie 11)", lang((len, a, b) => F.tramTeil(P[1], "11", len, a, b), 345, 5, [.2, .2, .2, .2, .2])]];
+  ["Tram (Linie 11)", lang((len, a, b) => F.tramTeil(P[1], "11", len, a, b), 345, 5, [.2, .2, .2, .2, .2])],
+  ["Zug", lang((len, a, b) => F.zugTeil("#e5372a", len, a, b), 290, 4, [.25, .25, .25, .25])]];
 const CW = 375, CH = 300, HEAD = 46, cols = 4, rows = 5, R = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true });
 R.setPixelRatio(1); R.setSize(CW * cols, CH * rows + HEAD, false); R.setClearColor("#ffffff"); R.clear(); R.setScissorTest(true); const wrap = document.getElementById("wrap");
 items.forEach(([t, fn], n) => { const col = n % cols, row = Math.floor(n / cols), sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight("#ffffff", "#b9b2a4", 1.05)); const d = new THREE.DirectionalLight("#ffffff", 1.4); d.position.set(300, 600, 400); sc.add(d);

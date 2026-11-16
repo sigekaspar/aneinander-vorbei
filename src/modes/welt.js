@@ -2,6 +2,7 @@
    Erzeugt von tools/port-welt.py aus der bewährten Oberfläche; die Regeln kommen unverändert aus engine/welt.js. */
 import * as E from "../engine/welt.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
+import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
@@ -18,8 +19,11 @@ import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import { DIRDE, NS, C, readColors, pcol, pvar, el, put, h, esc, STREET_INFO, kindOf, R, scallop, gardenFence, VCACHE, drawVehicle, miniVehicle, AUSEL_ALL, T, HT, axisOf, halfAt, bayAt, freeBands, waterCurve, water, signStop, signYield, signPrio, signSpeed, armPoint, limit2, TYPN, atPlace, setMenu, npcWaiting, WHY_DE, GAUGE, drawTrack, andreas, crossingGeo, closedSpan, crossClosed2, SLOTSEL, drawBerg, blockOn, ARTN, WARN, sightBlock, shuffle, SIDE_DE, FORMS, ROT, rotArms, formOf, PLACE_CHOICES, timeOpts, tileSvg, BSTEPS, inPoly, mRailArms, rnd, chance, NAMES, WHY, STATIONS, HALTS, naiveOk, CK_PL, CK_TR, CK_SG, s3 } from "./welt-hilfen.js";
 import { baukasten as baukastenFn } from "./welt-baukasten.js";
+import { bahnSicht as bahnSichtFn } from "./welt-bahn.js";
+import { auftraege as auftraegeFn } from "./welt-auftraege.js";
 const {trainRun,trainDep,blauFelder,blauZone,solve,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,TILE,STREETS,VT,DIR,OPP,RIGHTOF,parseWorld,bodyAt,newStates,allowed,simulate,applyMove,rightOfWay,armKind,sample,lane,fmtTime,ticksOf,posAt,tileAt,lanesAt,obstF,INSEL,ENG,trainS,trainsAt,closedCrossings,railArms,clearedMask,clearsBlock,BUSW,moveDir,touch,widthAt,edgeKind}=E;
 
+const GETEILT={fn:null,def:false};
 export function start(root,OPTS){
 const AUF=!!(OPTS&&OPTS.auftrag);
 const BAUEN=!!(OPTS&&OPTS.bauen);
@@ -41,13 +45,13 @@ const G={kind:"welt",
       $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;buildMap();buildCards();fitZoom();trafficUi();
       if($("lvsel"))$("lvsel").value=String(lvl);}
     const same=m.round===round&&plan&&plan.length===m.plan.length,keep=same?plan.slice():null,keepL=same?planLn.slice():null;
-    holdPos=holdTr=holdOv=holdNpc=null;S=m.S;plan=m.plan.slice();planLn=(m.planLn||plan.map(()=>0)).slice();round=m.round;NST=m.N||newNpc(Wd);Wd.lotse=m.lotse||null;refreshNpc();tries=m.tries||0;finished=!!m.finished;arrivedAt=m.arrivedAt||Wd.vehicles.map(()=>null);warned=!!m.warned;history=[];
+    bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;S=m.S;plan=m.plan.slice();planLn=(m.planLn||plan.map(()=>0)).slice();round=m.round;NST=m.N||newNpc(Wd);Wd.lotse=m.lotse||null;refreshNpc();tries=m.tries||0;finished=!!m.finished;arrivedAt=m.arrivedAt||Wd.vehicles.map(()=>null);warned=!!m.warned;history=[];
     if(keep&&o.keepMine)plan.forEach((_,i)=>{if(o.keepMine(i)){plan[i]=keep[i];planLn[i]=keepL[i];}});
     if(!same)fx=[];update();},
   setPlanRemote(i,v,ln){if(!Wd.vehicles[i])return;const list=allowed(Wd,Wd.vehicles[i],S[i],warned).list;plan[i]=list.includes(v)?v:list.reduce((b,s)=>Math.abs(s-v)<Math.abs(b-v)?s:b,list[0]);planLn[i]=ln||0;update();},
   planOf:i=>({v:plan[i],ln:planLn[i]}),planNow:()=>({sp:plan.slice(),lp:planLn.slice()}),
   runMove(sp,lp,remote){if(anim||finished)return;if(remote){plan=sp.slice();planLn=(lp||sp.map(()=>0)).slice();}runMove(sp,lp);},
-  busy:()=>!!anim,say:(t,k)=>say(t,k),update:()=>update(),loadDefault:()=>loadLevel(0),onView(v,r){VIEWQ=[v,r];if(CKo)CKo.setView(v,r);},
+  busy:()=>!!anim,say:(t,k)=>say(t,k),update:()=>update(),loadDefault:()=>{loadLevel(0);GETEILT.def=true;if(GETEILT.fn)GETEILT.fn();},onView(v,r){VIEWQ=[v,r];if(CKo)CKo.setView(v,r);},
   trafficOn:()=>trafficOn,setTraffic(on){trafficOn=on;trafficUi();loadLevel(lvl);},
   hasDienst:()=>!!(Wd&&Wd.traffic&&Wd.traffic.length),setLotse(l){if(anim||finished)return;Wd.lotse=l;refreshNpc();update();},onDienst(){dienstUi();}};
 const NET=createNet(G);
@@ -132,8 +136,8 @@ function loadLevel(i,keep){
   if($("lvsel"))$("lvsel").value=String(i);
   baukasten.syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
-  holdPos=holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
-  if(AUF){JB=AU.newJobs(Wd,auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
+  bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
+  if(AUF){JB=AU.newJobs(Wd,auftraege.auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
   buildMap();buildCards();if(typeof drawDrivers==="function")drawDrivers();if(keep)setZoom(zoom);else fitZoom();
   say("");
@@ -237,7 +241,7 @@ function buildMap(){VCACHE.clear();
     [-1,1].forEach(sd=>{const a=P(HT-L,sd*h1),b=P(HT,sd*h2),c=P(HT,sd*(h1+1.5)),a2=P(HT-L,sd*(h1+1.5));
       el("polygon",{points:[a2,a,b,c].map(q=>q.map(z=>z.toFixed(1)).join(",")).join(" "),fill:C.paper},gLot);
       el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:C.pencil,"stroke-width":1.6,"stroke-linecap":"round"},gLot);});});});
-  drawRailStatic(gF,gL,gS);
+  bahnSicht.drawRailStatic(gF,gL,gS);
   gF.querySelectorAll(".road").forEach(r=>r.addEventListener("click",e=>{const t=tileAt(Wd,...r.dataset.t.split(",").map(Number));if(!t)return;
     say(STREET_INFO[t.kind]+(t.arms.length>=3?(t.regel==="frei"?" Diese Kreuzung hat keine feste Regel: absprechen.":" Hier gilt: "+(Object.keys(t.signs).length?"Tafeln beachten, sonst Rechtsvortritt.":"Rechtsvortritt.")):""));}));
   // Orte und Haltestellen
@@ -298,7 +302,7 @@ function buildMap(){VCACHE.clear();
     else if(t.type==="gleis"){if(!t.station)for(let k=0;k<2;k++){if(hash(t.x,t.y,k+21)<.5)continue;const ns=t.arms.includes("N")&&t.arms.includes("S"),ew=t.arms.includes("E")&&t.arms.includes("W");if(!ns&&!ew)continue;
         const o=(k?1:-1)*48,u=30+hash(t.y,t.x,k)*90;tree(gD,ns?t.x*T+HT+o:t.x*T+u,ns?t.y*T+u:t.y*T+HT+o,Math.floor(hash(k,t.x,t.y)*3),.9);}}
     else if(t.type==="berg"){drawBerg(gD,t.x*T,t.y*T);CK_PL.push({g:gD,kind:"berg",x:t.x,y:t.y,tile:true});}
-    else if(t.type==="parkplatz")drawParkplatz(gD,t);
+    else if(t.type==="parkplatz")bahnSicht.drawParkplatz(gD,t);
     else if(t.type==="stadt"){drawStadt(el,gD,t.x,t.y,C.pencil);CK_PL.push({g:gD,kind:"stadt",x:t.x,y:t.y,tile:true});}
     else if(t.type==="wald"){/* dichter Wald: 5 × 5 Bäume, leicht verschoben */for(let a=0;a<5;a++)for(let b=0;b<5;b++){const k=a*5+b,tx=t.x*T+17+a*29+(hash(t.x,t.y,k)-.5)*16,ty=t.y*T+19+b*28+(hash(t.y,t.x,k+3)-.5)*14;if(inOrt(tx,ty))continue;tree(gD,tx,ty,hash(k,t.y,2)<.75?1:0,.95+hash(t.x,k,4)*.3);}}
     else if(t.type!=="wasser"){const n=t.type==="park"?5:3;for(let k=0;k<n;k++){const tx=t.x*T+20+hash(t.x,t.y,k)*110,ty=t.y*T+20+hash(t.y,t.x,k+3)*110;if(inOrt(tx,ty))continue;tree(gD,tx,ty,t.type==="wald"?1:Math.floor(hash(k,t.x,1)*3),1.1);}}});
@@ -308,15 +312,15 @@ function buildMap(){VCACHE.clear();
     el("line",{x1:q.x-nx*12,y1:q.y-ny*12,x2:q.x+nx*12,y2:q.y+ny*12,stroke:c,"stroke-width":1.3,"stroke-dasharray":"3 2"},gS);
     const fx_=q.x+nx*14,fy_=q.y+ny*14;el("line",{x1:fx_,y1:fy_,x2:fx_,y2:fy_-12,stroke:C.pencil,"stroke-width":.6},gS);el("polygon",{points:`${fx_},${fy_-12} ${fx_+9},${fy_-9} ${fx_},${fy_-6}`,fill:c,stroke:C.pencil,"stroke-width":.4},gS);});
   const clip=el("clipPath",{id:"mapclip"},defs);el("rect",{x:0,y:0,width:Wd.cols*T,height:Wd.rows*T},clip);
-  gPlan=el("g",{},svg);gGhost=el("g",{},svg);gBlk=el("g",{},svg);gBar=el("g",{},svg);gNpcG=el("g",{"clip-path":"url(#mapclip)"},svg);gNpc=el("g",{"clip-path":"url(#mapclip)"},svg);gVeh=el("g",{id:"gveh"},svg);gTrain=el("g",{"clip-path":"url(#mapclip)"},svg);
-  gTop=el("g",{},svg);drawTunnels(gTop);gFog=el("g",{},svg);gFx=el("g",{},svg);gHit=el("g",{},svg);el("g",{id:"errmarks","pointer-events":"none"},svg);drawErr();
-  Object.values(Wd.tiles).filter(t=>t.type==="parkplatz").forEach(t=>{const key=t.x+","+t.y;lotSlots(key).forEach((q,k)=>{const r=el("rect",{class:"slothit",x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"transparent",cursor:"pointer"},gHit);r.addEventListener("click",()=>tapSlot(key,k));});});
+  gPlan=el("g",{},svg);gGhost=el("g",{},svg);gBlk=el("g",{},svg);bahnSicht.gBar=el("g",{},svg);gNpcG=el("g",{"clip-path":"url(#mapclip)"},svg);gNpc=el("g",{"clip-path":"url(#mapclip)"},svg);gVeh=el("g",{id:"gveh"},svg);bahnSicht.gTrain=el("g",{"clip-path":"url(#mapclip)"},svg);
+  gTop=el("g",{},svg);bahnSicht.drawTunnels(gTop);gFog=el("g",{},svg);gFx=el("g",{},svg);gHit=el("g",{},svg);el("g",{id:"errmarks","pointer-events":"none"},svg);drawErr();
+  Object.values(Wd.tiles).filter(t=>t.type==="parkplatz").forEach(t=>{const key=t.x+","+t.y;bahnSicht.lotSlots(key).forEach((q,k)=>{const r=el("rect",{class:"slothit",x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"transparent",cursor:"pointer"},gHit);r.addEventListener("click",()=>bahnSicht.tapSlot(key,k));});});
   hits=Wd.vehicles.map((v,i)=>{const r=el("polygon",{class:"hit",fill:"transparent","data-i":i},gHit);r.addEventListener("pointerdown",e=>startDrag(e,i));return r;});
   dirty=true;}
 
 /* ---------- Bewegung zeichnen ---------- */
 function curOv(now){if(anim&&anim.sp){const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;return lanesAt(Wd,S,anim.sp,p*anim.tEnd,round,anim.lp,anim.lt);}return holdOv||S.map(s=>s.ln||0);}
-function curPos(now){if(!anim)return holdPos||S.map(s=>s.s);const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;
+function curPos(now){if(!anim)return bahnSicht.holdPos||S.map(s=>s.s);const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;
   if(anim.sp)return posAt(Wd,S,anim.sp,p*anim.tEnd,round);const e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;return anim.from.map((a,i)=>a+(anim.to[i]-a)*e);}
 function planOv(i){return plan[i]>0?planLn[i]:(S[i].ln||0);}
 function pathOk(i,steps){const v=Wd.vehicles[i],ov=planOv(i);for(let k=1;k<=Math.abs(steps)*2;k++)if(!bodyAt(v,S[i].s+Math.sign(steps)*k/2,ov).ok)return false;return true;}
@@ -333,24 +337,24 @@ function render(now){
     const pts=[];const a0=Math.min(S[i].s,S[i].s+sp),a1=Math.max(S[i].s,S[i].s+sp);for(let s=a0;s<=a1+.01;s+=.25){const f=sp>0?Math.min(1,(s-S[i].s)/1):0,q=lane(v,sample(v.route,s),(S[i].ln||0)+(ov-(S[i].ln||0))*f);pts.push(q.x.toFixed(1)+","+q.y.toFixed(1));}
     el("polyline",{points:pts.join(" "),fill:"none",stroke:c,"stroke-width":1.4},gGhost);
     (B.polys||[B.poly]).forEach(P=>el("polygon",{points:P.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" "),fill:"none",stroke:c,"stroke-width":.9,"stroke-dasharray":"3 2.5"},gGhost));
-    const bb=blauBlock(i),inZ=bb&&!bad&&clearsBlock(Wd,v,B,bb);
+    const bb=bahnSicht.blauBlock(i),inZ=bb&&!bad&&clearsBlock(Wd,v,B,bb);
     el("text",{x:B.f.x+B.ax*10,y:B.f.y+B.ay*10+3,"text-anchor":"middle",class:"hand","font-size":9.5,fill:inZ?"#2f6fc0":c,stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},gGhost).textContent=bad?"passt nicht":(sp<0?"rückwärts ":"")+Math.abs(sp)*10+" km/h"+(ov&&sp>0?" links":"")+(inZ?" · im blauen Bereich ✓":"");});
-  if(!anim&&!finished)Wd.vehicles.forEach((v,i)=>{const b=blauBlock(i);if(!b||b.from>Wd.start+round)return;const k=blauFelder(Wd,v,S[i],b);if(plan[i]!==0&&k!==0)return;const B0=bodyAt(v,S[i].s,S[i].ln||0);
+  if(!anim&&!finished)Wd.vehicles.forEach((v,i)=>{const b=bahnSicht.blauBlock(i);if(!b||b.from>Wd.start+round)return;const k=blauFelder(Wd,v,S[i],b);if(plan[i]!==0&&k!==0)return;const B0=bodyAt(v,S[i].s,S[i].ln||0);
     el("text",{x:B0.cx,y:B0.cy-v.W/2-9,"text-anchor":"middle",class:"hand","font-size":9.5,fill:"#2f6fc0",stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},gGhost).textContent=k===0?(plan[i]===0?"✓ hier richtig · 1 Runde stehen":"✓ im blauen Bereich · 0 km/h wählen"):k==null?"zum blauen Bereich fahren":k>0?`noch ${k} ${k===1?"Feld":"Felder"} bis zum blauen Bereich`:`${-k} ${k===-1?"Feld":"Felder"} zurück`;});
-  const sgR=sight(ss),hvR=sgR?sgR.hidVeh:null;
+  const sgR=bahnSicht.sight(ss),hvR=sgR?sgR.hidVeh:null;
   Wd.vehicles.forEach((v,i)=>{
     const B=bodyAt(v,ss[i],ovs[i]);let dx=0;const sh=fx.find(f=>f.type==="shake"&&f.ids.includes(i));if(sh&&!reduce)dx=Math.sin((now-sh.t0)/28)*2*Math.max(0,1-(now-sh.t0)/700);
     const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]);
-    if(((S[i].gone&&!anim&&v.park)||inLot)&&!(hvR&&hvR.has(i))){const q=parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
-    if(inLot){const q=parkSlot(i),r=hits[i];if(q&&!finished){r.style.display="";r.setAttribute("points",`${q.cx-q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy+q.h/2} ${q.cx-q.w/2},${q.cy+q.h/2}`);}else r.style.display="none";return;}
+    if(((S[i].gone&&!anim&&v.park)||inLot)&&!(hvR&&hvR.has(i))){const q=bahnSicht.parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
+    if(inLot){const q=bahnSicht.parkSlot(i),r=hits[i];if(q&&!finished){r.style.display="";r.setAttribute("points",`${q.cx-q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy+q.h/2} ${q.cx-q.w/2},${q.cy+q.h/2}`);}else r.style.display="none";return;}
     if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const g=drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
     const r=hits[i];if(S[i].gone||(S[i].arrived&&v.offS==null)||finished||(hvR&&hvR.has(i))){r.style.display="none";return;}r.style.display="";
     const reach=allowed(Wd,v,S[i],warned).max,Bf=bodyAt(v,S[i].s+reach,S[i].ln||0);
     const hull=[...(B.polys||[B.poly]).flat(),...(Bf.polys||[Bf.poly]).flat()];const cx=hull.reduce((a,p)=>a+p[0],0)/hull.length,cy=hull.reduce((a,p)=>a+p[1],0)/hull.length;
     hull.sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx));r.setAttribute("points",hull.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" "));});
   drawNpc(now,seed);
-  const ts=trainPos(now);drawBarriers(ts,now);drawTrains(ts,seed);drawBlocks(now);drawFog(ss);
-  if(Wd.trains.length){const cl=closedCrossings(Wd,ts).size;if(cl>lastClosed)bimmel();lastClosed=cl;}
+  const ts=bahnSicht.trainPos(now);bahnSicht.drawBarriers(ts,now);bahnSicht.drawTrains(ts,seed);bahnSicht.drawBlocks(now);bahnSicht.drawFog(ss);
+  if(Wd.trains.length){const cl=closedCrossings(Wd,ts).size;if(cl>lastClosed)bahnSicht.bimmel();lastClosed=cl;}
   fx=fx.filter(f=>now-f.t0<(f.life||900));
   fx.forEach(f=>{const p=Math.max(0,Math.min(1,(now-f.t0)/(f.life||900)));
     if(f.type==="hup"){const s=reduce?1:1+Math.sin(p*Math.PI)*.25;const g=el("g",{transform:`translate(${f.x},${f.y}) scale(${s})`},gFx);
@@ -423,15 +427,15 @@ function update(){if(Wd)CLK.setTime(Wd.start+round);
     else if(plan[i]>0&&!pathOk(i,plan[i]))n=`So weit geht es nicht: ${v.label} passt dort nicht durch.`;
     else if(stop&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n=stop.deliver?`Pizza für ${stop.name}: diese Runde mit 0 km/h halten und abgeben.`:`Haltestelle ${stop.name}: diese Runde mit 0 km/h halten.`;
     else if(stop)n=stop.deliver?`Nächste Lieferung: ${stop.name}. Dort eine Runde halten.`:`Nächster Halt: ${stop.name}. Dort eine Runde halten.`;
-    else if(blauBlock(i))n=blauNote(i);
+    else if(bahnSicht.blauBlock(i))n=bahnSicht.blauNote(i);
     else if(plan[i]<0)n=v.t.fixed?"Fährt rückwärts. Das Tram hat vorne und hinten einen Führerstand.":`Fährt rückwärts, höchstens ${v.t.rv*10} km/h. Hinten gut schauen!`;
     else if(planLn[i]===1&&plan[i]>0)n=(S[i].ln||0)===1?"Fährt auf der linken Spur. Achtung Gegenverkehr! Zurück nach rechts geht mit dem gleichen Knopf.":"Wechselt auf die linke Spur, sobald Platz ist: am Anfang, in der Mitte oder am Ende der Runde. Achtung Gegenverkehr!";
     else if(planLn[i]===-1&&plan[i]>0)n="Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
     else if(al.why)n=`Vorne wird es langsamer: diese Runde höchstens ${al.max*10} km/h.`;
     else n=`${STREETS[tk.kind].n}${tk.arms.length>=3?" (Kreuzung)":tk.arms.length===2&&!axisOf(tk)?" (Kurve)":""}: höchstens ${p.v} km/h`;
-    if(!st.gone){const bn=barrierNote(i);if(bn)n=bn;}
+    if(!st.gone){const bn=bahnSicht.barrierNote(i);if(bn)n=bn;}
     $("note"+i).textContent=n;});
-  renderFahrplan();if(AUF)renderJobs();
+  bahnSicht.renderFahrplan();if(AUF)auftraege.renderJobs();
   $("clock").textContent=fmtTime(now);
   $("go").disabled=!!anim||finished;planLn=planLn.map((l,i)=>S[i]&&S[i].gone?0:l);$("undo").disabled=!!anim||!history.length;
   $("kies").disabled=warned||!!anim||finished;$("kies").textContent=warned?"Kies ist gewarnt":"Achtung, Kies!";
@@ -446,7 +450,7 @@ function runMove(sp0,lp0){audio();
   const T_=ticksOf(S,sp,Wd,round);anim={sp,lp,lt:res.lt,nsp:NP.sp.slice(),T:T_,tEnd:res.t,t0:performance.now(),dur:reduce?0:Math.max(250,T_*330*res.t),done:t=>res.fail?failed(res,t,sp,lp):success(sp,res,t,lp)};update();}
 function failed(res,now,sp,lp){
   tries++;const ids=res.fail.ids,V=Wd.vehicles,fp=posAt(Wd,S,sp,res.t,round),fo=lanesAt(Wd,S,sp,res.t,round,lp,res.lt),Bs=ids.map(i=>bodyAt(V[i],fp[i],fo[i]));holdOv=fo;
-  holdPos=fp;holdTr=trainsAt(Wd,round,res.t,ticksOf(S,sp,Wd,round));holdNpc=npcPos(NST,NP.sp,res.t,ticksOf(S,sp,Wd,round));
+  bahnSicht.holdPos=fp;bahnSicht.holdTr=trainsAt(Wd,round,res.t,ticksOf(S,sp,Wd,round));holdNpc=npcPos(NST,NP.sp,res.t,ticksOf(S,sp,Wd,round));
   fx.push({type:"hup",x:Bs.reduce((a,b)=>a+b.cx,0)/Bs.length,y:Bs.reduce((a,b)=>a+b.cy,0)/Bs.length-22,t0:now,life:1300},{type:"shake",ids,t0:now,life:700});honk();
   setErr([{cx:Bs.reduce((a,b)=>a+b.cx,0)/Bs.length,cy:Bs.reduce((a,b)=>a+b.cy,0)/Bs.length,r:48}]);
   let txt;
@@ -462,14 +466,14 @@ function failed(res,now,sp,lp){
     const rw=cand&&rightOfWay(Wd,ids[0],ids[1],cand);if(rw)txt+=" "+rw.text;}
   say(txt+" Die Runde wird zurückgesetzt.","bad");
   const back=S.map(s=>s.s),from=fp;
-  setTimeout(()=>{const trFrom=holdTr,trTo=Wd.trains.length?trainsAt(Wd,round,0,1):null,nFrom=holdNpc;holdPos=holdTr=holdOv=holdNpc=null;anim={from,to:back,nFrom,nTo:NST.map(q=>q.s),trFrom:trTo&&trFrom,trTo,t0:performance.now(),dur:reduce?0:450,done:()=>update()};update();},reduce?0:1300);update();}
+  setTimeout(()=>{const trFrom=bahnSicht.holdTr,trTo=Wd.trains.length?trainsAt(Wd,round,0,1):null,nFrom=holdNpc;bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;anim={from,to:back,nFrom,nTo:NST.map(q=>q.s),trFrom:trTo&&trFrom,trTo,t0:performance.now(),dur:reduce?0:450,done:()=>update()};update();},reduce?0:1300);update();}
 function success(sp,res,now,lp){
-  history.push({S:S.map(s=>({...s})),N:NST.map(q=>({...q})),round,plan:plan.slice(),planLn:planLn.slice(),arrivedAt:arrivedAt.slice(),...(AUF?auSnap():{})});
+  history.push({S:S.map(s=>({...s})),N:NST.map(q=>({...q})),round,plan:plan.slice(),planLn:planLn.slice(),arrivedAt:arrivedAt.slice(),...(AUF?auftraege.auSnap():{})});
   if(errMarks.length&&!errMarks[0].tile)setErr([]);
   const nm=AUF?null:nearMiss(S,sp,lp,res);if(nm){uff();fx.push({type:"text",t:"Uff, knapp!",x:nm.x,y:nm.y-26,c:"#8a5a00",t0:now,life:1500});}
   const before=S,clr0=clearedMask(S),nBefore=NST;S=applyMove(Wd,S,sp,res.s1,lp,round);round++;NST=npcSpawn(Wd,S,npcApply(Wd,NST,NP.sp),Wd.start+round);refreshNpc();planLn=S.map(s=>s.ln||0);warned=false;const msgs=[];
   {const m1=clearedMask(S);Wd.blocks.forEach(b=>{if((m1&(1<<b.id))&&!(clr0&(1<<b.id)))msgs.push(`${VT[b.need].n} hat ${b.art==="brand"?"den Brand gelöscht":b.art==="unfall"?"beim Unfall geholfen":"die Sperrung geräumt"}. Die Strasse ist wieder frei.`);});}
-  if(AUF){auAfter(before,now,msgs);update();return;}
+  if(AUF){auftraege.auAfter(before,now,msgs);update();return;}
   S.forEach((s,i)=>{const v=Wd.vehicles[i],B=bodyAt(v,s.s);
     if(s.stopIdx>before[i].stopIdx){const st=v.stops[before[i].stopIdx];fx.push({type:"text",t:st.deliver?"Pizza ✓":"Halt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});msgs.push(st.deliver?`${v.person} hat die Pizza bei ${st.name} abgegeben.`:`${v.person} hat in ${st.name} gehalten.`);}
     if(s.arrived&&!before[i].arrived){arrivedAt[i]=Wd.start+round;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();
@@ -481,68 +485,37 @@ function success(sp,res,now,lp){
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
     say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]]));}
-  else{const w=soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",w?"warn":msgs.length?"good":"");}
+  else{const w=bahnSicht.soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",w?"warn":msgs.length?"good":"");}
   update();}
 /* ---------- Aufträge (Einzelspiel) ---------- */
-function auSnap(){return{VR:Wd.vehicles.map(v=>({route:v.route,stops:v.stops,goal:v.goal,from:v.from,to:v.to,via:v.via,deadline:v.deadline,intent:v.intent,job:v.job,pending:v.pending,lastJob:v.lastJob})),JB:JB.map(j=>({...j}))};}
-function auRestore(hh){hh.VR.forEach((o,i)=>Object.assign(Wd.vehicles[i],o));JB=hh.JB.map(j=>({...j}));}
-function auAfter(before,now,msgs){const c=Wd.start+round,q=AU.afterRound(Wd,before,S,NST,JB,c);S=q.S;let star=0;
-  q.msgs.forEach(m=>{const v=Wd.vehicles[m.i],B=bodyAt(v,S[m.i].s);msgs.push(m.t);
-    if(m.kind==="pick")fx.push({type:"text",t:"abgeholt ✓",x:B.cx,y:B.cy-20,c:pcol(v.pi),t0:now,life:1300});
-    if(m.kind==="done"){arrivedAt[m.i]=c;fx.push({type:"stars",x:B.cx,y:B.cy,c:pcol(v.pi),t0:now,life:1100});ding();if(m.star)star++;}});
-  if(q.msgs.some(m=>m.kind==="pick"||m.kind==="done"))buildMap(),buildCards();
-  const nu=JB.filter(j=>j.state==="neu"&&j.at===c);nu.forEach(j=>msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${fmtTime(j.until)})`));
-  if(AU.over(JB,c)){finished=true;setTimeout(fanfare,380);const sc=AU.score(JB),st=Math.round(sc.stars/sc.all*3);
-    say(`${"★".repeat(st)}${"☆".repeat(3-st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`,"good",[["Nochmals spielen",()=>loadLevel(lvl)]]);}
-  else{const w=soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Plane die nächste Runde.",w?"warn":msgs.length?"good":"");}}
-function auTake(i,jid){if(anim||finished)return;const res=AU.assign(Wd,S,NST,JB,i,jid);
-  if(res.error){say(`${Wd.vehicles[i].person}: ${res.error}`,"bad");update();return;}
-  S=res.S;plan[i]=0;planLn[i]=0;arrivedAt[i]=null;refreshNpc();buildMap();buildCards();
-  const j=JB[jid];say(`${Wd.vehicles[i].person} übernimmt: ${j.text} ${res.picked?`Schon ${atPlace(j.from)}, also direkt nach ${j.to}.`:`Zuerst ${atPlace(j.from)} abholen.`}${res.turned?" Wendet dafür.":""}`,"good");update();}
-function renderJobs(){const box=$("auftraege");if(!box||!JB)return;const c=Wd.start+round,sc=AU.score(JB);
-  const free=Wd.vehicles.map((v,i)=>AU.frei(Wd,S,i));
-  const row=j=>{const left=j.until-c,late=left<0;
-    const who=Wd.vehicles.findIndex(v=>AU.TYP[j.typ].key===v.key);
-    const btn=j.state==="neu"?`<button class="small" data-take="${who}:${j.id}" ${free[who]&&!anim&&!finished?"":"disabled"}>${TYPN[j.typ]} übernimmt</button>`:"";
-    const st=j.state==="fertig"?(j.star?"✓ rechtzeitig":"✓ zu spät"):j.state==="unterwegs"?(j.picked?"unterwegs zum Ziel":"auf dem Weg zum Abholen"):late?"schon zu spät":`noch ${left} Min.`;
-    return`<li class="job ${j.state}${late&&j.state!=="fertig"?" late":""}"><span class="jt">${TYPN[j.typ]}</span><span class="jw"><b>${esc(j.from)} → ${esc(j.to)}</b> · bis ${fmtTime(j.until)}<br><span class="meta">${esc(j.text)} · ${st}</span></span>${btn}</li>`;};
-  const pick=round===0&&!anim&&!history.length?auPickHTML():"";
-  const open=JB.filter(j=>j.state==="neu"&&j.at<=c),run=JB.filter(j=>j.state==="unterwegs"),done=JB.filter(j=>j.state==="fertig"),soon=JB.filter(j=>j.state==="neu"&&j.at>c).slice(0,3);
-  box.innerHTML=`<div class="jhead"><b class="hand">Aufträge</b><span class="meta">${sc.done} von ${sc.all} erledigt · ${sc.stars} rechtzeitig · Feierabend ${AU.END}</span></div>${pick}
-    ${open.length?`<h4>Offen</h4><ul>${open.map(row).join("")}</ul>`:`<p class="meta">Gerade keine offenen Aufträge.</p>`}
-    ${run.length?`<h4>Unterwegs</h4><ul>${run.map(row).join("")}</ul>`:""}
-    ${soon.length?`<p class="meta">Bald: ${soon.map(j=>`${fmtTime(j.at)} ${TYPN[j.typ]} ${esc(j.from)} → ${esc(j.to)}`).join(" · ")}</p>`:""}
-    ${done.length?`<details><summary class="meta">Erledigt (${done.length})</summary><ul>${done.map(row).join("")}</ul></details>`:""}`;
-  box.querySelectorAll("button[data-take]").forEach(b=>b.onclick=()=>{const [i,jid]=b.dataset.take.split(":").map(Number);auTake(i,jid);});
-  box.querySelectorAll("input[data-typ]").forEach(x=>x.onchange=()=>{const t=x.dataset.typ;let ty=auSel.typen.filter(q=>q!==t);if(x.checked)ty=ty.concat([t]);if(!ty.length){x.checked=true;return;}auSet({typen:ty,jobs:auSel.jobs});});
-  box.querySelectorAll("input[data-job]").forEach(x=>x.onchange=()=>{const id=+x.dataset.job;let js=auSel.jobs?auSel.jobs.slice():AU.JOBS.map((q,k)=>k);js=js.filter(q=>q!==id);if(x.checked)js.push(id);auSet({typen:auSel.typen,jobs:js.length===AU.JOBS.length?null:js});});
-  box.querySelectorAll("[data-auall]").forEach(b=>b.onclick=()=>auSet(b.dataset.auall==="alle"?AUSEL_ALL:{typen:auSel.typen,jobs:[]}));
-  const tv=box.querySelector("#auVerkehr");if(tv)tv.onchange=()=>{trafficOn=tv.checked;trafficUi();loadLevel(lvl);};}
-/* Schwierigkeit der Aufträge: 1 leicht (mehr Zeit, kein Verkehr), 2 mittel, 3 schwer (knappere Zeit, Verkehr) */
-let auStufe=2;try{auStufe=+(localStorage.getItem("av-auftrag-stufe")||2)||2;}catch(e){}
-function auUntil(){const add=auStufe===1?10:auStufe===3?-4:0;return AU.JOBS.map(j=>{const at=E.parseTime(j[1]),u=E.parseTime(j[4])+add;return Math.max(at+8,u);});}
-/* Start der Aufträge: zuerst wählen, was man fährt, und wie schwer */
-function auStart(){const old=$("audlg");if(old)old.remove();const d=document.createElement("dialog");d.id="audlg";d.className="box audlg";
-  const pre=auSel.typen.length===1?auSel.typen[0]:"pizza";
-  d.innerHTML=`<form method="dialog"><h2>Was fährst du heute?</h2>
-    <div class="aupick">${[["pizza","🍕","Pizza","mit dem Töff"],["taxi","🚕","Taxi","mit dem Auto"],["paket","📦","Pakete","mit dem Lastwagen"]].map(([k,ic,n,s2])=>`<button type="button" class="aucard" data-k="${k}" aria-pressed="${k===pre}"><span class="ic">${ic}</span><b>${n}</b><small>${s2}</small></button>`).join("")}</div>
-    <h3>Wie schwer?</h3><div class="seg austufe">${[[1,"Leicht","mehr Zeit, kein Verkehr"],[2,"Mittel","mit Verkehr"],[3,"Schwer","wenig Zeit, mit Verkehr"]].map(([n,l,t])=>`<button type="button" data-st="${n}" aria-pressed="${n===auStufe}" title="${t}">${l}<small>${t}</small></button>`).join("")}</div>
-    <div class="opts"><button type="submit" id="auGo" class="big">Los!</button></div></form>`;
-  document.body.appendChild(d);let k=pre;
-  d.querySelectorAll(".aucard").forEach(b=>b.onclick=()=>{k=b.dataset.k;d.querySelectorAll(".aucard").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
-  d.querySelectorAll(".austufe [data-st]").forEach(b=>b.onclick=()=>{auStufe=+b.dataset.st;d.querySelectorAll(".austufe [data-st]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));});
-  d.querySelector("form").onsubmit=e=>{e.preventDefault();d.close();d.remove();try{localStorage.setItem("av-auftrag-stufe",String(auStufe));}catch(er){}
-    trafficOn=auStufe>1;trafficUi();auSet({typen:[k],jobs:null});say({pizza:"Pizza ausliefern",taxi:"Taxi fahren",paket:"Pakete bringen"}[k]+" · "+["","leicht","mittel","schwer"][auStufe]+". Wähle unten den ersten Auftrag.","good");};
-  if(d.showModal)d.showModal();else d.setAttribute("open","");}
-function auSet(q){auSel=q;try{localStorage.setItem("av-auftrag-wahl",JSON.stringify(q));}catch(e){}loadLevel(lvl);}
-/* Vor dem Start: Wer fährt, welche Aufträge zählen, Verkehr an/aus */
-function auPickHTML(){const T=[["pizza","Pizza-Töff"],["taxi","Taxi"],["paket","Lastwagen (Pakete)"]],on=id=>!auSel.jobs||auSel.jobs.includes(id);
-  return`<details class="aupick" open><summary class="hand">Einrichten: Wer fährt, welche Aufträge?</summary>
-    <p class="meta">Zuerst die Fahrzeuge wählen, dann die Aufträge. Nur die gewählten Aufträge zählen. Geht vor der ersten Runde.</p>
-    <div class="aurow">${T.map(([k,n])=>`<label><input type="checkbox" data-typ="${k}"${auSel.typen.includes(k)?" checked":""}> ${n}</label>`).join("")}<label><input type="checkbox" id="auVerkehr"${trafficOn?" checked":""}> Verkehr fährt mit</label></div>
-    <ul class="aujobs">${AU.JOBS.map((j,k)=>auSel.typen.includes(j[0])?`<li><label><input type="checkbox" data-job="${k}"${on(k)?" checked":""}> ${j[1]} ${TYPN[j[0]]}: ${esc(j[2])} → ${esc(j[3])} <span class="meta">bis ${j[4]}</span></label></li>`:"").join("")}</ul>
-    <div class="aurow"><button class="small" type="button" data-auall="alle">Alle Aufträge</button><button class="small" type="button" data-auall="keine">Keine (dann einzeln wählen)</button></div></details>`;}
-function undo(){if(anim||!history.length)return;holdPos=holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
+const auftraege=auftraegeFn({
+  get $(){return $;},
+  get JB(){return JB;},set JB(q){JB=q;},
+  get lvl(){return lvl;},set lvl(q){lvl=q;},
+  get Wd(){return Wd;},set Wd(q){Wd=q;},
+  get S(){return S;},set S(q){S=q;},
+  get plan(){return plan;},set plan(q){plan=q;},
+  get round(){return round;},set round(q){round=q;},
+  get history(){return history;},set history(q){history=q;},
+  get finished(){return finished;},set finished(q){finished=q;},
+  get anim(){return anim;},set anim(q){anim=q;},
+  get fx(){return fx;},set fx(q){fx=q;},
+  get arrivedAt(){return arrivedAt;},set arrivedAt(q){arrivedAt=q;},
+  get planLn(){return planLn;},set planLn(q){planLn=q;},
+  get NST(){return NST;},set NST(q){NST=q;},
+  get trafficOn(){return trafficOn;},set trafficOn(q){trafficOn=q;},
+  get refreshNpc(){return refreshNpc;},
+  get ding(){return ding;},
+  get fanfare(){return fanfare;},
+  get auSel(){return auSel;},set auSel(q){auSel=q;},
+  get loadLevel(){return loadLevel;},
+  get buildMap(){return buildMap;},set buildMap(q){buildMap=q;},
+  get buildCards(){return buildCards;},
+  get update(){return update;},set update(q){update=q;},
+  get say(){return say;},
+  get trafficUi(){return trafficUi;},
+  get bahnSicht(){return bahnSicht;}});
+function undo(){if(anim||!history.length)return;bahnSicht.holdPos=bahnSicht.holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auftraege.auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
 
 /* ---------- Zoom ---------- */
 function setZoom(z){zoom=Math.max(.45,Math.min(3,z));svg.setAttribute("width",VB.w*zoom);svg.setAttribute("height",VB.h*zoom);}
@@ -578,7 +551,11 @@ SAM=AUF?null:sammlung({kind:"welt",template:CUSTOM_TEMPLATE,customs:()=>customs,
 MEINE=AUF?null:meine({kind:"welt",sammlung:SAM,autor,edit:i=>{loadLevel(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Welt"])[1]})),load:i=>loadLevel(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();buildNav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
   del:i=>{customs.splice(i-NB,1);saveCustoms();buildNav();if(lvl>=i)loadLevel(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
-  add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
+  add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText,
+  share:i=>teilenLevel("welt",getText(i)),shareKarte:(id,n)=>teilenKarte("welt",id,n)});
+/* geteiltes Level aus dem QR-Code: zu «Meine» und gleich starten (erst nach dem Standard-Level) */
+GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if(SAM)SAM.play(r.karte).then(ok=>{if(!ok)say("Die geteilte Karte lässt sich gerade nicht laden. Ist das Internet da?","bad");});return;}
+  const t=r.text;let k=customs.indexOf(t);if(k<0){customs.push(t);saveCustoms();buildNav();k=customs.length-1;}loadLevel(NB+k);say("Geteiltes Level geladen. Es liegt jetzt auch bei «Meine».","good");});};if(GETEILT.def)GETEILT.fn();
 
 /* ---------- Menü ---------- */
 function openMenu(sec){if(sec&&$(sec)){$(sec).open=true;setTimeout(()=>$(sec).scrollIntoView({block:"start",behavior:reduce?"auto":"smooth"}),40);}}
@@ -614,7 +591,7 @@ $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo
 $("gridBtn").onclick=()=>{showGrid=!showGrid;$("gridBtn").textContent="Kacheln: "+(showGrid?"sichtbar":"aus");buildMap();};
 $("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);
 if(AUF){const ed=$("ed");if(ed)ed.hidden=true;}
-const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();if(AUF&&!(OPTS&&OPTS.net))setTimeout(auStart,300);};
+const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();if(AUF&&!(OPTS&&OPTS.net))setTimeout(auftraege.auStart,300);};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(boot);else boot();
 
 /* ---------- Verkehr zeichnen (V4) ---------- */
@@ -649,172 +626,22 @@ function verkehrHTML(){const TV=Wd.traffic||[];if(!TV.length)return"";const c=Wd
   const next=TV.map((v,i)=>({v,st:NST[i]})).filter(o=>!o.st.gone&&npcWaiting(o.v,o.st)).slice(0,3);
   return`<span class="train"><b>Verkehr</b> <span class="npcchip" aria-hidden="true"></span> ${on} unterwegs${next.length?` <span class="meta">· kommt: ${next.map(o=>`${esc(o.v.label)} ${o.v.from<=c?"jetzt":fmtTime(o.v.from)} ${npcSide(o.v)}`).join(", ")}</span>`:""}</span>`;}
 /* ---------- Gleise, Bahnhof, Schranken, Züge ---------- */
-let gTrain=null,gBar=null,holdPos=null,holdTr=null;
-   // H0: 16,5 mm Spurweite
-const bimmel=()=>tone([[1250,0,0],[1250,0,.28],[1250,0,.56]],"triangle",.18,.05);
-function railTiles(){return Object.values(Wd.tiles).filter(t=>railArms(t));}
-/* ein Gleisstück: gerade oder Kurve, mit Schotter, Schwellen und Schienen */
-/* Bahnübergang: Lage der Schranken (zwei pro Übergang, je rechts der Fahrtrichtung) */
-function drawRailStatic(gF,gL,gS){
-  railTiles().forEach(t=>{
-    if(t.type==="gleis"){drawTrack(gF,gL,t,false);
-      if(t.bridge){const x0=t.x*T,y0=t.y*T,ns=t.arms.includes("N");[-24,24].forEach(o=>{const L=ns?[x0+HT+o,y0+18,x0+HT+o,y0+T-18]:[x0+18,y0+HT+o,x0+T-18,y0+HT+o];
-        el("line",{x1:L[0],y1:L[1],x2:L[2],y2:L[3],stroke:C.pencil,"stroke-width":2.4},gL);for(let u=18;u<=T-18;u+=12)el("rect",{x:(ns?x0+HT+o:x0+u)-1.5,y:(ns?y0+u:y0+HT+o)-1.5,width:3,height:3,fill:C.pencil},gL);});
-        el("text",{x:x0+HT+(ns?34:0),y:y0+HT+(ns?0:38),"text-anchor":"middle",class:"hand","font-size":8,fill:C.muted,transform:ns?`rotate(-90 ${x0+HT+34} ${y0+HT})`:""},gL).textContent="Eisenbahnbrücke";}
-      if(t.station){const ns=t.arms.includes("N")&&t.arms.includes("S"),ew=t.arms.includes("E")&&t.arms.includes("W");if(!ns&&!ew)return;
-        const sideTile=d=>{const nx=t.x+DIR[d][0],ny=t.y+DIR[d][1];if(Object.values(Wd.places).some(p=>p.kind==="ort"&&kindOf(p.name)==="bahnhof"&&p.x+DIR[p.side][0]===nx&&p.y+DIR[p.side][1]===ny))return-1;return tileAt(Wd,nx,ny)?1:0;};
-        const side=ns?(sideTile("E")<=sideTile("W")?"E":"W"):(sideTile("S")<=sideTile("N")?"S":"N");
-        const x0=t.x*T,y0=t.y*T,off=DIR[side];
-        const r=ns?[x0+HT+(off[0]>0?22:-46),y0+10,24,T-20]:[x0+10,y0+HT+(off[1]>0?22:-46),T-20,24];
-        el("rect",{x:r[0],y:r[1],width:r[2],height:r[3],fill:C.paper,stroke:C.pencil,"stroke-width":.8},gS);
-        const edge=ns?[r[0]+(off[0]>0?2:r[2]-2),r[1],r[0]+(off[0]>0?2:r[2]-2),r[1]+r[3]]:[r[0],r[1]+(off[1]>0?2:r[3]-2),r[0]+r[2],r[1]+(off[1]>0?2:r[3]-2)];
-        el("line",{x1:edge[0],y1:edge[1],x2:edge[2],y2:edge[3],stroke:C.yellow,"stroke-width":1.4,"stroke-dasharray":"4 3"},gS);
-        const sc=[r[0]+r[2]/2,r[1]+r[3]/2],w=Math.max(34,t.station.length*5.6+10),g=el("g",{transform:ns?`rotate(-90 ${sc[0]} ${sc[1]})`:""},gS);
-        el("rect",{x:sc[0]-w/2,y:sc[1]-7,width:w,height:14,rx:1.5,fill:"#fff",stroke:C.pencil,"stroke-width":.7},g);
-        el("text",{x:sc[0],y:sc[1]+3.5,"text-anchor":"middle",class:"hand","font-size":9.5,fill:"#222"},g).textContent=t.station;}}
-    else{drawTrack(gF,gL,t,true);const G=crossingGeo(t);
-      G.posts.forEach(P=>{const a=[P.p[0]+P.out[0]*10,P.p[1]+P.out[1]*10];andreas(gS,a[0]+P.dir[0]*-4,a[1]+P.dir[1]*-4);});}});}
-/* Schranken je nach Zug offen oder zu */
-function drawBarriers(ts,now){if(!gBar)return;gBar.innerHTML="";if(!Wd.trains.length)return;
-  const closed=closedCrossings(Wd,ts),blink=reduce?1:Math.floor(now/400)%2;
-  railTiles().forEach(t=>{if(t.type!=="strasse")return;const G=crossingGeo(t),zu=closed.has(t.x+","+t.y),len=2*G.h+6;
-    G.posts.forEach((P,k)=>{const [x,y]=P.p,d=zu?P.dir:P.out,ex=x+d[0]*(zu?len:16),ey=y+d[1]*(zu?len:16);
-      el("line",{x1:x,y1:y,x2:ex,y2:ey,stroke:"#fff","stroke-width":3.2,"stroke-linecap":"round"},gBar);
-      el("line",{x1:x,y1:y,x2:ex,y2:ey,stroke:C.red,"stroke-width":3.2,"stroke-dasharray":"5 5","stroke-linecap":"butt"},gBar);
-      el("circle",{cx:x,cy:y,r:3,fill:C.pencil},gBar);
-      const lx=x+P.out[0]*7,ly=y+P.out[1]*7;el("circle",{cx:lx,cy:ly,r:2.6,fill:zu&&(blink+k)%2?C.red:C.paper,stroke:C.pencil,"stroke-width":.5},gBar);});});}
-function trainPos(now){if(!Wd.trains.length)return[];
-  if(anim&&anim.sp){const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;return trainsAt(Wd,round,p*anim.tEnd,anim.T);}
-  if(anim&&anim.trFrom){const p=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1,e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;return anim.trFrom.map((a,i)=>a+(anim.trTo[i]-a)*e);}
-  if(holdTr)return holdTr;return trainsAt(Wd,round,0,1);}
-function drawTrains(ts,seed){if(!gTrain)return;gTrain.innerHTML="";
-  Wd.trains.forEach((tr,j)=>{const s=ts[j];if(!(s>tr.sIn&&s-tr.L/30<tr.sOut))return;const B=bodyAt(tr,s);
-    drawVehicle(gTrain,tr,B,seed+j*11,{color:C.red});
-    const tx=B.f.x+B.ax*14,ty=B.f.y+B.ay*14+3;el("text",{x:tx,y:ty,"text-anchor":"middle",class:"hand","font-size":10,fill:C.ink,stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},gTrain).textContent=tr.name;});}
-/* Fahrplan: Abfahrt und wann die Schranke ungefähr zu ist */
-function renderFahrplan(){const box=$("fahrplan");if(!box)return;const m0=clearedMask(S),bl=(Wd.blocks||[]).filter(b=>(b.to==null||Wd.start+round<b.to)&&!(m0&(1<<b.id)));const vk=verkehrHTML();if(!Wd.trains.length&&!bl.length&&!vk){box.hidden=true;return;}
-  const now=Wd.start+round;box.hidden=false;
-  box.innerHTML=vk+(Wd.trains.length||bl.length?(Wd.trains.length?`<b>Fahrplan</b>`:`<b>Meldungen</b>`):"")+bl.map(b=>`<span class="train"><span class="tlogo" style="background:#ee8620">!</span> ${ARTN[b.art]} bei ${b.x},${b.y} <span class="meta">ab ${fmtTime(b.from)}${b.to==null?`, bis ${VT[b.need].n} da war`:` bis ${fmtTime(b.to)}`}${b.side?", nur eine Spur":""}</span></span>`).join("")+Wd.trains.map((tr,j)=>{let n=trainRun(tr,now);if(tr.takt&&trainDep(tr,n)<now-2)n++;const dep=trainDep(tr,n),left=dep-now;
-    const spans=tr.cross.map(c=>closedSpan(tr,c,n)).filter(Boolean);
-    const sp=spans.length?` · Schranke zu ca. ${fmtTime(Math.floor(spans[0][0]))} bis ${fmtTime(Math.ceil(spans[0][1]))}`:"";
-    const when=left>0?`in ${left} Min.`:left===0?"fährt jetzt":"ist weg";
-    return`<span class="train"><span class="tlogo">${esc(tr.name)}</span> ${tr.station?`${esc(tr.station)} ab`:"kommt"} <b>${fmtTime(dep)}</b> <span class="meta">(${when})${sp}${tr.takt?` · dann alle ${tr.takt} Min.`:""}</span></span>`;}).join("");}
-/* Hinweis auf der Karte einer Person: kommt eine Schranke? */
-function barrierNote(i){if(!Wd.trains.length)return"";const v=Wd.vehicles[i],st=S[i];if(st.gone)return"";
-  const ahead=v.route.segs.filter(sg=>sg.entry&&sg.tile.rail&&sg.s0+5>st.s&&sg.s0-st.s<9);if(!ahead.length)return"";
-  const key=ahead[0].tile.x+","+ahead[0].tile.y;
-  const nowS=trainsAt(Wd,round,0,1),nxt=Wd.trains.map(tr=>trainS(tr,Wd.start+round+1));
-  if(closedCrossings(Wd,nowS).has(key))return"Die Schranke ist zu. Vor den Gleisen warten, bis der Zug vorbei ist.";
-  const T_=6;for(let k=1;k<=6;k++){const ts=trainsAt(Wd,round,k/T_,T_);if(closedCrossings(Wd,ts).has(key))return"Achtung: Die Schranke geht in dieser Runde zu!";}
-  return"";}
-/* Parkplatz: 6 Felder (2 Reihen à 3) mit Fahrgasse in der Mitte, Einfahrt zur Strasse daneben.
-   Wer dort startet, steht in einem Feld, bis er losfährt. Wer dort sein Ziel hat, parkiert in einem Feld. Ein freies Feld antippen: dort parkieren. */
-function lotRoad(t){return E.lotRoadW(Wd,t)||(t.zuf?t.zuf[0]:"S");}
-const lotDirs=t=>t.zuf?t.zuf.split(""):[lotRoad(t)];
-function lotSlots(key){const t=Wd.tiles[key];if(!t)return[];const x0=t.x*T,y0=t.y*T,ns="NS".includes(lotRoad(t)),out=[];
-  for(const sd of[-1,1])for(let k=0;k<3;k++){const a=(k-1)*42,b=sd*40;out.push(ns?{cx:x0+HT+b,cy:y0+HT+a,ang:0,w:50,h:38}:{cx:x0+HT+a,cy:y0+HT+b,ang:90,w:38,h:50});}return out;}
-function drawParkplatz(g,t){const x0=t.x*T,y0=t.y*T,road=lotRoad(t),ns=road==="N"||road==="S";
-  el("rect",{x:x0+8,y:y0+8,width:T-16,height:T-16,rx:6,fill:ROADC,stroke:C.pencil,"stroke-width":1.6},g);
-  lotSlots(t.x+","+t.y).forEach(q=>el("rect",{x:q.cx-q.w/2,y:q.cy-q.h/2,width:q.w,height:q.h,fill:"none",stroke:"#fff","stroke-width":1.6},g));
-  /* Zufahrten: Lücke im Rand und Asphalt bis zur Strasse, mit Randsteinen */
-  lotDirs(t).forEach(d=>{const dn=d==="N"||d==="S",ex=x0+HT+DIR[d][0]*(HT-4),ey=y0+HT+DIR[d][1]*(HT-4),w=40;
-    el("rect",{x:ex-(dn?w/2:8),y:ey-(dn?8:w/2),width:dn?w:16,height:dn?16:w,fill:ROADC},g);
-    const nb=Wd.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];if(nb&&nb.type==="strasse"){const qx=x0+HT+DIR[d][0]*HT,qy=y0+HT+DIR[d][1]*HT,dep=nb.type==="strasse"?Math.max(0,HT-STREETS[nb.kind].w/2)+2:0;
-      el("rect",{x:dn?qx-w/2:(DIR[d][0]>0?qx:qx-dep),y:dn?(DIR[d][1]>0?qy:qy-dep):qy-w/2,width:dn?w:dep,height:dn?dep:w,fill:ROADC},gLot);}
-    [-1,1].forEach(sd=>{const a=dn?[ex+sd*w/2,ey-8]:[ex-8,ey+sd*w/2],b2=dn?[ex+sd*w/2,ey+8+DIR[d][1]*0]:[ex+8,ey+sd*w/2];el("line",{x1:a[0],y1:a[1],x2:b2[0],y2:b2[1],stroke:C.pencil,"stroke-width":1.2},g);});});
-  const px=x0+HT+(ns?0:-DIR[road][0]*48),py=y0+HT+(ns?-DIR[road][1]*48:0);
-  el("rect",{x:px-9,y:py-9,width:18,height:18,rx:3,fill:"#2f6fc0",stroke:C.pencil,"stroke-width":.8},g);el("text",{x:px,y:py+5.5,"text-anchor":"middle","font-size":14,"font-weight":700,fill:"#fff"},g).textContent="P";}
-function parkTileOf(i){const v=Wd.vehicles[i];if(!v.park)return null;const P=Wd.places[v.to];return P?(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1]):null;}
-function lotUsers(key){return Wd.vehicles.map((v,i)=>i).filter(i=>{const v=Wd.vehicles[i];return(v.lotStart&&v.lotTile===key&&S[i]&&S[i].lot)||parkTileOf(i)===key;});}
-function slotMap(key){const U=lotUsers(key),n=lotSlots(key).length,used=new Set(),m={};
-  U.forEach(i=>{const k=SLOTSEL[i];if(k!=null&&k<n&&!used.has(k)){m[i]=k;used.add(k);}});
-  U.forEach(i=>{if(m[i]!=null)return;for(let k=0;k<n;k++)if(!used.has(k)){m[i]=k;used.add(k);break;}});return m;}
-function parkSlot(i){const v=Wd.vehicles[i],key=S[i]&&S[i].lot?v.lotTile:parkTileOf(i);if(!key)return null;const k=slotMap(key)[i];return k==null?null:lotSlots(key)[k];}
-function tapSlot(key,k){const m=slotMap(key),who=Object.keys(m).map(Number),taken=who.find(i=>m[i]===k);if(taken!=null)return;
-  const cand=who.filter(i=>S[i].lot||!S[i].gone);if(!cand.length)return;const last=SLOTSEL._last&&SLOTSEL._last[key],j=cand[(cand.indexOf(last)+1)%cand.length];
-  SLOTSEL[j]=k;(SLOTSEL._last=SLOTSEL._last||{})[key]=j;const v=Wd.vehicles[j];say(`${v.person} (${v.t.n}) ${S[j].lot?"steht jetzt":"parkiert"} im Feld ${k+1}.`);update();}
-/* Berg: drei Hügel wie von Hand gezeichnet. Berg, Wald und Tunnel verdecken die Sicht. */
-/* ---------- Tunnel, Sperrungen, Sichtwand ---------- */
-function drawTunnels(g){Object.values(Wd.tiles).forEach(t=>{if(t.type!=="strasse"||!t.tunnel)return;const x0=t.x*T,y0=t.y*T,ns=t.arms.includes("N");
-  const h=STREETS[t.kind].w/2+10;
-  const r=ns?[x0+HT-h,y0+10,2*h,T-20]:[x0+10,y0+HT-h,T-20,2*h];
-  el("rect",{x:r[0],y:r[1],width:r[2],height:r[3],fill:C.light,stroke:C.pencil,"stroke-width":.9,rx:4},g);
-  for(let k=8;k<(ns?r[3]:r[2]);k+=7){if(ns)el("line",{x1:r[0]+2,y1:r[1]+k,x2:r[0]+r[2]-2,y2:r[1]+k-5,stroke:C.pencil,"stroke-width":.35,opacity:.6},g);
-    else el("line",{x1:r[0]+k,y1:r[1]+2,x2:r[0]+k-5,y2:r[1]+r[3]-2,stroke:C.pencil,"stroke-width":.35,opacity:.6},g);}
-  [0,1].forEach(e=>{const a=ns?{x:r[0],y:e?r[1]+r[3]-6:r[1],w:r[2],h:6}:{x:e?r[0]+r[2]-6:r[0],y:r[1],w:6,h:r[3]};el("rect",{x:a.x,y:a.y,width:a.w,height:a.h,fill:C.pencil,opacity:.75},g);});
-  el("text",{x:x0+HT,y:y0+HT+4,"text-anchor":"middle",class:"hand","font-size":12,fill:C.ink,stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke",transform:ns?`rotate(-90 ${x0+HT} ${y0+HT})`:""},g).textContent="Tunnel";});
-  if(Wd.wall){const W_=Wd.wall,a=W_.at*T;const ln=W_.axis==="x"?{x1:a,y1:-8,x2:a,y2:Wd.rows*T+8}:{x1:-8,y1:a,x2:Wd.cols*T+8,y2:a};
-    el("line",{...ln,stroke:C.p4,"stroke-width":2.2,"stroke-dasharray":"7 4",opacity:.8},g);
-    el("text",{x:W_.axis==="x"?a+4:6,y:W_.axis==="x"?6:a-4,class:"hand","font-size":10,fill:C.p4},g).textContent="Sichtwand";}}
-/* Vorwarnung: Sperrungen, die in den nächsten Minuten beginnen */
-function soonWarn(){const c=Wd.start+round,list=(Wd.blocks||[]).filter(b=>b.zone&&b.from>c&&b.from-c<=WARN);
-  const dy=E.dynSoon(Wd,c,3).map(d=>`⚠ In ${d.at-c} ${d.at-c===1?"Minute":"Minuten"} (${fmtTime(d.at)}) kommt ${DYN_NAME[d.art]} (Kachel ${E.kachelName(d.x,d.y)}).`).join(" ");
-  if(!list.length)return dy;
-  return(dy?dy+" ":"")+list.map(b=>`⚠ Achtung: In ${b.from-c} ${b.from-c===1?"Minute":"Minuten"} (${fmtTime(b.from)}) kommt ${b.art==="baustelle"?"eine Baustelle":b.art==="brand"?"ein Brand":"ein Unfall"} (orange markiert). Plant schon jetzt!`).join(" ");}
-function drawDynW(){const c=Wd.start+round,ST=E.STREETS;
-  const geo=(x,y,ns,from,f)=>{const cx=x*T+HT,cy=y*T+HT,t=tileAt(Wd,x,y),h=t&&ST[t.kind]?ST[t.kind].w/2:30,ff=(from==="S"||from==="E")?1-f:f;return ns?{x:cx-h+2*h*ff,y:cy,cx,cy,h}:{x:cx,y:cy-h+2*h*ff,cx,cy,h};};
-  (Wd.dyn||[]).forEach(d=>{if(d.art!=="fuss")return;const g0=geo(d.x,d.y,d.ns,d.from,0);if(d.ns)zebra(gBlk,g0.cx-g0.h+1,g0.cy-16,g0.cx+g0.h-1,g0.cy+16,true);else zebra(gBlk,g0.cx-16,g0.cy-g0.h+1,g0.cx+16,g0.cy+g0.h-1,false);});
-  E.dynSoon(Wd,c,3).forEach(d=>{const z=d.zone;warnMark(gBlk,z.cx,z.cy-12,`${fmtTime(d.at)} · noch ${d.at-c} Min.`);});
-  E.dynState(Wd,c).forEach(o=>{if(o.art==="fuss"){const g=geo(o.x,o.y,o.ns,o.from,o.f);person(gBlk,g.x,g.y,o.ns?90:0);}
-    else if(o.art==="fels"){const g=geo(o.x,o.y,o.ns,o.from,o.f),dir=(o.from==="N"||o.from==="W")?1:-1;rock(gBlk,g.x,g.y,o.ns?dir:0,o.ns?0:dir);}
-    else if(o.art==="brücke"){const t=tileAt(Wd,o.x,o.y),h=ST[t.kind].w/2+3,cx=o.x*T+HT,cy=o.y*T+HT;if(o.ns)openBridge(gBlk,cx-h,o.y*T,cx+h,o.y*T+T,false);else openBridge(gBlk,o.x*T,cy-h,o.x*T+T,cy+h,true);
-      el("text",{x:cx,y:cy-h-4,"text-anchor":"middle",class:"hand","font-size":10,fill:"#2f6fc0",stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gBlk).textContent="Klappbrücke offen";}
-    else if(o.art==="schiff"){const P=o.path,a=P[Math.max(0,o.idx-1)],b=P[Math.min(P.length-1,o.idx+1)],ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI+(o.dir<0?180:0);ship(gBlk,o.x*T+HT,o.y*T+HT,ang);}});}
-function drawBlocks(now){if(!gBlk)return;gBlk.innerHTML="";drawDynW();if(!Wd.blocks||!Wd.blocks.length)return;const c=Wd.start+round,m=clearedMask(S);
-  Wd.blocks.forEach(b=>{if(!b.zone)return;const on=blockOn(b,c,m),soon=c<b.from;if(!on&&!soon)return;const P=b.zone.poly,x0=P[0][0],y0=P[0][1],w=P[1][0]-x0,h=P[2][1]-y0;
-    if(on&&b.need){const Z=blauZone(b);el("rect",{x:Z.x0,y:Z.y0,width:Z.x1-Z.x0,height:Z.y1-Z.y0,rx:8,fill:"#2f6fc0","fill-opacity":.09,stroke:"#2f6fc0","stroke-width":1.4,"stroke-dasharray":"6 4"},gBlk);
-      el("text",{x:(Z.x0+Z.x1)/2,y:Z.y1+11,"text-anchor":"middle",class:"hand","font-size":9,fill:"#2f6fc0",stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gBlk).textContent=`${VT[b.need].n}: im blauen Bereich 1 Runde mit 0 km/h stehen`;}
-    if(soon&&b.from-c<=WARN){el("rect",{x:x0,y:y0,width:w,height:h,fill:"#ee8620","fill-opacity":.14,stroke:"#ee8620","stroke-width":1.6,"stroke-dasharray":"5 3"},gBlk);
-      const cx=x0+w/2,cy=y0+h/2;el("path",{d:`M${cx} ${cy-10} l10 17 h-20 Z`,fill:"#ffd23a",stroke:C.ink,"stroke-width":.9},gBlk);el("text",{x:cx,y:cy+5,"text-anchor":"middle",class:"hand","font-size":11,fill:C.ink},gBlk).textContent="!";
-      el("text",{x:cx,y:y0-3,"text-anchor":"middle",class:"hand","font-size":10,fill:"#b3560e",stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},gBlk).textContent=`${ARTN[b.art]} ab ${fmtTime(b.from)} · noch ${b.from-c} Min.`;return;}
-    el("rect",{x:x0,y:y0,width:w,height:h,fill:on?"#fff":"none",stroke:C.red,"stroke-width":on?1.6:1,"stroke-dasharray":on?"4 3":"2 3",opacity:on?.95:.6},gBlk);
-    if(on){for(let k=0;k<5;k++){const cx=x0+w*(k+.5)/5,cy=y0+h/2;el("path",{d:`M${cx} ${cy-5} L${cx+3.5} ${cy+4} L${cx-3.5} ${cy+4} Z`,fill:"#ee8620",stroke:C.pencil,"stroke-width":.4},gBlk);}
-      if(b.art==="brand"){const cx=x0+w/2,cy=y0+h/2;el("path",{d:`M${cx} ${cy-11} C${cx+9} ${cy-3} ${cx+6} ${cy+6} ${cx} ${cy+7} C${cx-6} ${cy+6} ${cx-9} ${cy-3} ${cx} ${cy-11} Z`,fill:"#e8502a",stroke:C.pencil,"stroke-width":.5},gBlk);el("path",{d:`M${cx} ${cy-4} C${cx+4} ${cy} ${cx+3} ${cy+5} ${cx} ${cy+6} C${cx-3} ${cy+5} ${cx-4} ${cy} ${cx} ${cy-4} Z`,fill:"#ffd23a"},gBlk);}
-            if(b.art==="unfall"){const cx=x0+w/2,cy=y0+h/2;el("rect",{x:cx-14,y:cy-6,width:16,height:9,rx:2,fill:C.p2,stroke:C.pencil,"stroke-width":.5,transform:`rotate(-18 ${cx} ${cy})`},gBlk);el("rect",{x:cx-2,y:cy-3,width:16,height:9,rx:2,fill:C.p1,stroke:C.pencil,"stroke-width":.5,transform:`rotate(22 ${cx} ${cy})`},gBlk);}}
-    el("text",{x:x0+w/2,y:y0-3,"text-anchor":"middle",class:"hand","font-size":9,fill:C.red,stroke:C.paper,"stroke-width":2.4,"paint-order":"stroke"},gBlk).textContent=ARTN[b.art]+(on?(b.to==null?` · ${VT[b.need].n} kommen lassen`:` bis ${fmtTime(b.to)}`):` ab ${fmtTime(b.from)}`);});}
-function blauBlock(i){const v=Wd.vehicles[i],m=clearedMask(S),c=Wd.start+round;if(!v.t.blau||S[i].gone||!Wd.blocks)return null;return Wd.blocks.find(b=>b.need===v.key&&b.zone&&!(m&(1<<b.id))&&b.from<=c+1)||null;}
-function blauNote(i){const v=Wd.vehicles[i],b=blauBlock(i);if(!b)return"";const k=blauFelder(Wd,v,S[i],b),wo={unfall:"beim Unfall",brand:"beim Brand",baustelle:"bei der Baustelle"}[b.art];
-  if(k===0)return plan[i]===0?`Im blauen Bereich ${wo}. Mit 0 km/h eine Runde stehen bleiben: Dann ist die Strasse frei.`:`Du bist schon im blauen Bereich ${wo}! Stell auf 0 km/h, dann ist die Strasse nach dieser Runde frei.`;
-  if(k==null)return`Blaulicht! Fahr in den blauen Bereich ${wo} und bleib dort eine Runde stehen.`;
-  return k>0?`Blaulicht! Noch ${k} ${k===1?"Feld":"Felder"} bis zum blauen Bereich ${wo}. Dort eine Runde mit 0 km/h stehen bleiben.`:`Zu weit gefahren: ${-k} ${k===-1?"Feld":"Felder"} zurück in den blauen Bereich.`;}
-/* ---------- Sicht: Berg, Wald und Tunnel verdecken ----------
-   Gilt in Welten mit Tunnel, Berg oder Sichtwand, für Mitspielende auf ihrem eigenen Gerät (auch schon beim Einrichten).
-   Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut. Liegt dazwischen ein Berg, ein Wald oder ein Tunnel
-   (ausser dem, in dem das Fahrzeug gerade ist), bleibt die Kachel weiss. Die Sichtwand verdeckt alles auf ihrer anderen Seite. */
-const hasSight=()=>!!Wd&&(!!Wd.wall||Object.values(Wd.tiles).some(t=>t.type==="berg"||(t.type==="strasse"&&t.tunnel)));
-function rayFree(ox,oy,tx,ty,skip){let cx=Math.floor(ox),cy=Math.floor(oy);const ex=Math.floor(tx),ey=Math.floor(ty),dx=tx-ox,dy=ty-oy,sx=Math.sign(dx),sy=Math.sign(dy);
-  const tdx=dx?Math.abs(1/dx):1e9,tdy=dy?Math.abs(1/dy):1e9;let mx=dx?((sx>0?cx+1-ox:ox-cx)*tdx):1e9,my=dy?((sy>0?cy+1-oy:oy-cy)*tdy):1e9;
-  for(let n=0;n<64;n++){if(cx===ex&&cy===ey)return true;if(mx<my){mx+=tdx;cx+=sx;}else{my+=tdy;cy+=sy;}if(cx===ex&&cy===ey)return true;
-    const k=cx+","+cy;if(k!==skip&&sightBlock(Wd.tiles[k]))return false;}return true;}
-const wallSide=(x,y)=>Wd.wall?Math.sign((Wd.wall.axis==="x"?x:y)-Wd.wall.at)||1:0;
-let sightCache={key:"",val:null};
-function sight(ss){if(NET.mode!=="player"||!hasSight())return null;
-  const mine=Wd.vehicles.map((v,i)=>i).filter(i=>NET.assign[i]===NET.id&&!S[i].gone),eyes=[];
-  /* Wer erst knapp (weniger als 20 mm) in der Tunnelkachel ist, steht noch davor. */
-  const eyeAt=p=>{let px=p.x,py=p.y;const cx=Math.floor(px/T),cy=Math.floor(py/T),t=Wd.tiles[cx+","+cy];
-    if(t&&t.type==="strasse"&&t.tunnel){const ns=t.arms.includes("N"),u=ns?py-cy*T:px-cx*T;if(u<20){if(ns)py=cy*T-1;else px=cx*T-1;}else if(u>T-20){if(ns)py=(cy+1)*T+1;else px=(cx+1)*T+1;}}
-    const x=px/T,y=py/T,c=Math.floor(x)+","+Math.floor(y),t2=Wd.tiles[c],inT=!!(t2&&t2.type==="strasse"&&t2.tunnel);return{x,y,skip:inT?c:null,inT};};
-  mine.forEach(i=>{const B=bodyAt(Wd.vehicles[i],ss[i],S[i].ln||0);eyes.push(eyeAt(B.f),eyeAt(B.r));});
-  const key=eyes.map(e=>e.x.toFixed(2)+","+e.y.toFixed(2)).join(";")+"|"+mine.join(",");if(sightCache.key===key)return sightCache.val;
-  const vis=new Set(),real=new Set(),inT=eyes.some(e=>e.inT);
-  eyes.forEach(e=>real.add(Math.floor(e.x)+","+Math.floor(e.y)));
-  for(let x=0;x<Wd.cols;x++)for(let y=0;y<Wd.rows;y++){const k=x+","+y;if(sightBlock(Wd.tiles[k])){vis.add(k);continue;}
-    const pts=[[x+.5,y+.5],[x+.2,y+.2],[x+.8,y+.2],[x+.2,y+.8],[x+.8,y+.8]];
-    if(eyes.some(e=>(Math.floor(e.x)===x&&Math.floor(e.y)===y)||pts.some(([px,py])=>(!Wd.wall||inT||wallSide(e.x,e.y)===wallSide(px,py))&&rayFree(e.x,e.y,px,py,e.skip)))){vis.add(k);real.add(k);}}
-  const hidden=[];for(let x=0;x<Wd.cols;x++)for(let y=0;y<Wd.rows;y++)if(!vis.has(x+","+y))hidden.push([x,y]);
-  const cellOf=(px,py)=>Math.floor(px/T)+","+Math.floor(py/T),hidVeh=new Set();
-  Wd.vehicles.forEach((v,i)=>{if(mine.includes(i)||S[i].gone)return;const B=bodyAt(v,ss[i],S[i].ln||0);if(!real.has(cellOf(B.f.x,B.f.y))&&!real.has(cellOf(B.r.x,B.r.y)))hidVeh.add(i);});
-  const val={vis:real,hidden,hidVeh,none:!mine.length,eye:eyes[0],cellOf};sightCache={key,val};return val;}
-let hidSig="";
-function drawFog(ss){if(!gFog)return;gFog.innerHTML="";const sg=sight(ss);
-  if(sg&&sg.hidden.length){sg.hidden.forEach(([x,y])=>el("rect",{x:x*T-.5,y:y*T-.5,width:T+1,height:T+1,fill:C.paper},gFog));
-    const e=sg.eye,[lx,ly]=e?sg.hidden.reduce((b,c)=>Math.hypot(c[0]+.5-e.x,c[1]+.5-e.y)<Math.hypot(b[0]+.5-e.x,b[1]+.5-e.y)?c:b):sg.hidden[0];
-    el("text",{x:lx*T+HT,y:ly*T+HT+4,"text-anchor":"middle",class:"hand","font-size":12,fill:C.p4},gFog).textContent=sg.none?"Verdeckt, bis du dein Fahrzeug hast":"Verdeckt: fragt nach!";}
-  const hv=sg?sg.hidVeh:new Set(),sig=[...hv].join(",");
-  if(sig!==hidSig){hidSig=sig;Wd.vehicles.forEach((v,i)=>{const c=$("card"+i);if(c)c.classList.toggle("versteckt",hv.has(i));});
-    const c0=$("card0"),box=c0&&c0.parentNode;if(box){let n=box.querySelector(".verstecktinfo");if(!n){n=document.createElement("p");n.className="verstecktinfo hint";box.appendChild(n);}
-      n.hidden=!hv.size;n.textContent=hv.size===1?"Ein Fahrzeug ist auf der anderen Seite. Fragt nach, wo es ist!":`${hv.size} Fahrzeuge sind auf der anderen Seite. Fragt nach, wo sie sind!`;}}
-  return sg;}
+const bahnSicht=bahnSichtFn({
+  get NET(){return NET;},
+  get reduce(){return reduce;},
+  get $(){return $;},
+  get Wd(){return Wd;},set Wd(q){Wd=q;},
+  get S(){return S;},set S(q){S=q;},
+  get plan(){return plan;},set plan(q){plan=q;},
+  get round(){return round;},set round(q){round=q;},
+  get anim(){return anim;},set anim(q){anim=q;},
+  get gBlk(){return gBlk;},set gBlk(q){gBlk=q;},
+  get gFog(){return gFog;},set gFog(q){gFog=q;},
+  get tone(){return tone;},
+  get gLot(){return gLot;},set gLot(q){gLot=q;},
+  get update(){return update;},set update(q){update=q;},
+  get say(){return say;},
+  get verkehrHTML(){return verkehrHTML;}});
 
 /* ---------- Zufall: Wer fährt was? ---------- */
 let DRV=[],DRVN=[];try{DRVN=JSON.parse(localStorage.getItem("av-drv")||"[]");}catch(e){}
@@ -860,8 +687,8 @@ CKo=createCockpit({
   key:()=>CK_BUILD+"|"+lvl+"|"+(trafficOn?1:0),
   svg:()=>svg,vb:()=>VB,
   pics:()=>(Wd.pics||[]).map(p=>({url:(Wd.bilder||{})[p.id],x:p.x*T,y:p.y*T,s:(p.s||1)*T*.9})).filter(p=>p.url),
-  hideAlways:()=>[gPics,gPlan,gGhost,gVeh,gTrain,gNpc,gNpcG,gFog,gFx,gHit],
-  hideDyn:()=>[gBlk,gBar],
+  hideAlways:()=>[gPics,gPlan,gGhost,gVeh,bahnSicht.gTrain,gNpc,gNpcG,gFog,gFx,gHit],
+  hideDyn:()=>[gBlk,bahnSicht.gBar],
   places:()=>CK_PL,trees:()=>CK_TR,signs:()=>CK_SG,
   vehs:()=>Wd.vehicles,
   chat:(i,t)=>sendChat(i,t),
@@ -875,17 +702,19 @@ CKo=createCockpit({
   allowed:i=>allowed(Wd,Wd.vehicles[i],S[i],warned),
   round:()=>round,anim:()=>!!anim,finished:()=>!!finished,
   frame(now){const ss=curPos(now),ovs=curOv(now),out={vehs:[],trains:[]};
-    const sg=sight(ss),hidAt=(x,y)=>sg&&!sg.vis.has(sg.cellOf(x,y));
+    const sg=bahnSicht.sight(ss),hidAt=(x,y)=>sg&&!sg.vis.has(sg.cellOf(x,y));
     Wd.vehicles.forEach((v,i)=>{
       /* auf dem Parkplatz: im Feld stehen, Blick zur Fahrgasse */
       const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]),parked=S[i].gone&&!anim&&v.park;
-      if((inLot||parked)&&!(sg&&sg.hidVeh.has(i))){const q=parkSlot(i);if(q){const key=S[i].lot?v.lotTile:parkTileOf(i),t=Wd.tiles[key],mx=t.x*T+HT,my=t.y*T+HT,
+      if((inLot||parked)&&!(sg&&sg.hidVeh.has(i))){const q=bahnSicht.parkSlot(i);if(q){const key=S[i].lot?v.lotTile:bahnSicht.parkTileOf(i),t=Wd.tiles[key],mx=t.x*T+HT,my=t.y*T+HT,
         a=q.ang===0?(q.cx<mx?0:Math.PI):(q.cy<my?Math.PI/2:-Math.PI/2);
-        out.vehs.push({f:{x:q.cx+Math.cos(a)*v.L/2,y:q.cy+Math.sin(a)*v.L/2},ang:a,parts:[{cx:q.cx,cy:q.cy,ang:a,len:v.L}],shake:false});return;}}
+        /* lange Fahrzeuge (Gelenkbus, Tram) mit allen Teilen gerade hintereinander */
+        const Ls=E.partsOf(v),ca=Math.cos(a),sa=Math.sin(a);let m=v.L/2;const parts=Ls.map(Lp=>{const c=m-Lp/2;m-=Lp;return{cx:q.cx+ca*c,cy:q.cy+sa*c,ang:a,len:Ls.length>1?Lp-3:v.L};});
+        out.vehs.push({f:{x:q.cx+ca*v.L/2,y:q.cy+sa*v.L/2},ang:a,parts,shake:false});return;}}
       if((S[i].gone&&!anim)||(sg&&sg.hidVeh.has(i))){out.vehs.push(null);return;}
       const B=bodyAt(v,ss[i],ovs[i]),n=B.parts.length;
       out.vehs.push({f:{x:B.f.x,y:B.f.y},ang:B.parts[0].ang,parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:n>1?P.Lp-3:v.L})),shake:fx.some(f=>f.type==="shake"&&f.ids&&f.ids.includes(i))});});
-    if(Wd.trains&&Wd.trains.length){const ts=trainPos(now);Wd.trains.forEach((tr,j)=>{const s=ts[j];if(!(s>tr.sIn&&s-tr.L/30<tr.sOut)){out.trains.push(null);return;}
+    if(Wd.trains&&Wd.trains.length){const ts=bahnSicht.trainPos(now);Wd.trains.forEach((tr,j)=>{const s=ts[j];if(!(s>tr.sIn&&s-tr.L/30<tr.sOut)){out.trains.push(null);return;}
       const B=bodyAt(tr,s);if(hidAt(B.f.x,B.f.y)&&hidAt(B.r.x,B.r.y)){out.trains.push(null);return;}out.trains.push({parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:P.Lp-3}))});});}
     const TV=Wd.traffic||[];if(TV.length){const ns=curNpc(now);out.npcs=TV.map((v,j)=>{if(!npcActive(NST[j]))return null;const B=bodyAt(v,ns[j]),n=B.parts.length;if(hidAt(B.f.x,B.f.y)&&hidAt(B.r.x,B.r.y))return null;
       return{parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:n>1?P.Lp-3:v.L}))};});}
@@ -921,7 +750,7 @@ BAU=attachWeltBau({
   copy:()=>{customs.push(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (eigene)`));saveCustoms();buildNav();loadLevel(NB+customs.length-1);},
   load:(i,keep)=>{loadLevel(i,keep);if(keep&&Wd){baukasten.M=baukasten.fromParsed(Wd);baukasten.lastText=getText(i);$("lvtext").value=baukasten.lastText;baukasten.buildBuilder();}},
   parse:t=>parseWorld(t),model:t=>{const P=parseWorld(t);return P.errors.length?null:baukasten.fromParsed(P);},
-  vehAt:(px,py)=>{if(!Wd||!S)return -1;for(let i=Wd.vehicles.length-1;i>=0;i--){const v=Wd.vehicles[i];if(S[i].gone)continue;let poly;if(S[i].lot){const q=parkSlot(i);if(!q)continue;poly=[[q.cx-q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy+q.h/2],[q.cx-q.w/2,q.cy+q.h/2]];if(px>=poly[0][0]&&px<=poly[1][0]&&py>=poly[0][1]&&py<=poly[2][1])return i;continue;}
+  vehAt:(px,py)=>{if(!Wd||!S)return -1;for(let i=Wd.vehicles.length-1;i>=0;i--){const v=Wd.vehicles[i];if(S[i].gone)continue;let poly;if(S[i].lot){const q=bahnSicht.parkSlot(i);if(!q)continue;poly=[[q.cx-q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy-q.h/2],[q.cx+q.w/2,q.cy+q.h/2],[q.cx-q.w/2,q.cy+q.h/2]];if(px>=poly[0][0]&&px<=poly[1][0]&&py>=poly[0][1]&&py<=poly[2][1])return i;continue;}
     const B=bodyAt(v,S[i].s,S[i].ln||0);if((B.polys||[B.poly]).some(pl=>pl&&inPoly(px,py,pl)))return i;}return -1;},
   vehMenu:(i,e)=>baukasten.vehPop(i,e),
   vehTypes:()=>Object.entries(VT).filter(([,tt])=>!tt.rail).map(([k,tt])=>[k,k==="kies"?"Kiesfahrzeug":tt.n]),

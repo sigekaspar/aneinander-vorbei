@@ -112,6 +112,9 @@ src/modes/strasse.js    Spielart Strasse (neu geschrieben)
 src/modes/welt.js       Spielart Kachelwelt (Spielablauf, Zeichnen, Verkehrsdienst)
 src/modes/welt-hilfen.js     reine Hilfen der Kachelwelt ohne Spielzustand (Farben, Tafeln, Gleise, Wasser, Texte)
 src/modes/welt-baukasten.js  Baukasten der Kachelwelt; X = Zugang zum Spielzustand
+src/modes/welt-bahn.js       Gleise, Züge, Schranken, Parkplatz, Tunnel, Sperrungen, Sicht
+src/modes/welt-auftraege.js  Aufträge (Einzelspiel)
+src/teilen.js           eigenes Level per QR-Code teilen
 src/modes/strasse-hilfen.js, strasse-baukasten.js  dasselbe für «Eine Strasse»
 src/icons.js            handgezeichnete Symbole; ersetzen die Emoji in Knöpfen und Hinweisen automatisch
 src/verwaltung.js       Verwaltung der Online-Karten (…/#verwaltung)
@@ -199,3 +202,6 @@ Ein Ort steht am Strassenrand einer Strassenkachel, aber nie auf dem Wendeplatz 
 
 ## Android-Datei
 Die veröffentlichte App enthält Node nur für Handys (arm64, armv7) und ist darum deutlich kleiner. Für den Emulator-Test baut der Bau zusätzlich `Emulator-Test-x86_64.apk`; diese Datei wird nicht veröffentlicht.
+
+## Level per QR-Code teilen
+Bei «📁 Meine» hat jedes eigene Level den Knopf «QR teilen», jede Online-Karte «QR». Der QR-Code enthält die WLAN-Adresse des Servers und das Level (gepackt, `?level=`) bzw. die Kartennummer (`?karte=`). Das andere Gerät öffnet das Level und legt es bei «Meine» ab. Geht nur, wenn das Spiel über den Server läuft.

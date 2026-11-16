@@ -11,6 +11,7 @@ import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCa
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
+import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
@@ -29,6 +30,7 @@ const STREET_INFO = {
   "brücke": "Die alte Steinbrücke ist 40 mm breit. Lastwagen und Velo kommen aneinander vorbei, Lastwagen und Auto nicht." };
 
 const BAU_HTML = "<details class=\"box bau\" id=\"bau\">\n      <summary class=\"hand\">Baukasten: Level bauen</summary>\n      <div id=\"bauLocked\"><p class=\"hintline\">Die eingebauten Levels bleiben, wie sie sind. Du kannst aber eine Kopie davon bearbeiten oder ein ganz neues Level anlegen.</p>\n        <div class=\"palette\"><button type=\"button\" id=\"copyLvl\">Dieses Level als eigenes kopieren</button><button type=\"button\" onclick=\"document.getElementById('newLvl').click()\">+ Neues Level</button></div></div>\n      <div id=\"bauBody\">\n      <div class=\"bauhead\"><button type=\"button\" id=\"undoB\">↶ Rückgängig</button><button type=\"button\" id=\"redoB\">↷ Wiederholen</button>\n        <span class=\"sp\"></span><button type=\"button\" id=\"newLvl\">+ Neues Level</button><button type=\"button\" id=\"copyLvl2\">Kopie anlegen</button><button type=\"button\" id=\"delLvl\">Level löschen</button></div>\n      <p class=\"hintline\">Alles, was du hier änderst, siehst du sofort oben auf der Karte. Eigene Levels bleiben in diesem Browser gespeichert.</p>\n      <ul id=\"bauerr\" hidden></ul>\n      <h3>Geschichte</h3>\n      <div class=\"flevel\" id=\"bLevel\"></div>\n      <h3>Strassen <span class=\"meta\">von links nach rechts</span></h3>\n      <p class=\"hintline\">Tippe auf eine Strassenart, um sie hinten anzuhängen.</p>\n      <div class=\"palette\" id=\"bStreetPal\"></div>\n      <div class=\"rows\" id=\"bStreets\"></div>\n      <h3>Ausweichstellen und Haltestellen</h3>\n      <div class=\"palette\"><button type=\"button\" id=\"addBay\">+ Ausweichstelle</button><button type=\"button\" id=\"addStop\">+ Haltestelle</button></div>\n      <div class=\"rows\" id=\"bExtras\"></div>\n      <h3>Hindernisse</h3>\n      <div class=\"palette\"><button type=\"button\" id=\"addIsl\">+ Verkehrsinsel</button><button type=\"button\" id=\"addNar\">+ Einengung</button><button type=\"button\" id=\"addBlk\">+ Unfall/Baustelle</button><button type=\"button\" id=\"addBlau\">+ Unfall bis Polizei</button><button type=\"button\" id=\"addBus\">+ Busspur</button><button type=\"button\" id=\"addLief\">+ Pizza-Lieferung</button><button type=\"button\" id=\"addTun\">+ Tunnel</button><button type=\"button\" id=\"addWall\">+ Sichtwand</button></div>\n      <div class=\"rows\" id=\"bObst\"></div>\n      <h3>Personen und Fahrzeuge</h3>\n      <p class=\"hintline\">Tippe auf ein Fahrzeug, um eine Person damit hinzuzufügen.</p>\n      <div class=\"palette\" id=\"bVehPal\"></div>\n      <div class=\"vlist\" id=\"bVehs\"></div>\n      <details style=\"margin-top:14px;padding:0;background:none\">\n        <summary style=\"font-size:18px\">Als Text bearbeiten oder weitergeben</summary>\n        <textarea id=\"lvtext\" spellcheck=\"false\" aria-label=\"Level als Text\"></textarea>\n        <ul id=\"ederr\" hidden></ul>\n        <div class=\"edrow\"><button id=\"edtry\">Text übernehmen</button><button id=\"edcopy\">Text kopieren</button><span id=\"edstate\" role=\"status\"></span></div>\n      </details>\n      </div>\n    </details>";
+const GETEILT={fn:null,def:false};
 export function start(root, OPTS) {
   const BAUEN = !!(OPTS && OPTS.bauen); let BAU = null;
   const clk = shell(root, BAUEN ? "Gemeinsam bauen · Strasse" : "Eine Strasse");
@@ -67,7 +69,7 @@ export function start(root, OPTS) {
     setPlanRemote(i, v, ln) { const list = E.allowed(L, L.vehicles[i], S[i], warned).list; plan[i] = list.includes(v) ? v : list.reduce((b, s) => Math.abs(s - v) < Math.abs(b - v) ? s : b, list[0]); planLn[i] = ln || 0; update(); },
     planOf: (i) => ({ v: plan[i], ln: planLn[i] }), planNow: () => ({ sp: plan.slice(), lp: planLn.slice() }),
     runMove(sp, lp, remote) { if (remote) { plan = sp.slice(); planLn = (lp || sp.map(() => 0)).slice(); } runMove(sp, lp); },
-    busy: () => !!anim, say: (t, k) => say(t, k), update: () => update(), loadDefault: () => load(0), onView(v, r) { VIEWQ = [v, r]; if (CK) CK.setView(v, r); } };
+    busy: () => !!anim, say: (t, k) => say(t, k), update: () => update(), loadDefault: () => { load(0); GETEILT.def = true; if (GETEILT.fn) GETEILT.fn(); }, onView(v, r) { VIEWQ = [v, r]; if (CK) CK.setView(v, r); } };
   const NET = createNet(G);
   G.chat = (i, t) => CHAT.sayFrom(i, t); CHAT.onChange(() => { if (!anim) update(); });
   const sendChat = (i, t) => { CHAT.sayFrom(i, t); NET.chat(i, t); };
@@ -408,7 +410,11 @@ const baukasten=baukastenFn({
 MEINE=meine({kind:"strasse",sammlung:SAM,autor,edit:i=>{load(i);if(BAU)BAU.edit();},customs:()=>customs.map((t,k)=>({i:NB+k,name:(t.match(/^name:\s*(.*)$/m)||[,"Level"])[1]})),load:i=>load(i),
   rename:(i,n)=>{customs[i-NB]=customs[i-NB].replace(/^name:.*$/m,"name: "+n.replace(/\n/g," "));saveCustoms();nav();if(lvl===i){$("lvname").textContent=n;curText=getText(i);}},
   del:i=>{customs.splice(i-NB,1);saveCustoms();nav();if(lvl>=i)load(Math.min(Math.max(NB,lvl-(lvl>i?1:0)),NB+customs.length-1));},
-  add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText});
+  add:()=>{if(BAU&&!BAU.isOn())BAU.toggle();},snapshot:()=>G.snapshot(),apply:m=>{G.apply(m,{});update();},busy:()=>round>0&&!finished,text:()=>curText,
+  share:i=>teilenLevel("strasse",getText(i)),shareKarte:(id,n)=>teilenKarte("strasse",id,n)});
+/* geteiltes Level aus dem QR-Code: zu «Meine» und gleich starten (erst nach dem Standard-Level) */
+GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if(SAM)SAM.play(r.karte).then(ok=>{if(!ok)say("Die geteilte Karte lässt sich gerade nicht laden. Ist das Internet da?","bad");});return;}
+  const t=r.text;let k=customs.indexOf(t);if(k<0){customs.push(t);saveCustoms();nav();k=customs.length-1;}load(NB+k);say("Geteiltes Level geladen. Es liegt jetzt auch bei «Meine».","good");});};if(GETEILT.def)GETEILT.fn();
 
   /* ---------- Cockpit-Anschluss ---------- */
   CK = createCockpit({
