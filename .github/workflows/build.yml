@@ -141,9 +141,15 @@ jobs:
           KS_B64: ${{ secrets.AV_KEYSTORE_B64 }}
           KS_PW: ${{ secrets.AV_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > $RUNNER_TEMP/av.jks; echo "AV_KEYSTORE_PASSWORD=$KS_PW" >> $GITHUB_ENV
-          else cp app/android/signing/aneinander-vorbei.jks $RUNNER_TEMP/av.jks; echo "AV_KEYSTORE_PASSWORD=$(cat app/android/signing/passwort.txt)" >> $GITHUB_ENV; fi
+          # Der Schlüssel liegt nur noch in den Secrets (nicht mehr im Repo).
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then echo "::error::Secrets AV_KEYSTORE_B64 und AV_KEYSTORE_PASSWORD fehlen"; exit 1; fi
+          echo "$KS_B64" | tr -d ' \r\n' | base64 -d > $RUNNER_TEMP/av.jks
+          echo "::add-mask::$KS_PW"; echo "AV_KEYSTORE_PASSWORD=$KS_PW" >> $GITHUB_ENV
           echo "AV_KEYSTORE=$RUNNER_TEMP/av.jks" >> $GITHUB_ENV
+          # derselbe Schlüssel wie bisher? (sonst lassen sich Updates nicht über die installierte App installieren)
+          FP=$(keytool -list -v -keystore $RUNNER_TEMP/av.jks -storepass "$KS_PW" -alias aneinander-vorbei | grep -m1 "SHA256:" | awk '{print $2}')
+          echo "Schlüssel: $FP"
+          [ "$FP" = "DF:5C:97:41:39:79:CF:8E:6D:8C:54:8A:0A:BC:08:D4:C7:97:98:E7:E6:64:10:6D:7B:6D:D1:FF:33:E1:28:9D" ] || { echo "::error::Falscher Schlüssel in den Secrets"; exit 1; }
       - name: App bauen
         working-directory: app/android
         env:
