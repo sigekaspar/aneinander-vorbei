@@ -195,4 +195,7 @@ Adresse `…/#verwaltung` (oder `/verwaltung` am Server). Nur mit dem Verwaltung
 Ein Ort steht am Strassenrand einer Strassenkachel, aber nie auf dem Wendeplatz (Sackgasse), nie auf der Seite einer Haltestelle und nie in einer Ausweichstelle. Der Baukasten lässt das nicht zu, «🔍 Prüfen» meldet es mit Markierung auf der Karte, und `npm test` prüft alle eingebauten Welten (`ortKonflikte` in src/engine/welt.js). In Seebach ist Grosis Sackgässli darum eine Kachel länger.
 
 ## 3D-Fahrzeuge
-`src/fahrzeuge3d.js`: Velo mit Fahrerin, Auto (Bastelbogen-Kiste / Familien-Kombi), Bus (Stadtbus / Postauto-Form), Lastwagen (Kasten / Plane), im Stil der Bastelbögen und in den Spielerfarben. Gleiche Fahrzeugarten wechseln ab. Die übrigen Fahrzeuge zeichnet noch `src/cockpit.js`. Vorschau: `tools/fahrzeug-vorschau/` (mit `python3 -m http.server` im Projektordner öffnen).
+`src/fahrzeuge3d.js`: alle Fahrzeuge ausser dem Zug, im Stil der Bastelbögen und in den Spielerfarben (Velo mit Fahrerin, Töff, Pizzakurier, Auto als Bastelbogen-Kiste/Familien-Kombi, Polizei, Ambulanz, Feuerwehr, Neunplätzer, Kleinbus, Bus als Stadtbus/Postauto-Form, Lastwagen mit Kasten/Plane, Gelenkbus und Tram mit Faltenbalg). Gleiche Fahrzeugarten wechseln ab. Vorschau: `tools/fahrzeug-vorschau/` (mit `python3 -m http.server` im Projektordner öffnen).
+
+## Android-Datei
+Die veröffentlichte App enthält Node nur für Handys (arm64, armv7) und ist darum deutlich kleiner. Für den Emulator-Test baut der Bau zusätzlich `Emulator-Test-x86_64.apk`; diese Datei wird nicht veröffentlicht.

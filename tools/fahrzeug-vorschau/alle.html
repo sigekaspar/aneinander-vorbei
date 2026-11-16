@@ -1,0 +1,26 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Gewählte Fahrzeuge</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff}#wrap{position:relative;width:1500px}canvas{display:block}h1{position:absolute;top:8px;left:16px;margin:0;font-size:24px}
+.lb{position:absolute;font-size:15px;color:#333;width:375px;text-align:center}</style>
+<div id="wrap"><canvas id="c"></canvas><h1>Aneinander vorbei · alle 3D-Fahrzeuge in den Spielerfarben</h1></div>
+<script type="module">
+import * as THREE from "three";
+import * as F from "/src/fahrzeuge3d.js";
+const { velo, autoKiste, autoKombi, stadtbus, postbus, kastenwagen, planenwagen } = F;
+const lang = (fn, L, n, fr) => () => { const g = new THREE.Group(); let x = L / 2; fr.forEach((f, k) => { const len = L * f, p = fn(len, k === 0, k === fr.length - 1); p.position.x = x - len / 2; p.rotation.y = k ? (k % 2 ? .12 : -.06) : 0; g.add(p); x -= len; }); return g; };
+const P = ["#ff5a4e", "#3aa0ff", "#ff9a3a", "#a777ff"];
+const items = [["Velo mit Fahrerin", () => velo(P[1])], ["Velo", () => velo(P[0])], ["Auto: Bastelbogen-Kiste", () => autoKiste(P[1])], ["Auto: Familien-Kombi", () => autoKombi(P[3])],
+  ["Bus: Stadtbus (Linie 3)", () => stadtbus(P[0], "3")], ["Bus: Postauto-Form (Linie 8)", () => postbus(P[2], "8")], ["Lastwagen: Kasten", () => kastenwagen(P[3])], ["Lastwagen: Plane", () => planenwagen(P[1])],
+  ["Töff", () => F.toeff(P[2])], ["Pizzakurier", () => F.pizza(P[0])], ["Polizei", () => F.polizei(P[1])], ["Ambulanz", () => F.ambulanz(P[0])],
+  ["Feuerwehr", () => F.feuerwehr(P[0])], ["Neunplätzer", () => F.neunplaetzer(P[2])], ["Kleinbus (Linie 12)", () => F.kleinbus(P[3], "12")], ["Gelenkbus (Linie 31)", lang((len, a, b) => F.busTeil(P[1], "31", len, a, b), 207, 2, [.56, .44])],
+  ["Tram (Linie 11)", lang((len, a, b) => F.tramTeil(P[1], "11", len, a, b), 345, 5, [.2, .2, .2, .2, .2])]];
+const CW = 375, CH = 300, HEAD = 46, cols = 4, rows = 5, R = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true });
+R.setPixelRatio(1); R.setSize(CW * cols, CH * rows + HEAD, false); R.setClearColor("#ffffff"); R.clear(); R.setScissorTest(true); const wrap = document.getElementById("wrap");
+items.forEach(([t, fn], n) => { const col = n % cols, row = Math.floor(n / cols), sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight("#ffffff", "#b9b2a4", 1.05)); const d = new THREE.DirectionalLight("#ffffff", 1.4); d.position.set(300, 600, 400); sc.add(d);
+  const v = fn(); sc.add(v); const bb = new THREE.Box3().setFromObject(v), size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+  const gr = new THREE.Mesh(new THREE.CircleGeometry(Math.max(size.x, size.z) * .75, 40), new THREE.MeshBasicMaterial({ color: "#eef3e6" })); gr.rotation.x = -Math.PI / 2; gr.position.set(c.x, -.05, c.z); sc.add(gr);
+  const cam = new THREE.PerspectiveCamera(30, CW / CH, 1, 5000), dist = Math.max(size.x, size.y * 1.6) * 1.75; cam.position.set(c.x + dist * .78, c.y + dist * .42, c.z + dist * .75); cam.lookAt(c.x, c.y * .8, c.z);
+  const x = col * CW, y = (rows - 1 - row) * CH; R.setViewport(x, y, CW, CH); R.setScissor(x, y, CW, CH); R.render(sc, cam);
+  const l = document.createElement("div"); l.className = "lb"; l.style.left = x + "px"; l.style.top = HEAD + row * CH + CH - 28 + "px"; l.textContent = t; wrap.appendChild(l); });
+document.title = "fertig";
+</script></html>

@@ -83,8 +83,8 @@ export function stadtbus(col, line, L = 115, W0 = 29) { const g = new THREE.Grou
   const b = profile([[-h, 2.5, 3], [h, 2.5, 3], [h, 33, 5], [-h, 33, 5]], W, WHITE, 1.5); add(g, b);
   const skirt = rbox(L - 1, 9, W + .3, 2, col); skirt.position.y = 2.6; add(g, skirt, 40);
   [1, -1].forEach(s => pane(g, -2, 22.5, L - 11, 13, W / 2, s, GLASS2, 2));
-  [h - 17.5, 5, -h + 19.5].forEach(x => { pane(g, x, 16.2, 9, 24, W / 2 + .4, 1, "#8fb3cc", 1); });
-  front(g, h + .4, 21, W - 5, 20, GLASS2, 2.5); sign(g, h + 2.1, 30.4, W - 8, 3.6, line);
+  [h - 8, 5, -15].forEach(x => pane(g, x, 16.6, 8.5, 22.5, W / 2, 1, "#8fb3cc", 1)); /* Türen: vor der Vorderachse, Mitte, hinten */
+  front(g, h + .4, 19.5, W - 5, 17, GLASS2, 2.5); sign(g, h + 2.4, 30.2, W - 8, 3.6, line);
   wheels(g, [-h + 23.5, h - 20.5], W, 5.2, 3.6); lights(g, h + .1, -h - .1, 7, W); return g; }
 export function postbus(col, line, L = 115, W0 = 29) { const g = new THREE.Group(), W = W0 - 1, h = L / 2;
   const b = profile([[-h, 2.5, 2.5], [h - 3.5, 2.5, 3], [h, 12, 6], [h - .5, 33, 7], [-h, 33, 5]], W, col, 1.6); add(g, b);
@@ -109,6 +109,82 @@ export function planenwagen(col, L = 115, W0 = 29) { const g = new THREE.Group()
   [1, -1].forEach(s => { for (let i = 0; i < 5; i++) { const r = box(.5, 21, .4, shade(col, -.2)); r.position.set(-h + 7.5 + i * (bl - 10) / 4, 22, s * (W / 2)); g.add(r); } });
   wheels(g, [-h + 19.5, -h + 30.5, h - 13.5], W, 5.4, 3.8); lights(g, h + .1, -h, 9, W); return g; }
 
+/* ---------------- Fahrerin/Fahrer auf Zweirad ---------------- */
+function rider(g, col, x0 = 0, seatY = 11.8, reach = 4.2, helmet = WHITE) { const skin = "#f2c9a0", shirt = shade(col, -.15), pants = "#3a3a52";
+  tube(g, [x0 - 2.6, seatY, 1], [x0 - .2, seatY - 4.8, 1.4], .75, pants); tube(g, [x0 - 2.6, seatY, -1], [x0 - 1.2, seatY - 5.4, -1.4], .75, pants);
+  tube(g, [x0 - 2.4, seatY + .2, 0], [x0 + .6, seatY + 5.6, 0], 1.6, shirt); [1, -1].forEach(z => tube(g, [x0 + .6, seatY + 5.2, z * 1.2], [x0 + reach, seatY + 1.6, z * 2.4], .5, shirt));
+  sphere(g, [x0 + 1.4, seatY + 8.4, 0], 1.7, skin); const hel = new THREE.Mesh(new THREE.SphereGeometry(1.95, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), lam(helmet)); hel.position.set(x0 + 1.3, seatY + 8.7, 0); g.add(hel); g.add(outline(hel, 60)); }
+function blaulicht(g, x, y, w) { const m = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.2, w), new THREE.MeshBasicMaterial({ color: "#2f6fd8" })); m.position.set(x, y + 1.1, 0); g.add(m); g.add(outline(m, 20)); g.userData.blau = m; }
+
+/* ---------------- Töff (L 24, B 9) ---------------- */
+export function toeff(col, L = 24) { const g = new THREE.Group(), r = 3.6;
+  [-8, 8].forEach(x => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 1.1, 8, 22), lam(TYRE)); t.position.set(x, r + 1.1, 0); g.add(t);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.4, 12), lam(HUB)); h.rotation.x = Math.PI / 2; h.position.set(x, r + 1.1, 0); g.add(h); });
+  const body = profile([[-6, 5, 1], [5, 5, 1.5], [7, 9, 2], [3, 11.2, 2], [-3, 10.2, 1.5], [-9, 9.4, 1]], 4.5, col, .8); add(g, body);
+  const seat = rbox(8, 1.4, 3.6, .6, "#2e2e2e"); seat.position.set(-4.5, 10.2, 0); g.add(seat);
+  tube(g, [5.6, 10, 0], [8, r + 1.1, 0], .55, "#666"); tube(g, [5, 13.2, -3.4], [5, 13.2, 3.4], .4, "#444"); tube(g, [6, 10.6, 0], [5, 13.2, 0], .4, "#444");
+  sphere(g, [7.6, 11, 0], .9, "#ffc93c"); const tail = box(.6, 1, 2, "#e5372a"); tail.position.set(-9.6, 9.6, 0); g.add(tail);
+  rider(g, col, -4, 11.6, 4.6, col); g.scale.x = L / 24; return g; }
+/* ---------------- Pizzakurier: Roller mit Pizzabox (L 26, B 9) ---------------- */
+export function pizza(col, L = 26) { const g = new THREE.Group(), r = 2.9;
+  [-8.6, 8.6].forEach(x => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 1, 8, 20), lam(TYRE)); t.position.set(x, r + 1, 0); g.add(t);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.3, 12), lam(HUB)); h.rotation.x = Math.PI / 2; h.position.set(x, r + 1, 0); g.add(h); });
+  const body = profile([[-11, 4.4, 2.5], [-3, 3.4, 1], [5.5, 3.4, 1], [9.6, 6, 2], [7.2, 13.2, 1], [6, 13.2, 1], [5, 6.6, 1], [-2, 6.6, 1], [-4, 9.4, 2.5], [-11.2, 9.4, 2.5]], 5, col, .8); add(g, body);
+  const seat = rbox(7, 1.4, 3.8, .6, "#2e2e2e"); seat.position.set(-6.4, 9.4, 0); g.add(seat);
+  tube(g, [6.6, 13.2, -3.6], [6.6, 13.2, 3.6], .4, "#444"); sphere(g, [9, 9.6, 0], .9, "#ffc93c");
+  const bx = rbox(7.6, 6.2, 7.6, .5, WHITE); bx.position.set(-11, 10.8, 0); add(g, bx); const lid = rbox(7.8, 1, 7.8, .4, "#e5372a"); lid.position.set(-11, 16.9, 0); add(g, lid, 40);
+  rider(g, col, -5.6, 10.8, 5.6, col); g.scale.x = L / 26; return g; }
+
+/* ---------------- Polizei: Auto mit Streifen und Blaulicht ---------------- */
+export function polizei(col, L = 52, W0 = 21) { const g = autoKombi(col, 52, W0), W = W0 - .5;
+  [1, -1].forEach(s => { const st = box(48, 2.2, .4, WHITE); st.position.set(0, 6.4, s * (W / 2 + .35)); g.add(st); const st2 = box(48, .7, .45, "#2f6fd8"); st2.position.set(0, 6.4, s * (W / 2 + .4)); g.add(st2); });
+  blaulicht(g, -2, 16.2, W - 7); g.scale.x = L / 52; return g; }
+/* ---------------- Ambulanz: Kastenwagen mit rotem Kreuz (L 62, B 24, H 29) ---------------- */
+export function ambulanz(col, L = 62, W0 = 24) { const g = new THREE.Group(), W = W0 - 1, h = 31;
+  const b = profile([[-h, 3, 1.5], [h, 3, 2], [h + .3, 11, 3], [h - 9, 15.5, 3], [h - 13, 28, 2], [-h, 28, 2]], W, WHITE, 1.4); add(g, b);
+  const sk = rbox(L - 1, 5, W + .3, 1.4, col); sk.position.y = 3; add(g, sk, 40); const st = box(L - 18, 2, W + .5, col); st.position.set(-7, 15, 0); g.add(st);
+  slope(g, [h - 9, 15.5], [h - 13, 28], W - 4, GLASS2, 1.2, 1.1); [1, -1].forEach(s => pane(g, h - 16, 21.5, 7, 7, W / 2, s));
+  [1, -1].forEach(s => { const c1 = box(7, 2.2, .5, "#e5372a"), c2 = box(2.2, 7, .5, "#e5372a"); c1.position.set(-12, 21, s * (W / 2 + .35)); c2.position.set(-12, 21, s * (W / 2 + .35)); g.add(c1, c2); });
+  blaulicht(g, h - 18, 28, W - 8); wheels(g, [-h + 12, h - 12], W, 4.4); lights(g, h + .2, -h - .2, 8, W); g.scale.x = L / 62; return g; }
+/* ---------------- Feuerwehr: Führerhaus, Geräteaufbau mit Rollläden, Leiter (L 100, B 29, H 36) ---------------- */
+export function feuerwehr(col, L = 100, W0 = 29) { const g = new THREE.Group(), W = W0 - 1, h = L / 2; cab(g, h, col, W, 31, L);
+  const bl = L - 30, k = rbox(bl, 27, W, 1.2, col); k.position.set(-h + bl / 2, 6, 0); add(g, k);
+  [1, -1].forEach(s => { for (let i = 0; i < 4; i++) { const d = flat([[-7, -9, .8], [7, -9, .8], [7, 9, .8], [-7, 9, .8]], "#d9d9d6"); d.position.set(-h + 10 + i * (bl - 6) / 4, 18, s > 0 ? W / 2 + .05 : -W / 2 - .65); add(g, d, 20); } });
+  [1, -1].forEach(s => tube(g, [-h + 2, 35, s * 5], [h - 6, 37.5, s * 5], .6, "#bdbdbd")); for (let i = 0; i < 9; i++) tube(g, [-h + 6 + i * 9, 35.3 + i * .27, -5], [-h + 6 + i * 9, 35.3 + i * .27, 5], .35, "#bdbdbd");
+  blaulicht(g, h - 12, 31, W - 10); wheels(g, [-h + 18, h - 13.5], W, 5.4, 3.8); lights(g, h + .1, -h, 9, W); return g; }
+/* ---------------- Neunplätzer: Kleinbus mit rundem Dach (L 58, B 22, H 21) ---------------- */
+export function neunplaetzer(col, L = 58, W0 = 22) { const g = new THREE.Group(), W = W0 - 1, h = 29;
+  const b = profile([[-h, 2.5, 2], [h, 2.5, 2], [h + .2, 9, 3], [h - 4, 13, 3], [h - 8, 20.5, 4], [-h, 20.5, 4]], W, col, 1.5); add(g, b);
+  const roof = profile([[-h + 1, 19.4, 3], [h - 8.6, 19.4, 3], [h - 8.6, 21.6, 3], [-h + 1, 21.6, 3]], W + .2, WHITE, 1); add(g, roof);
+  slope(g, [h - 4, 13], [h - 8, 20.5], W - 4, GLASS2, 1, 1.2); [1, -1].forEach(s => [[h - 15, 9], [h - 27, 11], [-h + 14, 11], [-h + 4.5, 5]].forEach(([x, l]) => pane(g, x, 15.6, l, 5.4, W / 2, s)));
+  front(g, -h - .2, 15, W - 6, 5, GLASS2, 1); wheels(g, [-h + 12, h - 12], W, 4.2); lights(g, h + .2, -h - .2, 7.6, W); g.scale.x = L / 58; return g; }
+/* ---------------- Kleinbus (L 62, B 24, H 29) ---------------- */
+export function kleinbus(col, line, L = 62, W0 = 24) { const g = new THREE.Group(), W = W0 - 1, h = L / 2;
+  const b = profile([[-h, 2.5, 2.5], [h, 2.5, 2.5], [h + .2, 26, 4], [-h, 27, 4]], W, WHITE, 1.4); add(g, b);
+  const sk = rbox(L - 1, 7.5, W + .3, 1.6, col); sk.position.y = 2.6; add(g, sk, 40);
+  [1, -1].forEach(s => pane(g, -1.5, 18.5, L - 12, 10, W / 2, s, GLASS2, 1.6)); pane(g, h - 6, 15.4, 6.5, 19, W / 2, 1, "#8fb3cc", 1);
+  front(g, h + .3, 15.8, W - 5, 12, GLASS2, 2); sign(g, h + 2.3, 24.4, W - 8, 2.8, line);
+  wheels(g, [-h + 12, h - 12], W, 4.4); lights(g, h, -h, 6.5, W); return g; }
+/* ---------------- Gelenkbus und Tram: Teile mit Faltenbalg ---------------- */
+function bellows(g, x, W, H) { for (let i = 0; i < 4; i++) { const r = rbox(.9, H - 6, W - 3, .4, i % 2 ? "#4a4a4a" : "#6a6a6a"); r.position.set(x - i * 1.1, 4.5, 0); g.add(r); } }
+export function busTeil(col, line, len, first, last, W0 = 29) { const g = new THREE.Group(), W = W0 - 1, h = len / 2, f = first ? 3 : .6, r = last ? 3 : .6;
+  const b = profile([[-h + (last ? 0 : 2.4), 2.5, r], [h, 2.5, f], [h, 33, first ? 5 : .6], [-h + (last ? 0 : 2.4), 33, last ? 5 : .6]], W, WHITE, 1.5); add(g, b);
+  const sk = rbox(len - (last ? 1 : 3.4), 9, W + .3, 2, col); sk.position.set(last ? 0 : 1.2, 2.6, 0); add(g, sk, 40);
+  [1, -1].forEach(s => pane(g, first ? -3 : last ? 1 : 0, 22.5, len - 14, 13, W / 2, s, GLASS2, 2));
+  (first ? [h - 8, -h + 20] : [6]).forEach(x => pane(g, x, 16.6, 8.5, 22.5, W / 2, 1, "#8fb3cc", 1));
+  if (first) { front(g, h + .4, 19.5, W - 5, 17, GLASS2, 2.5); sign(g, h + 2.4, 30.2, W - 8, 3.6, line); lights(g, h + .1, h, 7, W); wheels(g, [h - 20.5, -h + 18], W, 5.2, 3.6); }
+  else wheels(g, [-h + 22], W, 5.2, 3.6);
+  if (last) lights(g, -h - .1, -h - .1, 7, W); else bellows(g, -h + 2.2, W, 33); return g; }
+export function tramTeil(col, line, len, first, last, W0 = 27) { const g = new THREE.Group(), W = W0 - 1, h = len / 2;
+  const fr = first ? [[h - 4, 2.5, 3], [h, 13, 5], [h - 1.5, 34, 5]] : [[h, 2.5, .6], [h, 34, .6]], rr = last ? [[-h + 1.5, 34, 5], [-h, 13, 5], [-h + 4, 2.5, 3]] : [[-h + 2.4, 34, .6], [-h + 2.4, 2.5, .6]];
+  const pts = [[-h + (last ? 4 : 2.4), 2.5, 0]].slice(0, 0).concat(fr, rr); const b = profile(pts, W, col, 1.5); add(g, b);
+  const top = profile([[-h + (last ? 3 : 2.4), 28, 1], [h - (first ? 3 : 0), 28, 1], [h - (first ? 3.4 : 0), 36, first ? 5 : .6], [-h + (last ? 3.4 : 2.4), 36, last ? 5 : .6]], W - 1, WHITE, 1); add(g, top);
+  [1, -1].forEach(s => pane(g, 0, 19, len - (first || last ? 18 : 10), 11, W / 2, s, GLASS2, 1.6));
+  if (first) { slope(g, [h, 13], [h - 1.5, 27], W - 6, GLASS2, 1, 1); sign(g, h + .2, 31.5, W - 9, 3.4, line); lights(g, h - 2, h - 2, 6.5, W);
+    tube(g, [-6, 36.5, 0], [4, 44, 0], .4, "#555"); tube(g, [4, 44, 0], [-2, 47, 0], .4, "#555"); const bow = box(1, .6, 12, "#555"); bow.position.set(-2, 47.2, 0); g.add(bow); }
+  if (last) lights(g, -h + 2, -h + 2, 6.5, W); else bellows(g, -h + 2.2, W, 34);
+  const bogie = box(Math.min(26, len * .5), 3, W - 6, "#3a3a3a"); bogie.position.set(0, 1.6, 0); g.add(bogie); return g; }
+
 /* Für das Spiel: neues Modell oder null (dann bleibt das bisherige) */
 export function fahrzeug3d(key, info, col, variant = 0) {
   const L = info.L, W = info.W, v = variant % 2;
@@ -116,6 +192,20 @@ export function fahrzeug3d(key, info, col, variant = 0) {
   if (key === "auto") return v ? autoKombi(col, L, W) : autoKiste(col, L, W);
   if (key === "bus") return v ? postbus(col, info.line || "", L, W) : stadtbus(col, info.line || "", L, W);
   if (key === "lastwagen") return v ? planenwagen(col, L, W) : kastenwagen(col, L, W);
+  if (key === "töff") return toeff(col, L);
+  if (key === "pizza") return pizza(col, L);
+  if (key === "polizei") return polizei(col, L, W);
+  if (key === "ambulanz") return ambulanz(col, L, W);
+  if (key === "feuerwehr") return feuerwehr(col, L, W);
+  if (key === "neunplätzer") return neunplaetzer(col, L, W);
+  if (key === "kleinbus") return kleinbus(col, info.line || "", L, W);
   return null;
 }
-export const NEU3D = { velo: 1, auto: 1, bus: 1, lastwagen: 1 };
+/* Teil eines langen Fahrzeugs (Gelenkbus, Tram) */
+export function fahrzeugTeil3d(key, info, col, len, first, last) {
+  if (key === "gelenkbus") return busTeil(col, info.line || "", len, first, last, info.W);
+  if (key === "tram") return tramTeil(col, info.line || "", len, first, last, info.W);
+  return null;
+}
+export const NEU3D = { velo: 1, auto: 1, bus: 1, lastwagen: 1, "töff": 1, pizza: 1, polizei: 1, ambulanz: 1, feuerwehr: 1, "neunplätzer": 1, kleinbus: 1 };
+export const NEU3D_TEILE = { gelenkbus: 1, tram: 1 };

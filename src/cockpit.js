@@ -8,7 +8,7 @@ import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
-import { fahrzeug3d, NEU3D } from "./fahrzeuge3d.js";
+import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
 export function createCockpit(A) {
 "use strict";
 const STUB = { setView() {}, onBuild() {}, onUpdate() {}, view: () => "draufsicht" };
@@ -253,7 +253,8 @@ function extras(g,key,len,W,H,first){if(!first)return;
   if(key==="auto"||key==="polizei"||key==="neunplätzer"){const mg=new THREE.BoxGeometry(2,2,2.4);[-1,1].forEach(sd=>{const m=new THREE.Mesh(mg,basic({color:"#fff"}));m.position.set(len*.2,H*.55,sd*(W/2+1.2));g.add(m);edgeLines(mg,m,0);});}
   const bg=new THREE.BoxGeometry(1.6,H*.12,W*.96),b=new THREE.Mesh(bg,basic({color:"#e9e9e6"}));b.position.set(len/2+.6,H*.18,0);g.add(b);edgeLines(bg,b,0);}
 function makePart(info,len,first,last,col,vi=0){
-  if(NEU3D[info.key]&&first&&last){const m=fahrzeug3d(info.key,{...info,L:len},col,vi);if(m){const g=new THREE.Group();g.add(m);return g;}}
+  if(NEU3D[info.key]&&first&&last){const m=fahrzeug3d(info.key,{...info,L:len},col,vi);if(m){const g=new THREE.Group();g.add(m);if(m.userData.blau)g.userData.blau=m.userData.blau;return g;}}
+  if(NEU3D_TEILE[info.key]){const m=fahrzeugTeil3d(info.key,info,col,len,first,last);if(m){const g=new THREE.Group();g.add(m);return g;}}
   const g=new THREE.Group(),key=info.key,H=hgt(key),W=info.W;
   if(BIKE[key]){const s=new THREE.Mesh(new THREE.PlaneGeometry(len,H),bikeTex(key,col,false));s.position.y=H/2;g.add(s);
     const f=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(W,8),H),bikeTex(key,col,true));f.rotation.y=Math.PI/2;f.position.y=H/2;g.add(f);return g;}
