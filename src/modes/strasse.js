@@ -104,7 +104,8 @@ export function start(root, OPTS) {
   function buildMap() {
     svg.innerHTML = ""; pen(svg); CK_PL.length = 0; CK_TR.length = 0;
     let mt = 0, mb = 0; for (let x = 0; x <= L.length; x += 5) { mt = Math.min(mt, E.topE(L, x)); mb = Math.max(mb, E.botE(L, x)); }
-    VB = { x: -14, y: mt - 104, w: L.length + 28, h: (mb + 108) - (mt - 104) };
+    const DKK = window.DRUCK_KARTE ? Math.max(1, L.length / 820) : 1, MT = 104 * DKK, MB = window.DRUCK_KARTE ? 104 * DKK : 108;
+    VB = { x: -14, y: mt - MT, w: L.length + 28, h: (mb + MB) - (mt - MT) };
     svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
     el("rect", { x: VB.x, y: VB.y, width: VB.w, height: VB.h, fill: "#fff" }, svg);
     const map = el("g", {}, svg);
@@ -155,7 +156,12 @@ export function start(root, OPTS) {
     L.sections.forEach(sc => { const w = sc.n.length * 5.4 + 12; occ.false.push([sc.x0 + 4, sc.x0 + 26 + w]); occ.true.push([sc.x0 + 6, sc.x0 + 34]); if (sc.x1 - sc.x0 > 150) occ.false.push([sc.x1 - 34, sc.x1 - 6]); });
     L.stops.concat(L.deliveries || []).forEach(o => { const cx = (o.x0 + o.x1) / 2; occ.true.push([cx - 28, cx + 28]); occ.false.push([cx - 28, cx + 28]); });
     const edgeY = (bt, x0, x1) => { let e = bt ? -1e9 : 1e9; for (let x = Math.max(0, x0); x <= Math.min(L.length, x1); x += 5) e = bt ? Math.max(e, E.botE(L, x)) : Math.min(e, E.topE(L, x)); return e === 1e9 || e === -1e9 ? (bt ? 40 : -40) : e; };
-    const house = (bt, want, kind, label, col) => { for (let d = 0; d <= 600; d += 10) for (const sg of d ? [1, -1] : [1]) { const x = want + sg * d; if (!free(bt, x - 4, x + 104)) continue;
+    const DK = !!window.DRUCK_KARTE, DKS = DKK; /* Druckvorlage: Orte als gedrehte Schrift mit Linie, ohne Häuser und ohne Feld-Lineal */
+    const house = (bt, want, kind, label, col) => { if (DK) { if (!label) return false; const fs = Math.min(17, 92 / (label.length * .5)) * DKS;
+        for (let d = 0; d <= 600; d += 6) for (const sg of d ? [1, -1] : [1]) { const x = want + 50 + sg * d; const hw = 12 * DKS; if (!free(bt, x - hw, x + hw)) continue;
+          const e = edgeY(bt, x - 4, x + 4), y0 = bt ? e + 3 : e - 3, y1 = bt ? e + 13 : e - 13; occ[bt].push([x - hw - 1, x + hw + 1]);
+          line(map, x, y0, x, y1, { stroke: col, sw: 2.4 * DKS }); txt(map, x + fs * .35, bt ? y1 + 2 : y1 - 2, label, { size: fs, anchor: bt ? "end" : "start", rot: -90 }); return true; } return false; }
+      for (let d = 0; d <= 600; d += 10) for (const sg of d ? [1, -1] : [1]) { const x = want + sg * d; if (!free(bt, x - 4, x + 104)) continue;
         const e = edgeY(bt, x, x + 100), y = bt ? e + 10 : e - 70; occ[bt].push([x - 4, x + 104]); ckPlace(map, kind, x, y, bt);
         if (label) { const ly = bt ? y + 74 : y - 4; txt(map, x + 50, ly, label, { size: 12 }); line(map, x + 50 - label.length * 2.8, ly + 3, x + 50 + label.length * 2.8, ly + 3, { stroke: col, sw: 2 }); }
         return true; } return false; };
@@ -169,11 +175,11 @@ export function start(root, OPTS) {
       if (v.to && !seen[v.to]) { seen[v.to] = 1; house(bt, v.dir > 0 ? v.goal + 12 : v.goal - 112, kindOf(v.to), v.to, c); } });
     /* Kulisse: Häuser ohne Namen und Bäume am Strassenrand */
     let k = 0; [false, true].forEach(bt => { for (let x = 10; x < L.length - 60; x += 24) { if (!free(bt, x - 4, x + 104)) continue;
-      if (((x * 13 + (bt ? 7 : 0)) % 9) < 4) { house(bt, x, "haus", "", ""); x += 90; continue; }
+      if (!DK && ((x * 13 + (bt ? 7 : 0)) % 9) < 4) { house(bt, x, "haus", "", ""); x += 90; continue; }
       if (free(bt, x - 4, x + 30)) { const e = edgeY(bt, x, x + 24); ckTree(map, x + 12, bt ? e + 34 + ((k * 7) % 14) : e - 34 - ((k * 7) % 14), .9, (k++) % 2); occ[bt].push([x - 4, x + 30]); x += 20; } } });
-    const ty = VB.y + VB.h - 9; for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
+    const ty = VB.y + VB.h - 9; if (!DK) for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
       txt(map, x, ty - 1.5, String(x / 10), { size: x % 150 === 0 ? 8.5 : 7, fill: x % 150 === 0 ? "#444" : "#888", anchor: "middle" }); }
-    txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
+    if (!DK) txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
     gGhost = el("g", {}, svg); gBlk = el("g", {}, svg); gVeh = el("g", {}, svg); gBub = el("g", {}, svg);
     const gTop = el("g", {}, svg);
     (L.tunnels || []).forEach(o => { const hh = Math.max(-E.topE(L, (o.x0 + o.x1) / 2), E.botE(L, (o.x0 + o.x1) / 2)) + 10;

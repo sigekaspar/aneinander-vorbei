@@ -36,13 +36,16 @@ Alle Dateien baut GitHub automatisch bei jeder Änderung: Repository «aneinande
 Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 
 ## Analog spielen (Druckvorlagen)
-Im Ordner `Druckvorlagen` neben dem Spiel liegen vier PDFs (A4). Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
-1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 8 Levels (je eine Seite mit Karte aus dem Spiel, Personen, Masse zum Zeichnen, Tipp, Profi-Ziel und Runden-Protokoll), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
-2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die 9 Welten mit Karte und Fahrplan, Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
-3. **Fahrzeuge und Karten zum Ausschneiden** (6 Seiten, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
-4. **Bastelbogen zum Falten** (11 Seiten): alle Fahrzeuge als Faltnetz mit Klebelaschen.
+Im Ordner `Druckvorlagen` neben dem Spiel liegen sieben PDFs (A4). Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
+1. **Spielheft Strasse** (4 Seiten): zeichnen, Spielanleitung mit Bildern, Fahrzeuge.
+1b. **Level-Anleitungen Strasse** (5 Seiten, quer): die 20 Levels als Beispiele zum Nachbauen.
+2. **Spielheft Kachelwelt** (8 Seiten): Kacheln zeichnen, Spielanleitung, Fahrzeuge, Stadt Seebach.
+3. **Fahrzeuge und Karten zum Ausschneiden** (3 Seiten): alle Fahrzeuge 1:1 zum Ausmalen, Felderstreifen, Uhr, Tafeln.
+4. **Bastelbogen zum Falten** (6 Seiten, quer): Faltnetze mit Boden.
+5. **Kachel-Sortiment** (68 Seiten): alle Kacheln 1:1.
+6. **Strassenvarianten** (7 Seiten): Strassenstücke 1:1.
 
-Beim Drucken «Tatsächliche Grösse» (100 %) wählen. Unten auf den Bögen ist ein 10-cm-Strich zum Nachmessen.
+Beim Drucken «Tatsächliche Grösse» (100 %) wählen.
 
 Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro Seite).zip» (jede Seite mit bearbeitbarem Text), «Grafiken (PNG und SVG).zip» (alle Bilder einzeln, dazu Bausteine 1:1) und der Ordner `Schriften`. Anleitung: «Affinity - so gehts.md».
 

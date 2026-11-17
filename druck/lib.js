@@ -11,7 +11,7 @@ export const setDoc = d => { DOC = d; };
 
 /* ---------- Seiten ---------- */
 export function page(title, sub, o = {}) {
-  const p = document.createElement("section"); p.className = "page" + (o.wide ? " wide" : "") + (o.cards ? " cardpage" : "");
+  const p = document.createElement("section"); p.className = "page" + (o.wide ? " wide" : "") + (o.cards ? " cardpage" : "") + (o.quer ? " quer" : "") + (o.nofoot ? " nofoot" : "");
   const c = document.createElement("div"); c.className = "pc"; p.appendChild(c);
   if (title) c.insertAdjacentHTML("beforeend", `<header><h1>${o.plain ? esc(title) : `<span>${esc(title)}</span>`}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}</header>`);
   const f = document.createElement("div"); f.className = "foot";

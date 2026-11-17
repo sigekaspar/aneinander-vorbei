@@ -13,14 +13,14 @@ const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); re
 export const options = { verkehr: store.get("verkehr", "1") === "1" };
 
 /* Druckvorlagen in zwei Spalten: Eine Strasse | Kachelwelt, darunter was für beide gilt */
-const DRUCK_COLS = [["Eine Strasse", [["1 Spielheft Eine Strasse.pdf", "Spielheft", "Regeln und 20 Levels"], ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1", "Strassenstücke zum Auslegen"]]],
-  ["Kachelwelt", [["2 Spielheft Kachelwelt.pdf", "Spielheft", "Regeln und die Stadt Seebach"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1", "alle Kacheln, 15 × 15 cm"]]],
+const DRUCK_COLS = [["Eine Strasse", [["1 Spielheft Strasse.pdf", "Spielheft", "Zeichnen, Regeln, Fahrzeuge"], ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen", "20 Levels als Karten"], ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1", "Strassenstücke zum Auslegen"]]],
+  ["Kachelwelt", [["2 Spielheft Kachelwelt.pdf", "Spielheft", "Kacheln zeichnen, Regeln, Seebach"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1", "alle Kacheln, 15 × 15 cm"]]],
   ["Für beide", [["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten", "flach zum Ausschneiden"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen", "Fahrzeuge zum Falten"]]]];
 const druckCols = href => `<div class="druckcols">${DRUCK_COLS.map(([h, l]) => `<div><h3>${h}</h3>${l.map(([f, t, d]) => `<a class="btnlink druck" target="_blank" rel="noopener" href="${href(f)}"><b>${t}</b><small>${d}</small></a>`).join("")}</div>`).join("")}</div>`;
 function startPage() {
   document.title = "Aneinander vorbei";
   const go = (k) => `#${k}`;
-  const DRUCK = [["1 Spielheft Eine Strasse.pdf", "Spielheft Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"], ["6 Strassenvarianten.pdf", "Strassenvarianten"]];
+  const DRUCK = [["1 Spielheft Strasse.pdf", "Spielheft Strasse"], ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen Strasse"], ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"], ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"], ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"], ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"], ["6 Strassenvarianten.pdf", "Strassenvarianten"]];
   root.innerHTML = `
   <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Alle Pläne gemeinsam durchbringen.</span></header>
   <div id="update" class="box update" role="status" hidden></div>

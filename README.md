@@ -23,14 +23,16 @@ Alle Dateien baut GitHub automatisch bei jeder Änderung: Repository «aneinande
 Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 
 ## Analog spielen (Druckvorlagen)
-Im Ordner `Druckvorlagen` neben dem Spiel liegen fünf PDFs (A4). Sie sind auch einzeln bei «Neuste Version» zum Herunterladen. Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server.
-1. **Spielheft Eine Strasse** (18 Seiten, doppelseitig): Runde, Spielfeld zeichnen, Fahrzeuge, alle Regeln mit Bildern, die 20 Levels als kompakte Karten (A6, vier pro A4-Blatt zum Ausschneiden: Karte, wer will wohin bis wann, was zeichnen, Tipp), eigenes Level bauen, gemeinsam bauen in Gruppen, Level-Bogen, Tempo-Scheiben.
-2. **Spielheft Kachelwelt** (24 Seiten, doppelseitig): Kacheln, Vortritt und Engstellen, Regeln, Verkehr, Zug, Schranke, Busse, Zufallswelt würfeln, die ganze Stadt Seebach auf einer Seite (keine Level-Beschriebe mehr: Kacheln aus dem Kachel-Sortiment legen und selbst Pläne erfinden), Aufträge (Spiel für eine Person, mit Auftragsliste), eigene Welt bauen, gemeinsam bauen, Welt-Bogen, Tempo-Scheiben.
-3. **Fahrzeuge und Karten zum Ausschneiden** (7 Seiten, mit einer Seite **Querstreifen zum Anzeichnen** wie in Version 1: pro Strassenbreite eine Zeile, blaue Mitte, Striche am Rand, 1:1 im Massstab 1:87): alle Fahrzeuge flach, Gelenkbus, Tram und Zug in Teilen, Tempo-Lineal, Minutenleisten, Querstreifen, Sperrungen, Schranken, 12 Auftragskarten, 8 Personenkarten.
-4. **Bastelbogen zum Falten** (12 Seiten): alle Fahrzeuge als Faltnetz ohne Farbe (zum Ausmalen) mit Klebelaschen. Busse und Trams haben die Türen nur rechts, den Bus gibt es mit 2 und mit 3 Achsen, neu Kleinbus und Neunplätzer. Gelenkbus, Tram und Zug: lange runde Zungen unten an beiden Teilen, übereinander mit einer Musterklammer – 14 mm Abstand, damit das Fahrzeug weit abknicken kann.
-5. **Kachel-Sortiment** (68 Seiten): alle 67 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm) – alle Strassenarten als Gerade, Kurve, Einmündung, Kreuzung und Sackgasse, Kiesweg mit Tunnel, Brücke, Verkehrsinsel, Busspur und Veloweg (durchgehend), Blumentopf, Ausweichstelle, 14 Kreuzungen/Einmündungen mit verschiedenen Breiten, Bahnübergänge, Gleis, Bahnhof, Eisenbahnbrücke, Fluss, Parkplatz (6 Felder), Stadt (nur Häuser), Wald, Berg, Park, Wiese. Mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
+Im Ordner `Druckvorlagen` neben dem Spiel liegen sieben PDFs (A4). Sie sind auch einzeln bei «Neuste Version» zum Herunterladen. Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server. Die Hefte lesen die Kinder selbst; es gibt keine Spielleitung.
+1. **Spielheft Strasse** (4 Seiten): Das braucht ihr, der wichtigste Satz, Strasse zeichnen (Strassen-Tabelle in Häuschen und Feldern), Spielanleitung mit allen Regeln als Bilder (1 Feld = 3 cm = 10 km/h), Fahrzeug-Tabelle mit Taxi und Paketdienst, QR-Code zum Download.
+1b. **Level-Anleitungen Strasse** (5 Seiten, A4 quer): die 20 Levels als Beispiele zum Nachbauen, vier Karten pro Blatt. Strassenstücke über dem Bild, Hindernisse darunter, Orte als gedrehte Schrift.
+2. **Spielheft Kachelwelt** (8 Seiten): Kacheln zeichnen (Strassenbreiten, Bauskizzen mit Feldern für Gerade, Kurve, Einmündung, Kreuzung, Gleis …), Spielanleitung mit «Wer darf zuerst?» (Rechtsvortritt, Stopp, Links abbiegen, vier Viertel, Engstelle), Züge, Busse und Kurven, Fahrzeuge, Spielmodus Aufträge (Idee), die Stadt Seebach auf A4 quer mit Kachelraster.
+3. **Fahrzeuge und Karten zum Ausschneiden** (3 Seiten): alle Fahrzeuge weiss mit Schnittrahmen in echter Grösse (A4 quer, Gelenkbus, Tram und Zug in Teilen), Felderstreifen, Uhr mit zwei Zeigern, Sperrungen, Tafeln, ein Zebrastreifen zum Umfalten, Schiff, Querstreifen – alles schwarz-weiss zum Ausmalen.
+4. **Bastelbogen zum Falten** (6 Seiten, A4 quer): die Faltnetze aus Affinity mit Boden (Vorlage: `druck/vorlagen/`, wird von `tools/druck.py` kopiert). Velo, Töff und Pizzakurier neu als «Zelt» mit Fahrerin (`druck/zweirad.js`, über Seite 6 gelegt).
+5. **Kachel-Sortiment** (68 Seiten): alle 67 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm), mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
+6. **Strassenvarianten** (7 Seiten): Strassenstücke 1:1 mit Feldmarken.
 
-Beim Drucken «Tatsächliche Grösse» (100 %) wählen. Unten auf den Bögen ist ein 10-cm-Strich zum Nachmessen.
+Beim Drucken «Tatsächliche Grösse» (100 %) wählen.
 
 Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro Seite).zip» (jede Seite mit bearbeitbarem Text), «Grafiken (PNG und SVG).zip» (alle Bilder einzeln, dazu Bausteine 1:1) und der Ordner `Schriften`. Anleitung: «Affinity - so gehts.md».
 
@@ -121,7 +123,7 @@ src/verwaltung.js       Verwaltung der Online-Karten (…/#verwaltung)
 src/net.js              gemeinsam spielen: Spielleitung, Beitreten, QR-Code, Sicht, Speichern
 druck/*.js              Druckvorlagen (Spielhefte, Bögen) im Stil D, Karten direkt aus dem Spiel
 tools/karten.py         holt die Karten aller Levels und Welten aus dem gebauten Spiel (druck/karten.json)
-tools/druck.py          macht die vier PDFs in druck-pdf/ (meldet zu volle Seiten, --bilder für Vorschau)
+tools/druck.py          macht die PDFs in druck-pdf/ (meldet zu volle Seiten, --bilder für Vorschau)
 tools/affinity.py       Seiten als SVG für Affinity, alle Grafiken als PNG/SVG, Bausteine (druck/bausteine.js, tools/svgexport.js)
 server/server.js        derselbe Server für alle Systeme (auch als Programmdatei und in der Android-App)
 tools/build-desktop.mjs Programmdatei für Windows/Mac/Linux (Node.js + Server + Spiel in einer Datei)

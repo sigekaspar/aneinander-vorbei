@@ -19,6 +19,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); pg = b.new_page(viewport={"width": 1400, "height": 900})
     for mode in ["strasse", "welt"]:
         pg.goto(GAME + "#" + mode); pg.wait_for_timeout(1200)
+        if mode == "strasse": pg.evaluate("window.DRUCK_KARTE=1"); pg.select_option("#lvsel", "1"); pg.wait_for_timeout(500)
         n = pg.evaluate("Math.max(...[...document.querySelectorAll('#lvsel option')].filter(o=>!o.textContent.startsWith('✎')).map(o=>+o.value))+1")
         for i in range(n):
             pg.select_option("#lvsel", str(i)); pg.wait_for_timeout(500)
