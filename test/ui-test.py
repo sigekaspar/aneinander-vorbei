@@ -280,6 +280,13 @@ def t_editor_strasse(dev, pg, base, touch):
         check(dev, A, "Scan als Fahrzeug: Kartonfigur im Cockpit", pg.evaluate("window.__avCards||0") >= 1)
         tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(400)
     tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
+    if dev.startswith("Desktop"):
+        t1 = time.time(); tap_el(pg, '.scan [data-mode="ding"]', touch)
+        for _ in range(120):
+            pg.wait_for_timeout(250)
+            if "Moment" not in pg.text_content(".scan [data-m]") and "Bilderkennung" not in pg.text_content(".scan [data-m]"): break
+        fg = pg.evaluate("(()=>{const c=document.querySelector('.scan [data-cv]');return !!c})()")
+        check(dev, A, f"Scan Gegenstand: Bilderkennung läuft ({time.time() - t1:.1f} s)", fg and pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')") and not pg.is_disabled(".scan [data-ok]"), pg.text_content(".scan [data-m]"))
     tap_el(pg, '.scan [data-r="hindernis"]', touch); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300); svg_tap(pg, 700, 15, touch); pg.wait_for_timeout(300)
     check(dev, A, "Scan als Hindernis: Sperrung mit Bild", any("bild=" in l for l in lines(pg, "sperrung:")), (lines(pg, "sperrung:"), pg.text_content("#msg")[:150], pg.eval_on_selector('#mapbau [aria-pressed="true"]', "e=>e.outerHTML")[:120]))
     check(dev, A, "Meine Bilder: auf dem Gerät gemerkt", pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('av-bilder')||'{}')).length") >= 2)
