@@ -135,7 +135,7 @@ function drawInspector(){const box=X.$("bInsp");
   box.querySelectorAll("[data-dp]").forEach(b=>b.onchange=()=>{M.dyn[+b.dataset.dp].p=Math.max(1,+b.value||5);commit(true);});
   box.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const ty=b.dataset.ty;if(ty==="leer")delete M.tiles[k];
     else if(ty==="gleis"){M.tiles[k]={x,y,type:"gleis",arms:["N","S"],station:null};fixRail(x,y);}
-    else if(ty==="strasse")M.tiles[k]={x,y,type:"strasse",kind:"dorfstrasse",arms:["W","E"],stops:[],prio:[],regel:"rechts",bay:null,to:null};
+    else if(ty==="strasse")M.tiles[k]={x,y,type:"strasse",kind:"hauptstrasse",arms:["W","E"],stops:[],prio:[],regel:"rechts",bay:null,to:null};
     else M.tiles[k]={x,y,type:ty,axis:"NS"};
     if(ty!=="strasse"){M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
     commit(true);});
@@ -230,10 +230,18 @@ function drawLists(){
 function vehPop(i,e){const v=M.vehicles[i];if(!v)return;
   BPOP(e,`<div class="frow"><label>Fahrzeug</label><select id="pT">${Object.entries(VT).filter(([,tt])=>!tt.rail).map(([kk,tt])=>`<option value="${kk}"${kk===v.key?" selected":""}>${tt.n}</option>`).join("")}</select></div>
     <div class="frow"><label>Person</label><input id="pP" value="${esc(v.person)}"></div>
-    ${v.line?`<p class="meta">Fährt die Linie ${esc(v.line)}.</p>`:`<div class="frow"><label>von</label><select id="pF">${nameOpts(v.from)}</select></div><div class="frow"><label>nach</label><select id="pZ">${nameOpts(v.to)}</select></div>`}
+    ${v.line?`<p class="meta">Fährt die Linie ${esc(v.line)}.</p>`:`<div class="frow"><label>von</label><select id="pF">${nameOpts(v.from)}</select></div>
+      ${(v.via||[]).map((w,k)=>`<div class="frow"><label>über</label><select id="pV${k}">${nameOpts(w)}</select><button type="button" class="small" id="pVx${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
+      <div class="frow"><label>nach</label><select id="pZ">${nameOpts(v.to)}</select></div>
+      <div class="frow"><span class="lab"></span><button type="button" class="small" id="pVp">+ über einen Ort</button></div>`}
     <div class="frow"><label>bis</label><select id="pD">${timeOpts(v.deadline,true)}</select></div>
     <div class="opts"><button type="button" id="pOk">Fertig</button><button type="button" id="pX">Löschen</button></div>`,d=>{
-    const q=id=>d.querySelector("#"+id);q("pOk").onclick=()=>{v.key=q("pT").value;v.person=q("pP").value.trim()||v.person;if(q("pF")){v.from=q("pF").value;v.to=q("pZ").value;}v.deadline=q("pD").value===""?null:+q("pD").value;BPOPX();commit(true);};
+    const q=id=>d.querySelector("#"+id);
+    const take=()=>{v.key=q("pT").value;v.person=q("pP").value.trim()||v.person;if(q("pF")){v.from=q("pF").value;v.to=q("pZ").value;v.via=(v.via||[]).map((w,k)=>q("pV"+k)?q("pV"+k).value:w);}v.deadline=q("pD").value===""?null:+q("pD").value;};
+    q("pOk").onclick=()=>{take();BPOPX();commit(true);};
+    (v.via||[]).forEach((w,k)=>{const b=q("pVx"+k);if(b)b.onclick=()=>{take();v.via.splice(k,1);BPOPX();commit(true);setTimeout(()=>vehPop(i,e),40);};});
+    if(q("pVp"))q("pVp").onclick=()=>{take();const nm=allNames().find(n=>n!==v.from&&n!==v.to&&!(v.via||[]).includes(n));if(!nm){X.say("Es gibt keinen weiteren Ort. Setze zuerst einen Ort an die Strasse (Pinsel «Ort»).","bad");return;}
+      v.via=(v.via||[]).concat(nm);BPOPX();commit(true);X.say(`${v.person} fährt jetzt über ${nm}. Im Fenster kannst du den Ort ändern.`,"good");setTimeout(()=>vehPop(i,e),40);};
     q("pX").onclick=()=>{M.vehicles.splice(i,1);BPOPX();commit(true);};});}
 function buildBuilder(){const own=X.isCustom(X.lvl);X.$("edbox").hidden=!own;X.$("edlocked").hidden=own;if(!own||!M)return;
   X.$("bName").value=M.name;X.$("bStart").innerHTML=timeOpts(M.start);X.$("bStory").value=M.story||"";X.$("bOutro").value=M.outro||"";
@@ -247,8 +255,20 @@ X.$("bOutro").addEventListener("input",e=>{M.outro=e.target.value.replace(/\n/g,
 
 [["bColsM","cols",-1],["bColsP","cols",1],["bRowsM","rows",-1],["bRowsP","rows",1]].forEach(([id,k,d])=>X.$(id).onclick=()=>{M[k]=Math.max(1,Math.min(k==="cols"?20:14,M[k]+d));commit(true);});
 X.$("randWorld").onclick=()=>randomWorldInto();
-if(X.$("addTrain"))X.$("addTrain").onclick=()=>{const ends=railEnds();if(ends.length<2){X.say("Zuerst ein Gleis von Rand zu Rand bauen.","bad");return;}
-  if(!M.trains)M.trains=[];M.trains.push({name:"S"+(M.trains.length+1),dep:M.start+6,a:ends[0].split(",").map(Number),b:ends[ends.length-1].split(",").map(Number)});commit(true);};
+if(X.$("addTrain"))X.$("addTrain").onclick=()=>addTrain();
+/* Zug einsetzen. Geht nur mit einem Gleis von Kartenrand zu Kartenrand; sonst sagen, wo Gleis fehlt (Liste mit Kacheln). */
+function railGaps(){const out=[],seen=new Set();Object.values(M.tiles).forEach(t=>{const a=mRailArms(t);if(!a||t.x>=M.cols||t.y>=M.rows)return;
+  a.forEach(d=>{const nx=t.x+DIR[d][0],ny=t.y+DIR[d][1];if(nx<0||ny<0||nx>=M.cols||ny>=M.rows)return;const b=mRailArms(M.tiles[nx+","+ny]);if(b&&b.includes(OPP[d]))return;
+    const k=nx+","+ny;if(!seen.has(k)){seen.add(k);out.push({x:nx,y:ny,from:[t.x,t.y],what:M.tiles[k]?M.tiles[k].type:null});}});});return out;}
+function addTrain(){const ends=railEnds();
+  if(ends.length>=2){if(!M.trains)M.trains=[];const n=M.trains.length+1;M.trains.push({name:"S"+n,dep:M.start+6+(n-1)*4,a:ends[0].split(",").map(Number),b:ends[ends.length-1].split(",").map(Number)});commit(true);
+    X.say(`Zug S${n} fährt von Kachel ${E.kachelName(...ends[0].split(",").map(Number))} nach ${E.kachelName(...ends[ends.length-1].split(",").map(Number))}. Abfahrt und Halt stellst du im Baukasten unten bei «Züge» ein.`,"good");return{ok:true};}
+  const any=Object.values(M.tiles).some(t=>mRailArms(t));
+  if(!any){const t="Für einen Zug braucht es zuerst ein Gleis: in Stufe 1 den Pinsel «🛤 Gleis» nehmen und von einem Kartenrand zum anderen ziehen.";X.say(t,"bad");return{ok:false,msg:t};}
+  const g=railGaps(),NM={park:"Park",wald:"Wald",wasser:"Wasser",berg:"Berg",stadt:"Stadt",parkplatz:"Parkplatz",strasse:"Strasse"};
+  const t=g.length?`Der Zug fährt auf dem Gleis von einem Kartenrand zum anderen. Hier hört das Gleis auf, es fehlt ein Stück: ${g.slice(0,4).map(q=>`Kachel ${E.kachelName(q.x,q.y)}${q.what&&NM[q.what]?" (dort ist "+NM[q.what]+")":""}`).join(", ")}. Mit dem Pinsel «🛤 Gleis» dort weiterziehen.`
+    :"Der Zug fährt auf dem Gleis von einem Kartenrand zum anderen. Das Gleis muss an zwei Rändern der Karte hinausführen. Mit dem Pinsel «🛤 Gleis» bis an den Rand ziehen.";
+  X.say(t,"bad");return{ok:false,msg:t,gaps:g};}
 X.$("addLine").onclick=()=>{let n=1;while(M.lines[String(n)])n++;M.lines[String(n)]=[];commit(true);};
 X.$("undoB").onclick=()=>{flush();if(!undoS.length)return;redoS.push(X.getText(X.lvl));restore(undoS.pop());X.say("Rückgängig gemacht.");};
 X.$("redoB").onclick=()=>{flush();if(!redoS.length)return;undoS.push(X.getText(X.lvl));restore(redoS.pop());X.say("Wiederhergestellt.");};
@@ -265,7 +285,7 @@ function fixRail(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="gleis")return;
   t.arms=arms;}
 
 /* ---------- Pinsel und Zufall ---------- */
-let brush="select",brushKind="dorfstrasse",painting=false,paintedAny=false;
+let brush="select",brushKind="hauptstrasse",painting=false,paintedAny=false;
 const inside=(x,y)=>x>=0&&y>=0&&x<M.cols&&y<M.rows;
 const isRoad=(x,y)=>{const t=M.tiles[x+","+y];return!!t&&t.type==="strasse";};
 function fixTile(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return;
@@ -274,24 +294,47 @@ function fixTile(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return;
   else if(arms.length===1)arms=[arms[0],OPP[arms[0]]];
   t.arms=arms;t.stops=(t.stops||[]).filter(d=>arms.includes(d));t.prio=(t.prio||[]).filter(d=>arms.includes(d));
   const straight=arms.length===2&&OPP[arms[0]]===arms[1];if(!straight){t.bay=null;t.to=null;t.rail=null;t.insel=false;t.eng=null;t.tunnel=false;}else if(t.rail&&arms.join("").replace(/[^NS]/g,"").length===(t.rail==="NS"?2:0))t.rail=null;if(arms.length<3)t.regel="rechts";}
-function paintCell(x,y){const k=x+","+y,old=M.tiles[k];
+/* Strassen verbinden sich nur entlang des gemalten Strichs (und mit offenen Enden, die genau hierher zeigen).
+   So können zwei gerade Strassen nebeneinander liegen, ohne dass Kreuzungen entstehen. */
+let strokePrev=null;
+const ORDER=["N","E","S","W"];
+function realArms(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return[];
+  return(t.arms||[]).filter(d=>{const nx=x+DIR[d][0],ny=y+DIR[d][1];if(!inside(nx,ny))return true;const n=M.tiles[nx+","+ny];return!!n&&n.type==="strasse"&&(n.arms||[]).includes(OPP[d]);});}
+function setArms(x,y,list){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return;let arms=ORDER.filter(d=>list.includes(d));
+  if(arms.length===0)arms=t.arms&&t.arms.length===2?t.arms:["W","E"];else if(arms.length===1)arms=[arms[0],OPP[arms[0]]];
+  t.arms=ORDER.filter(d=>arms.includes(d));t.stops=(t.stops||[]).filter(d=>t.arms.includes(d));t.prio=(t.prio||[]).filter(d=>t.arms.includes(d));
+  const straight=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1];if(!straight){t.bay=null;t.to=null;t.rail=null;t.insel=false;t.eng=null;t.tunnel=false;}else if(t.rail&&t.arms.join("").replace(/[^NS]/g,"").length===(t.rail==="NS"?2:0))t.rail=null;if(t.arms.length<3)t.regel="rechts";}
+const normTile=(x,y)=>setArms(x,y,realArms(x,y));
+function link(x,y,d){setArms(x,y,realArms(x,y).concat(d));}
+function connectRoad(x,y){const t=M.tiles[x+","+y];if(!t||t.type!=="strasse")return;
+  if(strokePrev&&Math.abs(strokePrev[0]-x)+Math.abs(strokePrev[1]-y)===1&&isRoad(strokePrev[0],strokePrev[1])){const d=ORDER.find(q=>x+DIR[q][0]===strokePrev[0]&&y+DIR[q][1]===strokePrev[1]);
+    t.arms=ORDER.filter(q=>realArms(x,y).includes(q)||q===d);link(x,y,d);link(strokePrev[0],strokePrev[1],OPP[d]);}
+  ORDER.forEach(d=>{const nx=x+DIR[d][0],ny=y+DIR[d][1],n=M.tiles[nx+","+ny];if(n&&n.type==="strasse"&&(n.arms||[]).includes(OPP[d])&&!realArms(nx,ny).includes(OPP[d])){link(x,y,d);link(nx,ny,OPP[d]);}});
+  if(!realArms(x,y).length)setArms(x,y,[]);}
+function paintCell(x,y){
+  /* schnelles Ziehen überspringt Kacheln: Zwischenschritte nachholen, damit der Strich zusammenhängt */
+  if(brush==="road"&&strokePrev&&Math.abs(strokePrev[0]-x)+Math.abs(strokePrev[1]-y)>1){let [px,py]=strokePrev;let guard=0;
+    while(Math.abs(px-x)+Math.abs(py-y)>1&&guard++<40){if(px!==x)px+=Math.sign(x-px);else py+=Math.sign(y-py);paintOne(px,py);}}
+  paintOne(x,y);}
+function paintOne(x,y){const k=x+","+y,old=M.tiles[k];
   if(brush==="gleis"){
     if(old&&old.type==="strasse"){const st=old.arms.length===2&&OPP[old.arms[0]]===old.arms[1];if(st)old.rail=old.arms.includes("N")?"EW":"NS";}
     else M.tiles[k]={x,y,type:"gleis",arms:old&&old.type==="gleis"?old.arms:["N","S"],station:old&&old.station||null};
     fixRail(x,y);["N","E","S","W"].forEach(d=>fixRail(x+DIR[d][0],y+DIR[d][1]));paintedAny=true;return;}
   if(brush==="kind"){if(old&&old.type==="strasse"&&old.kind!==brushKind){old.kind=brushKind;if(old.to===old.kind)old.to=null;paintedAny=true;}return;}
-  if(brush==="road"&&old&&old.type==="strasse")return; // Stufe 1: Strasse bleibt, wie sie ist
+  if(brush==="road"&&old&&old.type==="strasse"){connectRoad(x,y);strokePrev=[x,y];paintedAny=true;return;} // Strasse bleibt, wie sie ist, wird aber mit dem Strich verbunden
   if(brush==="erase"){delete M.tiles[k];M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
   else if(brush==="road"){if(!old||old.type!=="strasse"||old.kind!==brushKind){const g=old&&old.type==="gleis"&&OPP[old.arms[0]]===old.arms[1]?(old.arms.includes("N")?"NS":"EW"):null;
     M.tiles[k]={x,y,type:"strasse",kind:brushKind,arms:old&&old.type==="strasse"&&old.arms?old.arms:g?(g==="NS"?["W","E"]:["N","S"]):[],stops:[],prio:[],regel:"rechts",bay:null,to:null,rail:g||(old&&old.rail)||null};}}
   else M.tiles[k]={x,y,type:brush,axis:(old&&old.axis)||"NS"};
   if(brush!=="road"&&old&&old.type==="strasse"){M.places=M.places.filter(p=>!(p.x===x&&p.y===y));M.halts=M.halts.filter(p=>!(p.x===x&&p.y===y));}
-  fixTile(x,y);["N","E","S","W"].forEach(d=>fixTile(x+DIR[d][0],y+DIR[d][1]));paintedAny=true;}
-document.addEventListener("pointerup",()=>{if(painting){painting=false;if(paintedAny){paintedAny=false;commit(true);}}});
-function cellDown(x,y,e){if(brush==="select"){sel=[x,y];drawGrid();drawInspector();return;}e.preventDefault();painting=true;paintCell(x,y);drawGrid();}
+  if(brush==="road"){connectRoad(x,y);strokePrev=[x,y];}
+  ORDER.forEach(d=>normTile(x+DIR[d][0],y+DIR[d][1]));paintedAny=true;}
+document.addEventListener("pointerup",()=>{strokePrev=null;if(painting){painting=false;if(paintedAny){paintedAny=false;commit(true);}}});
+function cellDown(x,y,e){if(brush==="select"){sel=[x,y];drawGrid();drawInspector();return;}e.preventDefault();painting=true;strokePrev=null;paintCell(x,y);drawGrid();}
 function cellEnter(x,y){if(painting&&brush!=="select"){paintCell(x,y);drawGrid();}}
 function drawBrushes(){const box=X.$("bBrush");if(!box)return;
-  const B=[["select","Auswählen"],["road","Strasse malen"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"],["erase","Radieren"]];
+  const B=[["select","Antippen"],["road","Strasse malen"],["gleis","Gleis"],["wasser","Wasser"],["park","Park"],["wald","Wald"],["berg","Berg"],["stadt","Stadt"],["parkplatz","Parkplatz"],["erase","Radieren"]];
   box.innerHTML=`<span class="seg">${B.map(([k,l])=>`<button type="button" data-brush="${k}" aria-pressed="${brush===k}">${l}</button>`).join("")}</span>
     <select id="brushKind" aria-label="Strassenart zum Malen"${brush==="road"?"":" hidden"}>${Object.entries(STREETS).filter(([k])=>!STREETS[k].bridge).map(([k,s])=>`<option value="${k}"${k===brushKind?" selected":""}>${s.n}</option>`).join("")}</select>
     <span class="hintline">${brush==="select"?"Kachel antippen und unten genau einstellen.":brush==="road"?"Über die Kacheln streichen. Kurven und Kreuzungen entstehen von selbst.":brush==="gleis"?"Gleis über die Kacheln ziehen. Über eine gerade Strasse entsteht ein Bahnübergang.":"Über die Kacheln streichen."}</span>`;
@@ -407,10 +450,13 @@ return {
   get buildBuilder(){return buildBuilder;},
   get syncBuilder(){return syncBuilder;},
   get fixRail(){return fixRail;},
+  get addTrain(){return addTrain;},
   get brush(){return brush;},set brush(q){brush=q;},
   get brushKind(){return brushKind;},set brushKind(q){brushKind=q;},
   get inside(){return inside;},
   get fixTile(){return fixTile;},
+  get normTile(){return normTile;},
+  strokeStart(){strokePrev=null;},
   get paintCell(){return paintCell;},
   get drawBrushes(){return drawBrushes;},
   get newRandomWorld(){return newRandomWorld;}};

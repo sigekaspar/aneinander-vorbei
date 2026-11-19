@@ -207,3 +207,15 @@ Die veröffentlichte App enthält Node nur für Handys (arm64, armv7) und ist da
 
 ## Level per QR-Code teilen
 Bei «📁 Meine» hat jedes eigene Level den Knopf «QR teilen», jede Online-Karte «QR». Der QR-Code enthält die WLAN-Adresse des Servers und das Level (gepackt, `?level=`) bzw. die Kartennummer (`?karte=`). Das andere Gerät öffnet das Level und legt es bei «Meine» ab. Geht nur, wenn das Spiel über den Server läuft.
+
+## Bauen: Antippen, Via, Zug (Bauplan 19.11.2026)
+- **«👆 Antippen»** ist ein eigener Knopf neben den Stufen 1, 2, 3 – in beiden Baukästen und in jeder Stufe.
+- **Neue Welt / neue Strasse** beginnt leer. Vorgewählt ist die breiteste Strasse (Hauptstrasse).
+- **Strassen malen:** Jeder Strich ist eine eigene Strasse. Zwei gerade Strassen nebeneinander bleiben getrennt (keine Kreuzungen von selbst).
+- **Via («über einen Ort»):** Fahrzeug antippen, «+ über einen Ort». In der Kachelwelt ein weiterer Ort auf dem Weg, in der Strasse eine Stelle in mm, wo das Fahrzeug kurz anhält (`A → Lädeli 450 → B`).
+- **Zug:** Pinsel «Fahrzeug», Art «Zug», auf die Karte tippen. Fehlt Gleis, sagt das Spiel, auf welcher Kachel (und markiert sie).
+- **Parkplatz:** Fahrzeuge fahren sichtbar aus dem Parkfeld auf die Strasse.
+- **Rückwärts** folgt der Strasse durch Kurven. Wo die Strasse aufhört, geht es nicht weiter rückwärts (nie in Baum oder Haus).
+- **Keine Bäume** auf Gleisen, Bahnübergängen und Brücken.
+- **Namensschild:** Auf der Karte steht der Name der Person auf dem Dach des Fahrzeugs.
+- **Gemeinsam bauen:** Änderungen der Mitbauenden kommen auch an, wenn die Welt gerade noch einen Fehler hat (z. B. zwei Fahrzeuge am gleichen Start). Vorher gingen dabei Fahrzeuge und Orte verloren.

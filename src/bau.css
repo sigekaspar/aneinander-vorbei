@@ -204,6 +204,8 @@ body:not(.bauen) #ed, body:not(.bauen) #bau{display:none}
 
 @media (max-width:560px){
   #mapbau .mbsteps button:not([aria-pressed="true"]) .stl{display:none}
+  #mapbau .mbtop{gap:4px}#mapbau .mbtap{padding:3px 8px;white-space:nowrap}#mapbau .mbtap:not([aria-pressed="true"]) .tpl{display:none}
+  #mapbau .mbtop .mbsteps{flex-wrap:nowrap;min-width:0}#mapbau .mbsteps button{white-space:nowrap}
   #mapbau .mbrow > .seg{flex-wrap:wrap}
   #mapbau .seg button.bico{min-width:52px;padding:3px 5px}#mapbau .bico .bi{font-size:20px}#mapbau .bico .bl{font-size:10px}
   .mbcheck{font-size:11px;gap:2px 8px}.mbcheck b{display:none}

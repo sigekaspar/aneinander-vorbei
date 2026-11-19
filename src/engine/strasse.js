@@ -84,7 +84,9 @@ function parseLevel(txt){
       const dir=/links/i.test(p[3]||"")?-1:1, sx=parseFloat(p[4]);
       if(!(sx>=0)){err(i,"Startposition in mm fehlt");return;}
       const route=(p[2]||"").split(/→|->|\bnach\b/).map(s=>s.trim());
-      L.vehicles.push({t,key:k,label:t.n+(words[1]?" "+words[1]:""),line:words[1]||null,person:p[1]||"Person",from:route[0]||"",to:route[1]||"",dir,x:sx,deadline:p[5]?parseTime(p[5]):null,intent:p[6]||""});}
+      /* über (via): Zwischenhalte mit Stelle in mm, z. B. «Zuhause → Lädeli 400 → Schule»; dort einmal anhalten */
+      const via=[];route.slice(1,-1).forEach(w=>{const mm=w.match(/^(.*\S)\s+(\d+(?:\.\d+)?)$/);if(!mm){err(i,`über „${w}“: Ort und Stelle in mm, z. B. Lädeli 400`);return;}via.push({name:mm[1],x:+mm[2]});});
+      L.vehicles.push({t,key:k,label:t.n+(words[1]?" "+words[1]:""),line:words[1]||null,person:p[1]||"Person",from:route[0]||"",to:route.length>1?route[route.length-1]:"",via,dir,x:sx,deadline:p[5]?parseTime(p[5]):null,intent:p[6]||""});}
     else err(i,`„${m[1]}“ kenne ich nicht`);
   });
   L.length=x;
@@ -97,7 +99,9 @@ function parseLevel(txt){
     if(!persons.includes(v.person))persons.push(v.person);
     v.pi=persons.indexOf(v.person);
     if(L.art==="hinueber")v.pi=v.dir>0?0:1;/* Farbe nach Seite */
-    v.stops=(k=>k==="pizza"?L.deliveries.filter(d=>v.dir>0?d.x1>v.x:d.x0<v.x):L.stops.filter(s=>v.line&&s.line===v.line))(v.key).sort((a,b)=>v.dir<0?b.x0-a.x0:a.x0-b.x0);
+    v.stops=(k=>k==="pizza"?L.deliveries.filter(d=>v.dir>0?d.x1>v.x:d.x0<v.x):L.stops.filter(s=>v.line&&s.line===v.line))(v.key)
+      .concat((v.via||[]).map(w=>({x0:w.x-15,x1:w.x+15,name:w.name,via:1}))).sort((a,b)=>v.dir<0?b.x0-a.x0:a.x0-b.x0);
+    (v.via||[]).forEach(w=>{if(v.dir>0?w.x<=v.x:w.x>=v.x)L.errors.push(`${v.label}: „${w.name}“ (${w.x}) liegt nicht auf dem Weg, sondern hinter dem Start.`);else if(w.x<0||w.x>L.length)L.errors.push(`${v.label}: „${w.name}“ (${w.x}) liegt nicht auf der Strasse.`);});
     const [a,b]=span(v,v.x); if(a<-1||b>L.length+1)L.errors.push(`${v.label} steht nicht ganz auf der Strasse (Start ${v.x}).`);
   });
   L.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!L.vehicles.some(v=>v.key===b.need))L.errors.push(`Sperrung bei ${b.x0}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
@@ -270,7 +274,7 @@ function solve(L,maxR=40,budget=1e6,ovIdx,opt){
 function toModel(L){return{art:L.art,pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
   sections:L.sections.map(s=>({key:s.key,len:s.x1-s.x0})),bays:L.bays.map(b=>({...b})),stops:L.stops.map(s=>({...s})),
   islands:(L.islands||[]).map(o=>({...o})),buses:(L.buses||[]).map(o=>({...o})),deliveries:(L.deliveries||[]).map(o=>({...o})),narrows:(L.narrows||[]).map(o=>({...o})),tunnels:(L.tunnels||[]).map(o=>({...o})),blocks:(L.blocks||[]).map(o=>({...o})),dyn:(L.dyn||[]).map(o=>({...o})),wall:L.wall?{...L.wall}:null,
-  vehicles:L.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from,to:v.to,dir:v.dir,x:v.x,deadline:v.deadline,intent:v.intent}))};}
+  vehicles:L.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from,to:v.to,via:(v.via||[]).map(w=>({...w})),dir:v.dir,x:v.x,deadline:v.deadline,intent:v.intent}))};}
 function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];if(M.art==="hinueber")o.push("art: hinüber");
   if(M.story)o.push(`geschichte: ${M.story}`);if(M.outro)o.push(`ende: ${M.outro}`);if(M.hint)o.push(`hinweis: ${M.hint}`);
   M.sections.forEach(s=>o.push(`strasse: ${STREETS[s.key].n} ${s.len}`));
@@ -285,10 +289,10 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];if(M
   (M.blocks||[]).forEach(q=>o.push(`sperrung: ${Math.round(q.x0)} ${Math.round(q.x1)} ${fmtTime(q.from)} ${q.to==null?"-":fmtTime(q.to)} ${q.side<0?"oben":q.side>0?"unten":"ganz"}${q.art!=="baustelle"?" "+q.art:""}${q.need?" räumt="+q.need:""}`));
   if(M.wall)o.push(`sichtwand: ${Math.round(M.wall.x)}`);
   M.vehicles.forEach(v=>{const name=VT[v.key].n;
-    o.push(`fahrzeug: ${name}${v.line?" "+v.line:""} | ${v.person} | ${v.from} → ${v.to} | ${v.dir>0?"rechts":"links"} | ${Math.round(v.x)} | ${v.deadline!=null?fmtTime(v.deadline):""} | ${v.intent||""}`);});
+    o.push(`fahrzeug: ${name}${v.line?" "+v.line:""} | ${v.person} | ${[v.from,...(v.via||[]).map(w=>`${w.name} ${Math.round(w.x)}`),v.to].join(" → ")} | ${v.dir>0?"rechts":"links"} | ${Math.round(v.x)} | ${v.deadline!=null?fmtTime(v.deadline):""} | ${v.intent||""}`);});
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
-const routeText=v=>v.from&&v.to?`${v.from} → ${v.to}`:v.from?`ab ${v.from}`:v.to?`nach ${v.to}`:"fährt durch";
+const routeText=v=>v.from&&v.to?[v.from,...(v.via||[]).map(w=>w.name),v.to].join(" → "):v.from?`ab ${v.from}`:v.to?`nach ${v.to}`:"fährt durch";
 export {queueX,moveInQueue};
 export {routeText,tiltFor,dynState,dynBlocks,dynSoon,blauZone,blauFelder,busW,clearedMask,clearsBlock,ARTN,sectionAt,topE,botE,half,posAt,ticksOf,applyMove,toModel,toText,parseLevel,solve,placeY,simulate,newStates,allowed,lanesAt,activeBlocks,islandF,STREETS,VT,fmtTime,FELD,GAP,BUSW,INSEL,ENG,obstF,bay,narrowD,span,touch,lowerBound,parseTime};

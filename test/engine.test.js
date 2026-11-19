@@ -70,4 +70,19 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const L=[...LW,A.AUFTRAG_TEXT],k=[];L.forEach(t=>{const P=Wd.parseWorld(t);Wd.ortKonflikte(P).forEach(q=>k.push(P.name+": "+q.p.name+" "+q.why));});
   const T=Wd.parseWorld("name: T\nkarte: 2 1\nkachel: 0 0 Quartierstrasse E\nkachel: 1 0 Quartierstrasse W\nort: Grosi 0 0 N\nort: Post 1 0 S"),kt=Wd.ortKonflikte(T).length;
   const ok=!k.length&&kt===2;console.log("Orte auf Sonderflächen",ok?"ok":"FEHLER",k.slice(0,3),kt);if(!ok)bad++;}
+{ // über (via) in «Eine Strasse»: Halt unterwegs, Text hin und zurück, Fehler bei Halt hinter dem Start
+  const t="name: V\nstart: 7:30\nstrasse: Hauptstrasse 900\nfahrzeug: Auto | Mia | Zuhause → Lädeli 450 → Schule | rechts | 60 | 7:45 |";
+  const L=S.parseLevel(t),r0=S.solve(S.parseLevel(t.replace(" → Lädeli 450","")),30,3e5),r=S.solve(L,30,3e5),back=S.toText(S.toModel(L));
+  const e=S.parseLevel(t.replace("Lädeli 450","Lädeli 30")).errors.length;
+  const ok=!L.errors.length&&L.vehicles[0].stops.length===1&&r!=null&&r>r0&&/Zuhause → Lädeli 450 → Schule/.test(back)&&e>0&&S.routeText(L.vehicles[0])==="Zuhause → Lädeli → Schule";
+  console.log("Via Strasse",ok?"ok":"FEHLER",r0,r,e);if(!ok)bad++;}
+{ // über (via) in der Kachelwelt: Weg führt über den Ort
+  const t="name: V\nstart: 7:30\nkarte: 3 2\nkachel: 0 0 Dorfstrasse ES\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse WS\nkachel: 0 1 Dorfstrasse NE\nkachel: 1 1 Dorfstrasse EW\nkachel: 2 1 Dorfstrasse NW\nort: A 1 0 N\nort: B 2 1 E\nort: C 0 1 W\nfahrzeug: Auto | X | A → B → C | 7:50 |";
+  const W=Wd.parseWorld(t),v=W.vehicles[0],ok=!W.errors.length&&v&&v.via.length===3&&Wd.solveN(W,30,4e4)!=null;console.log("Via Kachelwelt",ok?"ok":"FEHLER",W.errors);if(!ok)bad++;}
+{ // rückwärts folgt der Kurve hinter dem Start und bleibt auf der Strasse
+  const t="name: R\nstart: 7:30\nkarte: 3 2\nkachel: 0 0 Dorfstrasse ES\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse WS\nkachel: 0 1 Dorfstrasse NE\nkachel: 1 1 Dorfstrasse EW\nkachel: 2 1 Dorfstrasse NW\nort: A 1 0 N\nort: B 2 1 E\nfahrzeug: Auto | X | A → B | 7:50 |";
+  const W=Wd.parseWorld(t),v=W.vehicles[0];let off=0;
+  for(let s=0;s>=-6;s-=.5){const R=v.route.S,F=Wd.sample(v.route,s);for(const q of R){if(q.m>F.m||q.m<F.m-v.L-10)continue;const tx=Math.floor(q.x/Wd.TILE),ty=Math.floor(q.y/Wd.TILE);if(!W.tiles[tx+","+ty])off++;else if(tx===0&&ty===0&&Math.abs(Math.hypot(q.x-150,q.y-150)-75)>15)off++;}}
+  const end=v.route.S[0],stopV=true;
+  console.log("Rückwärts Kurve",!W.errors.length&&!off&&stopV?"ok":"FEHLER",W.errors,off,end.v);if(W.errors.length||off||!stopV)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

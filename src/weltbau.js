@@ -12,13 +12,13 @@ export const drawPics = (svg, W, T, before) => drawPicsG(svg, W.pics, W.bilder, 
 
 export function attachWeltBau(B, OPTS) {
   const group = OPTS && OPTS.bauen;
-  let selTile = null, on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "dorfstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
+  let selTile = null, on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "hauptstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
   const NET = group ? createBauNet({
     getText: () => B.getText(B.lvl()),
     useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); }
       if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
     diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
-    addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i)
+    addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i), emptyText: () => B.emptyText()
   }, { group: "bauen", path: "/bauen", kind: "welt", kindName: "Kachelwelt", label: "Welt" }) : null;
   if (NET) NET.busy = () => painting || !!dragPic;
   const member = NET && NET.role === "member";
@@ -27,24 +27,24 @@ export function attachWeltBau(B, OPTS) {
   /* ---------- Bauleiste ---------- */
   /* Pinsel je Stufe: 1 Fläche, 2 Strassen, 3 Fahrzeuge und Orte, 4 Schilder und Zeiten */
   /* Pinsel als Bildknöpfe; drei Stufen: 1 Landschaft und Strassen, 2 Orte und Fahrzeuge, 3 Feinheiten */
-  const BRS = { 1: [["road", "🛣 Strasse"], ["wasser", "🌊 Wasser"], ["wald", "🌲 Wald"], ["park", "🌳 Park"], ["berg", "⛰ Berg"], ["stadt", "🏘 Stadt"], ["parkplatz", "🅿 Parkplatz"], ["gleis", "🛤 Gleis"], ["select", "👆 Antippen"], ["bild", "✏ Zeichnung"], ["erase", "🧽 Radieren"]],
-    2: [["ort", "🏠 Ort"], ["fahrzeug", "🚗 Fahrzeug"], ["select", "👆 Antippen"]], 3: [["select", "👆 Antippen"], ["kind", "🖌 Strassenart"]] };
+  const BRS = { 1: [["road", "🛣 Strasse"], ["wasser", "🌊 Wasser"], ["wald", "🌲 Wald"], ["park", "🌳 Park"], ["berg", "⛰ Berg"], ["stadt", "🏘 Stadt"], ["parkplatz", "🅿 Parkplatz"], ["gleis", "🛤 Gleis"], ["bild", "✏ Zeichnung"], ["erase", "🧽 Radieren"]],
+    2: [["ort", "🏠 Ort"], ["fahrzeug", "🚗 Fahrzeug"]], 3: [["kind", "🖌 Strassenart"]] };
   const BR = () => BRS[B.step ? B.step() : 1] || BRS[1];
-  const fixBrush = () => { const l = BR(); if (!l.some(([k]) => k === brush)) brush = l[0][0]; };
+  const fixBrush = () => { const l = BR(); if (brush !== "select" && !l.some(([k]) => k === brush)) brush = l[0][0]; };
   const HINT = { select: "Kachel auf der Karte antippen. Die Einstellungen erscheinen gleich bei der Kachel.", road: "Über die Kacheln streichen, wo Strassen sein sollen. Kurven und Kreuzungen entstehen von selbst. Die Strassenart wählst du in Stufe 2.", kind: "Art wählen, dann über Strassen streichen.",
     gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", fahrzeug: "Art wählen, in die Karte tippen: Es startet beim nächsten Ort. Antippen = ändern, ziehen = verschieben.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
   let vkind = "auto";
-  const bar = bauBar({ brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets(), fahrzeug: B.vehTypes() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); }, brush: () => brush, kind: b => b === "fahrzeug" ? vkind : kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { if (b === "fahrzeug") { vkind = k; return; } kind = k; store.set("bau-kind", k); },
+  const bar = bauBar({ tap: "select", brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets(), fahrzeug: B.vehTypes() }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); brush = ((BRS[n] || BRS[1])[0] || ["select"])[0]; store.set("bauw-brush", brush); overlay(); }, brush: () => brush, kind: b => b === "fahrzeug" ? vkind : kind, setBrush: b => { brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { if (b === "fahrzeug") { vkind = k; return; } kind = k; store.set("bau-kind", k); },
     hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("welt", B.getText(B.lvl()), btn, quick, B.say, () => bar.check()), panel: () => B.openPanel(), checklist: () => B.checklist ? B.checklist().concat([["geprüft", checkedOk("welt", B.getText(B.lvl()))]]) : null,
     scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
       B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
   function setOn(v, keep) {
     if (v && !on && !NET && !(keep && B.isCustom(B.lvl()))) {
       /* neue Welt: zuerst Name und Vorlage */
-      askNew({ what: "Welt", templates: B.templates() }, ({ name, tpl }) => { B.newNamed(name, tpl); if (B.setStep) B.setStep(tpl == null ? 1 : 2);
+      askNew({ what: "Welt", templates: B.templates() }, ({ name, tpl }) => { B.newNamed(name, tpl); if (B.setStep) B.setStep(tpl == null ? 1 : 2); kind = "hauptstrasse"; store.set("bau-kind", kind); /* neue Welt: breiteste Strasse vorgewählt */
         B.say(tpl == null ? `«${name}» ist angelegt. Stufe 1: Male zuerst die Strassen und die Landschaft.` : `«${name}» ist eine Kopie der Vorlage. Bau sie um.`, "good"); setOn(true, true); }); return; }
-    if (v && !on && NET && !(keep && B.isCustom(B.lvl()))) { B.newEmpty(); if (B.setStep) B.setStep(1); B.say("Du beginnst mit einer leeren Welt. Stufe 1: Male zuerst die Strassen und die Landschaft.", "good"); }
+    if (v && !on && NET && !(keep && B.isCustom(B.lvl()))) { kind = "hauptstrasse"; store.set("bau-kind", kind); B.newEmpty(); if (B.setStep) B.setStep(1); B.say("Du beginnst mit einer leeren Welt. Stufe 1: Male zuerst die Strassen und die Landschaft.", "good"); }
     if (!v && on && !NET) { on = false; document.body.classList.remove("bauen"); closePop(); goMenu(); return; }
     on = v; document.body.classList.toggle("bauen", on); bar.el.hidden = !on; B.setPressed(on); if (on) bar.draw(); else { closePop(); closeInsp(true); } overlay(); }
 
@@ -175,6 +175,6 @@ export function attachWeltBau(B, OPTS) {
     afterMap() { overlay(); if (on) bar.check(); },
     onSetText(i, t) { if (NET && i === B.lvl()) NET.changed(t); },
     toggle() { setOn(!on); }, edit() { setOn(true, true); }, isOn: () => on,
-    start() { if (NET) NET.start(() => setOn(true, true)); }
+    start() { if (NET) { if (NET.role === "host") { kind = "hauptstrasse"; store.set("bau-kind", kind); } NET.start(() => setOn(true, true)); } }
   };
 }

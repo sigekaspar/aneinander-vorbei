@@ -275,5 +275,5 @@ fahrzeug: Velo | Tim | Zuhause → Fluss | rechts | 330 | 7:58 | Will das Schiff
 fahrzeug: Töff | Luca | Garage → Kiosk | links | 1180 | 7:47 | Bringt die Zeitung.`];
 const CUSTOM_TEMPLATE=`name: Mein Level
 start: 7:30
-strasse: Dorfstrasse 900`;
+strasse: Hauptstrasse 900`;
 export {LEVELS,CUSTOM_TEMPLATE};

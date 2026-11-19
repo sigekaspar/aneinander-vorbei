@@ -290,13 +290,19 @@ def t_editor_welt(dev, pg, base, touch):
     svg_client(pg, 2.5 * T, 3.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 3.5 * T) for k in range(1, 5)]
     drag(pg, cdp, pts, touch); row = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
     check(dev, A, "Strasse über Kacheln malen", len(row) >= 4, row)
+    check(dev, A, "neue Welt: breiteste Strasse vorgewählt", row and all("Hauptstrasse" in l for l in row), row[:2])
+    svg_client(pg, 2.5 * T, 2.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 2.5 * T) for k in range(1, 5)]
+    drag(pg, cdp, pts, touch); r2 = [l for l in lines(pg, "kachel: ") if l.split()[2] == "2"]; r3 = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
+    check(dev, A, "zwei gerade Strassen nebeneinander (keine Kreuzungen)", len(r2) >= 4 and all(l.split()[4] == "EW" for l in r2 + r3), r2 + r3)
     tap_el(pg, '#mapbau [data-b="wasser"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Wasser malen", any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
     stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 1.5 * T, 3.85 * T, touch)
     check(dev, A, "Ort: Auswahl erscheint", pg.is_visible(".baupop"))
     if pg.is_visible(".baupop"): pg.click(".baupop [data-o]"); pg.wait_for_timeout(300)
     check(dev, A, "Ort setzen", any(l.startswith("ort:") and " 1 3 " in l for l in lines(pg, "ort:")), lines(pg, "ort:"))
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
-    svg_tap(pg, 3.6 * T, 1.4 * T, touch); check(dev, A, "Zeichnung setzen", len(lines(pg, "bild:")) == 1)
+    svg_tap(pg, 3.6 * T, 1.4 * T, touch); pg.wait_for_timeout(200)
+    if os.environ.get("DBG"): pg.screenshot(path="/tmp/repro/dbg_bild.png")
+    check(dev, A, "Zeichnung setzen", len(lines(pg, "bild:")) == 1, lines(pg, "bild:"))
     svg_client(pg, 3.8 * T, 1.2 * T); pg.wait_for_timeout(80); X, Y = svg_pos(pg, 3.6 * T, 1.4 * T); X2, Y2 = svg_pos(pg, 4.0 * T, 1.0 * T)
     drag(pg, cdp, [(X, Y), (X2, Y2)], touch); check(dev, A, "Zeichnung ziehen", lines(pg, "bild:") and lines(pg, "bild:")[0].split()[2] != "3.6", lines(pg, "bild:"))
     tap_el(pg, '#mapbau [data-b="erase"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Radieren", not any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
@@ -306,6 +312,16 @@ def t_editor_welt(dev, pg, base, touch):
     if pg.is_visible("#inspop .ipx"): tap_el(pg, "#inspop .ipx", touch); pg.wait_for_timeout(150)
     check(dev, A, "bearbeitete Kachel leuchtet", pg.eval_on_selector_all("#map .selglow", "e=>e.length") == 1)
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="stadt"]', touch); svg_tap(pg, 5.5 * T, .5 * T, touch); check(dev, A, "Stadtkachel malen", any("Stadt" in l for l in lines(pg, "kachel: 5 0")))
+    tp = []
+    for n in (1, 2, 3):
+        stufe(pg, n, touch); tp.append(pg.is_visible("#mapbau .mbtap"))
+    check(dev, A, "«👆 Antippen» in jeder Stufe als eigener Knopf", all(tp), tp)
+    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="gleis"]', touch); X, Y = svg_pos(pg, 5.5 * T, 1.5 * T); X2, Y2 = svg_pos(pg, 5.5 * T, 2.5 * T); drag(pg, cdp, [(X, Y), (X2, Y2)], touch); pg.wait_for_timeout(200)
+    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "zug"); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
+    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
+    check(dev, A, "+ Zug ohne durchgehendes Gleis: sagt, wo Gleis fehlt", "Kachel F1" in pt and "Stadt" in pt and not lines(pg, "zug:"), pt[:160])
+    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
+    pg.select_option("#mbKind", "auto")
     stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 3.5 * T, 3.85 * T, touch)
     if pg.is_visible(".baupop"): pg.click(".baupop [data-o]:nth-child(3)"); pg.wait_for_timeout(300)
     pg.evaluate("(()=>{const b=document.querySelector('#bVehPal button');if(b)b.click();})()"); pg.wait_for_timeout(500)
@@ -434,6 +450,15 @@ def t_bau_group(b, base, mode):
     p.wait_for_timeout(2000)
     check(dev, A, "eingescannte Zeichnung erscheint bei allen", h.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1 and ms[1][0].eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
     h.select_option("#bausplit", "1"); h.wait_for_timeout(1000); check(dev, A, "«alle zusammen»", all("zusammen" in q.text_content("#bauwho") for q, _ in ms))
+    if mode == "welt":  # Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an, auch wenn zwei am gleichen Ort starten (Fehler 19.11.2026)
+        p = ms[0][0]; stufe(p, 2, True)
+        for xx in (.5, 1.5):
+            p.tap('#mapbau [data-b="ort"]'); svg_tap(p, xx * 150, .85 * 150, True)
+            if p.is_visible(".baupop"): p.tap(".baupop [data-o]"); p.wait_for_timeout(400)
+        p.tap('#mapbau [data-b="fahrzeug"]')
+        for _ in range(2): svg_tap(p, .5 * 150, .5 * 150, True); p.wait_for_timeout(900); p.keyboard.press("Escape")
+        h.wait_for_timeout(1500)
+        check(dev, A, "Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an", len(lines(h, "ort:")) >= 2 and len(lines(h, "fahrzeug:")) >= 2, [lines(h, "ort:"), lines(h, "fahrzeug:"), lines(p, "fahrzeug:")])
     h.screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-leitung.png")); ms[1][0].screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-handy.png"))
     h.click("#bauSave"); h.wait_for_timeout(600); check(dev, A, "auf dem Server sichern", "Gesichert" in h.text_content("#msg"), h.text_content("#msg")[:60])
     check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in ms), (He + [x for _, e in ms for x in e])[:3])
@@ -544,6 +569,7 @@ def main():
                 if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
                 for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ())]:
+                    if os.environ.get("NURTEST") and os.environ["NURTEST"] not in fn.__name__: continue
                     c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])

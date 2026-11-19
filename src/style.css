@@ -123,7 +123,7 @@ body.net-host.running #levels{display:none}
 #edbox[data-step="1"] [data-st~="1"],#edbox[data-step="2"] [data-st~="1"],#edbox[data-step="2"] [data-st~="2"],#edbox[data-step="3"] [data-st~="3"],#edbox[data-step="4"] [data-st~="4"]{display:block}
 #edbox .insp[data-st]{display:none}
 #edbox[data-step="2"] .insp,#edbox[data-step="3"] .insp,#edbox[data-step="4"] .insp{display:block}
-.mbsteps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.mbsteps button{padding:3px 10px;font-size:14px}.mbsteps button[aria-pressed="true"]{background:#ffd23a}
+.mbtop{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:4px}.mbtop .mbsteps{margin-bottom:0}.mbtap{padding:3px 12px;font-size:14px;border-style:dashed}.mbtap[aria-pressed="true"]{background:#ffd23a;border-style:solid}.mbsteps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.mbsteps button{padding:3px 10px;font-size:14px}.mbsteps button[aria-pressed="true"]{background:#ffd23a}
 #edbox #newLvl,#edbox #randWorld{display:none}
 /* «Meine»: eigene Levels und angefangene Spiele */
 .meine{margin:.3rem 0;padding:.4rem .6rem;display:flex;flex-direction:column;gap:.2rem}

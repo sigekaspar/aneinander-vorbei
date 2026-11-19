@@ -305,6 +305,19 @@ function crossClosed(tr,c,s){return s>=c.s-4&&s<=c.s+5+tr.L/30+.3;}
 function closedCrossings(W,ts){const out=new Set();(W.trains||[]).forEach((tr,j)=>tr.cross.forEach(c=>{if(crossClosed(tr,c,ts[j]))out.add(c.tile.x+","+c.tile.y);}));return out;}
 const center=t=>[t.x*TILE+TILE/2,t.y*TILE+TILE/2];
 const edgeMid=(t,d)=>{const c=center(t);return[c[0]+DIR[d][0]*TILE/2,c[1]+DIR[d][1]*TILE/2];};
+/* Punkt auf einer Kachel bei Anteil u von Einfahrt e nach Ausfahrt x */
+function segPoint(t,e,x,u){
+  if(OPP[e]===x){const a=edgeMid(t,e),b=edgeMid(t,x);return{x:a[0]+(b[0]-a[0])*u,y:a[1]+(b[1]-a[1])*u,tx:DIR[x][0],ty:DIR[x][1]};}
+  const cx=t.x*TILE+(e==="E"||x==="E"?TILE:0),cy=t.y*TILE+(e==="S"||x==="S"?TILE:0),a=edgeMid(t,e),b=edgeMid(t,x);
+  const a0=Math.atan2(a[1]-cy,a[0]-cx),a1=Math.atan2(b[1]-cy,b[0]-cx);let da=a1-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
+  const ang=a0+da*u,sg=Math.sign(da);return{x:cx+Math.cos(ang)*TILE/2,y:cy+Math.sin(ang)*TILE/2,tx:-Math.sin(ang)*sg,ty:Math.cos(ang)*sg};}
+/* Strassenstück hinter dem Start (in Fahrtrichtung geordnet, endet mit der Startkachel). Folgt der Strasse: geradeaus wenn möglich, sonst der Kurve. */
+function backSegs(W,t0,d0){const out=[];let t=t0,x=d0,len=0;
+  for(let g=0;g<6&&t&&len<15;g++){const ar=t.arms||[];if(!ar.includes(x))break;
+    const e=ar.includes(OPP[x])?OPP[x]:ar.filter(a=>a!==x)[0];if(!e)break;
+    const n=OPP[e]===x?5:4;out.unshift({tile:t,entry:e,exit:x,n});len+=n;
+    const nt=roadTile(W,t.x+DIR[e][0],t.y+DIR[e][1]);if(!nt||!(nt.arms||[]).includes(OPP[e]))break;t=nt;x=OPP[e];}
+  return out;}
 function geometry(W,segs,stops,rail){
   const wAt=(t,e,x,u)=>rail?{hl:20,hr:20}:widthAt(t,e,x,u),lim=t=>rail?60:limit(t);
   const S=[];let s=0,m=0;
@@ -312,8 +325,15 @@ function geometry(W,segs,stops,rail){
   const first=segs[0],d0=first.exit,c0=edgeMid(first.tile,d0),[dx,dy]=DIR[d0];
   const w0=wAt(first.tile,null,d0,1);
   const NB=Math.round(15/STEP);
-  for(let k=-NB;k<0;k++){s=k*STEP;const back=-s*30;push(c0[0]-dx*back,c0[1]-dy*back,dx,dy,w0.hl,w0.hr,first.tile,lim(first.tile));}
-  S.forEach(p=>p.m=p.s*30);m=S[S.length-1].m;
+  /* Hinter dem Start: der Strasse rückwärts folgen (auch durch Kurven). Wo die Strasse aufhört, geht es gerade weiter, aber mit Tempo 0: dort darf niemand rückwärts hin. */
+  const back=rail?[]:backSegs(W,first.tile,d0);let tot=0;back.forEach(b=>tot+=b.n);
+  const BP=[];{let s1=-tot;back.forEach(b=>{const K=Math.round(b.n/STEP);for(let k=1;k<=K;k++){const u=k/K,q=segPoint(b.tile,b.entry,b.exit,u),w=wAt(b.tile,b.entry,b.exit,u);BP.push({s:s1+u*b.n,x:q.x,y:q.y,tx:q.tx,ty:q.ty,hl:w.hl,hr:w.hr,t:b.tile,v:lim(b.tile)});}s1+=b.n;});}
+  const bp=BP.length?BP[0]:null,bx=bp?bp.x:c0[0],by=bp?bp.y:c0[1],btx=bp?bp.tx:dx,bty=bp?bp.ty:dy,bs=bp?bp.s:0;
+  for(let k=-NB;k<0;k++){const sk=k*STEP;s=sk;
+    if(sk>bs-1e-6&&BP.length){const q=BP[Math.max(0,Math.min(BP.length-1,Math.round((sk-BP[0].s)/STEP)))];push(q.x,q.y,q.tx,q.ty,q.hl,q.hr,q.t,q.v);}
+    else{const d=(bs-sk)*30;push(bx-btx*d,by-bty*d,btx,bty,w0.hl,w0.hr,first.tile,rail||!back.length&&k>=-Math.round(5/STEP)?lim(first.tile):0);}}
+  {const L0=S[S.length-1];let acc=-STEP*30;L0.m=acc;for(let i=S.length-2;i>=0;i--){acc-=Math.hypot(S[i+1].x-S[i].x,S[i+1].y-S[i].y);S[i].m=acc;}}
+  m=S[S.length-1].m;
   const marks=[];let goalS=0,edgeS=null;
   segs.slice(1).forEach((seg,i)=>{
     const t=seg.tile,e=seg.entry,x=seg.exit||OPP[e],straight=OPP[e]===x,n=straight?5:4,startS=Math.round(s);

@@ -172,7 +172,10 @@ export function start(root, OPTS) {
       occ[bt].push([gx - 6, gx + 16]); });
     L.vehicles.forEach(v => { const c = pcol(v.pi), bt = v.dir > 0;
       if (v.from && !seen[v.from]) { seen[v.from] = 1; house(bt, v.x - v.dir * v.L / 2 - 50, kindOf(v.from), v.from, c); }
-      if (v.to && !seen[v.to]) { seen[v.to] = 1; house(bt, v.dir > 0 ? v.goal + 12 : v.goal - 112, kindOf(v.to), v.to, c); } });
+      if (v.to && !seen[v.to]) { seen[v.to] = 1; house(bt, v.dir > 0 ? v.goal + 12 : v.goal - 112, kindOf(v.to), v.to, c); }
+      (v.via || []).forEach(w => { /* über: Haltestrich auf der Strasse und das Haus daneben */
+        const y0 = E.topE(L, w.x), y1 = E.botE(L, w.x); line(map, w.x, y0 + 2, w.x, y1 - 2, { stroke: c, sw: 2.2, dash: "2 3" });
+        if (!seen[w.name]) { seen[w.name] = 1; house(bt, w.x - 50, kindOf(w.name), w.name, c); } }); });
     /* Kulisse: Häuser ohne Namen und Bäume am Strassenrand */
     let k = 0; [false, true].forEach(bt => { for (let x = 10; x < L.length - 60; x += 24) { if (!free(bt, x - 4, x + 104)) continue;
       if (!DK && ((x * 13 + (bt ? 7 : 0)) % 9) < 4) { house(bt, x, "haus", "", ""); x += 90; continue; }
@@ -461,13 +464,16 @@ GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if
     addCustom: t => { customs.push(t); saveCustoms(); nav(); return NB + customs.length - 1; },
     copy: () => { customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`)); saveCustoms(); nav(); load(NB + customs.length - 1); },
     load: (i, keep) => { load(i, keep); if (keep && L) { M = E.toModel(L); lastText = getText(i); $("lvtext").value = lastText; baukasten.buildBuilder(); } },
-    model: t => { const P = E.parseLevel(t); return P.errors.length ? null : E.toModel(P); },
+    /* auch mit Fehlern (z. B. zwei Fahrzeuge am gleichen Start): sonst kommen Änderungen beim gemeinsamen Bauen nie an */
+    model: t => { try { return E.toModel(E.parseLevel(t)); } catch (e) { return null; } },
     restoreModel: j => { M = JSON.parse(j); baukasten.buildBuilder(); },
     quickMap: () => { if (qmT) return; qmT = requestAnimationFrame(() => { qmT = 0; const P = E.parseLevel(E.toText(M)); if (P.errors.length) return; L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0); arrivedAt = L.vehicles.map(() => null); buildMap(); draw(performance.now()); }); },
     openPanel: () => { $("bau").open = true; $("bau").scrollIntoView({ behavior: "smooth" }); },
+    addVia: o => baukasten.addVia(o),
     vehPanel: i => { $("bau").open = true; const v = $("vm" + i); if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60); },
     newEmpty: () => $("newLvl").click(),
     templates: () => Array.from({ length: NB + customs.length }, (_, i) => [i, (getText(i).match(/^name:\s*(.*)$/m) || [, "Level " + (i + 1)])[1], isCustom(i) ? "Meine" : "Levels"]),
+    emptyText: () => CUSTOM_TEMPLATE,
     newNamed: (name, tpl) => { let t = tpl == null ? CUSTOM_TEMPLATE : getText(tpl); t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t; baukasten.newLevel(t); },
     say: (t, k, b) => say(t, k, b) }, OPTS);
   BAU.start();

@@ -34,6 +34,10 @@ function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;co
   pendingRun=run;
   if(now||rebuild)run();else tmr=setTimeout(run,350);}
 const lenOf=()=>X.M.sections.reduce((a,s)=>a+s.len,0);
+/* über einen Ort: neuer Halt zwischen Start und Ziel, mit einem Ort, den das Fahrzeug noch nicht hat */
+function addVia(v){v.via=v.via||[];const goal=v.dir>0?lenOf()-50:50,last=v.via.length?v.via[v.via.length-1].x:v.x,x=Math.round((last+goal)/2/10)*10;
+  const used=[v.from,v.to,...v.via.map(w=>w.name)],name=PLACES.find(p=>!used.includes(p))||"Halt";v.via.push({name,x});}
+X.addVia=addVia;
 function buildBuilder(){
   $("bauBody").hidden=!X.isCustom(X.lvl);$("bauLocked").hidden=X.isCustom(X.lvl);updUndo();
   if(!X.isCustom(X.lvl))return;
@@ -116,7 +120,9 @@ function buildBuilder(){
       <div class="frow"><label for="vP${i}">Person</label><input id="vP${i}" value="${esc(v.person)}"></div>
       ${/bus|tram/.test(v.key)?`<div class="frow"><label for="vL${i}">Linie</label><input id="vL${i}" value="${esc(v.line)}" size="4"></div>`:""}
       <div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${placeOpts(v.from)}</select></div>
+      ${(v.via||[]).map((w,k)=>`<div class="frow"><label for="vV${i}_${k}">über</label><select id="vV${i}_${k}">${placeOpts(w.name)}</select><span class="rng"><input type="range" id="vVs${i}_${k}" min="0" max="${total}" step="10" value="${w.x}" aria-label="Stelle"><b id="vVl${i}_${k}">${w.x/10} cm</b></span><button type="button" class="small" id="vVx${i}_${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
       <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${placeOpts(v.to)}</select></div>
+      ${/bus|tram/.test(v.key)&&v.line?"":`<div class="frow"><span class="lab"></span><button type="button" class="small" id="vVp${i}">+ über einen Ort (unterwegs anhalten)</button></div>`}
       <div class="frow"><span class="lab">fährt</span><span class="seg"><button type="button" id="vR${i}" aria-pressed="${v.dir>0}">nach rechts →</button><button type="button" id="vLi${i}" aria-pressed="${v.dir<0}">← nach links</button></span></div>
       <div class="frow"><label for="vS${i}">Start bei</label><span class="rng"><input type="range" id="vS${i}" min="${v.dir>0?t.L:0}" max="${v.dir>0?total:total-t.L}" step="10" value="${v.x}"><b id="vSl${i}">${v.x/10} cm</b></span></div>
       <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline,true)}</select></div>
@@ -126,6 +132,10 @@ function buildBuilder(){
     bind("vX"+i,"click",()=>{X.M.vehicles.splice(i,1);commit(true);});
     bind("vP"+i,"input",e=>{v.person=e.target.value||"Person";commit();});bind("vL"+i,"input",e=>{v.line=e.target.value.trim();commit();});
     bind("vF"+i,"change",e=>{v.from=e.target.value;commit(false,true);});bind("vZ"+i,"change",e=>{v.to=e.target.value;commit(false,true);});
+    (v.via||[]).forEach((w,k)=>{bind(`vV${i}_${k}`,"change",e=>{w.name=e.target.value||"Halt";commit(false,true);});
+      bind(`vVs${i}_${k}`,"input",e=>{w.x=+e.target.value;$(`vVl${i}_${k}`).textContent=w.x/10+" cm";commit();});
+      bind(`vVx${i}_${k}`,"click",()=>{v.via.splice(k,1);commit(true);});});
+    bind("vVp"+i,"click",()=>{addVia(v);commit(true);});
     bind("vR"+i,"click",()=>{v.dir=1;v.x=Math.max(t.L+10,Math.min(v.x,lenOf()));commit(true);});
     bind("vLi"+i,"click",()=>{v.dir=-1;v.x=Math.min(lenOf()-t.L-10,v.x);commit(true);});
     bind("vS"+i,"input",e=>{v.x=+e.target.value;$("vSl"+i).textContent=v.x/10+" cm";commit();});
@@ -162,6 +172,7 @@ $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.datas
   b.dataset.sure="";b.textContent="Level löschen";X.customs.splice(X.lvl-X.NB,1);X.saveCustoms();X.nav();X.load(Math.min(X.lvl,X.NB+X.customs.length-1));};
 X.SAM=sammlung({kind:"strasse",template:CUSTOM_TEMPLATE,customs:()=>X.customs,add:t=>{X.customs.push(t);X.saveCustoms();X.nav();return X.customs.length-1;},load:k=>X.load(X.NB+k),changed:()=>{if(X.MEINE)X.MEINE.render();}});
 return {
+  addVia,
   get commit(){return commit;},
   get buildBuilder(){return buildBuilder;},
   get newLevel(){return newLevel;}};
