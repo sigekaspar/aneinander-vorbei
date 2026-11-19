@@ -12,7 +12,7 @@ const DATA = process.env.AV_DATA || (sea ? path.dirname(process.execPath) : DIR)
 const SAVES = path.join(DATA, "spielstaende");
 const OPEN = process.env.AV_OPEN ? process.env.AV_OPEN === "1" : !!sea;
 let PORT = +process.env.PORT || 8080;
-const groups = { strasse: new Map(), welt: new Map(), bauen: new Map(), bauens: new Map() };
+const groups = { strasse: new Map(), hinueber: new Map(), welt: new Map(), auftrag: new Map(), bauen: new Map(), bauens: new Map() };
 
 /* Spielleitung sperren: Nur das Gerät, auf dem der Server läuft, ist automatisch Spielleitung.
    Ein anderes Gerät braucht den 4-stelligen Leitungs-Code (steht im Fenster des Servers und bei der Spielleitung). */
@@ -57,8 +57,9 @@ function addresses() { const out = [];
   let extra = process.env.AV_IP || ""; if (process.env.AV_IPFILE) try { extra += " " + fs.readFileSync(process.env.AV_IPFILE, "utf8"); } catch (e) { /* noch keine Datei */ }
   for (const a of extra.split(/[\s,]+/)) if (/^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith("127.") && !out.includes(a)) out.push(a);
   return out; }
-function groupOf(req, u) { const g = u.searchParams.get("g"); if (g === "strasse" || g === "welt" || g === "bauen" || g === "bauens") return g;
-  const ref = req.headers.referer ? new URL(req.headers.referer).pathname : ""; return /bauen-strasse/.test(ref) ? "bauens" : /bauen/.test(ref) ? "bauen" : /strasse/.test(ref) ? "strasse" : "welt"; }
+const GRUPPEN = ["strasse", "hinueber", "welt", "auftrag", "bauen", "bauens"];
+function groupOf(req, u) { const g = u.searchParams.get("g"); if (GRUPPEN.includes(g)) return g;
+  const ref = req.headers.referer ? new URL(req.headers.referer).pathname : ""; return /bauen-strasse/.test(ref) ? "bauens" : /bauen/.test(ref) ? "bauen" : /hinueber/.test(ref) ? "hinueber" : /auftrag/.test(ref) ? "auftrag" : /strasse/.test(ref) ? "strasse" : "welt"; }
 /* Stabil bleiben: Schreiben auf eine abgerissene Verbindung darf den Server nie beenden. */
 function put(c, d) { try { if (!c.res.writableEnded && !c.res.destroyed) c.res.write(d); } catch (e) { /* Gerät weg */ } }
 /* Der letzte Spielstand jeder Gruppe wird aufbewahrt: Wer (wieder) verbindet, bekommt ihn sofort, auch wenn die Spielleitung gerade im Hintergrund ist. */

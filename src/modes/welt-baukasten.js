@@ -29,7 +29,8 @@ function fromParsed(P){
     dyn:(P.dynRaw||[]).map(d=>JSON.parse(JSON.stringify(d))),
     blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null})),wall:P.wall?{...P.wall}:null,
     trains:(P.trainsRaw||[]).map(r=>({name:r.name,dep:r.dep,takt:r.takt||0,a:r.a.slice(0,2),b:r.b.slice(0,2)})),verkehr:(P.trafficRaw||[]).map(r=>r.raw),
-    vehicles:P.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from||"",to:v.to||"",via:v.via&&v.via.length>2?v.via.slice(1,-1):[],deadline:v.deadline,intent:v.intent}))};}
+    vehicles:P.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from||"",to:v.to||"",via:v.via&&v.via.length>2?v.via.slice(1,-1):[],deadline:v.deadline,intent:v.intent})),
+    jobs:(P.jobs||[]).map(j=>j.slice()),feierabend:P.feierabend||null};}
 function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   if(M.story)o.push(`geschichte: ${M.story}`);if(M.outro)o.push(`ende: ${M.outro}`);if(M.hint)o.push(`hinweis: ${M.hint}`);
   o.push(`karte: ${M.cols} ${M.rows}`);
@@ -49,7 +50,32 @@ function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   (M.trains||[]).forEach(z=>o.push(`zug: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt?` | alle ${z.takt}`:""}`));
   (M.verkehr||[]).forEach(t=>o.push(`verkehr: ${t}`));
   M.vehicles.forEach(v=>{const nm=VT[v.key].n;o.push(`fahrzeug: ${nm}${v.line?" "+v.line:""} | ${v.person} | ${[v.from,...(v.via||[]),v.to].join(" → ")} | ${v.deadline!=null?fmtTime(v.deadline):""} | ${v.intent||""}`);});
+  if(M.feierabend)o.push(`feierabend: ${M.feierabend}`);
+  (M.jobs||[]).forEach(j=>o.push(`auftrag: ${j[0]} | ${j[1]} | ${j[2]} → ${j[3]} | ${j[4]} | ${(j[5]||"").replace(/\n/g," ")}`));
   return o.join("\n");}
+/* Spielmodus Aufträge: zu jeder Auftragsart gehört genau ein Fahrzeug (Töff, Taxi, Lastwagen). Es startet mit dem ersten Auftrag seiner Art. */
+const AUFV={pizza:["pizza","Pizza-Töff"],taxi:["auto","Taxi"],paket:["lastwagen","Paketdienst"]};
+function syncAufVehicles(){if(!X.AUF)return;const typs=Object.keys(AUFV).filter(t=>(M.jobs||[]).some(j=>j[0]===t));
+  M.vehicles=typs.map(t=>{const j=M.jobs.filter(q=>q[0]===t).sort((a,b)=>E.parseTime(a[1])-E.parseTime(b[1]))[0],old=M.vehicles.find(v=>v.key===AUFV[t][0]);
+    return{key:AUFV[t][0],line:"",person:old?old.person:AUFV[t][1],from:j[2],to:j[3],via:[],deadline:null,intent:j[5]||""};});}
+function drawJobs(){const box=X.$("bJobsBox");if(!box)return;box.hidden=!X.AUF;if(!X.AUF)return;const L=X.$("bJobs");L.innerHTML="";
+  const names=allNames(),T0=M.start,opt=(v,list)=>list.map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join(""),
+    tOpt=v=>{let s="";for(let m=T0;m<=T0+240;m+=1)s+=`<option value="${fmtTime(m)}"${fmtTime(m)===v?" selected":""}>${fmtTime(m)}</option>`;return s;};
+  if(names.length<2){L.innerHTML=`<p class="meta">Zuerst mindestens zwei Orte setzen (Stufe 2, Pinsel «🏠 Ort»). Aufträge führen von Ort zu Ort.</p>`;return;}
+  (M.jobs||[]).forEach((j,k)=>{const r=h("div",{class:"vcard"});
+    r.innerHTML=`<div class="frow"><select id="jT${k}" aria-label="Art">${[["pizza","🍕 Pizza (Töff)"],["taxi","🚕 Fahrgast (Taxi)"],["paket","📦 Paket (Lastwagen)"]].map(([v,n])=>`<option value="${v}"${v===j[0]?" selected":""}>${n}</option>`).join("")}</select>
+      <label class="meta">ab <select id="jA${k}">${tOpt(j[1])}</select></label><label class="meta">bis <select id="jB${k}">${tOpt(j[4])}</select></label><button type="button" class="small" id="jX${k}" aria-label="Auftrag entfernen">✕</button></div>
+      <div class="frow"><select id="jF${k}" aria-label="abholen">${opt(j[2],names)}</select> → <select id="jN${k}" aria-label="bringen">${opt(j[3],names)}</select></div>
+      <div class="frow wide"><input id="jS${k}" value="${esc(j[5]||"")}" placeholder="Was ist es? z. B. Zwei Pizzas für den Bademeister." aria-label="Text"></div>`;
+    L.appendChild(r);
+    const upd=()=>{const a=X.$("jA"+k).value,b=X.$("jB"+k).value;j[0]=X.$("jT"+k).value;j[1]=a;j[4]=E.parseTime(b)<=E.parseTime(a)?fmtTime(E.parseTime(a)+10):b;j[2]=X.$("jF"+k).value;j[3]=X.$("jN"+k).value;
+      if(j[2]===j[3]){X.say("Abholen und Bringen sind am gleichen Ort. Wähle zwei verschiedene Orte.","bad");return;}syncAufVehicles();commit(true,true);};
+    ["jT","jA","jB","jF","jN"].forEach(id=>X.$(id+k).onchange=upd);X.$("jS"+k).oninput=e=>{j[5]=e.target.value;syncAufVehicles();commit();};
+    X.$("jX"+k).onclick=()=>{M.jobs.splice(k,1);syncAufVehicles();commit(true,true);};});
+  X.$("bFeier").innerHTML=tOpt(M.feierabend||fmtTime(T0+90));}
+function addJob(){if(!X.AUF)return;const names=allNames();if(names.length<2){X.say("Zuerst mindestens zwei Orte setzen.","bad");return;}M.jobs=M.jobs||[];
+  const n=M.jobs.length,typ=["pizza","taxi","paket"][n%3],a=M.start+(n<3?0:5*n),from=names[n%names.length],to=names[(n+1)%names.length];
+  M.jobs.push([typ,fmtTime(a),from,to,fmtTime(a+20),""]);syncAufVehicles();commit(true,true);X.say("Auftrag dazu. Art, Orte und Zeiten stellst du in der Liste ein.","good");}
 function flush(){if(pendingRun){clearTimeout(tmr);pendingRun();}}
 function commit(rebuild,now){clearTimeout(tmr);const run=()=>{pendingRun=null;const t=toTextW(M);if(!X.isCustom(X.lvl)){X.customs.push(t);X.saveCustoms();X.lvl=X.NB+X.customs.length-1;X.buildNav();}if(t!==lastText){undoS.push(lastText);redoS=[];lastText=t;}
     X.setText(X.lvl,t);X.$("lvtext").value=t;const nb=document.querySelector(`#levels button[data-i="${X.lvl}"]`);if(nb)nb.innerHTML=`<span class="n">✎</span>${esc(M.name)}`;
@@ -165,7 +191,7 @@ function drawInspector(){const box=X.$("bInsp");
   bind("iAddPlace","click",()=>{const tt=M.tiles[x+","+y];if(tt&&tt.type==="strasse"&&tt.arms.length===1){X.say("Auf dem Wendeplatz darf kein Ort stehen.","bad");return;}if(tt&&tt.bay===X.$("iSide").value){X.say("Dort ist die Ausweichstelle. Wähle die andere Seite.","bad");return;}let n=X.$("iPlace").value;let k2=2;while(allNames().includes(n))n=X.$("iPlace").value+" "+(k2++);M.places.push({name:n,x,y,side:X.$("iSide").value});commit(true);});
   bind("iAddHalt","click",()=>{let n=X.$("iHaltName").value.trim()||"Halt";let k2=2;const base=n;while(allNames().includes(n))n=base+" "+(k2++);const line=X.$("iHaltLine").value.trim()||"13";
     M.halts.push({name:n,line,x,y});if(!M.lines[line])M.lines[line]=[];M.lines[line].push(n);commit(true);});}
-function drawLists(){
+function drawLists(){drawJobs();
   // Orte und Haltestellen
   const pl=X.$("bPlaces");pl.innerHTML="";
   M.places.forEach((p,i)=>{const r=h("div",{class:"row"});r.innerHTML=`<span class="tag">Ort</span><input id="pN${i}" value="${esc(p.name)}" size="12" aria-label="Name"><span class="meta">${E.kachelName(p.x,p.y)} · ${SIDE_DE[p.side]}</span><button type="button" id="pX${i}" aria-label="entfernen">✕</button>`;pl.appendChild(r);
@@ -249,6 +275,8 @@ function buildBuilder(){const own=X.isCustom(X.lvl);X.$("edbox").hidden=!own;X.$
   if(sel&&(sel[0]>=M.cols||sel[1]>=M.rows))sel=null;
   drawSteps();drawBrushes();drawGrid();drawInspector();drawLists();updUndo();}
 X.$("bName").addEventListener("input",e=>{M.name=e.target.value||"Welt";commit();});
+if(X.$("addJob"))X.$("addJob").onclick=()=>addJob();
+if(X.$("bFeier"))X.$("bFeier").onchange=e=>{M.feierabend=e.target.value;commit(false,true);};
 X.$("bStart").addEventListener("change",e=>{M.start=+e.target.value;commit(false,true);});
 X.$("bStory").addEventListener("input",e=>{M.story=e.target.value.replace(/\n/g," ");commit();});
 X.$("bOutro").addEventListener("input",e=>{M.outro=e.target.value.replace(/\n/g," ");commit();});

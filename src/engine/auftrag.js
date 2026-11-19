@@ -276,8 +276,10 @@ export const typOf=v=>v.key==="pizza"?"pizza":v.key==="lastwagen"?"paket":"taxi"
 /* Auswahl: welche Fahrzeugarten (pizza/taxi/paket) und welche Aufträge (ids) gespielt werden. Nicht gewählte Aufträge sind «aus». */
 export function filterText(txt,sel){if(!sel||!sel.typen)return txt;const keep=k=>sel.typen.includes(k==="pizzakurier"?"pizza":k==="lastwagen"?"paket":"taxi");
   return txt.split("\n").filter(l=>{if(!l.startsWith("fahrzeug:"))return true;const k=l.slice(9).trim().split(/[\s|]/)[0].toLowerCase();return keep(k);}).join("\n");}
+export const jobsOf=W=>W&&W.jobs&&W.jobs.length?W.jobs:JOBS;
+export const endOf=W=>(W&&W.feierabend)||END;
 export function newJobs(W,until,sel){
-  const J=JOBS.map((j,k)=>({id:k,typ:j[0],at:parseTime(j[1]),from:j[2],to:j[3],until:until&&until[k]!=null?until[k]:parseTime(j[4]),text:j[5],state:"neu",veh:null,picked:false,doneAt:null,star:false}));
+  const J=jobsOf(W).map((j,k)=>({id:k,typ:j[0],at:parseTime(j[1]),from:j[2],to:j[3],until:until&&until[k]!=null?until[k]:parseTime(j[4]),text:j[5],state:"neu",veh:null,picked:false,doneAt:null,star:false}));
   if(sel)J.forEach(j=>{if((sel.typen&&!sel.typen.includes(j.typ))||(sel.jobs&&!sel.jobs.includes(j.id)))j.state="aus";});
   // die ersten drei sind schon unterwegs
   W.vehicles.forEach((v,i)=>{const j=J.find(q=>q.state==="neu"&&q.typ===typOf(v)&&q.at<=W.start);if(j){j.state="unterwegs";j.veh=i;j.picked=true;v.job=j.id;}});
@@ -339,5 +341,5 @@ export function afterRound(W,before,S,N,J,clock){
   return{S,msgs};}
 
 export function score(J){const done=J.filter(j=>j.state==="fertig"),stars=done.filter(j=>j.star).length;return{done:done.length,stars,all:J.filter(j=>j.state!=="aus").length};}
-export function over(J,clock){const act=J.filter(j=>j.state!=="aus");return clock>=parseTime(END)||(act.length>0&&act.every(j=>j.state==="fertig"));}
+export function over(J,clock,W){const act=J.filter(j=>j.state!=="aus");return clock>=parseTime(endOf(W))||(act.length>0&&act.every(j=>j.state==="fertig"));}
 export {fmtTime};

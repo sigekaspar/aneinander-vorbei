@@ -53,6 +53,11 @@ function parseWorld(txt){
     else if(key==="geschichte")W.story=val;
     else if(key==="ende")W.outro=val;
     else if(key==="hinweis")W.hint=val;
+    /* Auftrag (Spielmodus Aufträge): auftrag: pizza | 7:40 | Pizzeria → Sternwarte | 8:20 | Text */
+    else if(key==="auftrag"){const q=val.split("|").map(s=>s.trim()),ft=(q[2]||"").split("→").map(s=>s.trim()),typ=({pizza:"pizza",taxi:"taxi",fahrgast:"taxi",paket:"paket"})[(q[0]||"").toLowerCase()];
+      if(!typ||parseTime(q[1])==null||ft.length!==2||!ft[0]||!ft[1]||parseTime(q[3])==null)err(i,"auftrag: pizza | 7:40 | Pizzeria → Kino | 8:20 | Text");
+      else (W.jobs=W.jobs||[]).push([typ,q[1],ft[0],ft[1],q[3],q.slice(4).join(" | ")]);}
+    else if(key==="feierabend"){if(parseTime(val)==null)err(i,"Zeit wie 9:00 schreiben");else W.feierabend=val;}
     else if(key==="bild"){W.pics=W.pics||[];const x=+p[1],y=+p[2];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else W.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
     else if(key==="bilddaten"){W.bilder=W.bilder||{};if(/^data:image\//.test(p[1]||""))W.bilder[p[0]]=p[1];}
     else if(key==="start"){const t=parseTime(val);if(t==null)err(i,"Zeit wie 7:30 schreiben");else W.start=t;}
@@ -318,6 +323,10 @@ function backSegs(W,t0,d0){const out=[];let t=t0,x=d0,len=0;
     const n=OPP[e]===x?5:4;out.unshift({tile:t,entry:e,exit:x,n});len+=n;
     const nt=roadTile(W,t.x+DIR[e][0],t.y+DIR[e][1]);if(!nt||!(nt.arms||[]).includes(OPP[e]))break;t=nt;x=OPP[e];}
   return out;}
+/* Weg als kleine Daten (fürs Netz) und zurück */
+function routeJSON(r){return r&&r.segs?{segs:r.segs.map(s=>({x:s.tile.x,y:s.tile.y,entry:s.entry||null,exit:s.exit||null,mark:s.mark?s.mark.name:null,goal:!!s.goal,off:!!s.off})),turned:!!r.turned,entry0:r.entry0||null,exit0:r.exit0||null}:null;}
+function routeRestore(W,j){if(!j)return null;const segs=j.segs.map(s=>{const o={tile:W.tiles[s.x+","+s.y],entry:s.entry,exit:s.exit};if(s.mark&&W.places[s.mark])o.mark=W.places[s.mark];if(s.goal)o.goal=true;if(s.off)o.off=true;return o;});
+  if(segs.some(s=>!s.tile))return null;const r=geometry(W,segs,[]);r.turned=j.turned;r.entry0=j.entry0;r.exit0=j.exit0;return r;}
 function geometry(W,segs,stops,rail){
   const wAt=(t,e,x,u)=>rail?{hl:20,hr:20}:widthAt(t,e,x,u),lim=t=>rail?60:limit(t);
   const S=[];let s=0,m=0;
@@ -658,4 +667,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {routeJSON,routeRestore,ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

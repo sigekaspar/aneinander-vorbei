@@ -13,14 +13,14 @@ const VIEWS = [["draufsicht", "nur Draufsicht"], ["cockpit", "nur Cockpit"], ["b
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
 
 export function createNet(G) {
-  const N = { mode: "solo", id: store.get("net-id", ""), name: store.get("net-name", ""), assign: [], dienst: "", ready: {}, started: false, clients: [], lastMsg: { t: "", kind: "" },
+  const N = { mode: "solo", id: store.get("net-id", ""), name: store.get("net-name", ""), assign: [], dienst: "", zentrale: "", ready: {}, started: false, clients: [], lastMsg: { t: "", kind: "" },
     auto: true, view: store.get("view", "draufsicht"), addr: [], port: 0, host: "", es: null, pending: null, sig: "", timer: null };
   if (!N.id) { N.id = Math.random().toString(36).slice(2, 10); store.set("net-id", N.id); }
 
-  const send = (msg) => { if (N.mode === "solo") return; msg.from = N.id; fetch("/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) }).catch(() => {}); };
+  const send = (msg) => { if (N.mode === "solo") return; msg.from = N.id; fetch("/send?g=" + G.kind, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) }).catch(() => {}); };
   const players = () => N.clients.filter(c => c.role !== "host");
   const nameOf = (id) => { if (!id) return "Spielleitung"; const c = N.clients.find(c => c.id === id); return c ? c.name : "Gerät (getrennt)"; };
-  const roleIds = () => [...new Set(N.assign.concat(G.hasDienst && G.hasDienst() ? [N.dienst] : []).filter(Boolean))];
+  const roleIds = () => [...new Set(N.assign.concat(G.hasDienst && G.hasDienst() ? [N.dienst] : [], G.hasZentrale && G.hasZentrale() ? [N.zentrale] : []).filter(Boolean))];
   const allReady = () => { const ids = roleIds(); return ids.length > 0 && ids.every(id => N.ready[id]); };
   const joinUrl = () => { const pp = N.port === 80 ? "" : ":" + N.port, a = N.addr[0] || location.hostname; return `http://${a}${pp}/${G.kind}`; };
 
@@ -56,7 +56,7 @@ export function createNet(G) {
     $("netstart").onclick = () => { N.started = !N.started; N.ready = {}; body(!N.started); G.say(N.started ? "Das Spiel beginnt! Besprecht eure Pläne und stellt euer Tempo ein." : "Pause. Ihr könnt neu zuteilen oder die Sicht ändern."); G.update(); };
     $("netrandom").onclick = () => { const pl = players(); if (!pl.length) { G.say("Noch keine Geräte verbunden.", "bad"); return; } const ids = shuffle(G.vehicles().map((v, i) => i)), ps = shuffle(pl);
       ids.forEach((i, k) => { N.assign[i] = ps[k % ps.length].id; }); N.ready = {}; renderPanel(); G.say("Das Los hat die Fahrzeuge verteilt.", "good"); G.update(); };
-    $("netclear").onclick = () => { N.assign = G.vehicles().map(() => ""); N.dienst = ""; N.ready = {}; renderPanel(); G.update(); };
+    $("netclear").onclick = () => { N.assign = G.vehicles().map(() => ""); N.dienst = ""; N.zentrale = ""; N.ready = {}; renderPanel(); G.update(); };
     $("netsave").onclick = save; $("netload").onclick = listSaves;
     if (G.setTraffic) { const b = h("button", { type: "button", class: "small", id: "nettrafficbtn" }); $("nettraffic").appendChild(b); const u = () => { b.textContent = "Verkehr: " + (G.trafficOn() ? "an" : "aus"); b.classList.toggle("on", G.trafficOn()); }; u(); b.onclick = () => { G.setTraffic(!G.trafficOn()); u(); };
       const tb = $("trafficBtn"); if (tb) tb.hidden = true; }
@@ -89,6 +89,10 @@ export function createNet(G) {
     if (G.hasDienst && G.hasDienst()) { const r = h("div", { class: "frow" });
       r.innerHTML = `<label for="nadienst">👮 Verkehrsdienst <span class="meta">(hält den grauen Verkehr an)</span></label><select id="nadienst"><option value="">Spielleitung</option>${pl.map(c => `<option value="${c.id}"${N.dienst === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
       box.appendChild(r); r.querySelector("select").onchange = e => { N.dienst = e.target.value; N.ready = {}; G.update(); }; }
+    /* Aufträge: eine Person ist die Zentrale und verteilt die Aufträge an die Fahrzeuge */
+    if (G.hasZentrale && G.hasZentrale()) { const r = h("div", { class: "frow" });
+      r.innerHTML = `<label for="nazentrale">📋 Zentrale <span class="meta">(verteilt die Aufträge)</span></label><select id="nazentrale"><option value="">Spielleitung</option>${pl.map(c => `<option value="${c.id}"${N.zentrale === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
+      box.appendChild(r); r.querySelector("select").onchange = e => { N.zentrale = e.target.value; N.ready = {}; G.update(); }; }
     renderReady();
   }
   function renderReady() { const box = $("netready"); if (!box) return; const ids = roleIds();
@@ -99,7 +103,7 @@ export function createNet(G) {
       c.classList.toggle("mine", mine); c.classList.toggle("other", N.mode === "player" && !mine); });
     const g = $("go"), gm = $("goMap");
     if (G.onDienst) G.onDienst();
-    if (N.mode === "player") { const isD = N.dienst === N.id && !!(G.hasDienst && G.hasDienst()), mine = N.assign.some(a => a === N.id) || isD;
+    if (N.mode === "player") { const isD = (N.dienst === N.id && !!(G.hasDienst && G.hasDienst())) || (N.zentrale === N.id && !!(G.hasZentrale && G.hasZentrale())), mine = N.assign.some(a => a === N.id) || isD;
       [g, gm].forEach(b => { if (!b) return; b.disabled = !mine || !N.started || G.busy(); b.textContent = N.ready[N.id] ? "Bereit ✓" : "Bereit?"; b.classList.toggle("ready", !!N.ready[N.id]); });
       const st = $("netstatus"); if (st) st.textContent = !N.started ? (mine ? "Du hast ein Fahrzeug. Gleich gibt die Spielleitung den Start frei." : "Die Spielleitung bereitet das Spiel vor.")
         : isD && !N.assign.some(a => a === N.id) ? (N.ready[N.id] ? "Du bist bereit. Die Runde startet, sobald alle bereit sind." : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?».")
@@ -114,6 +118,7 @@ export function createNet(G) {
     if (msg.type === "clients") { N.clients = msg.list; renderPanel(); decorate(); return; }
     if (msg.type === "chat") { if (G.chat) G.chat(msg.i, msg.text); return; }
     if (msg.type === "route") { if (G.route) G.route(msg.i, msg.d); return; }
+    if (msg.type === "take") { if (N.mode === "host" && msg.from === N.zentrale && N.started && G.take) G.take(msg.i, msg.jid); return; }
     if (msg.type === "lotse") { if (N.mode === "host" && msg.from === N.dienst && G.setLotse) { G.setLotse(msg.l || null); } return; }
     if (N.mode === "host") {
       if (msg.type === "plan") { if (N.assign[msg.i] !== msg.from || G.busy()) return; G.setPlanRemote(msg.i, msg.v, msg.ln); }
@@ -127,7 +132,7 @@ export function createNet(G) {
   }
   function applyState(m) {
     if (m.view && (m.view !== N.view || !N.viewSet)) { N.viewSet = true; N.view = m.view; G.onView(N.view, "player"); }
-    N.started = !!m.started; N.assign = m.assign || []; N.dienst = m.dienst || ""; N.ready = m.ready || {};
+    N.started = !!m.started; N.assign = m.assign || []; N.dienst = m.dienst || ""; N.zentrale = m.zentrale || ""; N.ready = m.ready || {};
     G.apply(m.game, { keepMine: (i) => N.assign[i] === N.id });
     if (m.msg && m.msg.t) G.say(m.msg.t, m.msg.kind);
   }
@@ -167,7 +172,7 @@ export function createNet(G) {
   }
   function loadData(d) {
     if (!d || d.app !== "aneinander-vorbei" || !d.game) { G.say("Das ist kein Spielstand von «Aneinander vorbei».", "bad"); return; }
-    if (d.kind !== G.kind) { G.say(`Dieser Spielstand gehört zu «${d.kind === "welt" ? "Die Kachelwelt" : "Eine Strasse"}».`, "bad"); return; }
+    if (d.kind !== G.kind) { G.say(`Dieser Spielstand gehört zu «${({ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge" })[d.kind] || d.kind}».`, "bad"); return; }
     G.apply(d.game, {}); N.sig = G.sig();
     N.assign = G.vehicles().map(() => ""); N.ready = {}; N.started = false; renderPanel();
     G.say(`Spielstand geladen: ${d.game.name || ""}, ${fmtClock(d.game)}.${N.mode === "host" ? " Teilt die Fahrzeuge neu zu und gebt dann den Start frei." : ""}`, "good"); G.update();
@@ -179,13 +184,15 @@ export function createNet(G) {
     get mode() { return N.mode; }, get id() { return N.id; }, get assign() { return N.assign; }, get ready() { return N.ready; }, get view() { return N.view; }, get clients() { return N.clients; },
     lastMsg: N.lastMsg,
     canDienst() { if (N.mode !== "player") return true; return N.started && N.dienst === N.id; },
+    canZentrale() { if (N.mode !== "player") return true; return N.started && N.zentrale === N.id; },
+    take(i, jid) { if (N.mode === "player") { send({ type: "take", i, jid }); return true; } return false; },
     lotse(l) { if (N.mode === "player" && N.es) send({ type: "lotse", l }); },
     canCtl(i) { if (N.mode === "solo") return true; if (N.mode === "host") return true; return N.started && N.assign[i] === N.id; },
     setMsg(t, kind) { NET.lastMsg = { t, kind: kind || "" }; },
     update() {
       if (N.mode === "host") { const vs = G.vehicles(), sig = G.sig();
-        if (sig !== N.sig) { N.sig = sig; N.assign = vs.map(() => ""); N.dienst = ""; N.ready = {}; N.started = false; renderPanel(); }
-        clearTimeout(N.timer); N.timer = setTimeout(() => send({ type: "state", game: G.snapshot(), view: N.view, assign: N.assign, dienst: N.dienst, ready: N.ready, started: N.started, msg: NET.lastMsg }), 40); }
+        if (sig !== N.sig) { N.sig = sig; N.assign = vs.map(() => ""); N.dienst = ""; N.zentrale = ""; N.ready = {}; N.started = false; renderPanel(); }
+        clearTimeout(N.timer); N.timer = setTimeout(() => send({ type: "state", game: G.snapshot(), view: N.view, assign: N.assign, dienst: N.dienst, zentrale: N.zentrale, ready: N.ready, started: N.started, msg: NET.lastMsg }), 40); }
       if (N.mode !== "solo") decorate();
     },
     plan(i) { if (N.mode === "player") send({ type: "plan", i, v: G.planOf(i).v, ln: G.planOf(i).ln }); },
@@ -196,7 +203,7 @@ export function createNet(G) {
     route(i, d) { if (N.mode !== "solo" && N.es) send({ type: "route", i, d }); },
     async boot() {
       let ping = null;
-      if (!/\/allein\/?$/.test(location.pathname) && !/\/(auftrag|bauen|bauen-strasse)(\/|$)/.test(location.pathname) && (location.protocol === "http:" || location.protocol === "https:")) { try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) ping = await r.json(); } catch (e) {} }
+      if (!/\/allein\/?$/.test(location.pathname) && !/\/(bauen|bauen-strasse)(\/|$)/.test(location.pathname) && (location.protocol === "http:" || location.protocol === "https:")) { try { const r = await fetch("/ping", { cache: "no-store" }); if (r.ok) ping = await r.json(); } catch (e) {} }
       G.loadDefault();
       if (!ping || !ping.ok) { N.mode = "solo"; mountSolo(); return; }
       N.addr = ping.addresses || []; N.port = ping.port; N.host = ping.host || "";

@@ -46,7 +46,7 @@ function buildBuilder(){
     <div class="frow"><label for="bStart">Startzeit</label><select id="bStart">${timeOpts(X.M.start)}</select></div>
     <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3">${esc(X.M.story||"")}</textarea></div>
     <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2">${esc(X.M.outro||"")}</textarea></div>
-    <div class="frow wide"><span class="lab">Spielart</span><span class="seg"><button type="button" id="bArtO" aria-pressed="${X.M.art!=="hinueber"}">Orte und Zeiten</button><button type="button" id="bArtH" aria-pressed="${X.M.art==="hinueber"}">Hinüber: zwei Gruppen, alle auf die andere Seite</button></span></div>`;
+    ${X.HIN?"":`<div class="frow wide"><span class="lab">Spielart</span><span class="seg"><button type="button" id="bArtO" aria-pressed="${X.M.art!=="hinueber"}">Orte und Zeiten</button><button type="button" id="bArtH" aria-pressed="${X.M.art==="hinueber"}">Hinüber: zwei Gruppen, alle auf die andere Seite</button></span></div>`}`;
   bind("bArtO","click",()=>{X.M.art=null;commit(true);});bind("bArtH","click",()=>{X.M.art="hinueber";X.M.vehicles.forEach(v=>{v.from="";v.to="";v.deadline=null;});commit(true);});
   bind("bName","input",e=>{X.M.name=e.target.value;commit();});bind("bStart","change",e=>{X.M.start=+e.target.value;commit(false,true);});
   bind("bStory","input",e=>{X.M.story=e.target.value.replace(/\n/g," ");commit();});bind("bOutro","input",e=>{X.M.outro=e.target.value.replace(/\n/g," ");commit();});
@@ -165,7 +165,7 @@ function restore(t){X.setText(X.lvl,t);X.lastText=t;X.load(X.lvl);updUndo();}
 $("undoB").onclick=()=>{flush();if(!X.undoS.length)return;X.redoS.push(X.getText(X.lvl));restore(X.undoS.pop());X.say("Rückgängig gemacht.");};
 $("redoB").onclick=()=>{flush();if(!X.redoS.length)return;X.undoS.push(X.getText(X.lvl));restore(X.redoS.pop());X.say("Wiederhergestellt.");};
 function newLevel(t){X.customs.push(t);X.saveCustoms();X.nav();X.load(X.NB+X.customs.length-1);$("bau").open=true;}
-$("newLvl").onclick=()=>newLevel(CUSTOM_TEMPLATE.replace("Mein Level","Mein Level "+(X.customs.length+1)));
+$("newLvl").onclick=()=>newLevel((X.TPL||CUSTOM_TEMPLATE).replace("Mein Level","Mein Level "+(X.customs.length+1)));
 const copyCur=()=>newLevel(X.getText(X.lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (Kopie)`));
 $("copyLvl").onclick=copyCur;$("copyLvl2").onclick=copyCur;
 $("delLvl").onclick=e=>{const b=e.currentTarget;if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Wirklich löschen?";setTimeout(()=>{b.dataset.sure="";b.textContent="Level löschen";},3500);return;}

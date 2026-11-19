@@ -216,7 +216,7 @@ def t_mode(dev, pg, base, mode, touch):
         with pg.expect_download() as dl: tap_el(pg, '#meine [data-m="file"]', touch)
     else:
         with pg.expect_download() as dl: pg.evaluate("document.getElementById('solosave').click()")
-    path = dl.value.path(); data = json.load(open(path)); check(dev, A, "Speichern als Datei", data.get("kind") in ("strasse", "welt"), data.get("kind"))
+    path = dl.value.path(); data = json.load(open(path)); check(dev, A, "Speichern als Datei", data.get("kind") in ("strasse", "welt", "auftrag", "hinueber"), data.get("kind"))
     tap_el(pg, "#restart", touch); pg.wait_for_timeout(200)
     pg.set_input_files("#extra input[type=file]", path); pg.wait_for_timeout(600); check(dev, A, "Laden aus Datei", "geladen" in pg.text_content("#msg").lower(), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
@@ -480,6 +480,38 @@ def t_bau_group(b, base, mode):
     for q, _ in ms: q.context.close()
     h.close()
 
+def t_modi(b, base):
+    """Hinüber und Aufträge als eigene Spielmodi: Startseite, Einzelspiel, Editor, Mehrspiel mit Zentrale."""
+    dev = "Mehrspiel"; A = "Spielmodi Hinüber und Aufträge"
+    c = fake_cloud(b.new_context(viewport={"width": 1280, "height": 900})); pg = c.new_page(); E = errs_of(pg)
+    pg.goto(base + "/hinueber/allein"); pg.wait_for_timeout(1500)
+    names = pg.eval_on_selector("#lvsel", "e=>[...e.options].map(o=>o.textContent)")
+    check(dev, A, "Hinüber: nur Hinüber-Levels", bool(names) and pg.is_visible("#queue"), names[:3])
+    pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1200)
+    n2 = pg.eval_on_selector("#lvsel", "e=>[...e.options].map(o=>o.textContent)")
+    check(dev, A, "Eine Strasse: keine Hinüber-Levels mehr", not set(names) & set(n2), [x for x in names if x in n2][:3])
+    pg.goto(base + "/hinueber-bauen/allein"); pg.wait_for_timeout(1500); newdlg(pg, "Mein Hinüber")
+    check(dev, A, "Hinüber bauen: neues Level ist ein Hinüber-Level", "art: hinueber" in pg.eval_on_selector("#lvtext", "e=>e.value"))
+    pg.goto(base + "/auftrag-bauen/allein"); pg.wait_for_timeout(1500)
+    check(dev, A, "Aufträge bauen: kein Einrichten-Fenster über dem Namen", pg.is_visible("#newdlg") and not pg.is_visible("#audlg"))
+    newdlg(pg, "Meine Aufträge")
+    check(dev, A, "Aufträge bauen: Liste «Aufträge» im Baukasten", pg.query_selector("#bJobsBox") is not None and pg.query_selector("#addJob") is not None)
+    c.close()
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/auftrag/leitung"); h.wait_for_timeout(2000)
+    m = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)).new_page(); Me = errs_of(m)
+    m.goto(f"{base}/auftrag"); m.wait_for_timeout(800); m.fill("#joinname", "Leo"); m.press("#joinname", "Enter"); m.wait_for_timeout(1500)
+    check(dev, A, "Aufträge Mehrspiel: Rolle «Zentrale» wählbar", h.query_selector("#nazentrale") is not None)
+    pid = h.eval_on_selector("#nazentrale", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Leo'));return o?o.value:''}") if h.query_selector("#nazentrale") else ""
+    if pid: h.select_option("#nazentrale", pid); h.wait_for_timeout(300)
+    if h.query_selector("#netstart"): h.click("#netstart"); h.wait_for_timeout(1500)
+    au = m.text_content("#auftraege") if m.query_selector("#auftraege") else ""
+    check(dev, A, "Mitspieler sieht die Aufträge der Spielleitung", "Aufträge" in au and "Pizzeria" in au, au[:120])
+    check(dev, A, "Zentrale steht im Status", "Zentrale" in (m.text_content("#netstatus") or "") or m.is_visible("#auftraege"), (m.text_content("#netstatus") or "")[:100])
+    if h.is_enabled("#go"): h.click("#go"); h.wait_for_timeout(6500)
+    check(dev, A, "nach einer Runde gleiche Uhrzeit auf beiden Geräten", h.text_content("#clocktxt") == m.text_content("#clocktxt"), (h.text_content("#clocktxt"), m.text_content("#clocktxt")))
+    check(dev, A, "keine Fehler im Browser", not E and not He and not Me, (E + He + Me)[:3])
+    m.context.close(); h.close()
+
 def t_platz(b, base):
     """Platzplan: Bäume nie auf Strasse, Busspur, Veloweg, Gleis, Wasser; Häuser im 3D nie auf belegter Fläche (Stresswelt mit allem)."""
     A = "Platzplan"; dev = "Server"
@@ -612,6 +644,8 @@ def main():
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])
                     c.close()
             if not only or only == "netz":
+                try: t_modi(b, base)
+                except Exception as e: check("Server", "t_modi", "Ablauf", False, repr(e)[:300])
                 try: t_platz(b, base)
                 except Exception as e: check("Server", "t_platz", "Ablauf", False, repr(e)[:300])
                 try: t_lock()

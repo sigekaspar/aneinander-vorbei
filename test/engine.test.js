@@ -90,4 +90,12 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const W=Wd.parseWorld("name: V\nstart: 7:30\nkarte: 3 2\nkachel: 0 0 Dorfstrasse ES\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse WS\nkachel: 0 1 Dorfstrasse NE\nkachel: 1 1 Dorfstrasse EW\nkachel: 2 1 Dorfstrasse NW\nort: A 1 0 N\nort: B 2 1 E\nort: C 0 1 W\nort: D 2 0 E\nfahrzeug: Auto | X | A → D → B → C | 7:50 |");
   const ok=!L.errors.length&&L.vehicles[0].stops.filter(q=>q.via).length===2&&r!=null&&/Lädeli 300 → Beck 600/.test(S.toText(S.toModel(L)))&&!W.errors.length&&W.vehicles[0].via.length===4&&Wd.solveN(W,30,4e4)!=null;
   console.log("Mehrere Vias",ok?"ok":"FEHLER",L.errors,W.errors);if(!ok)bad++;}
+{ // Aufträge: Weg als Netzdaten hin und zurück (Mehrspiel), eigene Aufträge im Welt-Text
+  const W=Wd.parseWorld(A.AUFTRAG_TEXT);let ok=!W.errors.length;
+  W.vehicles.forEach(v=>{const j=JSON.parse(JSON.stringify(Wd.routeJSON(v.route))),r=Wd.routeRestore(W,j);
+    if(!r||r.S.length!==v.route.S.length||Math.abs(r.S[r.S.length-1].x-v.route.S[v.route.S.length-1].x)>.01||r.goalS!==v.route.goalS)ok=false;});
+  const T="name: E\nstart: 7:30\nkarte: 3 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse W\nort: A 0 0 N\nort: B 2 0 N\nfahrzeug: Pizzakurier | P | A → B | |\nfeierabend: 8:10\nauftrag: pizza | 7:30 | A → B | 7:45 | Zwei Pizzas\nauftrag: pizza | 7:50 | B → A | 8:05 | Eine Pizza";
+  const E2=Wd.parseWorld(T),J=A.newJobs(E2,null,null);
+  ok=ok&&!E2.errors.length&&A.jobsOf(E2).length===2&&J.length===2&&J[0].state==="unterwegs"&&J[1].from==="B"&&A.endOf(E2)==="8:10"&&Wd.parseWorld(T.replace("| 7:45 |","| x |")).errors.length===1;
+  console.log("Aufträge Netz und eigene Aufträge",ok?"ok":"FEHLER",E2.errors);if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");
