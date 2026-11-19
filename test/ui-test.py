@@ -461,6 +461,8 @@ def t_bau_group(b, base, mode):
         check(dev, A, "Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an", len(lines(h, "ort:")) >= 2 and len(lines(h, "fahrzeug:")) >= 2, [lines(h, "ort:"), lines(h, "fahrzeug:"), lines(p, "fahrzeug:")])
     h.screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-leitung.png")); ms[1][0].screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-handy.png"))
     h.click("#bauSave"); h.wait_for_timeout(600); check(dev, A, "auf dem Server sichern", "Gesichert" in h.text_content("#msg"), h.text_content("#msg")[:60])
+    h.wait_for_timeout(3000); cn = [r for r in CLOUD if r.get("name") == "Gemeinsame " + mode]
+    check(dev, A, "«Alle Karten»: nur eine Kopie (vom Server-Gerät), keine von den Handys", len(cn) == 1, [(r.get("name"), r.get("key", "")[:6]) for r in CLOUD][:8])
     check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in ms), (He + [x for _, e in ms for x in e])[:3])
     for q, _ in ms: q.context.close()
     h.close()

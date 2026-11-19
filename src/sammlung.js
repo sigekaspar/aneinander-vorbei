@@ -54,7 +54,7 @@ export function sammlung(api) {
     try {
       while (gone.length) { const id = gone[0]; await rest("DELETE", "?id=eq." + id); gone.shift(); save(); all = all.filter(a => a.id !== id); }
       for (const e of idx.slice()) {
-        if (!e.own || e.sent === e.text || skip(e.text)) continue;
+        if (!e.own || e.copy || e.sent === e.text || skip(e.text)) continue;
         const t = e.text, row = { art: api.kind, name: nameOf(t).slice(0, 80), inhalt: t, autor: autor.get() || null };
         let ok = null;
         if (e.sent != null) ok = await rest("PATCH", "?id=eq." + e.id, row, "return=minimal").then(() => 1).catch(er => { if (er.status === 403 || er.status === 404) return 0; throw er; });
@@ -84,11 +84,13 @@ export function sammlung(api) {
     catch (er) { state = "offline"; api.changed(); return false; }
   }
   function changed() { match(); clearTimeout(tmr); tmr = setTimeout(flush, 1200); }
+  /* Kopie beim gemeinsamen Bauen (Mitbau-Gerät): nicht hochladen, das macht das Server-Gerät. War sie schon oben, wieder entfernen. */
+  function markCopy(i) { match(); const e = idx[i]; if (!e || e.copy) return; e.copy = true; if (e.own && e.sent != null) { gone.push(e.id); e.sent = null; } save(); clearTimeout(tmr); tmr = setTimeout(flush, 1200); }
   match();
   setTimeout(refresh, 400);
   try { window.addEventListener("online", () => refresh()); } catch (e) { /* */ }
   return {
-    changed, refresh, play, flush,
+    changed, refresh, play, flush, markCopy,
     melden: (id, grund) => rpc("karte_melden", { karte: id, grund: grund || "" }),
     state: () => state, list: () => all,
     mine: () => idx.filter(e => e.own && !skip(e.text)).length,

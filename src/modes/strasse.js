@@ -461,7 +461,7 @@ GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if
   BAU = attachStrasseBau({
     E, M: () => M, L: () => L, svg: () => svg, vb: () => VB,
     commit: (r, n) => baukasten.commit(r, n), lvl: () => lvl, isCustom: i => isCustom(i), getText: i => getText(i), setText: (i, t) => setText(i, t),
-    addCustom: t => { customs.push(t); saveCustoms(); nav(); return NB + customs.length - 1; },
+    addCustom: t => { customs.push(t); saveCustoms(); nav(); return NB + customs.length - 1; }, markCopy: i => { if (SAM && isCustom(i)) SAM.markCopy(i - NB); },
     copy: () => { customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`)); saveCustoms(); nav(); load(NB + customs.length - 1); },
     load: (i, keep) => { load(i, keep); if (keep && L) { M = E.toModel(L); lastText = getText(i); $("lvtext").value = lastText; baukasten.buildBuilder(); } },
     /* auch mit Fehlern (z. B. zwei Fahrzeuge am gleichen Start): sonst kommen Änderungen beim gemeinsamen Bauen nie an */

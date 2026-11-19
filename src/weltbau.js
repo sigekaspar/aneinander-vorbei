@@ -15,7 +15,7 @@ export function attachWeltBau(B, OPTS) {
   let selTile = null, on = false, brush = store.get("bauw-brush", "road"), kind = store.get("bau-kind", "hauptstrasse"), curPic = null, painting = false, painted = false, lastTile = "", dragPic = null;
   const NET = group ? createBauNet({
     getText: () => B.getText(B.lvl()),
-    useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); }
+    useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("bauw-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("bauw-slot", String(slot)); if (B.markCopy) B.markCopy(slot); }
       if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
     diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
     addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i), emptyText: () => B.emptyText()

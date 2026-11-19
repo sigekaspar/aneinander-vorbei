@@ -17,7 +17,7 @@ export function attachStrasseBau(B, OPTS) {
   let on = false, brush = store.get("baus-brush", "select"), kinds = { strasse: store.get("baus-street", "hauptstrasse"), hindernis: store.get("baus-hin", "insel"), fahrzeug: store.get("baus-veh", "auto") }, curPic = null, drag = null;
   const NET = group ? createBauNet({
     getText: () => B.getText(B.lvl()),
-    useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("baus-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("baus-slot", String(slot)); }
+    useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("baus-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("baus-slot", String(slot)); if (B.markCopy) B.markCopy(slot); }
       if (B.getText(slot) !== t) { B.setText(slot, t); B.load(slot, B.lvl() === slot); } else if (B.lvl() !== slot) B.load(slot); return slot; },
     diff, apply: applyPatch, redraw: () => overlay(), say: B.say, ensureOwn: () => { if (!B.isCustom(B.lvl())) B.copy(); },
     addOwn: t => B.addCustom(t), load: i => B.load(i), templates: () => B.templates(), textOf: i => B.getText(i), emptyText: () => B.emptyText()

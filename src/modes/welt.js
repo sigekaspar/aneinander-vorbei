@@ -779,7 +779,7 @@ BAU=attachWeltBau({
   commit:(r,n)=>baukasten.commit(r,n),setBrush:(b,k)=>{baukasten.brush=b;baukasten.brushKind=k;baukasten.strokeStart();},paintCell:(x,y)=>baukasten.paintCell(x,y),
   fixAround:(x,y)=>{if(baukasten.M&&baukasten.inside(x,y)){baukasten.normTile(x,y);baukasten.fixRail(x,y);}},
   lvl:()=>lvl,isCustom:i=>isCustom(i),getText:i=>getText(i),setText:(i,t)=>setText(i,t),
-  addCustom:t=>{customs.push(t);saveCustoms();buildNav();return NB+customs.length-1;},
+  addCustom:t=>{customs.push(t);saveCustoms();buildNav();return NB+customs.length-1;},markCopy:i=>{if(SAM&&isCustom(i))SAM.markCopy(i-NB);},
   copy:()=>{customs.push(getText(lvl).replace(/^name: (.*)$/m,(m,n)=>`name: ${n} (eigene)`));saveCustoms();buildNav();loadLevel(NB+customs.length-1);},
   load:(i,keep)=>{loadLevel(i,keep);if(keep&&Wd){baukasten.M=baukasten.fromParsed(Wd);baukasten.lastText=getText(i);$("lvtext").value=baukasten.lastText;baukasten.buildBuilder();}},
   parse:t=>parseWorld(t),/* fürs gemeinsame Bauen: auch eine Welt mit Fehlern (z. B. zwei Fahrzeuge am gleichen Start) muss als Änderung ankommen, sonst geht sie verloren */
