@@ -229,14 +229,15 @@ export function net(s, key, x, y, col, o = {}) {
   mono(gg);
   return netSize(key, o);
 }
-export function bogenBastel() {
+/* nur: Liste der Namen (z. B. Ergänzung zum Affinity-Bogen mit Kleinbus, Paketdienst, Tram, Zug) */
+export function bogenBastel(nur) {
   setDoc("4 · Bastelbogen zum Falten · für beide Spiele");
   const list = [];
-  const one = (key, label, o = {}) => list.push({ key, o: { label, ...o } });
+  const one = (key, label, o = {}) => { if (!nur || nur.includes(label)) list.push({ key, o: { label, ...o } }); };
   one("auto", "Auto"); one("auto", "Auto"); one("auto", "Taxi"); one("neunplätzer", "Neunplätzer"); one("velo", "Velo"); one("töff", "Töff"); one("pizza", "Pizzakurier");
   one("polizei", "Polizei"); one("ambulanz", "Ambulanz"); one("feuerwehr", "Feuerwehr"); one("kleinbus", "Kleinbus", { top: { line: "4" } });
   one("bus", "Bus (2 Achsen)", { top: { line: "13" } }); one("bus", "Bus (3 Achsen)", { axles: 3, top: { line: "8", axles: 3 } }); one("lastwagen", "Lastwagen"); one("lastwagen", "Paketdienst");
-  const seg = (key, n, nm) => segParts(key, n, nm).forEach(o => list.push({ key, o }));
+  const seg = (key, n, nm) => { if (!nur || nur.includes(nm)) segParts(key, n, nm).forEach(o => list.push({ key, o })); };
   seg("gelenkbus", 2, "Gelenkbus"); seg("tram", 5, "Tram"); seg("zug", 4, "Zug");
   // auf Seiten verteilen: unten-links-Packen, grosse Netze zuerst, jede Seite wird so voll wie möglich
   const PW = 190, PH = 272, PH1 = PH - 20, pages = [];
@@ -248,7 +249,7 @@ export function bogenBastel() {
   list.map(it => { const z = netSize(it.key, it.o); return { ...it, w: z.w + 3, h: z.h + 3 }; }).map((it, i) => ({ ...it, i })).sort((m, n) => (n.h > 100) - (m.h > 100) || m.i - n.i)
     .forEach(it => { for (let k = 0; ; k++) { if (!pages[k]) pages[k] = []; const p0 = place(pages[k], k === 0 ? PH1 : PH, it.w, it.h); if (p0) { pages[k].push({ ...it, ...p0 }); break; } } });
   pages.forEach((pl, k) => {
-    const c = page(k === 0 ? "Bastelbogen zum Falten" : "", "", { nofoot: true });
+    const c = page(k === 0 ? (nur ? "Bastelbogen: Ergänzung" : "Bastelbogen zum Falten") : "", "", { nofoot: true });
     if (k === 0) add(c, `<p style="margin:0">Ausschneiden, an den gestrichelten Linien nach unten falten, Laschen innen ankleben.</p>`);
     const ph = k === 0 ? PH1 : PH, s = svg(PW, ph, `0 0 ${PW} ${ph}`); pl.forEach(it => net(s, it.key, it.x, it.y + 1, WHITE, it.o));
     s.querySelectorAll("path").forEach(e => { if (/^M[-\d.e]+ [-\d.e]+ L[-\d.e]+ [-\d.e]+ L[-\d.e]+ [-\d.e]+ Z$/.test(e.getAttribute("d") || "") && e.getAttribute("stroke-width") === "0.7") e.remove(); }); // keine Rückspiegel

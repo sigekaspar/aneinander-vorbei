@@ -12,6 +12,8 @@ only = [a for a in sys.argv[1:] if not a.startswith("--")]
 VORLAGE = {"bastel": os.path.join(ROOT, "druck", "vorlagen", "4 Bastelbogen zum Falten (Affinity).pdf")}
 # Überlagerungen: (Vorlage, Seite) ← eigene Druckseite, z. B. neue Velos und Töffs auf Seite 6 des Bastelbogens
 UEBER = {"bastel": [(5, "bastelzweirad")]}
+# Zusatzseiten hinten anhängen: Fahrzeuge, die im Affinity-Bogen fehlen
+ANHANG = {"bastel": ["bastelextra"]}
 def kopieren(key, name, b):
     from pypdf import PdfReader, PdfWriter
     import tempfile
@@ -23,8 +25,13 @@ def kopieren(key, name, b):
         pg.add_style_tag(content="html,body,.page,.pc{background:transparent!important;box-shadow:none!important}")
         tmp = tempfile.mktemp(suffix=".pdf"); pg.pdf(path=tmp, prefer_css_page_size=True, print_background=True); pg.close()
         w.pages[idx].merge_page(PdfReader(tmp).pages[0])
+    for h in ANHANG.get(key, []):
+        pg = b.new_page(); pg.goto(SRC + "#" + h); pg.wait_for_function("window.__fertig === true", timeout=120000)
+        if pg.evaluate("window.__fehler || null"): print("FEHLER", h, pg.evaluate("window.__fehler")); continue
+        tmp = tempfile.mktemp(suffix=".pdf"); pg.pdf(path=tmp, prefer_css_page_size=True, print_background=True); pg.close()
+        for q in PdfReader(tmp).pages: w.add_page(q)
     w.add_metadata({"/Title": "Aneinander vorbei · " + name[:-4]}); w.write(os.path.join(OUT, name))
-    print(key, len(r.pages), "Seiten · Vorlage kopiert")
+    print(key, len(w.pages), "Seiten · Vorlage kopiert, ergänzt")
     if "--bilder" in sys.argv:
         import subprocess; vd = os.path.join(OUT, "vorschau"); os.makedirs(vd, exist_ok=True)
         subprocess.run(["pdftoppm", "-r", "96", "-png", os.path.join(OUT, name), os.path.join(vd, key)], check=True)
