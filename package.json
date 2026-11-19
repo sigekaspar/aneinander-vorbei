@@ -24,6 +24,9 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/patrick-hand": "^5.3.0",
+    "@tensorflow/tfjs-backend-cpu": "4.22.0",
+    "@tensorflow/tfjs-backend-webgl": "4.22.0",
+    "@tensorflow/tfjs-core": "4.22.0",
     "qrcode-generator": "^1.4.4",
     "roughjs": "^4.6.6",
     "three": "^0.160.0"

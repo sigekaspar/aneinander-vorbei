@@ -264,7 +264,11 @@ function wheelsFor(g,key,len,W,H){if(key==="tram"||key==="zug")return;const r=Ma
 function extras(g,key,len,W,H,first){if(!first)return;
   if(key==="auto"||key==="polizei"||key==="neunplätzer"){const mg=new THREE.BoxGeometry(2,2,2.4);[-1,1].forEach(sd=>{const m=new THREE.Mesh(mg,basic({color:"#fff"}));m.position.set(len*.2,H*.55,sd*(W/2+1.2));g.add(m);edgeLines(mg,m,0);});}
   const bg=new THREE.BoxGeometry(1.6,H*.12,W*.96),b=new THREE.Mesh(bg,basic({color:"#e9e9e6"}));b.position.set(len/2+.6,H*.18,0);g.add(b);edgeLines(bg,b,0);}
+/* Eingescanntes Bild als Kartonfigur: steht aufrecht und dreht sich zur Kamera */
+function cardSprite(url,H){const g=new THREE.Group(),img=new Image();img.onload=()=>{const t=new THREE.Texture(img);t.needsUpdate=true;if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,alphaTest:.3})),ar=img.width/Math.max(1,img.height);sp.scale.set(H*ar,H,1);sp.position.y=H/2;g.add(sp);window.__avCards=(window.__avCards||0)+1;};img.src=url;return g;}
 function makePart(info,len,first,last,col,vi=0){
+  if(info.look&&info.look.url){if(!first)return new THREE.Group();return cardSprite(info.look.url,Math.max(16,Math.min(60,info.L*.6)));}
   if(NEU3D[info.key]&&first&&last){const m=fahrzeug3d(info.key,{...info,L:len},col,vi);if(m){const g=new THREE.Group();g.add(m);if(m.userData.blau)g.userData.blau=m.userData.blau;return g;}}
   if(NEU3D_TEILE[info.key]){const m=fahrzeugTeil3d(info.key,info,col,len,first,last);if(m){const g=new THREE.Group();g.add(m);return g;}}
   const g=new THREE.Group(),key=info.key,H=hgt(key),W=info.W;
@@ -372,13 +376,14 @@ function buildPlaces(){const svg=A.svg(),extraT=[],rt=roadTester(svg),onRoad=A.b
         if(j===2){const sg=new THREE.ConeGeometry(r*.32,H*.32,9,1),sm=new THREE.Mesh(sg,flatMat("#ffffff"));sm.position.set(mm.position.x,H*.84,mm.position.z);sm.rotation.y=j*.7;world.add(sm);}});
       extraT.push({x:p.x*150+22,z:p.y*150+130,s:1.2,kind:1},{x:p.x*150+128,z:p.y*150+24,s:1.1,kind:1});return;}
     const m=matOf(p.g,svg),up=p.up,ux=Math.hypot(m[0],m[1])||1,uy=Math.hypot(m[2],m[3])||1,ax=[m[0]/ux,m[1]/ux],ay=[m[2]/uy,m[3]/uy],ang=Math.atan2(ax[1],ax[0]);
-    const E0=ap(m,50,up?0:60),aw=up?ay:[-ay[0],-ay[1]],at=(dd,along=0)=>[E0[0]+aw[0]*dd+ax[0]*along,E0[1]+aw[1]*dd+ax[1]*along];
-    const sz=SZ[k]||SZ.haus,[w,d,H,R]=sz;let off=d/2+4,c=at(off);
+    const E0=ap(m,(p.x||0)+50,(p.y||0)+(up?0:60)),/* Strasse: Haus bei x,y; Kachelwelt: Gruppe mit eigener Lage (x = y = 0) */aw=up?ay:[-ay[0],-ay[1]],at=(dd,along=0)=>[E0[0]+aw[0]*dd+ax[0]*along,E0[1]+aw[1]*dd+ax[1]*along];
+    const sz=k==="bild"?[60,30,60,0]:(SZ[k]||SZ.haus),[w,d,H,R]=sz;let off=d/2+4,c=at(off);
     /* nie auf der Strasse: so weit nach aussen schieben, bis kein Eckpunkt mehr auf einer Strasse liegt */
     /* mit 6 mm Abstand rundum (Platzplan: Strasse, Busspur, Ausweichstelle, Gleis, Wasser) */
     const W2=w+12,D2=d+12,hits=cc=>[[0,0],[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5],[0,-.5],[0,.5],[-.5,0],[.5,0],[-.25,-.5],[.25,-.5],[-.25,.5],[.25,.5]].some(([u,v])=>onRoad(cc[0]+ax[0]*u*W2+aw[0]*v*D2,cc[1]+ax[1]*u*W2+aw[1]*v*D2));
     for(let n=0;n<60&&hits(c);n++){off+=5;c=at(off);}
     const at2=(dd,al=0)=>at(dd+off-(d/2+4),al);let r=null;
+    if(k==="bild"){const sp=cardSprite(p.url,70);sp.position.set(c[0],0,c[1]);world.add(sp);return;}
     if(k==="kies"){[[-30,40,50],[25,30,40],[50,55,28]].forEach(([al,dd,rr])=>{const q=at2(dd,al);const cn=new THREE.Mesh(new THREE.ConeGeometry(rr,rr*.7,14),flatMat("#9a8f80"));cn.position.set(q[0],rr*.35,q[1]);world.add(cn);});return;}
     if(k==="bau"){const q=at2(40,-40),mast=new THREE.Mesh(new THREE.BoxGeometry(8,360,8),flatMat("#e8b020"));mast.position.set(q[0],180,q[1]);world.add(mast);
       const q2=at2(40,60),boom=new THREE.Mesh(new THREE.BoxGeometry(260,6,6),flatMat("#e8b020"));boom.position.set(q2[0],352,q2[1]);boom.rotation.y=-ang;world.add(boom);boxW(c[0],c[1],ang,110,80,20,"haus",0);return;}
@@ -475,8 +480,9 @@ function ensurePool(fr){
 
 /* Blockaden, Ziel, Plan-Schatten */
 let blockSig="",markSig="",ghostSig="";
-function updBlocks(){const bl=A.blocks()||[],sig=JSON.stringify(bl.map(b=>[b.poly,b.art]));if(sig===blockSig)return;blockSig=sig;disposeGroup(blockG);
+function updBlocks(){const bl=A.blocks()||[],sig=JSON.stringify(bl.map(b=>[b.poly,b.art,b.url?b.url.length:0]));if(sig===blockSig)return;blockSig=sig;disposeGroup(blockG);
   bl.forEach(b=>{if(b.art==="fuss"||b.art==="fels"||b.art==="brücke")return;const P=b.poly,cx=(P[0][0]+P[2][0])/2,cy=(P[0][1]+P[2][1])/2,ew=Math.abs(P[1][0]-P[0][0])>=Math.abs(P[3][1]-P[0][1]);
+    if(b.url){const sp=cardSprite(b.url,40);sp.position.set(cx,0,cy);blockG.add(sp);return;}
     for(let k=0;k<5;k++){const f=(k+.5)/5,x=ew?P[0][0]+(P[1][0]-P[0][0])*f:cx,y=ew?cy:P[0][1]+(P[3][1]-P[0][1])*f;
       const c=new THREE.Mesh(new THREE.ConeGeometry(3.4,10,10),flatMat("#ee8620"));c.position.set(x,5,y);blockG.add(c);const e=new THREE.LineSegments(new THREE.EdgesGeometry(c.geometry,30),lineMat);e.position.copy(c.position);blockG.add(e);}
     if(b.art==="brand"){const f=label("🔥 Brand",{size:10,ink:RED,line:RED});f.position.set(cx,26,cy);blockG.add(f);}

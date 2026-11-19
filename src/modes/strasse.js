@@ -21,6 +21,7 @@ import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import { makePlan, pruneTrees } from "./platzplan.js";
+import { lookImage, lookOf, ortLookOf } from "../draw/look.js";
 import { pvar, bauMini, PLACES, VEH_INFO, CK_PL, CK_TR, ckPlace, ckTree, ORDER, zoneOf, WARN, showErrors, timeOpts, placeOpts, bind } from "./strasse-hilfen.js";
 import { baukasten as baukastenFn } from "./strasse-baukasten.js";
 
@@ -170,7 +171,8 @@ export function start(root, OPTS) {
           const e = edgeY(bt, x - 4, x + 4), y0 = bt ? e + 3 : e - 3, y1 = bt ? e + 13 : e - 13; occ[bt].push([x - hw - 1, x + hw + 1]);
           line(map, x, y0, x, y1, { stroke: col, sw: 2.4 * DKS }); txt(map, x + fs * .35, bt ? y1 + 2 : y1 - 2, label, { size: fs, anchor: bt ? "end" : "start", rot: -90 }); return true; } return false; }
       for (let d = 0; d <= 600; d += 10) for (const sg of d ? [1, -1] : [1]) { const x = want + sg * d; if (!free(bt, x - 4, x + 104)) continue;
-        const e = edgeY(bt, x, x + 100), y = bt ? e + 10 : e - 70; occ[bt].push([x - 4, x + 104]); ckPlace(map, kind, x, y, bt);
+        const e = edgeY(bt, x, x + 100), y = bt ? e + 10 : e - 70; occ[bt].push([x - 4, x + 104]); const OL = label ? ortLookOf(L, label) : null;
+        if (OL) { const g2 = el("g", { class: "p3d" }, map); lookImage(g2, OL, x + 50, y + 30, 64, 0); CK_PL.push({ g: g2, kind: "bild", url: OL, x, y, up: bt }); } else ckPlace(map, kind, x, y, bt);
         if (label) { const ly = bt ? y + 74 : y - 4; txt(map, x + 50, ly, label, { size: 12 }); line(map, x + 50 - label.length * 2.8, ly + 3, x + 50 + label.length * 2.8, ly + 3, { stroke: col, sw: 2 }); }
         return true; } return false; };
     const seen = {};
@@ -200,7 +202,8 @@ export function start(root, OPTS) {
       [o.x0, o.x1 - 6].forEach(x => el("rect", { x, y: -hh, width: 6, height: 2 * hh, fill: INK, opacity: .75 }, gTop));
       txt(gTop, (o.x0 + o.x1) / 2, 4, "Tunnel", { size: 13, halo: 3 }); });
     gFog = el("g", {}, svg); gFx = el("g", {}, svg); gHit = el("g", {}, svg); gErr = el("g", { "pointer-events": "none" }, svg); drawErr();
-    vehG = L.vehicles.map((v, i) => vehicleTop(gVeh, v.key, v.L, v.W, pcol(v.pi), { line: v.line, person: pcol(v.pi) }));
+    vehG = L.vehicles.map((v, i) => { const LK = lookOf(L, v); if (!LK) return vehicleTop(gVeh, v.key, v.L, v.W, pcol(v.pi), { line: v.line, person: pcol(v.pi) });
+      const g = el("g", {}, gVeh); lookImage(g, LK.url, 0, 0, Math.max(v.L, v.W) * 1.15, -LK.deg); return g; });
     hits = L.vehicles.map((v, i) => { const r = el("rect", { class: "hit", fill: "transparent", "data-i": i }, gHit); r.addEventListener("pointerdown", e => startDrag(e, i)); return r; });
     try { drawPics(svg, L, gGhost); } catch (e) { console.warn(e); }
     CK_BUILD++; if (CK) CK.onBuild(); if (BAU) BAU.afterMap();
@@ -357,7 +360,8 @@ export function start(root, OPTS) {
         el("path", { d: `M${xm} ${wy + sg * 2} l9 ${sg * 15} h-18 Z`, fill: "#ffd23a", stroke: C.ink, "stroke-width": .9 }, gBlk); txt(gBlk, xm, wy + sg * 12 + 3.5, "!", { size: 10, fill: C.ink });
         txt(gBlk, xm, wy + sg * 26 + (sg > 0 ? 4 : 0), `ab ${E.fmtTime(b.from)} · noch ${b.from - c} Min.`, { size: 10, fill: "#b3560e", halo: 2.6 }); return; }
       el("rect", { x: b.x0, y: top, width: b.x1 - b.x0, height: bot - top, fill: on ? "#fff" : "none", stroke: C.tail, "stroke-width": on ? 1.6 : 1, "stroke-dasharray": on ? "4 3" : "2 3", opacity: on ? .95 : .6 }, gBlk);
-      if (on) for (let k = 0; k < 4; k++) { const cx = b.x0 + (b.x1 - b.x0) * (k + .5) / 4, cy = (top + bot) / 2; el("path", { d: `M${cx} ${cy - 5} L${cx + 3.5} ${cy + 4} L${cx - 3.5} ${cy + 4} Z`, fill: C.org, stroke: INK, "stroke-width": .5 }, gBlk); }
+      if (on && b.bild && L.bilder && L.bilder[b.bild]) lookImage(gBlk, L.bilder[b.bild], xm, (top + bot) / 2, Math.max(b.x1 - b.x0, bot - top) * 1.05, 0);
+      else if (on) for (let k = 0; k < 4; k++) { const cx = b.x0 + (b.x1 - b.x0) * (k + .5) / 4, cy = (top + bot) / 2; el("path", { d: `M${cx} ${cy - 5} L${cx + 3.5} ${cy + 4} L${cx - 3.5} ${cy + 4} Z`, fill: C.org, stroke: INK, "stroke-width": .5 }, gBlk); }
       txt(gBlk, xm, b.side > 0 ? bot + 10 : top - 4, E.ARTN[b.art] + (on ? (b.to == null ? ` · ${E.VT[b.need].n} kommen lassen` : ` bis ${fmt(b.to)}`) : ` ab ${fmt(b.from)}`), { size: 9, fill: C.tail, halo: 2.4 }); }); }
   function loop(now) { requestAnimationFrame(loop); if (!L) return;
     if (anim && now - anim.t0 >= anim.dur) { const a = anim; anim = null; draw(now); a.done && a.done(now); if (!anim) NET.afterAnim(); return; }
@@ -442,7 +446,7 @@ GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if
     platz: () => ({ pruned: LAST_PRUNED, trees: CK_TR.length, left: PLAN_R ? CK_TR.filter(t => t.s > .5 && PLAN_R.blocked(t.x, t.y, 9 * (t.s || 1))).length : -1 }), places: () => CK_PL, trees: () => CK_TR, blocked: (x, y) => !!(PLAN_R && PLAN_R.blocked(x, y, 0)), vehs: () => L.vehicles,
     pics: () => (L.pics || []).map(p => ({ url: (L.bilder || {})[p.id], x: p.x, y: p.y, s: (p.s || 1) * 90 })).filter(p => p.url),
     chat: (i, t) => sendChat(i, t),
-    info: i => { const v = L.vehicles[i]; return { key: v.key, L: v.L, W: v.W, person: v.person, label: v.label, from: v.from, to: v.to, intent: v.intent, color: pcol(v.pi), line: v.line ? String(v.line) : "", max: v.t.max }; },
+    info: i => { const v = L.vehicles[i]; return { look: lookOf(L, v), key: v.key, L: v.L, W: v.W, person: v.person, label: v.label, from: v.from, to: v.to, intent: v.intent, color: pcol(v.pi), line: v.line ? String(v.line) : "", max: v.t.max }; },
     mine: () => L.vehicles.map((v, i) => i).filter(i => NET.mode === "player" ? NET.assign[i] === NET.id : true),
     netMode: () => NET.mode, gone: i => !!S[i].gone, arrived: i => !!S[i].arrived, movable: i => !S[i].gone && NET.canCtl(i),
     plan: i => plan[i] || 0, allowed: i => E.allowed(L, L.vehicles[i], S[i], warned),
@@ -455,7 +459,7 @@ GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if
         out.vehs.push({ f: { x: xs[i], y }, ang, parts: [{ cx: xs[i] - v.dir * v.L / 2, cy: y, ang, len: v.L }], shake: fx.some(f => f.type === "shake" && f.ids && f.ids.includes(i)) }); });
       out.hup = fx.some(f => f.type === "hup"); return out; },
     blocks() { const c = L.start + round, m = E.clearedMask(S); return (L.blocks || []).filter(b => b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).concat(E.dynBlocks(L, c)).map(b => { const xm = (b.x0 + b.x1) / 2, top = b.side > 0 ? 0 : E.topE(L, xm), bot = b.side < 0 ? 0 : E.botE(L, xm);
-      return { poly: [[b.x0, top], [b.x1, top], [b.x1, bot], [b.x0, bot]], art: b.art }; }); },
+      return { poly: [[b.x0, top], [b.x1, top], [b.x1, bot], [b.x0, bot]], art: b.art, url: b.bild && L.bilder ? L.bilder[b.bild] || null : null }; }); },
     dyn() { const c = L.start + round; return E.dynState(L, c).map(o => { const t = E.topE(L, o.x), bt = E.botE(L, o.x);
       if (o.art === "schiff") { const out = [{ art: "schiff", x: o.x, y: t + (bt - t) * o.f, ang: 90 }]; if (o.open) out.push({ art: "brücke", x: (o.x0 + o.x1) / 2, y: 0, ang: 0, w: bt - t + 6, len: o.x1 - o.x0 }); return out; }
       return [{ art: o.art, x: o.x, y: t + (bt - t) * o.f, ang: 90 }]; }).flat(); },

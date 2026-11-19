@@ -132,7 +132,7 @@ export function bauBar(cfg) {
     bar.innerHTML = `${ST || TP ? `<div class="mbtop">${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}" aria-label="Stufe ${n}: ${l}"><b>${n}</b><span class="stl"> ${l}</span></button>`).join("")}</div>` : ""}${TP}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(([k, t]) => { const m = t.match(/^(\S+)\s(.+)$/), ic = m && /\p{Extended_Pictographic}|[✏⛰]/u.test(m[1]); return `<button type="button" data-b="${k}" aria-pressed="${b === k}"${ic ? ` class="bico" aria-label="${m[2]}"` : ""}>${ic ? `<span class="bi" aria-hidden="true">${m[1]}</span><span class="bl">${m[2]}</span>` : t}</button>`; }).join("")}</span>
       ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
       <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button>${cfg.check ? `<button type="button" class="small" id="mbCheck" aria-label="Prüfen">🔍<span class="mbl"> Prüfen</span></button>` : ""}<button type="button" class="small" id="mbDone">Fertig</button></div>
-      ${b === "bild" ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Zeichnung einscannen</button>
+      ${b === "bild" ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Einscannen</button>
         <span class="piclib">${Object.entries(lib).map(([id, u]) => `<button type="button" class="pic" data-pic="${id}" aria-pressed="${cur === id}"><img src="${u}" alt=""></button>`).join("")}</span></div>` : ""}
       <p class="meta mbhint">${cfg.hint(b) || ""}</p>${checkHtml()}`;
     bar.querySelectorAll("[data-b]").forEach(x => x.onclick = () => { cfg.setBrush(x.dataset.b); draw(); });
@@ -141,7 +141,7 @@ export function bauBar(cfg) {
     $("mbUndo").onclick = () => { const u = $("undoB"); if (u && !u.disabled) u.click(); };
     const ck = $("mbCheck"); if (ck) ck.onclick = () => cfg.check(ck, false);
     $("mbDone").onclick = () => { if (cfg.check) cfg.check($("mbDone"), true); cfg.done(); }; $("mbPanel").onclick = () => cfg.panel();
-    const sc = $("mbScan"); if (sc) sc.onclick = () => openScanner(r => cfg.scanned(r));
+    const sc = $("mbScan"); if (sc) sc.onclick = () => openScanner(r => cfg.scanned(r), cfg.scanOpts ? cfg.scanOpts() : {});
     bar.querySelectorAll("[data-pic]").forEach(x => x.onclick = () => { cfg.setCur(x.dataset.pic); draw(); });
   }
   function checkHtml() { const cl = cfg.checklist ? cfg.checklist() : null; return cl ? `<div class="mbcheck" aria-label="Was fehlt noch?"><b>Was fehlt noch?</b> ${cl.map(([l, ok]) => `<span class="${ok ? "ok" : ""}">${ok ? "☑" : "☐"} ${l}</span>`).join("")}</div>` : ""; }
@@ -154,6 +154,7 @@ export function svgEl(tag, attrs, parent) { const e = document.createElementNS(N
 /* Bilder im Text: «bild: id x y grösse name» und «bilddaten: id data:…» */
 export function picLines(M) {
   const o = []; (M.pics || []).forEach(p => o.push(`bild: ${p.id} ${+(+p.x).toFixed(2)} ${+(+p.y).toFixed(2)} ${+(p.s || 1).toFixed(2)}${p.name ? " " + p.name.replace(/\s+/g, "_") : ""}`));
+  Object.entries(M.looks || {}).forEach(([n, l]) => o.push(`aussehen: ${n} | ${l.id} | ${l.deg || 0}`)); Object.entries(M.ortLooks || {}).forEach(([n, id]) => o.push(`ortbild: ${n} | ${id}`));
   Object.entries(M.bilder || {}).forEach(([id, u]) => o.push(`bilddaten: ${id} ${u}`));
   return o.length ? "\n" + o.join("\n") : "";
 }
@@ -164,6 +165,11 @@ export function drawPics(svg, pics, bilder, unit, size, before) {
     svgEl("image", { href: u, x: p.x * unit - s / 2, y: p.y * unit - s / 2, width: s, height: s, preserveAspectRatio: "xMidYMid meet", "data-pic": i }, g); });
   return g;
 }
+/* «Meine Bilder»: eingescannte Bilder bleiben auf dem Gerät und lassen sich in jeder Welt wieder verwenden (die neusten 30) */
+const LIBK = "av-bilder";
+export function devLib() { try { const o = JSON.parse(localStorage.getItem(LIBK) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+export function devLibAdd(id, url, name) { try { const o = devLib(); o[id] = { url, name: name || "", t: Date.now() }; const ks = Object.keys(o).sort((a, b) => (o[b].t || 0) - (o[a].t || 0)); ks.slice(30).forEach(k => delete o[k]); localStorage.setItem(LIBK, JSON.stringify(o)); } catch (e) { /* Speicher voll */ } }
+export const libUrls = M => { const o = {}; Object.entries(devLib()).forEach(([k, v]) => { o[k] = v.url; }); return Object.assign(o, (M && M.bilder) || {}); };
 export const newPicId = () => "z" + Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 36).toString(36);
 
 /* Neue Welt anlegen: zuerst einen Namen geben, dann wahlweise eine Vorlage. cb({ name, tpl }) – tpl ist die Nummer des Levels oder null (leer). */

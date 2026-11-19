@@ -83,6 +83,10 @@ def svg_client(pg, x, y):
       q=P.matrixTransform(s.getScreenCTM());return [q.x,q.y]}})()""")
 def svg_pos(pg, x, y):
     return pg.evaluate(f"""(()=>{{const s=document.getElementById("map"),P=s.createSVGPoint();P.x={x};P.y={y};const q=P.matrixTransform(s.getScreenCTM());return [q.x,q.y]}})()""")
+def tapxy(pg, X, Y, touch):
+    if touch: pg.touchscreen.tap(X, Y)
+    else: pg.mouse.click(X, Y)
+    pg.wait_for_timeout(120)
 def svg_tap(pg, x, y, touch):
     X, Y = svg_client(pg, x, y); pg.wait_for_timeout(60); X, Y = svg_client(pg, x, y)
     if touch: pg.touchscreen.tap(X, Y)
@@ -263,7 +267,23 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "Zeichnung einscannen: Vorschau", pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')"))
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-scan.png")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
     svg_tap(pg, 350, -95, touch); check(dev, A, "Zeichnung auf die Karte setzen", lines(pg, "bild:") and pg.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
-    n = len(lines(pg, "insel")); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300); check(dev, A, "Rückgängig in der Bauleiste", len(lines(pg, "bild:")) == 0 or len(lines(pg, "insel")) != n)
+    # Was ist das? Bild für ein vorhandenes Fahrzeug, dann als Hindernis
+    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
+    tap_el(pg, '.scan [data-r="fahrzeug"]', touch); check(dev, A, "Scan: Fahrzeug-Auswahl sichtbar", pg.is_visible("#scFor"))
+    pg.select_option("#scFor", "0"); bb = pg.query_selector(".scan [data-cv]").bounding_box(); P = {"x": bb["width"] * .9, "y": bb["height"] / 2}
+    (pg.tap if touch else pg.click)(".scan [data-cv]", position=P); pg.wait_for_timeout(150)
+    tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(400)
+    check(dev, A, "Scan als Fahrzeug: Aussehen gespeichert", bool(lines(pg, "aussehen:")), (lines(pg, "aussehen:")[:1], pg.is_visible(".scan"), pg.text_content(".scan [data-m]") if pg.is_visible(".scan") else "", pg.text_content("#msg")[:120]))
+    check(dev, A, "Scan als Fahrzeug: Bild fährt auf der Karte", pg.eval_on_selector_all("#map g.look image", "e=>e.length") >= 1)
+    if pg.is_visible('#viewsw button[data-v="cockpit"]'):
+        tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_timeout(1800)
+        check(dev, A, "Scan als Fahrzeug: Kartonfigur im Cockpit", pg.evaluate("window.__avCards||0") >= 1)
+        tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(400)
+    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
+    tap_el(pg, '.scan [data-r="hindernis"]', touch); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300); svg_tap(pg, 700, 15, touch); pg.wait_for_timeout(300)
+    check(dev, A, "Scan als Hindernis: Sperrung mit Bild", any("bild=" in l for l in lines(pg, "sperrung:")), (lines(pg, "sperrung:"), pg.text_content("#msg")[:150], pg.eval_on_selector('#mapbau [aria-pressed="true"]', "e=>e.outerHTML")[:120]))
+    check(dev, A, "Meine Bilder: auf dem Gerät gemerkt", pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('av-bilder')||'{}')).length") >= 2)
+    n = len(lines(pg, "sperrung:")); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300); check(dev, A, "Rückgängig in der Bauleiste", len(lines(pg, "sperrung:")) == n - 1)
     tap_el(pg, "#mbPanel", touch); pg.wait_for_timeout(300); check(dev, A, "«Baukasten ↓» öffnet den Baukasten", pg.eval_on_selector("#bau", "e=>e.open"))
     vp = pg.query_selector('[id^="vVp"]:visible')
     if vp:
@@ -318,6 +338,10 @@ def t_editor_welt(dev, pg, base, touch):
     check(dev, A, "Zeichnung setzen", len(lines(pg, "bild:")) == 1, lines(pg, "bild:"))
     svg_client(pg, 3.8 * T, 1.2 * T); pg.wait_for_timeout(80); X, Y = svg_pos(pg, 3.6 * T, 1.4 * T); X2, Y2 = svg_pos(pg, 4.0 * T, 1.0 * T)
     drag(pg, cdp, [(X, Y), (X2, Y2)], touch); check(dev, A, "Zeichnung ziehen", lines(pg, "bild:") and lines(pg, "bild:")[0].split()[2] != "3.6", lines(pg, "bild:"))
+    # Was ist das? Bild als Haus für den Ort
+    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
+    tap_el(pg, '.scan [data-r="ort"]', touch); check(dev, A, "Scan: Ort-Auswahl", pg.is_visible("#scPl")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(500)
+    check(dev, A, "Scan als Ort: Haus mit Bild", bool(lines(pg, "ortbild:")) and pg.eval_on_selector_all("#map g.look image", "e=>e.length") >= 1, lines(pg, "ortbild:"))
     tap_el(pg, '#mapbau [data-b="erase"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Radieren", not any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
     check(dev, A, "Antippen öffnet ein Fenster gleich bei der Kachel", pg.is_visible("#inspop") and len(pg.text_content("#inspop #bInsp")) > 20)

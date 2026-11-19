@@ -219,3 +219,9 @@ Bei «📁 Meine» hat jedes eigene Level den Knopf «QR teilen», jede Online-K
 - **Keine Bäume** auf Gleisen, Bahnübergängen und Brücken.
 - **Fähnchen mit Namen:** Auf der Karte zeigt ein Fähnchen in der Farbe der Person, wer welches Fahrzeug fährt.
 - **Gemeinsam bauen:** Änderungen der Mitbauenden kommen auch an, wenn die Welt gerade noch einen Fehler hat (z. B. zwei Fahrzeuge am gleichen Start). Vorher gingen dabei Fahrzeuge und Orte verloren.
+
+## Fremde Teile
+
+- Bilderkennung im Scanner: U²-Netp (Qin et al., Apache-2.0), aus dem rembg-Release, umgewandelt mit `tools/u2netp-export.py`.
+- Rechnen der Bilderkennung: TensorFlow.js core, backend-cpu und backend-webgl (Apache-2.0).
+- 3D-Ansicht: three.js (MIT).

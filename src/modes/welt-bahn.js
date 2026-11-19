@@ -1,4 +1,5 @@
 /* Aus welt.js herausgelöst (bahnSicht). X = Zugang zum Spielzustand der Spielart. */
+import { lookImage } from "../draw/look.js";
 import * as E from "../engine/welt.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
@@ -140,6 +141,7 @@ function drawBlocks(now){if(!X.gBlk)return;X.gBlk.innerHTML="";drawDynW();if(!X.
       const cx=x0+w/2,cy=y0+h/2;el("path",{d:`M${cx} ${cy-10} l10 17 h-20 Z`,fill:"#ffd23a",stroke:C.ink,"stroke-width":.9},X.gBlk);el("text",{x:cx,y:cy+5,"text-anchor":"middle",class:"hand","font-size":11,fill:C.ink},X.gBlk).textContent="!";
       el("text",{x:cx,y:y0-3,"text-anchor":"middle",class:"hand","font-size":10,fill:"#b3560e",stroke:C.paper,"stroke-width":2.6,"paint-order":"stroke"},X.gBlk).textContent=`${ARTN[b.art]} ab ${fmtTime(b.from)} · noch ${b.from-c} Min.`;return;}
     el("rect",{x:x0,y:y0,width:w,height:h,fill:on?"#fff":"none",stroke:C.red,"stroke-width":on?1.6:1,"stroke-dasharray":on?"4 3":"2 3",opacity:on?.95:.6},X.gBlk);
+    if(on&&b.bild&&X.Wd.bilder&&X.Wd.bilder[b.bild]){lookImage(X.gBlk,X.Wd.bilder[b.bild],x0+w/2,y0+h/2,Math.max(w,h)*1.05,0);return;}
     if(on){for(let k=0;k<5;k++){const cx=x0+w*(k+.5)/5,cy=y0+h/2;el("path",{d:`M${cx} ${cy-5} L${cx+3.5} ${cy+4} L${cx-3.5} ${cy+4} Z`,fill:"#ee8620",stroke:C.pencil,"stroke-width":.4},X.gBlk);}
       if(b.art==="brand"){const cx=x0+w/2,cy=y0+h/2;el("path",{d:`M${cx} ${cy-11} C${cx+9} ${cy-3} ${cx+6} ${cy+6} ${cx} ${cy+7} C${cx-6} ${cy+6} ${cx-9} ${cy-3} ${cx} ${cy-11} Z`,fill:"#e8502a",stroke:C.pencil,"stroke-width":.5},X.gBlk);el("path",{d:`M${cx} ${cy-4} C${cx+4} ${cy} ${cx+3} ${cy+5} ${cx} ${cy+6} C${cx-3} ${cy+5} ${cx-4} ${cy} ${cx} ${cy-4} Z`,fill:"#ffd23a"},X.gBlk);}
             if(b.art==="unfall"){const cx=x0+w/2,cy=y0+h/2;el("rect",{x:cx-14,y:cy-6,width:16,height:9,rx:2,fill:C.p2,stroke:C.pencil,"stroke-width":.5,transform:`rotate(-18 ${cx} ${cy})`},X.gBlk);el("rect",{x:cx-2,y:cy-3,width:16,height:9,rx:2,fill:C.p1,stroke:C.pencil,"stroke-width":.5,transform:`rotate(22 ${cx} ${cy})`},X.gBlk);}}

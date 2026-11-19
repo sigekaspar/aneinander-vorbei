@@ -2,7 +2,7 @@
    Gleiche Bedienung wie in der Kachelwelt: Bauleiste über der Karte, antippen, ziehen, einscannen, gemeinsam bauen. */
 import { tapGate } from "./tapgate.js";
 import { runCheck } from "./pruefen-ui.js";
-import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
+import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId, askNew, goMenu, devLib, devLibAdd, libUrls } from "./baunet.js";
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const store = { get(k, d) { try { const v = localStorage.getItem("av5-" + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("av5-" + k, v); } catch (e) {} } };
@@ -15,7 +15,7 @@ const cx = o => o.x != null ? o.x : o.x0 != null ? (o.x0 + o.x1) / 2 : 0;
 
 export function attachStrasseBau(B, OPTS) {
   const E = B.E, group = OPTS && OPTS.bauen;
-  let on = false, brush = store.get("baus-brush", "select"), kinds = { strasse: store.get("baus-street", "hauptstrasse"), hindernis: store.get("baus-hin", "insel"), fahrzeug: store.get("baus-veh", "auto") }, curPic = null, drag = null;
+  let on = false, brush = store.get("baus-brush", "select"), kinds = { strasse: store.get("baus-street", "hauptstrasse"), hindernis: store.get("baus-hin", "insel"), fahrzeug: store.get("baus-veh", "auto") }, curPic = null, drag = null, pendLook = null, pendHind = null;
   const NET = group ? createBauNet({
     getText: () => B.getText(B.lvl()),
     useText: (t, slot) => { if (slot < 0 || !B.isCustom(slot)) { const s = +store.get("baus-slot", "-1"); slot = s >= 0 && B.isCustom(s) ? s : B.addCustom(t); store.set("baus-slot", String(slot)); if (B.markCopy) B.markCopy(slot); }
@@ -39,9 +39,18 @@ export function attachStrasseBau(B, OPTS) {
     fahrzeug: "Art wählen, dann auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Antippen, was weg soll." };
   const bar = bauBar({ tap: "select", get brushes() { return BR(); }, steps: () => STEPS, step: () => step, setStep: n => { step = n; store.set("baus-step", String(n)); brush = (BRS[n][0] || ["select"])[0]; closePop(); overlay(); if (n === 4) B.openPanel(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
     brush: () => brush, kind: b => kinds[b], setBrush: b => { brush = b; store.set("baus-brush", b); closePop(); overlay(); }, setKind: (b, k) => { kinds[b] = k; store.set({ strasse: "baus-street", hindernis: "baus-hin", fahrzeug: "baus-veh" }[b], k); },
-    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("strasse", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
-    scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
-      B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
+    hint: b => HINT[b], lib: () => libUrls(B.M()), cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("strasse", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
+    scanOpts: () => { const M = B.M() || {}, vn = k => (E.VT[k] || {}).n || k;
+      return { roles: true, vehTypes: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]), vehicles: (M.vehicles || []).map((v, i) => [i, `${v.person} (${vn(v.key)})`]),
+        places: [...new Set((M.vehicles || []).flatMap(v => [v.from, v.to]).filter(Boolean))] }; },
+    scanned: r => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = r.url; M._names = M._names || {}; M._names[id] = r.name; devLibAdd(id, r.url, r.name);
+      if (r.role === "fahrzeug") { M.looks = M.looks || {};
+        if (r.target >= 0 && M.vehicles[r.target]) { M.looks[M.vehicles[r.target].person] = { id, deg: r.front }; B.commit(true); B.say(`${M.vehicles[r.target].person} fährt jetzt mit deinem Bild. Grösse und Tempo bleiben gleich.`, "good"); }
+        else { B.commit(true); pendLook = { id, deg: r.front }; kinds.fahrzeug = r.veh || "auto"; step = 3; brush = "fahrzeug"; overlay(); B.say("Jetzt auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", "good"); } }
+      else if (r.role === "ort") { M.ortLooks = M.ortLooks || {}; M.ortLooks[r.place] = id; B.commit(true); B.say(`${r.place} hat jetzt dein Bild als Haus.`, "good"); }
+      else if (r.role === "hindernis") { B.commit(true); pendHind = id; step = 2; brush = "hindernis"; overlay(); B.say("Jetzt auf die Strasse tippen, oben oder unten, wo das Hindernis stehen soll.", "good"); }
+      else { curPic = id; B.commit(true); B.say("Eingescannt. Jetzt auf die Karte tippen, wo es hin soll.", "good"); }
+      bar.draw(); } });
   function setOn(v, keep) {
     if (v && !on && !NET && !(keep && B.isCustom(B.lvl()))) {
       /* neue Strasse: zuerst Name und Vorlage */
@@ -113,6 +122,7 @@ export function attachStrasseBau(B, OPTS) {
     if (brush === "strasse") { const s = sectionAt(x); M.sections[s.i].key = kinds.strasse; tryCommit(before, "Diese Strasse"); return; }
     if (brush === "ausweich") { M.bays.push({ x0: c - 55, x1: c + 55, side }); tryCommit(before, "Die Ausweichstelle"); return; }
     if (brush === "halt") { M.stops.push({ line: (M.vehicles.find(v => v.line) || {}).line || "13", x0: c - 30, x1: c + 30 }); tryCommit(before, "Die Haltestelle"); return; }
+    if (brush === "hindernis" && pendHind) { (M.blocks = M.blocks || []).push({ x0: c - 40, x1: c + 40, from: M.start, to: M.start + 60, side, art: "baustelle", bild: pendHind }); pendHind = null; tryCommit(before, "Dein Hindernis"); return; }
     if (brush === "hindernis") { const k = kinds.hindernis;
       if (k === "insel") { if ((M.islands || []).some(o => Math.abs(o.x - c) < 70)) { B.say("Hier steht schon eine Verkehrsinsel. Sie ist sonst doppelt.", "bad"); return; } (M.islands = M.islands || []).push({ x: c }); } else if (k === "einengung") (M.narrows = M.narrows || []).push({ x: c, side });
       else if (k === "unfall" || k === "baustelle") (M.blocks = M.blocks || []).push({ x0: c - 40, x1: c + 40, from: M.start + 1, to: M.start + 4, side, art: k });
@@ -128,10 +138,11 @@ export function attachStrasseBau(B, OPTS) {
     if (brush === "fahrzeug") { const k = kinds.fahrzeug, t = E.VT[k], dir = side > 0 ? 1 : -1, n = M.vehicles.length;
       const fx = Math.max(dir > 0 ? t.L + 10 : 10, Math.min(len() - 10, dir > 0 ? r10(x + t.L / 2) : r10(x - t.L / 2)));
       const nv = { key: k, line: /bus|tram/.test(k) ? (k === "tram" ? "2" : "13") : "", person: "Person " + String.fromCharCode(65 + n), from: dir > 0 ? "Zuhause" : "Schulhaus", to: dir > 0 ? "Lädeli" : "Bahnhof", dir, x: fx, deadline: M.start + 20, intent: "" };
+      if (pendLook) { (M.looks = M.looks || {})[nv.person] = pendLook; pendLook = null; }
       if (M.art === "hinueber") { nv.from = ""; nv.to = ""; nv.deadline = null; M.vehicles.push(nv); if (tryCommit(before, t.n)) B.say(`${t.n} stellt sich ${dir > 0 ? "links" : "rechts"} hinten an. Reihenfolge im Baukasten mit ▲▼.`, "good"); return; }
       M.vehicles.push(nv); freePlace(nv, fx);
       if (tryCommit(before, t.n)) B.say(`${t.n} gesetzt. Person, Ziel und Zeit stellst du im Baukasten ein (antippen).`, "good"); return; }
-    if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
+    if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.bilder = M.bilder || {}; if (!M.bilder[curPic] && devLib()[curPic]) M.bilder[curPic] = devLib()[curPic].url; M.pics = M.pics || [];
       M.pics.push({ id: curPic, x: Math.round(p.x), y: Math.round(p.y), s: 1, name: (M._names || {})[curPic] || "" }); B.commit(true); return; }
   }
   document.addEventListener("pointermove", e => { if (!drag) return; const p = pt(e), dx = drag.it.list === "pics" ? Math.round(p.x - drag.x0) : r10(p.x - drag.x0), o = objOf(drag.it); if (!o) return;

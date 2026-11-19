@@ -59,6 +59,9 @@ function parseWorld(txt){
       else (W.jobs=W.jobs||[]).push([typ,q[1],ft[0],ft[1],q[3],q.slice(4).join(" | ")]);}
     else if(key==="feierabend"){if(parseTime(val)==null)err(i,"Zeit wie 9:00 schreiben");else W.feierabend=val;}
     else if(key==="bild"){W.pics=W.pics||[];const x=+p[1],y=+p[2];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else W.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
+    /* eingescannte Bilder als Aussehen: aussehen: Person | bild | vorne (Grad im Bild), ortbild: Ort | bild */
+    else if(key==="aussehen"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"aussehen: Person | bild | vorne");else (W.looks=W.looks||{})[q[0]]={id:q[1],deg:+q[2]||0};}
+    else if(key==="ortbild"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"ortbild: Ort | bild");else (W.ortLooks=W.ortLooks||{})[q[0]]=q[1];}
     else if(key==="bilddaten"){W.bilder=W.bilder||{};if(/^data:image\//.test(p[1]||""))W.bilder[p[0]]=p[1];}
     else if(key==="start"){const t=parseTime(val);if(t==null)err(i,"Zeit wie 7:30 schreiben");else W.start=t;}
     else if(key==="karte"){W.cols=Math.max(1,Math.min(20,+p[0]||6));W.rows=Math.max(1,Math.min(14,+p[1]||4));}
@@ -123,7 +126,7 @@ function parseWorld(txt){
       W.dynRaw.push(art==="fuss"?{art,x:nums[0],y:nums[1],t0,n:Math.max(2,+kv.schritte||5),p:Math.max(1,+kv.pause||5)}:art==="fels"?{art,x:nums[0],y:nums[1],t0,every:Math.max(5,+kv.alle||12),von:(kv.von||"").toUpperCase()[0]||null}:{art,a:[nums[0],nums[1]],b:[nums[2],nums[3]],t0,p:Math.max(1,+kv.pause||5)});}
     else if(key==="sperrung"){const x=+p[0],y=+p[1],a=parseTime(p[2]||""),open=/^(-|–|offen)$/i.test(p[3]||""),b=open?null:parseTime(p[3]||"");
       if(!(x>=0&&y>=0)||a==null||(b==null&&!open)){err(i,"sperrung: x y 7:32 7:36 [seite=S] [unfall] [räumt=polizei]");return;}
-      const o={x,y,from:a,to:b,side:null,art:"baustelle",need:null};p.slice(4).forEach(q=>{const [k2,v2]=q.split("=");if(k2==="seite")o.side=(v2||"").toUpperCase()[0];else if(/unfall/i.test(k2))o.art="unfall";else if(/brand/i.test(k2))o.art="brand";else if(/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)){const nk=VALIAS[(v2||"").toLowerCase()]||(v2||"").toLowerCase();if(VT[nk]&&VT[nk].blau)o.need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}});
+      const o={x,y,from:a,to:b,side:null,art:"baustelle",need:null};p.slice(4).forEach(q=>{const [k2,v2]=q.split("=");if(k2==="seite")o.side=(v2||"").toUpperCase()[0];else if(/unfall/i.test(k2))o.art="unfall";else if(/brand/i.test(k2))o.art="brand";else if(k2==="bild")o.bild=v2||null;else if(/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)){const nk=VALIAS[(v2||"").toLowerCase()]||(v2||"").toLowerCase();if(VT[nk]&&VT[nk].blau)o.need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}});
       if(o.to==null&&!o.need){err(i,"Eine Sperrung ohne Ende braucht räumt=polizei, feuerwehr oder ambulanz");return;}
       W.blocks.push(o);}
     else if(key==="sichtwand"){const ax=(p[0]||"x").toLowerCase()==="y"?"y":"x",at=+p[1];if(!(at>0)){err(i,"sichtwand: x 3 (senkrecht) oder y 2 (waagrecht)");return;}W.wall={axis:ax,at};}

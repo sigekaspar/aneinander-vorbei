@@ -27,7 +27,7 @@ function fromParsed(P){
   const places=[],halts=[];Object.values(P.places).forEach(p=>p.kind==="halt"?halts.push({name:p.name,line:p.line,x:p.x,y:p.y}):p.auto?0:places.push({name:p.name,x:p.x,y:p.y,side:p.side}));
   return{name:P.name,start:P.start,story:P.story,outro:P.outro,hint:P.hint,cols:P.cols,rows:P.rows,tiles,places,halts,lines:JSON.parse(JSON.stringify(P.lines)),
     dyn:(P.dynRaw||[]).map(d=>JSON.parse(JSON.stringify(d))),
-    blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null})),wall:P.wall?{...P.wall}:null,
+    blocks:(P.blocks||[]).map(b=>({x:b.x,y:b.y,from:b.from,to:b.to,side:b.side,art:b.art,need:b.need||null,bild:b.bild||null})),wall:P.wall?{...P.wall}:null,
     trains:(P.trainsRaw||[]).map(r=>({name:r.name,dep:r.dep,takt:r.takt||0,a:r.a.slice(0,2),b:r.b.slice(0,2)})),verkehr:(P.trafficRaw||[]).map(r=>r.raw),
     vehicles:P.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from||"",to:v.to||"",via:v.via&&v.via.length>2?v.via.slice(1,-1):[],deadline:v.deadline,intent:v.intent})),
     jobs:(P.jobs||[]).map(j=>j.slice()),feierabend:P.feierabend||null};}
@@ -45,7 +45,7 @@ function toTextW(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];
   M.halts.forEach(p=>o.push(`haltestelle: ${p.name} ${p.line} ${p.x} ${p.y}`));
   Object.entries(M.lines).forEach(([k,l])=>o.push(`linie: ${k} | ${l.join(", ")}`));
   (M.dyn||[]).forEach(d=>o.push(d.art==="fuss"?`fussgänger: ${d.x} ${d.y} ${fmtTime(d.t0)} schritte=${d.n} pause=${d.p}`:d.art==="fels"?`fels: ${d.x} ${d.y} ${fmtTime(d.t0)} alle=${d.every}${d.von?" von="+d.von:""}`:`schiff: ${d.a[0]} ${d.a[1]} → ${d.b[0]} ${d.b[1]} ${fmtTime(d.t0)} pause=${d.p||5}`));
-  (M.blocks||[]).forEach(b=>o.push(`sperrung: ${b.x} ${b.y} ${fmtTime(b.from)} ${b.to==null?"-":fmtTime(b.to)}${b.side?" seite="+b.side:""}${b.art!=="baustelle"?" "+b.art:""}${b.need?" räumt="+b.need:""}`));
+  (M.blocks||[]).forEach(b=>o.push(`sperrung: ${b.x} ${b.y} ${fmtTime(b.from)} ${b.to==null?"-":fmtTime(b.to)}${b.side?" seite="+b.side:""}${b.art!=="baustelle"?" "+b.art:""}${b.need?" räumt="+b.need:""}${b.bild?" bild="+b.bild:""}`));
   if(M.wall)o.push(`sichtwand: ${M.wall.axis} ${M.wall.at}`);
   (M.trains||[]).forEach(z=>o.push(`zug: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt?` | alle ${z.takt}`:""}`));
   (M.verkehr||[]).forEach(t=>o.push(`verkehr: ${t}`));

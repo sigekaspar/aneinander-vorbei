@@ -3,7 +3,7 @@
 import { tapGate } from "./tapgate.js";
 import { runCheck, checkedOk } from "./pruefen-ui.js";
 import { kachelName } from "./engine/welt.js";
-import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
+import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId, askNew, goMenu, devLib, devLibAdd, libUrls } from "./baunet.js";
 
 const ORTE = ["Zuhause", "Grosi", "Bahnhof", "Lädeli", "Schulhaus", "Sportplatz", "Baustelle", "Kiesgrube", "Spital", "Post", "Bäckerei", "Park", "Pizzeria", "Kirche", "Turnhalle", "Kiosk"];
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -31,15 +31,22 @@ export function attachWeltBau(B, OPTS) {
   const BRS = { 1: [["road", "🛣 Strasse"], ["stempel", "🧩 Stempel"], ["wasser", "🌊 Wasser"], ["wald", "🌲 Wald"], ["park", "🌳 Park"], ["berg", "⛰ Berg"], ["stadt", "🏘 Stadt"], ["parkplatz", "🅿 Parkplatz"], ["gleis", "🛤 Gleis"], ["bild", "✏ Zeichnung"], ["erase", "🧽 Radieren"]],
     2: B.AUF ? [["ort", "🏠 Ort"], ["auftrag", "📋 Aufträge"]] : [["ort", "🏠 Ort"], ["fahrzeug", "🚗 Fahrzeug"]], 3: [["kind", "🖌 Strassenart"]] };
   const BR = () => BRS[B.step ? B.step() : 1] || BRS[1];
-  const fixBrush = () => { const l = BR(); if (brush !== "select" && !l.some(([k]) => k === brush)) brush = l[0][0]; };
+  const fixBrush = () => { const l = BR(); if (brush !== "select" && brush !== "hbild" && !(brush === "fahrzeug" && pendLook) && !l.some(([k]) => k === brush)) brush = l[0][0]; };
   const HINT = { select: "Kachel auf der Karte antippen. Die Einstellungen erscheinen gleich bei der Kachel.", road: "Über die Kacheln streichen, wo Strassen sein sollen. Kurven und Kreuzungen entstehen von selbst. Die Strassenart wählst du in Stufe 2.", kind: "Art wählen, dann über Strassen streichen.",
     gleis: "Gleis ziehen. Über einer geraden Strasse entsteht ein Bahnübergang.", wasser: "Über die Kacheln streichen.", park: "Über die Kacheln streichen.", wald: "Über die Kacheln streichen.", berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.", stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.", parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.", fahrzeug: "Art wählen, in die Karte tippen: Es startet beim nächsten Ort. Antippen = ändern, ziehen = verschieben.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Über Kacheln streichen oder eine Zeichnung antippen." };
-  let vkind = "auto", skind = store.get("bau-stempel", "bahnhof");
+  let vkind = "auto", skind = store.get("bau-stempel", "bahnhof"), pendLook = null, pendHind = null;
   const bar = bauBar({ tap: "select", brushes: () => (fixBrush(), BR()), kinds: { kind: B.streets(), fahrzeug: B.vehTypes(), stempel: [["bahnhof", "🚉 Bahnhof (Gleis von Rand zu Rand)"], ["fluss", "🌉 Fluss mit Brücken"], ["bushalt", "🚏 Bushaltestelle mit Busspur"]] }, steps: () => B.steps, step: () => B.step(), setStep: n => { B.setStep(n); brush = ((BRS[n] || BRS[1])[0] || ["select"])[0]; store.set("bauw-brush", brush); overlay(); }, brush: () => brush, kind: b => b === "fahrzeug" ? vkind : b === "stempel" ? skind : kind, setBrush: b => { if (b === "auftrag") { /* Aufträge: Liste im Baukasten öffnen */ const ed = document.getElementById("ed"), jb = document.getElementById("bJobsBox"); if (ed) ed.open = true; if (jb) setTimeout(() => jb.scrollIntoView({ behavior: "smooth", block: "start" }), 60); return; } brush = b; store.set("bauw-brush", b); overlay(); }, setKind: (b, k) => { if (b === "fahrzeug") { vkind = k; return; } if (b === "stempel") { skind = k; store.set("bau-stempel", k); return; } kind = k; store.set("bau-kind", k); },
-    hint: b => HINT[b], lib: () => ((B.M() || {}).bilder) || {}, cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("welt", B.getText(B.lvl()), btn, quick, B.say, () => bar.check()), panel: () => B.openPanel(), checklist: () => B.checklist ? B.checklist().concat([["geprüft", checkedOk("welt", B.getText(B.lvl()))]]) : null,
-    scanned: ({ url, name }) => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = url; M._names = M._names || {}; M._names[id] = name; curPic = id; B.commit(true);
-      B.say("Zeichnung eingescannt. Jetzt auf die Karte tippen, wo sie hin soll.", "good"); bar.draw(); } });
+    hint: b => HINT[b], lib: () => libUrls(B.M()), cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("welt", B.getText(B.lvl()), btn, quick, B.say, () => bar.check()), panel: () => B.openPanel(), checklist: () => B.checklist ? B.checklist().concat([["geprüft", checkedOk("welt", B.getText(B.lvl()))]]) : null,
+    scanOpts: () => { const M = B.M() || {}; return { roles: true, vehTypes: B.vehTypes().filter(([k]) => k !== "zug"), vehicles: (M.vehicles || []).map((v, i) => [i, `${v.person} (${(B.vehTypes().find(t => t[0] === v.key) || [, v.key])[1]})`]), places: (M.places || []).map(p => p.name) }; },
+    scanned: r => { const M = B.M(); if (!M) return; M.bilder = M.bilder || {}; const id = newPicId(); M.bilder[id] = r.url; M._names = M._names || {}; M._names[id] = r.name; devLibAdd(id, r.url, r.name);
+      if (r.role === "fahrzeug") { M.looks = M.looks || {};
+        if (r.target >= 0 && M.vehicles[r.target]) { M.looks[M.vehicles[r.target].person] = { id, deg: r.front }; B.commit(true); B.say(`${M.vehicles[r.target].person} fährt jetzt mit deinem Bild. Grösse und Tempo bleiben wie beim ${(B.vehTypes().find(t => t[0] === M.vehicles[r.target].key) || [, ""])[1]}.`, "good"); }
+        else { B.commit(true); pendLook = { id, deg: r.front }; vkind = r.veh || "auto"; if (B.setStep) B.setStep(2); brush = "fahrzeug"; B.say("Jetzt auf die Strasse tippen, wo dein Fahrzeug starten soll.", "good"); } }
+      else if (r.role === "ort") { M.ortLooks = M.ortLooks || {}; M.ortLooks[r.place] = id; B.commit(true); B.say(`${r.place} hat jetzt dein Bild als Haus.`, "good"); }
+      else if (r.role === "hindernis") { B.commit(true); pendHind = id; brush = "hbild"; B.say("Jetzt auf die Strasse tippen, wo das Hindernis stehen soll.", "good"); }
+      else { curPic = id; B.commit(true); B.say("Eingescannt. Jetzt auf die Karte tippen, wo es hin soll.", "good"); }
+      bar.draw(); } });
   function setOn(v, keep) {
     if (v && !on && !NET && !(keep && B.isCustom(B.lvl()))) {
       /* neue Welt: zuerst Name und Vorlage */
@@ -97,9 +104,12 @@ export function attachWeltBau(B, OPTS) {
     if (brush === "select" || brush === "ort") { selTile = [x, y]; overlay(); }
     if (brush === "select") { B.select(x, y); inspPop(e, x, y); return; }
     if (brush === "ort") { ortAt(x, y, p, e); return; }
-    if (brush === "fahrzeug") { B.addVehAt(p.x * B.T, p.y * B.T, vkind, e); return; }
+    if (brush === "fahrzeug") { const n0 = (M.vehicles || []).length; B.addVehAt(p.x * B.T, p.y * B.T, vkind, e);
+      if (pendLook) { const M2 = B.M(); if (M2 && M2.vehicles.length > n0) { const v = M2.vehicles[M2.vehicles.length - 1]; M2.looks = M2.looks || {}; M2.looks[v.person] = pendLook; pendLook = null; B.commit(true); B.say(`${v.person} fährt mit deinem Bild.`, "good"); } } return; }
+    if (brush === "hbild") { const t = M.tiles[x + "," + y]; if (!t || t.type !== "strasse") { B.say("Das Hindernis kommt auf eine Strasse.", "bad"); return; }
+      M.blocks = M.blocks || []; M.blocks.push({ x, y, from: M.start, to: M.start + 240, side: null, art: "baustelle", need: null, bild: pendHind }); pendHind = null; brush = "select"; B.commit(true); B.say("Hindernis gesetzt. Es sperrt die Kachel den ganzen Tag. Im Baukasten bei der Kachel änderbar.", "good"); bar.draw(); return; }
     if (brush === "stempel") { B.stampAt(skind, x, y); return; }
-    if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || [];
+    if (brush === "bild") { if (!curPic) { B.say("Zuerst eine Zeichnung einscannen oder wählen.", "bad"); return; } M.pics = M.pics || []; M.bilder = M.bilder || {}; if (!M.bilder[curPic] && devLib()[curPic]) M.bilder[curPic] = devLib()[curPic].url;
       M.pics.push({ id: curPic, x: Math.round(p.x * 20) / 20, y: Math.round(p.y * 20) / 20, s: 1, name: (M._names || {})[curPic] || "" }); B.commit(true); return; }
     B.setBrush(brush, kind); painting = true; painted = false; lastTile = ""; try { e.target.setPointerCapture(e.pointerId); } catch (er) {} paintAt(x, y);
   }

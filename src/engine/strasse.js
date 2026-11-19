@@ -43,6 +43,9 @@ function parseLevel(txt){
     else if(key==="kapitel")L.kapitel=val;
     else if(key==="art")L.art=/hin(ü|ue)ber/i.test(val)?"hinueber":"orte";
     else if(key==="hinweis")L.hint=val;
+    /* eingescannte Bilder als Aussehen: aussehen: Person | bild | vorne (Grad im Bild), ortbild: Ort | bild */
+    else if(key==="aussehen"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"aussehen: Person | bild | vorne");else (L.looks=L.looks||{})[q[0]]={id:q[1],deg:+q[2]||0};}
+    else if(key==="ortbild"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"ortbild: Ort | bild");else (L.ortLooks=L.ortLooks||{})[q[0]]=q[1];}
     else if(key==="bild"){const p=val.split(/\s+/),x=+p[1],y=+p[2];L.pics=L.pics||[];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else L.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
     else if(key==="bilddaten"){const p=val.split(/\s+/);L.bilder=L.bilder||{};if(/^data:image\//.test(p[1]||""))L.bilder[p[0]]=p[1];}
     else if(key==="geschichte")L.story=val;
@@ -76,7 +79,7 @@ function parseLevel(txt){
       if(!(b>a)||f==null||(t2==null&&!open)){err(i,"sperrung: von bis 7:32 7:36 oben/unten/ganz [unfall|brand] [räumt=polizei]");return;}
       const rest=parts.slice(4).join(" "),rm=rest.match(/r(?:ä|ae)umt=(\S+)/i);let need=null;if(rm){const nk=VALIAS[rm[1].toLowerCase()]||rm[1].toLowerCase();if(VT[nk]&&VT[nk].blau)need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}
       if(t2==null&&!need){err(i,"Eine Sperrung ohne Ende braucht räumt=polizei, feuerwehr oder ambulanz");return;}
-      L.blocks.push({x0:a,x1:b,from:f,to:t2,side:/oben/i.test(parts[4]||"")?-1:/unten/i.test(parts[4]||"")?1:0,art:/unfall/i.test(rest)?"unfall":/brand/i.test(rest)?"brand":"baustelle",need});}
+      L.blocks.push({x0:a,x1:b,from:f,to:t2,side:/oben/i.test(parts[4]||"")?-1:/unten/i.test(parts[4]||"")?1:0,art:/unfall/i.test(rest)?"unfall":/brand/i.test(rest)?"brand":"baustelle",need,bild:(rest.match(/bild=(\S+)/)||[])[1]||null});}
     else if(key==="fahrzeug"){
       const p=val.split("|").map(s=>s.trim());
       const words=(p[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0,t=VT[k];
@@ -271,7 +274,7 @@ function solve(L,maxR=40,budget=1e6,ovIdx,opt){
     frontier=next;if(!frontier.length)return null;}
   return null;}
 /* Level als Bearbeitungs-Modell und zurück in Text */
-function toModel(L){return{art:L.art,pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
+function toModel(L){return{art:L.art,pics:(L.pics||[]).map(q=>({...q})),bilder:{...(L.bilder||{})},looks:JSON.parse(JSON.stringify(L.looks||{})),ortLooks:{...(L.ortLooks||{})},name:L.name,start:L.start,hint:L.hint,story:L.story,outro:L.outro,
   sections:L.sections.map(s=>({key:s.key,len:s.x1-s.x0})),bays:L.bays.map(b=>({...b})),stops:L.stops.map(s=>({...s})),
   islands:(L.islands||[]).map(o=>({...o})),buses:(L.buses||[]).map(o=>({...o})),deliveries:(L.deliveries||[]).map(o=>({...o})),narrows:(L.narrows||[]).map(o=>({...o})),tunnels:(L.tunnels||[]).map(o=>({...o})),blocks:(L.blocks||[]).map(o=>({...o})),dyn:(L.dyn||[]).map(o=>({...o})),wall:L.wall?{...L.wall}:null,
   vehicles:L.vehicles.map(v=>({key:v.key,line:v.line||"",person:v.person,from:v.from,to:v.to,via:(v.via||[]).map(w=>({...w})),dir:v.dir,x:v.x,deadline:v.deadline,intent:v.intent}))};}
@@ -286,11 +289,12 @@ function toText(M){const o=[`name: ${M.name}`,`start: ${fmtTime(M.start)}`];if(M
   (M.narrows||[]).forEach(q=>o.push(`einengung: ${Math.round(q.x)} ${q.side<0?"oben":"unten"}`));
   (M.tunnels||[]).forEach(q=>o.push(`tunnel: ${Math.round(q.x0)} ${Math.round(q.x1)}`));
   (M.dyn||[]).forEach(q=>o.push(q.art==="fuss"?`fussgänger: ${Math.round(q.x)} ${fmtTime(q.t0)} schritte=${q.n} pause=${q.p}`:q.art==="fels"?`fels: ${Math.round(q.x)} ${fmtTime(q.t0)} alle=${q.every}${q.up?" von=unten":""}`:`schiff: ${fmtTime(q.t0)} alle=${q.every}`));
-  (M.blocks||[]).forEach(q=>o.push(`sperrung: ${Math.round(q.x0)} ${Math.round(q.x1)} ${fmtTime(q.from)} ${q.to==null?"-":fmtTime(q.to)} ${q.side<0?"oben":q.side>0?"unten":"ganz"}${q.art!=="baustelle"?" "+q.art:""}${q.need?" räumt="+q.need:""}`));
+  (M.blocks||[]).forEach(q=>o.push(`sperrung: ${Math.round(q.x0)} ${Math.round(q.x1)} ${fmtTime(q.from)} ${q.to==null?"-":fmtTime(q.to)} ${q.side<0?"oben":q.side>0?"unten":"ganz"}${q.art!=="baustelle"?" "+q.art:""}${q.need?" räumt="+q.need:""}${q.bild?" bild="+q.bild:""}`));
   if(M.wall)o.push(`sichtwand: ${Math.round(M.wall.x)}`);
   M.vehicles.forEach(v=>{const name=VT[v.key].n;
     o.push(`fahrzeug: ${name}${v.line?" "+v.line:""} | ${v.person} | ${[v.from,...(v.via||[]).map(w=>`${w.name} ${Math.round(w.x)}`),v.to].join(" → ")} | ${v.dir>0?"rechts":"links"} | ${Math.round(v.x)} | ${v.deadline!=null?fmtTime(v.deadline):""} | ${v.intent||""}`);});
   (M.pics||[]).forEach(p=>o.push(`bild: ${p.id} ${Math.round(p.x)} ${Math.round(p.y)} ${+(p.s||1).toFixed(2)}${p.name?" "+p.name.replace(/\s+/g,"_"):""}`));
+  Object.entries(M.looks||{}).forEach(([n,l])=>o.push(`aussehen: ${n} | ${l.id} | ${l.deg||0}`));Object.entries(M.ortLooks||{}).forEach(([n,id])=>o.push(`ortbild: ${n} | ${id}`));
   Object.entries(M.bilder||{}).forEach(([id,u])=>o.push(`bilddaten: ${id} ${u}`));
   return o.join("\n");}
 const routeText=v=>v.from&&v.to?[v.from,...(v.via||[]).map(w=>w.name),v.to].join(" → "):v.from?`ab ${v.from}`:v.to?`nach ${v.to}`:"fährt durch";

@@ -1,111 +1,209 @@
-/* Aneinander vorbei · Zeichnung einscannen (Schritt 4)
-   Foto oder Bild einer Kinderzeichnung → Papier weg, Zeichnung freistellen, dünner schwarzer Rand.
-   Läuft ganz im Browser. «Foto aufnehmen» öffnet die Kamera-App des Geräts (geht auch ohne https). */
-const MAXW = 1000, OUT = 220;
+/* Aneinander vorbei · Einscannen (Fotos von Zeichnungen und Gegenständen)
+   Ablauf: Foto → freistellen → nachbessern (Objekt antippen, Radierer, Pinsel) → «Was ist das?» → übernehmen.
+   - Zeichnung (flach): Papier finden, Licht und Schatten ausgleichen, Striche und Farben behalten (auch heller Farbstift).
+   - Gegenstand (3D): eingebaute Bilderkennung (U²-Netp, läuft ohne Internet, siehe scan-ml.js). Ohne sie: Farbe gegen den Hintergrund.
+   Ergebnis: PNG mit dünnem schwarzem Rand (wie ein Aufkleber). Läuft ganz im Browser. */
+const MAXW = 900, OUT = 260;
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function loadImage(file) {
+export function loadImage(file) {
   return new Promise((ok, no) => { const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => { URL.revokeObjectURL(url); ok(img); }; img.onerror = () => { URL.revokeObjectURL(url); no(new Error("Bild")); }; img.src = url; });
 }
 const lumOf = (d, k) => .299 * d[k] + .587 * d[k + 1] + .114 * d[k + 2];
 
+/* Bild auf Arbeitsgrösse bringen */
+function work(img) { const sc = Math.min(1, MAXW / Math.max(img.width, img.height)), w = Math.max(8, Math.round(img.width * sc)), h = Math.max(8, Math.round(img.height * sc));
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h);
+  return { c, w, h, d: x.getImageData(0, 0, w, h).data }; }
+
+/* ---------- Hilfen auf Masken ---------- */
+function otsu(vals, n) { const hist = new Float64Array(256); for (let i = 0; i < n; i++) hist[Math.max(0, Math.min(255, vals[i] | 0))]++;
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i]; let sB = 0, wB = 0, best = 0, th = 40;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; th = t; } }
+  return th; }
+function dilate(m, w, h, r) { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (!m[y * w + x]) continue;
+  for (let dy = -r; dy <= r; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -r; dx <= r; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && dx * dx + dy * dy <= r * r) o[yy * w + xx] = 1; } } } return o; }
+function erode(m, w, h, r) { const inv = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) inv[i] = m[i] ? 0 : 1; const d = dilate(inv, w, h, r); for (let i = 0; i < w * h; i++) d[i] = d[i] ? 0 : 1; return d; }
+/* Löcher füllen: alles, was vom Rand nicht erreichbar ist, gehört dazu */
+function fillHoles(m, w, h) { const out = new Uint8Array(w * h), st = new Int32Array(w * h); let top = 0;
+  const push = p => { if (!out[p] && !m[p]) { out[p] = 1; st[top++] = p; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (top) { const p = st[--top], x = p % w; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < w * (h - 1)) push(p + w); }
+  const r = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) r[i] = out[i] ? 0 : 1; return r; }
+/* zusammenhängende Teile */
+function labels(m, w, h) { const lab = new Int32Array(w * h), st = new Int32Array(w * h), comps = [null]; let n = 0;
+  for (let i0 = 0; i0 < w * h; i0++) { if (!m[i0] || lab[i0]) continue; n++; let top = 0, cnt = 0, edge = false; st[top++] = i0; lab[i0] = n;
+    while (top) { const p = st[--top], x = p % w, y = (p / w) | 0; cnt++; if (x < 2 || y < 2 || x > w - 3 || y > h - 3) edge = true;
+      if (x > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = n; st[top++] = p - 1; } if (x < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = n; st[top++] = p + 1; }
+      if (y > 0 && m[p - w] && !lab[p - w]) { lab[p - w] = n; st[top++] = p - w; } if (y < h - 1 && m[p + w] && !lab[p + w]) { lab[p + w] = n; st[top++] = p + w; } }
+    comps.push({ n: cnt, edge }); }
+  return { lab, comps }; }
+function keepMain(m, w, h, keepSmall) { const { lab, comps } = labels(m, w, h); let big = 0; comps.forEach(c => { if (c && !c.edge && c.n > big) big = c.n; }); if (!big) comps.forEach(c => { if (c && c.n > big) big = c.n; });
+  const o = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) if (m[i]) { const c = comps[lab[i]]; if (c.n >= big * (keepSmall ? .006 : .02) && !(c.edge && c.n < big)) o[i] = 1; } return o; }
+
+/* ---------- Zeichnung (flach) ---------- */
 /* Papier im Bild finden: grösste helle Fläche, ihr Rahmen */
 function paperBox(d, w, h) {
-  let sum = 0; const L = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) { L[i] = lumOf(d, i * 4); sum += L[i]; }
-  const thr = Math.max(110, sum / (w * h) * .82), seen = new Uint8Array(w * h); let best = null;
-  const st = new Int32Array(w * h);
+  const L = new Float32Array(w * h); let sum = 0; for (let i = 0; i < w * h; i++) { L[i] = lumOf(d, i * 4); sum += L[i]; }
+  const thr = Math.max(110, sum / (w * h) * .82), seen = new Uint8Array(w * h), st = new Int32Array(w * h); let best = null;
   for (let s = 0; s < w * h; s += 7) { if (seen[s] || L[s] < thr) continue; let n = 0, top = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; st[top++] = s; seen[s] = 1;
     while (top) { const p = st[--top], x = p % w, y = (p / w) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       for (const q of [p - 1, p + 1, p - w, p + w]) { if (q < 0 || q >= w * h || seen[q]) continue; if ((q === p - 1 && x === 0) || (q === p + 1 && x === w - 1)) continue; if (L[q] >= thr) { seen[q] = 1; st[top++] = q; } } }
     if (!best || n > best.n) best = { n, x0, x1, y0, y1 }; }
-  if (!best || best.n < w * h * .12) return { x0: 0, y0: 0, x1: w - 1, y1: h - 1 };
-  const ix = (best.x1 - best.x0) * .02, iy = (best.y1 - best.y0) * .02;
-  return { x0: Math.round(best.x0 + ix), y0: Math.round(best.y0 + iy), x1: Math.round(best.x1 - ix), y1: Math.round(best.y1 - iy) };
-}
+  if (!best || best.n < w * h * .12) return null;
+  const ix = (best.x1 - best.x0) * .015, iy = (best.y1 - best.y0) * .015;
+  return { x0: Math.round(best.x0 + ix), y0: Math.round(best.y0 + iy), x1: Math.round(best.x1 - ix), y1: Math.round(best.y1 - iy) }; }
+/* Hintergrund (Papier mit Licht und Schatten) schätzen: stark verkleinern, Striche wegfiltern (heller Wert pro Feld), wieder vergrössern */
+function background(W, box) { const { w, h, d } = W, bw = 32, bh = Math.max(2, Math.round(32 * (box.y1 - box.y0) / Math.max(1, box.x1 - box.x0)));
+  const acc = new Float32Array(bw * bh * 3), cnt = new Float32Array(bw * bh); const cw = (box.x1 - box.x0 + 1) / bw, ch = (box.y1 - box.y0 + 1) / bh;
+  /* pro Feld: Mittel der helleren Hälfte = Papier */
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { const L = []; for (let y = Math.floor(box.y0 + by * ch); y < Math.min(h, box.y0 + (by + 1) * ch); y += 2) for (let x = Math.floor(box.x0 + bx * cw); x < Math.min(w, box.x0 + (bx + 1) * cw); x += 2) { const k = (y * w + x) * 4; L.push([lumOf(d, k), d[k], d[k + 1], d[k + 2]]); }
+    if (!L.length) continue; L.sort((a, b) => b[0] - a[0]); const top = L.slice(0, Math.max(1, Math.floor(L.length * .45))), j = by * bw + bx;
+    top.forEach(q => { acc[j * 3] += q[1]; acc[j * 3 + 1] += q[2]; acc[j * 3 + 2] += q[3]; }); cnt[j] = top.length; }
+  const s = document.createElement("canvas"); s.width = bw; s.height = bh; const sx = s.getContext("2d"), id = sx.createImageData(bw, bh);
+  for (let j = 0; j < bw * bh; j++) { const c = cnt[j] || 1; id.data[j * 4] = acc[j * 3] / c; id.data[j * 4 + 1] = acc[j * 3 + 1] / c; id.data[j * 4 + 2] = acc[j * 3 + 2] / c; id.data[j * 4 + 3] = 255; }
+  sx.putImageData(id, 0, 0); const big = document.createElement("canvas"); big.width = w; big.height = h; const bx = big.getContext("2d", { willReadFrequently: true }); bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = "high";
+  bx.fillStyle = "#fff"; bx.fillRect(0, 0, w, h); bx.drawImage(s, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1); return bx.getImageData(0, 0, w, h).data; }
+/* strength 0..100: höher = mehr Papier weg */
+export function maskFlat(W, strength = 50) {
+  const { w, h, d } = W, box = paperBox(d, w, h) || { x0: 0, y0: 0, x1: w - 1, y1: h - 1 }, B = background(W, box), n = w * h;
+  const dl = new Float32Array(n), dc = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const k = i * 4, x = i % w, y = (i / w) | 0; if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue;
+    const l = lumOf(d, k), lb = lumOf(B, k); dl[i] = Math.max(0, lb - l) * 255 / Math.max(60, lb);
+    /* Farbe: Abstand der Farbe zum Papier (Farbstift auf farbigem Papier geht so auch) */
+    const r = d[k] / Math.max(1, l), g = d[k + 1] / Math.max(1, l), b = d[k + 2] / Math.max(1, l), rb = B[k] / Math.max(1, lb), gb = B[k + 1] / Math.max(1, lb), bb = B[k + 2] / Math.max(1, lb);
+    dc[i] = Math.min(255, Math.hypot(r - rb, g - gb, b - bb) * 260 * Math.min(1, l / 80)); }
+  const tl = Math.max(10, otsu(dl, n) * (1.25 - strength / 100)), tc = Math.max(18, otsu(dc, n) * (1.3 - strength / 100) + 10);
+  let ink = new Uint8Array(n); for (let i = 0; i < n; i++) ink[i] = dl[i] > tl || dc[i] > tc ? 1 : 0;
+  /* kleine Flecken weg, kleine Lücken in den Strichen zu */
+  ink = erode(dilate(ink, w, h, 1), w, h, 1);
+  const area = fillHoles(dilate(ink, w, h, 2), w, h);
+  return { mask: keepMain(erode(area, w, h, 1), w, h, true), ink, box }; }
 
-/* Freistellen. strength 0..100: höher = mehr Papier weg. fill: Innenflächen weiss lassen (Aufkleber) */
-export function cutout(img, strength = 50, fill = true) {
-  const sc = Math.min(1, MAXW / Math.max(img.width, img.height)), W0 = Math.round(img.width * sc), H0 = Math.round(img.height * sc);
-  const c0 = document.createElement("canvas"); c0.width = W0; c0.height = H0; const x0 = c0.getContext("2d", { willReadFrequently: true }); x0.drawImage(img, 0, 0, W0, H0);
-  const full = x0.getImageData(0, 0, W0, H0), pb = paperBox(full.data, W0, H0);
-  const w = pb.x1 - pb.x0 + 1, h = pb.y1 - pb.y0 + 1, id = x0.getImageData(pb.x0, pb.y0, w, h), d = id.data;
-  // Hintergrund (Licht, Schatten) grob schätzen: Bild stark verkleinern und wieder vergrössern
-  const s = document.createElement("canvas"), bw = 24, bh = Math.max(2, Math.round(24 * h / w)); s.width = bw; s.height = bh;
-  const sx = s.getContext("2d", { willReadFrequently: true }); const t = document.createElement("canvas"); t.width = w; t.height = h; t.getContext("2d").putImageData(id, 0, 0);
-  sx.filter = "blur(1px)"; sx.drawImage(t, 0, 0, bw, bh);
-  const bg = document.createElement("canvas"); bg.width = w; bg.height = h; const bx = bg.getContext("2d", { willReadFrequently: true }); bx.imageSmoothingEnabled = true; bx.drawImage(s, 0, 0, w, h);
-  const B = bx.getImageData(0, 0, w, h).data;
-  const T = 62 - strength * .5, ink = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) { const k = i * 4, l = lumOf(d, k), lb = Math.max(lumOf(B, k), l), mx = Math.max(d[k], d[k + 1], d[k + 2]), mn = Math.min(d[k], d[k + 1], d[k + 2]);
-    ink[i] = (lb - l > T || (mx - mn > 60 - strength * .3 && l < 245)) ? 1 : 0; }
-  // kleine Flecken weg (einmal öffnen)
-  const er = new Uint8Array(w * h);
-  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) n += ink[i + dy * w + dx]; er[i] = n >= 3 && ink[i] ? 1 : 0; }
-  // Aussen = vom Rand her erreichbar ohne Strich
-  const keep = new Uint8Array(w * h);
-  if (fill) { const out = new Uint8Array(w * h), st = new Int32Array(w * h); let top = 0;
-    const push = p => { if (!out[p] && !er[p]) { out[p] = 1; st[top++] = p; } };
-    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
-    while (top) { const p = st[--top], x = p % w; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < w * (h - 1)) push(p + w); }
-    for (let i = 0; i < w * h; i++) keep[i] = out[i] ? 0 : 1; }
-  else keep.set(er);
-  // Teile, die den Rand berühren (Papierkante, Tisch, Schatten), und kleine Flecken weg
-  { const lab = new Int32Array(w * h), st = new Int32Array(w * h), comps = []; let nl = 0;
-    for (let i0 = 0; i0 < w * h; i0++) { if (!keep[i0] || lab[i0]) continue; nl++; let top = 0, n = 0, edge = false; st[top++] = i0; lab[i0] = nl;
-      while (top) { const p = st[--top], x = p % w, y = (p / w) | 0; n++; if (x < 2 || y < 2 || x > w - 3 || y > h - 3) edge = true;
-        const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
-        for (const q of nb) if (q >= 0 && keep[q] && !lab[q]) { lab[q] = nl; st[top++] = q; } }
-      comps[nl] = { n, edge }; }
-    let big = 0; comps.forEach(c => { if (c && !c.edge && c.n > big) big = c.n; });
-    if (!big) comps.forEach(c => { if (c && c.n > big) big = c.n; });
-    for (let i = 0; i < w * h; i++) if (keep[i]) { const c = comps[lab[i]]; if ((c.edge && c.n < big * 3) || c.n < big * .006 || (c.edge && big > 0 && c.n !== big)) keep[i] = 0; } }
-  // Rahmen um die Zeichnung
-  let ax = w, ay = h, bx2 = 0, by2 = 0, any = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[y * w + x]) { any++; if (x < ax) ax = x; if (y < ay) ay = y; if (x > bx2) bx2 = x; if (y > by2) by2 = y; }
+/* ---------- Gegenstand (3D) ---------- */
+/* ohne Bilderkennung: Farbe des Hintergrunds am Bildrand, alles klar Andere ist der Gegenstand */
+export function maskColor(W, strength = 50) {
+  const { w, h, d } = W, n = w * h, ring = []; for (let x = 0; x < w; x += 3) { ring.push(x, (h - 1) * w + x); } for (let y = 0; y < h; y += 3) { ring.push(y * w, y * w + w - 1); }
+  /* zwei Hintergrundfarben (hell/dunkel) aus dem Rand */
+  const cols = ring.map(i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]).sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2])), q = k => cols[Math.floor(cols.length * k)];
+  const C = [q(.25), q(.75)], dist = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const k = i * 4; let m = 1e9; for (const c of C) { const dr = d[k] - c[0], dg = d[k + 1] - c[1], db = d[k + 2] - c[2]; m = Math.min(m, Math.sqrt(.3 * dr * dr + .59 * dg * dg + .11 * db * db)); } dist[i] = Math.min(255, m * 1.6); }
+  const t = Math.max(14, otsu(dist, n) * (1.3 - strength / 100)); let m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = dist[i] > t ? 1 : 0;
+  m = dilate(erode(m, w, h, 2), w, h, 2); m = erode(dilate(m, w, h, 3), w, h, 3);
+  return keepMain(fillHoles(m, w, h), w, h, false); }
+/* mit Bilderkennung (U²-Netp): Wahrscheinlichkeit pro Pixel → Maske */
+export function maskFromProb(P, w, h, strength = 50) { const t = .65 - strength / 100 * .4, m = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) m[i] = P[i] > t ? 1 : 0;
+  return keepMain(fillHoles(erode(dilate(m, w, h, 1), w, h, 1), w, h), w, h, false); }
+
+/* Antippen: Teil unter dem Finger behalten (auf der Maske) oder ähnliche Farbe dazunehmen (neben der Maske) */
+export function tapSelect(W, mask, px, py) { const { w, h, d } = W, i0 = py * w + px; if (px < 0 || py < 0 || px >= w || py >= h) return mask;
+  if (mask[i0]) { const { lab } = labels(mask, w, h), L = lab[i0], o = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) o[i] = lab[i] === L ? 1 : 0; return o; }
+  /* Fläche mit ähnlicher Farbe vom Finger aus */
+  const k0 = i0 * 4, seed = [d[k0], d[k0 + 1], d[k0 + 2]], o = mask.slice(), seen = new Uint8Array(w * h), st = new Int32Array(w * h); let top = 0, cnt = 0; st[top++] = i0; seen[i0] = 1;
+  while (top && cnt < w * h * .6) { const p = st[--top], x = p % w; o[p] = 1; cnt++;
+    for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) { if (q < 0 || q >= w * h || seen[q]) continue; seen[q] = 1; const k = q * 4;
+      if (Math.hypot(d[k] - seed[0], d[k + 1] - seed[1], d[k + 2] - seed[2]) < 46) st[top++] = q; } }
+  return fillHoles(o, w, h); }
+
+/* Ergebnis: zuschneiden, dünner schwarzer Rand. white: Papier innen weiss (Zeichnung wie ein Aufkleber) */
+export function render(W, mask, ink, white) {
+  const { w, h, d } = W; let ax = w, ay = h, bx = 0, by = 0, any = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) { any++; if (x < ax) ax = x; if (y < ay) ay = y; if (x > bx) bx = x; if (y > by) by = y; }
   if (any < 30) return null;
-  const pad = 6, cw = bx2 - ax + 1, ch = by2 - ay + 1, f = Math.min(1, OUT / Math.max(cw, ch)), ow = Math.max(4, Math.round(cw * f)) + pad * 2, oh = Math.max(4, Math.round(ch * f)) + pad * 2;
-  // Zeichnung mit Maske in voller Grösse
-  const m = document.createElement("canvas"); m.width = cw; m.height = ch; const mx = m.getContext("2d"); const mi = mx.createImageData(cw, ch);
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const i = (y + ay) * w + x + ax, k = i * 4, o = (y * cw + x) * 4;
-    if (!keep[i]) continue; const isInk = er[i];
-    // Papier innen: reines Weiss, Striche: etwas kräftiger
-    if (!isInk) { mi.data[o] = mi.data[o + 1] = mi.data[o + 2] = 255; }
-    else { for (let c = 0; c < 3; c++) mi.data[o + c] = Math.max(0, Math.min(255, (d[k + c] - 128) * 1.25 + 118)); }
+  const pad = 6, cw = bx - ax + 1, ch = by - ay + 1, f = Math.min(1, OUT / Math.max(cw, ch)), sw = Math.max(4, Math.round(cw * f)), sh = Math.max(4, Math.round(ch * f));
+  const m = document.createElement("canvas"); m.width = cw; m.height = ch; const mx = m.getContext("2d"), mi = mx.createImageData(cw, ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const i = (y + ay) * w + x + ax, k = i * 4, o = (y * cw + x) * 4; if (!mask[i]) continue;
+    if (white && ink && !ink[i]) { mi.data[o] = mi.data[o + 1] = mi.data[o + 2] = 255; }
+    else if (white) { for (let c = 0; c < 3; c++) mi.data[o + c] = Math.max(0, Math.min(255, (d[k + c] - 128) * 1.25 + 118)); }
+    else { for (let c = 0; c < 3; c++) mi.data[o + c] = d[k + c]; }
     mi.data[o + 3] = 255; }
   mx.putImageData(mi, 0, 0);
-  const o = document.createElement("canvas"); o.width = ow; o.height = oh; const ox = o.getContext("2d");
-  const sw = Math.round(cw * f), sh = Math.round(ch * f);
-  // dünner schwarzer Rand: Silhouette in Schwarz leicht versetzt, dann Zeichnung darüber
+  const o = document.createElement("canvas"); o.width = sw + pad * 2; o.height = sh + pad * 2; const ox = o.getContext("2d");
   const sil = document.createElement("canvas"); sil.width = sw; sil.height = sh; const sl = sil.getContext("2d"); sl.drawImage(m, 0, 0, sw, sh); sl.globalCompositeOperation = "source-in"; sl.fillStyle = "#1d1d1d"; sl.fillRect(0, 0, sw, sh);
-  for (let a = 0; a < 16; a++) { const r = 1.6, dx = Math.cos(a / 16 * Math.PI * 2) * r, dy = Math.sin(a / 16 * Math.PI * 2) * r; ox.drawImage(sil, pad + dx, pad + dy); }
+  for (let a = 0; a < 16; a++) { const r = 1.6; ox.drawImage(sil, pad + Math.cos(a / 16 * Math.PI * 2) * r, pad + Math.sin(a / 16 * Math.PI * 2) * r); }
   ox.imageSmoothingQuality = "high"; ox.drawImage(m, pad, pad, sw, sh);
-  return o.toDataURL("image/png");
-}
+  return { url: o.toDataURL("image/png"), box: [ax, ay, cw, ch] }; }
 
-/* Dialog */
-export function openScanner(onDone) {
+/* Alte Schnittstelle (Tests, Werkzeuge): Zeichnung freistellen */
+export function cutout(img, strength = 50, fill = true) { const W = work(img), r = maskFlat(W, strength), out = render(W, r.mask, r.ink, fill); return out ? out.url : null; }
+
+/* ---------- Dialog ---------- */
+const ROLES = [["schmuck", "🌳", "Schmuck", "steht in der Landschaft"], ["fahrzeug", "🚗", "Fahrzeug", "fährt mit den Regeln der gewählten Art"], ["ort", "🏠", "Haus / Ort", "wird das Haus eines Orts"], ["hindernis", "🪨", "Hindernis", "sperrt eine Spur"]];
+/* opts: { roles: true, vehTypes: [[key, name]], places: [name] } */
+export function openScanner(onDone, opts = {}) {
   const dlg = document.createElement("div"); dlg.className = "scanwrap";
-  dlg.innerHTML = `<div class="scan box" role="dialog" aria-label="Zeichnung einscannen">
-    <div class="scanhead"><b class="hand">Zeichnung einscannen</b><button type="button" class="small" data-x>Schliessen</button></div>
-    <p class="meta">Zeichnung auf weisses Papier, gut beleuchtet, von oben fotografieren. Das Papier wird weggeschnitten, die Zeichnung bekommt einen dünnen schwarzen Rand.</p>
-    <div class="opts"><label class="btnlink">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-f></label>
+  dlg.innerHTML = `<div class="scan box" role="dialog" aria-label="Einscannen">
+    <div class="scanhead"><b class="hand">Einscannen</b><button type="button" class="small" data-x>Schliessen</button></div>
+    <div class="seg scanmode" role="group" aria-label="Was fotografierst du?"><button type="button" data-mode="flach" aria-pressed="true">✏ Zeichnung (flach)</button><button type="button" data-mode="ding" aria-pressed="false">🧸 Gegenstand (3D)</button></div>
+    <p class="meta" data-tip>Zeichnung auf Papier, gut beleuchtet, von oben fotografieren.</p>
+    <div class="opts"><label class="btnlink">📷 Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-f></label>
       <label class="btnlink">Bild wählen<input type="file" accept="image/*" hidden data-f></label></div>
-    <div class="scanprev" hidden><div class="scanimg"><img alt="Vorschau" data-p></div>
-      <label class="frow"><span class="lab">Papier weg</span><input type="range" min="0" max="100" value="50" data-s></label>
-      <label><input type="checkbox" checked data-fill> Innen weiss lassen (wie ein Aufkleber)</label>
-      <label class="frow"><span class="lab">Name</span><input data-n placeholder="z.B. Haus von Lea" maxlength="30"></label>
+    <div class="scanprev" hidden>
+      <div class="scanimg"><canvas data-cv aria-label="Vorschau: antippen, radieren, malen"></canvas><img alt="Vorschau" data-p hidden></div>
+      <div class="seg scantools" role="group" aria-label="Werkzeug"><button type="button" data-t="tap" aria-pressed="true">👆 Objekt antippen</button><button type="button" data-t="erase" aria-pressed="false">🧽 Radierer</button><button type="button" data-t="paint" aria-pressed="false">🖌 Pinsel</button><button type="button" data-t="front" aria-pressed="false" hidden>➜ Wo ist vorne?</button></div>
+      <div class="frow"><span class="lab">Grösse</span><input type="range" min="3" max="40" value="12" data-bs aria-label="Pinselgrösse"><button type="button" class="small" data-undo>↶ Zurück</button><button type="button" class="small" data-reset>Neu freistellen</button></div>
+      <label class="frow"><span class="lab">Hintergrund weg</span><input type="range" min="0" max="100" value="50" data-s></label>
+      <label data-wl><input type="checkbox" checked data-fill> Innen weiss lassen (wie ein Aufkleber)</label>
+      ${opts.roles ? `<div><b>Was ist das?</b><div class="scanroles">${ROLES.map(([k, ic, n, s]) => `<button type="button" class="scanrole" data-r="${k}" aria-pressed="${k === "schmuck"}"><span class="ic">${ic}</span><b>${n}</b><small>${s}</small></button>`).join("")}</div>
+        <div class="frow" data-vt hidden><label for="scFor" class="lab">Für</label><select id="scFor"><option value="-1">ein neues Fahrzeug</option>${(opts.vehicles || []).map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join("")}</select>
+          <select id="scVeh" aria-label="Art">${(opts.vehTypes || []).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select><span class="meta">Grösse und Tempo kommen von der Art.</span></div>
+        <div class="frow" data-pl hidden><label for="scPl" class="lab">Für den Ort</label>${(opts.places || []).length ? `<select id="scPl">${opts.places.map(n => `<option>${esc(n)}</option>`).join("")}</select>` : `<span class="meta">Zuerst einen Ort setzen (Pinsel «🏠 Ort»).</span>`}</div>
+        <p class="meta" data-hi hidden>Nach «Übernehmen» auf die Strasse tippen, wo das Hindernis stehen soll.</p></div>` : ""}
+      <label class="frow"><span class="lab">Name</span><input data-n placeholder="z. B. Lastwagen von Lea" maxlength="30"></label>
       <div class="opts"><button type="button" class="go" data-ok>Übernehmen</button></div></div>
     <p class="meta" data-m></p></div>`;
   document.body.appendChild(dlg);
-  const q = s => dlg.querySelector(s); let img = null, url = null;
-  const close = () => dlg.remove();
-  q("[data-x]").onclick = close; dlg.onclick = e => { if (e.target === dlg) close(); };
-  const run = () => { if (!img) return; q("[data-m]").textContent = "Einen Moment …";
-    setTimeout(() => { try { url = cutout(img, +q("[data-s]").value, q("[data-fill]").checked); } catch (e) { url = null; }
-      q("[data-m]").textContent = url ? "" : "Keine Zeichnung gefunden. Regler «Papier weg» nach links schieben oder ein helleres Foto nehmen.";
-      if (url) q("[data-p]").src = url; q(".scanprev").hidden = false; q("[data-ok]").disabled = !url; }, 20); };
-  dlg.querySelectorAll("[data-f]").forEach(inp => inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return; try { img = await loadImage(f); run(); } catch (e) { q("[data-m]").textContent = "Das Bild konnte nicht geöffnet werden."; } });
-  q("[data-s]").onchange = run; q("[data-fill]").onchange = run;
-  q("[data-ok]").onclick = () => { if (!url) return; onDone({ url, name: q("[data-n]").value.trim() }); close(); };
+  const q = s => dlg.querySelector(s), cv = q("[data-cv]"), cx = cv.getContext("2d");
+  let W = null, mask = null, ink = null, mode = "flach", tool = "tap", role = "schmuck", front = null, undo = [], prob = null, busy = false;
+  const close = () => dlg.remove(); q("[data-x]").onclick = close; dlg.onclick = e => { if (e.target === dlg) close(); };
+  const msg = t => { q("[data-m]").textContent = t || ""; };
+  const tips = { flach: "Zeichnung auf Papier, gut beleuchtet, von oben fotografieren.", ding: "Gegenstand vor eine ruhige, helle Wand oder auf ein Tuch stellen und von vorne fotografieren. Für ein Fahrzeug: von oben fotografieren." };
+  const setPressed = (sel, attr, v) => dlg.querySelectorAll(sel).forEach(b => b.setAttribute("aria-pressed", String(b.dataset[attr] === v)));
+  /* Vorschau: Gegenstand hell, Rest blass mit Karomuster */
+  function draw() { if (!W) return; cv.width = W.w; cv.height = W.h; cx.drawImage(W.c, 0, 0); const id = cx.getImageData(0, 0, W.w, W.h), D = id.data;
+    for (let i = 0; i < W.w * W.h; i++) if (!mask[i]) { const k = i * 4, x = i % W.w, y = (i / W.w) | 0, chk = ((x >> 3) + (y >> 3)) & 1 ? 235 : 250; D[k] = D[k] * .25 + chk * .75; D[k + 1] = D[k + 1] * .25 + chk * .75; D[k + 2] = D[k + 2] * .25 + chk * .75; }
+    cx.putImageData(id, 0, 0);
+    /* Umriss */
+    cx.strokeStyle = "#e8414f"; cx.lineWidth = Math.max(1, W.w / 400); cx.beginPath();
+    for (let y = 1; y < W.h - 1; y += 1) for (let x = 1; x < W.w - 1; x++) { const i = y * W.w + x; if (mask[i] && (!mask[i - 1] || !mask[i + 1] || !mask[i - W.w] || !mask[i + W.w])) cx.rect(x, y, 1, 1); }
+    cx.stroke();
+    if (front != null && role === "fahrzeug") { const c = centroid(); if (c) { const L = Math.max(W.w, W.h) * .18; cx.strokeStyle = "#2f6fc0"; cx.lineWidth = Math.max(3, W.w / 120); cx.beginPath(); cx.moveTo(c[0], c[1]); const ex = c[0] + Math.cos(front) * L, ey = c[1] + Math.sin(front) * L; cx.lineTo(ex, ey); cx.stroke();
+      cx.beginPath(); cx.arc(ex, ey, Math.max(5, W.w / 70), 0, 7); cx.fillStyle = "#2f6fc0"; cx.fill(); } }
+    const r = render(W, mask, ink, mode === "flach" && q("[data-fill]").checked); const p = q("[data-p]"); if (r) p.src = r.url; q("[data-ok]").disabled = !r;
+    msg(r ? "" : "Nichts gefunden. Regler «Hintergrund weg» verschieben, «👆 Objekt antippen» oder mit dem Pinsel malen."); }
+  function centroid() { let sx = 0, sy = 0, n = 0; for (let i = 0; i < W.w * W.h; i++) if (mask[i]) { sx += i % W.w; sy += (i / W.w) | 0; n++; } return n ? [sx / n, sy / n] : null; }
+  async function cut() { if (!W || busy) return; busy = true; const s = +q("[data-s]").value; msg("Einen Moment …"); await new Promise(r => setTimeout(r, 20));
+    try {
+      if (mode === "flach") { const r = maskFlat(W, s); mask = r.mask; ink = r.ink; }
+      else { ink = null;
+        if (!prob) { msg("Die Bilderkennung schaut das Foto an …"); try { const ML = await import("./scan-ml.js"); prob = await ML.saliency(W.c); } catch (e) { prob = false; } }
+        mask = prob ? maskFromProb(prob, W.w, W.h, s) : maskColor(W, s); }
+    } catch (e) { mask = new Uint8Array(W.w * W.h); }
+    undo = []; busy = false; draw(); }
+  const pt = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * W.w), Math.round((e.clientY - r.top) / r.height * W.h)]; };
+  function brush(p, on) { const R = Math.round(+q("[data-bs]").value * W.w / 400); for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { if (dx * dx + dy * dy > R * R) continue; const x = p[0] + dx, y = p[1] + dy; if (x >= 0 && y >= 0 && x < W.w && y < W.h) { mask[y * W.w + x] = on ? 1 : 0; if (on && ink) ink[y * W.w + x] = 1; } } }
+  let drawing = false, lastP = null;
+  cv.style.touchAction = "none";
+  cv.addEventListener("pointerdown", e => { if (!W) return; e.preventDefault(); const p = pt(e);
+    if (tool === "tap") { undo.push(mask.slice()); mask = tapSelect(W, mask, p[0], p[1]); draw(); return; }
+    if (tool === "front") { const c = centroid(); if (c) { front = Math.atan2(p[1] - c[1], p[0] - c[0]); draw(); msg("Vorne ist markiert (blauer Pfeil)."); } return; }
+    undo.push(mask.slice()); drawing = true; lastP = p; brush(p, tool === "paint"); draw(); try { cv.setPointerCapture(e.pointerId); } catch (er) { /* */ } });
+  cv.addEventListener("pointermove", e => { if (!drawing) return; const p = pt(e), steps = Math.max(1, Math.ceil(Math.hypot(p[0] - lastP[0], p[1] - lastP[1]) / 3));
+    for (let k = 1; k <= steps; k++) brush([Math.round(lastP[0] + (p[0] - lastP[0]) * k / steps), Math.round(lastP[1] + (p[1] - lastP[1]) * k / steps)], tool === "paint"); lastP = p; draw(); });
+  ["pointerup", "pointercancel"].forEach(ev => cv.addEventListener(ev, () => { drawing = false; }));
+  dlg.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { mode = b.dataset.mode; setPressed("[data-mode]", "mode", mode); q("[data-tip]").textContent = tips[mode]; q("[data-wl]").hidden = mode !== "flach"; cut(); });
+  dlg.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tool = b.dataset.t; setPressed("[data-t]", "t", tool); if (tool === "front") msg("Tippe auf die Vorderseite des Fahrzeugs."); });
+  const vf = q("#scFor"); if (vf) vf.onchange = () => { q("#scVeh").hidden = +vf.value >= 0; };
+  dlg.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { role = b.dataset.r; setPressed("[data-r]", "r", role); q("[data-vt]").hidden = role !== "fahrzeug"; q("[data-t=front]").hidden = role !== "fahrzeug"; q("[data-pl]").hidden = role !== "ort"; q("[data-hi]").hidden = role !== "hindernis";
+    if (role === "fahrzeug" && front == null) { tool = "front"; setPressed("[data-t]", "t", tool); msg("Tippe auf die Vorderseite des Fahrzeugs."); } draw(); });
+  q("[data-undo]").onclick = () => { if (undo.length) { mask = undo.pop(); draw(); } };
+  q("[data-reset]").onclick = () => cut(); q("[data-s]").onchange = () => cut(); q("[data-fill]").onchange = () => draw();
+  dlg.querySelectorAll("[data-f]").forEach(inp => inp.onchange = async () => { const f = inp.files && inp.files[0]; if (!f) return;
+    try { const img = await loadImage(f); W = work(img); prob = null; front = null; q(".scanprev").hidden = false; await cut(); } catch (e) { msg("Das Bild konnte nicht geöffnet werden."); } });
+  q("[data-ok]").onclick = () => { if (!W) return; const r = render(W, mask, ink, mode === "flach" && q("[data-fill]").checked); if (!r) return;
+    if (role === "fahrzeug" && front == null) { tool = "front"; setPressed("[data-t]", "t", tool); msg("Zuerst antippen, wo beim Fahrzeug vorne ist."); return; }
+    if (role === "ort" && !q("#scPl")) { msg("Zuerst einen Ort setzen, dann das Bild für den Ort einscannen."); return; }
+    const deg = front == null ? 0 : Math.round(front * 180 / Math.PI);
+    onDone({ url: r.url, name: q("[data-n]").value.trim(), role, veh: role === "fahrzeug" ? q("#scVeh").value : null, target: role === "fahrzeug" && q("#scFor") ? +q("#scFor").value : -1, place: role === "ort" && q("#scPl") ? q("#scPl").value : null, front: deg, mode }); close(); };
 }

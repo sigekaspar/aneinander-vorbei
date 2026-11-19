@@ -20,6 +20,7 @@ import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import { DIRDE, NS, C, readColors, pcol, pvar, el, put, h, esc, STREET_INFO, kindOf, R, scallop, gardenFence, VCACHE, drawVehicle, miniVehicle, AUSEL_ALL, T, HT, axisOf, halfAt, bayAt, freeBands, waterCurve, water, signStop, signYield, signPrio, signSpeed, armPoint, limit2, TYPN, atPlace, setMenu, npcWaiting, WHY_DE, GAUGE, drawTrack, andreas, crossingGeo, closedSpan, crossClosed2, SLOTSEL, drawBerg, blockOn, ARTN, WARN, sightBlock, shuffle, SIDE_DE, FORMS, ROT, rotArms, formOf, PLACE_CHOICES, timeOpts, tileSvg, BSTEPS, inPoly, mRailArms, rnd, chance, NAMES, WHY, STATIONS, HALTS, naiveOk, CK_PL, CK_TR, CK_SG, s3 } from "./welt-hilfen.js";
 import { baukasten as baukastenFn } from "./welt-baukasten.js";
 import { makePlan, pruneTrees } from "./platzplan.js";
+import { lookImage, lookOf, ortLookOf } from "../draw/look.js";
 import { showPruefen } from "../pruefen-ui.js";
 import { bahnSicht as bahnSichtFn } from "./welt-bahn.js";
 import { auftraege as auftraegeFn } from "./welt-auftraege.js";
@@ -289,7 +290,7 @@ function buildMap(){VCACHE.clear();
       const g=el("g",{},gP),bw=landscape?b[2]:b[3],bh=landscape?b[3]:b[2],k=Math.min(.62,bw/100,(bh-12)/60)*.95;
       const cx=b[0]+b[2]/2,cy=b[1]+b[3]/2,rot={S:0,N:0,E:-90,W:90}[p.side],near=({N:1,S:-1,E:-1,W:1})[p.side]*(bh/2-30*k-2);
       const hx=landscape?cx:cx+near,hy=landscape?cy+near:cy;
-      const inner=el("g",{transform:`translate(${hx},${hy}) rotate(${rot}) scale(${k}) translate(-50,-30)`},g);drawPlace(inner,kindOf(p.name),0,0,p.side!=="N");
+      const inner=el("g",{transform:`translate(${hx},${hy}) rotate(${rot}) scale(${k}) translate(-50,-30)`},g);{const OL=ortLookOf(Wd,p.name);if(OL){lookImage(inner,OL,50,30,64,0);CK_PL.push({g:inner,kind:"bild",url:OL,x:0,y:0,up:p.side!=="N"});}else drawPlace(inner,kindOf(p.name),0,0,p.side!=="N");}
       const lx=landscape?cx:hx,ly=landscape?(p.side==="N"?hy-30*k-3:hy+30*k+10):hy+50*k+10;
       el("text",{x:lx,y:ly,"text-anchor":"middle",class:"hand","font-size":gn>2?8.5:10,fill:C.ink,stroke:C.paper,"stroke-width":2.8,"paint-order":"stroke"},gP).textContent=p.name;}
     else{const users=Wd.vehicles.filter(v=>v.line===p.line),sides=new Set();
@@ -390,7 +391,7 @@ function render(now){
     const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]);
     if(((S[i].gone&&!anim&&v.park)||inLot)&&!(hvR&&hvR.has(i))){const q=bahnSicht.parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
     if(inLot){const q=bahnSicht.parkSlot(i),r=hits[i];if(q&&!finished){r.style.display="";r.setAttribute("points",`${q.cx-q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy+q.h/2} ${q.cx-q.w/2},${q.cy+q.h/2}`);}else r.style.display="none";return;}
-    if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const g=drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");vehLabel(v,B,dx);{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
+    if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const LK=lookOf(Wd,v),g=LK?lookImage(gVeh,LK.url,B.cx+Math.cos(B.ang)*dx,B.cy+Math.sin(B.ang)*dx,Math.max(v.L,v.W)*1.15,B.ang*180/Math.PI-LK.deg):drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");vehLabel(v,B,dx);{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
     const r=hits[i];if(S[i].gone||(S[i].arrived&&v.offS==null)||finished||(hvR&&hvR.has(i))){r.style.display="none";return;}r.style.display="";
     const reach=allowed(Wd,v,S[i],warned).max,Bf=bodyAt(v,S[i].s+reach,S[i].ln||0);
     const hull=[...(B.polys||[B.poly]).flat(),...(Bf.polys||[Bf.poly]).flat()];const cx=hull.reduce((a,p)=>a+p[0],0)/hull.length,cy=hull.reduce((a,p)=>a+p[1],0)/hull.length;
@@ -738,7 +739,7 @@ CKo=createCockpit({
   platz:()=>({pruned:LAST_PRUNED,trees:CK_TR.length,left:PLAN_R?CK_TR.filter(t=>t.g&&t.s>.6&&PLAN_R.blocked(t.x,t.y,9*(t.s||1))).length:-1}),places:()=>CK_PL,trees:()=>CK_TR,signs:()=>CK_SG,blocked:(x,y)=>!!(PLAN_R&&PLAN_R.blocked(x,y,0)),
   vehs:()=>Wd.vehicles,
   chat:(i,t)=>sendChat(i,t),
-  info:i=>{const v=Wd.vehicles[i],ln=v.line&&(v.line.name||v.line);return{key:v.key,L:v.L,W:v.W,person:v.person,label:v.label,from:v.from,to:v.to,intent:v.intent,color:pcol(v.pi),line:ln?String(ln):"",max:v.t.max};},
+  info:i=>{const v=Wd.vehicles[i],ln=v.line&&(v.line.name||v.line);return{look:lookOf(Wd,v),key:v.key,L:v.L,W:v.W,person:v.person,label:v.label,from:v.from,to:v.to,intent:v.intent,color:pcol(v.pi),line:ln?String(ln):"",max:v.t.max};},
   trainW:j=>Wd.trains[j].W,
   mine:()=>Wd.vehicles.map((v,i)=>i).filter(i=>NET.mode==="player"?NET.assign[i]===NET.id:true),
   netMode:()=>NET.mode,
@@ -772,7 +773,7 @@ CKo=createCockpit({
   npcSay(j){const v=(Wd.traffic||[])[j],st=NST[j];if(!v||!npcActive(st)||anim||finished)return"";const k=NP.sp[j]||0;
     if(k>0)return k*10+" km/h";if(npcWaiting(v,st))return"";const w=WHY_DE[NP.why[j]]||"";return"wartet"+(w?": "+w:"");},
   trafficCount:()=>(Wd.traffic||[]).length,
-  blocks(){const c=Wd.start+round,m=clearedMask(S);return(Wd.blocks||[]).filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art})).concat(E.dynBlocks(Wd,c).map(b=>({poly:b.zone.poly,art:b.art})));},
+  blocks(){const c=Wd.start+round,m=clearedMask(S);return(Wd.blocks||[]).filter(b=>b.zone&&blockOn(b,c,m)).map(b=>({poly:b.zone.poly,art:b.art,url:b.bild&&Wd.bilder?Wd.bilder[b.bild]||null:null})).concat(E.dynBlocks(Wd,c).map(b=>({poly:b.zone.poly,art:b.art})));},
   dyn(){const c=Wd.start+round,ST=E.STREETS;return E.dynState(Wd,c).map(o=>{const cx=o.x*T+HT,cy=o.y*T+HT,t=tileAt(Wd,o.x,o.y),h=t&&ST[t.kind]?ST[t.kind].w/2:30;
     if(o.art==="fuss"||o.art==="fels"){const ff=(o.from==="S"||o.from==="E")?1-o.f:o.f;return o.ns?{art:o.art,x:cx-h+2*h*ff,y:cy,ang:0}:{art:o.art,x:cx,y:cy-h+2*h*ff,ang:90};}
     if(o.art==="schiff"){const P=o.path,a=P[Math.max(0,o.idx-1)],b=P[Math.min(P.length-1,o.idx+1)];return{art:"schiff",x:cx,y:cy,ang:Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI+(o.dir<0?180:0)};}
@@ -786,7 +787,7 @@ if(VIEWQ)CKo.setView(VIEWQ[0],VIEWQ[1]);
 
 
 /* ---------- Schritt 4: Welten-Editor auf der Karte, Zeichnungen, gemeinsam bauen ---------- */
-{const _fp=baukasten.fromParsed;baukasten.fromParsed=P=>{const m=_fp(P);m.pics=(P.pics||[]).map(q=>({...q}));m.bilder={...(P.bilder||{})};return m;};
+{const _fp=baukasten.fromParsed;baukasten.fromParsed=P=>{const m=_fp(P);m.pics=(P.pics||[]).map(q=>({...q}));m.bilder={...(P.bilder||{})};m.looks=JSON.parse(JSON.stringify(P.looks||{}));m.ortLooks={...(P.ortLooks||{})};return m;};
  const _tt=baukasten.toTextW;baukasten.toTextW=m=>_tt(m)+picLines(m);
  const _bm2=buildMap;buildMap=function(){const r=_bm2.apply(this,arguments);try{gPics=drawPics(svg,Wd,T,gVeh);}catch(e){console.warn(e);}if(BAU)BAU.afterMap();return r;};}
 BAU=attachWeltBau({
