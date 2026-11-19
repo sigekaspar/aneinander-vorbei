@@ -344,6 +344,46 @@ function paintCell(x,y){
   if(brush==="road"&&strokePrev&&Math.abs(strokePrev[0]-x)+Math.abs(strokePrev[1]-y)>1){let [px,py]=strokePrev;let guard=0;
     while(Math.abs(px-x)+Math.abs(py-y)>1&&guard++<40){if(px!==x)px+=Math.sign(x-px);else py+=Math.sign(y-py);paintOne(px,py);}}
   paintOne(x,y);}
+/* Stempel: fertige Stücke aus mehreren Kacheln mit einem Tipp. Danach wie gewohnt änderbar. */
+const isStraight=t=>t&&t.type==="strasse"&&t.arms.length===2&&OPP[t.arms[0]]===t.arms[1];
+const axOf=t=>isStraight(t)?(t.arms.includes("N")?"NS":"EW"):null;
+function lineCells(x,y,vert){const c=[];if(vert)for(let yy=0;yy<M.rows;yy++)c.push([x,yy]);else for(let xx=0;xx<M.cols;xx++)c.push([xx,y]);return c;}
+/* geht eine Bahn/ein Fluss quer durch diese Linie? Strassen nur kreuzen, wenn sie gerade und quer dazu sind */
+function canCross(cells,vert,what){return cells.every(([x,y])=>{const t=M.tiles[x+","+y];if(!t)return true;
+  if(t.type==="strasse")return axOf(t)===(vert?"EW":"NS")&&!(what==="fluss"&&t.rail);
+  if(t.type==="gleis")return what==="bahnhof"?true:OPP[t.arms[0]]===t.arms[1]&&t.arms.includes(vert?"E":"N")&&!t.bridge;
+  if(t.type==="wasser")return what==="bahnhof"?(t.axis===(vert?"EW":"NS")):true;
+  if(t.type==="parkplatz")return false;return true;});}
+function stamp(kindS,x,y){if(x<0||y<0||x>=M.cols||y>=M.rows)return{error:"Ausserhalb der Karte."};
+  if(kindS==="bushalt"){let t=M.tiles[x+","+y];
+    if(!t||t.type!=="strasse"){if(t&&t.type!=="park"&&t.type!=="wald"&&t.type!=="berg")return{error:"Die Bushaltestelle braucht eine gerade Strasse oder ein leeres Stück Land."};
+      for(let xx=Math.max(0,x-1);xx<=Math.min(M.cols-1,x+1);xx++){const o=M.tiles[xx+","+y];if(o&&o.type==="strasse")continue;M.tiles[xx+","+y]={x:xx,y,type:"strasse",kind:"hauptstrasse",arms:["W","E"],stops:[],prio:[],regel:"rechts",bay:null,to:null,rail:null};}
+      for(let xx=Math.max(0,x-1);xx<=Math.min(M.cols-1,x+1);xx++){const o=M.tiles[xx+","+y];o.arms=[...new Set(o.arms.concat(xx>0?["W"]:[]).concat(xx<M.cols-1?["E"]:[]))];}
+      t=M.tiles[x+","+y];}
+    const ax=axOf(t);if(!ax)return{error:"Die Bushaltestelle braucht ein gerades Strassenstück (keine Kurve, keine Kreuzung)."};
+    const side=ax==="EW"?"S":"E",d=ax==="EW"?[1,0]:[0,1];
+    [-1,0,1].forEach(k=>{const o=M.tiles[(x+d[0]*k)+","+(y+d[1]*k)];if(o&&axOf(o)===ax&&!o.rail){o.bus=side;o.velo=false;}});
+    const n=M.halts.length+1,name="Haltestelle "+n;if(!M.halts.some(h=>h.x===x&&h.y===y))M.halts.push({name,line:"1",x,y});
+    if(!M.lines["1"])M.lines["1"]=[];if(!M.lines["1"].includes(name))M.lines["1"].push(name);
+    return{ok:`Bushaltestelle mit Busspur gesetzt (Linie 1). Busse hältst du im Baukasten bei «Linien» ein.`};}
+  const what=kindS;let vert=canCross(lineCells(x,y,true),true,what)?true:canCross(lineCells(x,y,false),false,what)?false:null;
+  if(vert==null)return{error:what==="bahnhof"?"Hier kommt kein Gleis von Rand zu Rand durch: Eine Kurve, Kreuzung oder ein Parkplatz ist im Weg. Probiere eine andere Spalte oder Zeile.":"Hier kommt kein Fluss durch: Eine Kurve, Kreuzung, ein Bahnübergang oder ein Parkplatz ist im Weg. Probiere eine andere Spalte oder Zeile."};
+  const cells=lineCells(x,y,vert),A=vert?["N","S"]:["W","E"];
+  cells.forEach(([cx,cy])=>{const k=cx+","+cy,t=M.tiles[k];
+    if(what==="bahnhof"){if(t&&t.type==="strasse"){t.rail=vert?"NS":"EW";return;}
+      if(t&&t.type==="gleis"){t.arms=[...new Set(t.arms.concat(A))];return;}
+      M.tiles[k]={x:cx,y:cy,type:"gleis",arms:A.slice(),station:null,bridge:!!(t&&t.type==="wasser")};}
+    else{if(t&&t.type==="strasse"){t.kind="brücke";t.to=null;t.quer=null;t.bus=null;t.velo=false;t.bay=null;M.places=M.places.filter(p=>!(p.x===cx&&p.y===cy));M.halts=M.halts.filter(p=>!(p.x===cx&&p.y===cy));return;}
+      if(t&&t.type==="gleis"){t.bridge=true;return;}
+      M.tiles[k]={x:cx,y:cy,type:"wasser",axis:vert?"NS":"EW"};}});
+  if(what==="bahnhof"){cells.forEach(([cx,cy])=>{fixRail(cx,cy);["N","E","S","W"].forEach(d=>fixRail(cx+DIR[d][0],cy+DIR[d][1]));});
+    const st=cells.find(([cx,cy])=>(cx===x&&cy===y))||cells[Math.floor(cells.length/2)],g=M.tiles[st[0]+","+st[1]];
+    if(g&&g.type==="gleis"&&!g.station)g.station="Bahnhof";
+    const ends=railEnds();if(ends.length>=2&&!(M.trains||[]).length){M.trains=[{name:"S1",dep:M.start+6,a:ends[0].split(",").map(Number),b:ends[ends.length-1].split(",").map(Number)}];}
+    return{ok:"Bahnhof gesetzt: Gleis von Rand zu Rand"+(g&&g.station?" mit Bahnhof":"")+(M.trains&&M.trains.length?" und Zug S1.":".")};}
+  cells.forEach(([cx,cy])=>ORDER.forEach(d=>normTile(cx+DIR[d][0],cy+DIR[d][1])));
+  return{ok:"Fluss gesetzt. Wo eine Strasse darüber führt, steht jetzt eine Brücke."};}
+function stampAt(kindS,x,y){const r=stamp(kindS,x,y);if(r.error){X.say(r.error,"bad");return false;}commit(true);X.say(r.ok,"good");return true;}
 function paintOne(x,y){const k=x+","+y,old=M.tiles[k];
   if(brush==="gleis"){
     if(old&&old.type==="strasse"){const st=old.arms.length===2&&OPP[old.arms[0]]===old.arms[1];if(st)old.rail=old.arms.includes("N")?"EW":"NS";}
@@ -479,6 +519,7 @@ return {
   get syncBuilder(){return syncBuilder;},
   get fixRail(){return fixRail;},
   get addTrain(){return addTrain;},
+  get stampAt(){return stampAt;},
   get brush(){return brush;},set brush(q){brush=q;},
   get brushKind(){return brushKind;},set brushKind(q){brushKind=q;},
   get inside(){return inside;},

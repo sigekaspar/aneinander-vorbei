@@ -804,6 +804,7 @@ BAU=attachWeltBau({
     const B=bodyAt(v,S[i].s,S[i].ln||0);if((B.polys||[B.poly]).some(pl=>pl&&inPoly(px,py,pl)))return i;}return -1;},
   vehMenu:(i,e)=>baukasten.vehPop(i,e),
   vehTypes:()=>Object.entries(VT).filter(([,tt])=>!tt.rail).map(([k,tt])=>[k,k==="kies"?"Kiesfahrzeug":tt.n]).concat([["zug","Zug (auf dem Gleis)"]]),
+  stampAt:(k,x,y)=>baukasten.stampAt(k,x,y),
   addVehAt:(px,py,key,e)=>{if(key==="zug"){const r=baukasten.addTrain();if(!r.ok)showPruefen([{t:r.msg,kind:"bad"}]);return;}const P=Wd?Object.values(Wd.places).filter(p=>p.kind==="ort"):[];if(P.length<2){say("Zuerst zwei Orte an die Strassen setzen (Pinsel «Ort»).","bad");return;}
     const d=p=>Math.hypot(p.x*T+HT-px,p.y*T+HT-py),srt=P.slice().sort((a,b)=>d(a)-d(b)),from=srt[0].name,to=(srt.find(p=>p.x!==srt[0].x||p.y!==srt[0].y)||srt.find(p=>p.name!==from)||srt[0]).name,n=baukasten.M.vehicles.length;
     const isLine=/bus|tram/.test(key)&&Object.keys(baukasten.M.lines).length;baukasten.M.vehicles.push({key,line:isLine?Object.keys(baukasten.M.lines)[0]:"",person:"Person "+String.fromCharCode(65+n%26),from,to,deadline:baukasten.M.start+15,intent:""});baukasten.commit(true);
