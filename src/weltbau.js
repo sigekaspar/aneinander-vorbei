@@ -1,5 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Die Kachelwelt (Schritt 4)
    Pinsel direkt auf der Karte, eingescannte Zeichnungen, gemeinsam bauen (baunet.js). */
+import { tapGate } from "./tapgate.js";
 import { runCheck, checkedOk } from "./pruefen-ui.js";
 import { kachelName } from "./engine/welt.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, picLines, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
@@ -79,12 +80,12 @@ export function attachWeltBau(B, OPTS) {
     /* Kachelnamen wie in Excel (A1, B3 …) */
     for (let x = 0; x < W.cols; x++) for (let y = 0; y < W.rows; y++) { const t = el("text", { x: x * T + 5, y: y * T + 15, "font-size": 13, "font-weight": 700, fill: "#6d6d6d", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke", "pointer-events": "none", class: "kname" }, g); t.textContent = kachelName(x, y); }
     const hit = el("rect", { x: 0, y: 0, width: W.cols * T, height: W.rows * T, fill: "transparent", class: "bauhit" }, g);
-    hit.addEventListener("pointerdown", down); hit.addEventListener("pointermove", move);
+    tapGate(hit, down, () => endStroke()); hit.addEventListener("pointermove", move);
     /* Die Kachel, die man gerade bearbeitet, leuchtet auf */
     if (selTile && selTile[0] < W.cols && selTile[1] < W.rows) { const [sx, sy] = selTile;
       el("rect", { x: sx * T + 2, y: sy * T + 2, width: T - 4, height: T - 4, fill: "rgba(255,210,58,.28)", stroke: "#e8414f", "stroke-width": 5, rx: 6, class: "selglow", "pointer-events": "none" }, g); }
     (W.pics || []).forEach((p, i) => { const s = (p.s || 1) * T * .9, r = el("rect", { x: p.x * T - s / 2, y: p.y * T - s / 2, width: s, height: s, fill: "transparent", stroke: brush === "bild" || brush === "select" || brush === "erase" ? "#1d1d1d" : "none", "stroke-dasharray": "4 3", class: "pichit" }, g);
-      r.addEventListener("pointerdown", e => picDown(e, i)); });
+      tapGate(r, e => picDown(e, i), () => endStroke()); });
   }
   const pt = e => { const svg = B.svg(), P = svg.createSVGPoint(); P.x = e.clientX; P.y = e.clientY; const q = P.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x / B.T, y: q.y / B.T }; };
   const otherPart = () => B.say("Hier baut eine andere Gruppe. Du baust im Teil " + PART_N[NET.myPart] + ".", "bad");

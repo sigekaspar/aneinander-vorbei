@@ -85,4 +85,9 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   for(let s=0;s>=-6;s-=.5){const R=v.route.S,F=Wd.sample(v.route,s);for(const q of R){if(q.m>F.m||q.m<F.m-v.L-10)continue;const tx=Math.floor(q.x/Wd.TILE),ty=Math.floor(q.y/Wd.TILE);if(!W.tiles[tx+","+ty])off++;else if(tx===0&&ty===0&&Math.abs(Math.hypot(q.x-150,q.y-150)-75)>15)off++;}}
   const end=v.route.S[0],stopV=true;
   console.log("Rückwärts Kurve",!W.errors.length&&!off&&stopV?"ok":"FEHLER",W.errors,off,end.v);if(W.errors.length||off||!stopV)bad++;}
+{ // mehrere Vias: Strasse und Kachelwelt mit je zwei Zwischenorten
+  const L=S.parseLevel("name: V\nstart: 7:30\nstrasse: Hauptstrasse 900\nfahrzeug: Auto | Mia | Zuhause → Lädeli 300 → Beck 600 → Schule | rechts | 60 | 7:45 |"),r=S.solve(L,30,3e5);
+  const W=Wd.parseWorld("name: V\nstart: 7:30\nkarte: 3 2\nkachel: 0 0 Dorfstrasse ES\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse WS\nkachel: 0 1 Dorfstrasse NE\nkachel: 1 1 Dorfstrasse EW\nkachel: 2 1 Dorfstrasse NW\nort: A 1 0 N\nort: B 2 1 E\nort: C 0 1 W\nort: D 2 0 E\nfahrzeug: Auto | X | A → D → B → C | 7:50 |");
+  const ok=!L.errors.length&&L.vehicles[0].stops.filter(q=>q.via).length===2&&r!=null&&/Lädeli 300 → Beck 600/.test(S.toText(S.toModel(L)))&&!W.errors.length&&W.vehicles[0].via.length===4&&Wd.solveN(W,30,4e4)!=null;
+  console.log("Mehrere Vias",ok?"ok":"FEHLER",L.errors,W.errors);if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

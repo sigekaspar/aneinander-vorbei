@@ -18,7 +18,7 @@ export function shell(root, title) {
     <div class="clockbox" id="clockbox"><span id="clockface"></span><b id="clocktxt">7:30</b></div>
   </header>
   <div id="netslot"></div>
-  <details class="story box" id="storybox" open><summary><b id="lvname"></b> <span class="meta">Geschichte</span></summary><p id="story"></p></details>
+  <details class="story box" id="storybox"><summary><b id="lvname"></b> <span class="meta">Geschichte</span></summary><p id="story"></p></details>
   <div class="msg box" id="msg" role="status"></div>
   <div class="mapbox" id="mapbox"><div class="mapwrap box" id="mapwrap"></div></div>
   <div class="toolbar">
@@ -27,7 +27,7 @@ export function shell(root, title) {
     <button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
     <button id="snd" type="button" aria-label="Ton an oder aus" title="Ton an oder aus">🔊<span class="lb"> Ton</span></button>
   </div>
-  <details class="box people" id="people" open><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
+  <details class="box people" id="people"><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
   <div id="bauslot"></div>
   <div class="dock" id="dock" role="toolbar" aria-label="Fahrzeug steuern">
     <div class="dchips" id="dchips"></div>
@@ -129,3 +129,12 @@ export const fanfare = () => tone([[523, 0, 0], [659, 0, .13], [784, 0, .26], [1
 export const tick = () => tone([[1050, 0, 0], [780, 0, .22], [1050, 0, .44]], "square", .07, .035);
 export const pcol = (i) => PCOL[i % PCOL.length];
 export const rtext = v => v.from && v.to ? `${v.from} → ${v.to}` : v.from ? `ab ${v.from}` : v.to ? `nach ${v.to}` : "fährt durch";
+
+/* Zoomen ohne Springen: Der gedrückte Knopf bleibt an der gleichen Stelle auf dem Bildschirm, die Mitte des Kartenausschnitts bleibt die Mitte. */
+export function zoomKeep(btn, wrap, apply) {
+  const t0 = btn ? btn.getBoundingClientRect().top : 0;
+  const w = wrap, cx = w ? (w.scrollLeft + w.clientWidth / 2) / Math.max(1, w.scrollWidth) : 0, cy = w ? (w.scrollTop + w.clientHeight / 2) / Math.max(1, w.scrollHeight) : 0;
+  apply();
+  if (w) { w.scrollLeft = cx * w.scrollWidth - w.clientWidth / 2; w.scrollTop = cy * w.scrollHeight - w.clientHeight / 2; }
+  if (btn) { const d = btn.getBoundingClientRect().top - t0; if (Math.abs(d) > 1) window.scrollBy(0, d); }
+}

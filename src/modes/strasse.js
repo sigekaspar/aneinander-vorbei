@@ -7,7 +7,7 @@ import { HINUEBER } from "../levels/hinueber.js";
 import { LERN_STRASSE } from "../levels/lernpfad.js";
 const LEVELS = LERN_STRASSE.concat(LEVELS0, HINUEBER);
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
-import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, fanfare, tick, sound, pcol } from "../ui.js";
+import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, fanfare, tick, sound, pcol, zoomKeep } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
@@ -394,7 +394,7 @@ export function start(root, OPTS) {
   function fit() { const w = $("mapwrap").clientWidth - 6; setZoom(Math.max(1.1, Math.min(1.8, w / VB.w))); }
 
   $("go").onclick = go; $("undo").onclick = undo; $("restart").onclick = () => load(lvl);
-  $("zoomIn").onclick = () => setZoom(zoom * 1.25); $("zoomOut").onclick = () => setZoom(zoom / 1.25);
+  $("zoomIn").onclick = () => zoomKeep($("zoomIn"), $("mapwrap"), () => setZoom(zoom * 1.25)); $("zoomOut").onclick = () => zoomKeep($("zoomOut"), $("mapwrap"), () => setZoom(zoom / 1.25));
   $("snd").onclick = () => { sound.on = !sound.on; $("snd").firstChild.textContent = sound.on ? "🔊" : "🔇"; };
   $("bauslot").innerHTML = BAU_HTML;
   /* ---------- Baukasten (aus Version 1) ---------- */

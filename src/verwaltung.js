@@ -8,7 +8,8 @@ import { runCheck } from "./pruefen-ui.js";
 import { esc } from "./ui.js";
 
 const KEY = "av-verwaltung-code";
-const ss = { get: () => { try { return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }, set: v => { try { if (v) sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY); } catch (e) { /* */ } } };
+/* auf diesem Gerät gemerkt, bis «Abmelden» */
+const ss = { get: () => { try { return localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }, set: v => { try { sessionStorage.removeItem(KEY); if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { /* */ } } };
 const day = d => { try { return new Date(d).toLocaleDateString("de-CH", { day: "numeric", month: "numeric", year: "2-digit" }); } catch (e) { return ""; } };
 const ART = { strasse: "Eine Strasse", welt: "Kachelwelt" };
 
@@ -26,8 +27,8 @@ export function startVerwaltung(root) {
 
   function login() {
     main.innerHTML = `<form id="vwlogin" class="box vwlogin"><label for="vwcode"><b>Verwaltungs-Code</b></label>
-      <input id="vwcode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"><button class="go" type="submit">Öffnen</button>
-      <p class="meta">Den Code kennen nur die Erwachsenen, die die Karten betreuen. Er bleibt nur bis zum Schliessen des Fensters gespeichert.</p></form>`;
+      <input id="vwcode" autocomplete="off" inputmode="numeric" spellcheck="false" placeholder="Code" maxlength="20" style="max-width:9em"><button class="go" type="submit">Öffnen</button>
+      <p class="meta">Den Code kennen nur die Erwachsenen, die die Karten betreuen. Dieses Gerät merkt sich den Code, bis Sie «Abmelden» drücken.</p></form>`;
     const f = main.querySelector("#vwlogin"); f.querySelector("#vwcode").focus();
     f.onsubmit = e => { e.preventDefault(); code = f.querySelector("#vwcode").value.trim().toUpperCase(); load(true); };
   }

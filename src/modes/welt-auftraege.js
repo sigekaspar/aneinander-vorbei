@@ -75,7 +75,7 @@ function auStart(){const old=X.$("audlg");if(old)old.remove();const d=document.c
 function auSet(q){X.auSel=q;try{localStorage.setItem("av-auftrag-wahl",JSON.stringify(q));}catch(e){}X.loadLevel(X.lvl);}
 /* Vor dem Start: Wer fährt, welche Aufträge zählen, Verkehr an/aus */
 function auPickHTML(){const T=[["pizza","Pizza-Töff"],["taxi","Taxi"],["paket","Lastwagen (Pakete)"]],on=id=>!X.auSel.jobs||X.auSel.jobs.includes(id);
-  return`<details class="aupick" open><summary class="hand">Einrichten: Wer fährt, welche Aufträge?</summary>
+  return`<details class="aupick"><summary class="hand">Einrichten: Wer fährt, welche Aufträge?</summary>
     <p class="meta">Zuerst die Fahrzeuge wählen, dann die Aufträge. Nur die gewählten Aufträge zählen. Geht vor der ersten Runde.</p>
     <div class="aurow">${T.map(([k,n])=>`<label><input type="checkbox" data-typ="${k}"${X.auSel.typen.includes(k)?" checked":""}> ${n}</label>`).join("")}<label><input type="checkbox" id="auVerkehr"${X.trafficOn?" checked":""}> Verkehr fährt mit</label></div>
     <ul class="aujobs">${AU.JOBS.map((j,k)=>X.auSel.typen.includes(j[0])?`<li><label><input type="checkbox" data-job="${k}"${on(k)?" checked":""}> ${j[1]} ${TYPN[j[0]]}: ${esc(j[2])} → ${esc(j[3])} <span class="meta">bis ${j[4]}</span></label></li>`:"").join("")}</ul>

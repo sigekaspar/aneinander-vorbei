@@ -88,9 +88,10 @@ def svg_tap(pg, x, y, touch):
     if touch: pg.touchscreen.tap(X, Y)
     else: pg.mouse.click(X, Y)
     pg.wait_for_timeout(250)
-def drag(pg, cdp, pts, touch):
+def drag(pg, cdp, pts, touch, hold=True):
     if touch:
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": pts[0][0], "y": pts[0][1]}]})
+        if hold: pg.wait_for_timeout(330)  # Finger kurz halten = malen (wischen ohne Halten scrollt)
         for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
             for s in range(1, 5): cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x0 + (x1 - x0) * s / 4, "y": y0 + (y1 - y0) * s / 4}]}); pg.wait_for_timeout(15)
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -264,6 +265,15 @@ def t_editor_strasse(dev, pg, base, touch):
     svg_tap(pg, 350, -95, touch); check(dev, A, "Zeichnung auf die Karte setzen", lines(pg, "bild:") and pg.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
     n = len(lines(pg, "insel")); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300); check(dev, A, "Rückgängig in der Bauleiste", len(lines(pg, "bild:")) == 0 or len(lines(pg, "insel")) != n)
     tap_el(pg, "#mbPanel", touch); pg.wait_for_timeout(300); check(dev, A, "«Baukasten ↓» öffnet den Baukasten", pg.eval_on_selector("#bau", "e=>e.open"))
+    vp = pg.query_selector('[id^="vVp"]:visible')
+    if vp:
+        bid = vp.get_attribute("id")
+        for _ in range(2):
+            b2 = pg.query_selector("#" + bid)
+            if b2: b2.scroll_into_view_if_needed(); b2.click(); pg.wait_for_timeout(350)
+        fl = [l for l in lines(pg, "fahrzeug") if l.count("→") >= 3]
+        check(dev, A, "Strasse: zwei Vias (über zwei Orte) im Baukasten", bool(fl), lines(pg, "fahrzeug")[:3])
+    else: check(dev, A, "Strasse: Knopf «+ über einen Ort» da", False)
     tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
     try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
     except Exception: pass
@@ -287,6 +297,9 @@ def t_editor_welt(dev, pg, base, touch):
     check(dev, A, "kein Angebot «Vorlage kopieren» mehr", not pg.is_visible("text=als Vorlage kopieren"))
     T = 150; cdp = pg.context.new_cdp_session(pg)
     tap_el(pg, '#mapbau [data-b="road"]', touch)
+    if touch:  # Wischen ohne Halten scrollt nur, malt nichts
+        n0 = len(lines(pg, "kachel: ")); svg_client(pg, 2.5 * T, 1.5 * T); pg.wait_for_timeout(80); pw = [svg_pos(pg, (k + .5) * T, 1.5 * T) for k in range(1, 5)]
+        drag(pg, cdp, pw, touch, hold=False); check(dev, A, "Baumodus: wischen scrollt und setzt nichts", len(lines(pg, "kachel: ")) == n0)
     svg_client(pg, 2.5 * T, 3.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 3.5 * T) for k in range(1, 5)]
     drag(pg, cdp, pts, touch); row = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
     check(dev, A, "Strasse über Kacheln malen", len(row) >= 4, row)

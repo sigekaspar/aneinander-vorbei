@@ -1,5 +1,6 @@
 /* Aneinander vorbei · Bauen auf der Karte: Eine Strasse (Schritt 4)
    Gleiche Bedienung wie in der Kachelwelt: Bauleiste über der Karte, antippen, ziehen, einscannen, gemeinsam bauen. */
+import { tapGate } from "./tapgate.js";
 import { runCheck } from "./pruefen-ui.js";
 import { createBauNet, bauBar, pop, closePop, PART_COL, PART_N, svgEl as el, drawPics as drawPicsG, newPicId, askNew, goMenu } from "./baunet.js";
 
@@ -88,7 +89,7 @@ export function attachStrasseBau(B, OPTS) {
     const M = B.M(); let a = 0; if (M) M.sections.forEach((s, i) => { a += s.len; if (i < M.sections.length - 1) el("line", { x1: a, y1: V.y + 30, x2: a, y2: V.y + V.h - 20, stroke: "#9a9a9a", "stroke-width": 1, "stroke-dasharray": "4 4", "pointer-events": "none" }, g); });
     items().forEach(t => el("rect", { x: t.x0, y: t.y0, width: t.x1 - t.x0, height: t.y1 - t.y0, fill: "none", stroke: "#1d1d1d", "stroke-width": 1, "stroke-dasharray": "4 3", "pointer-events": "none", opacity: .6 }, g));
     const hit = el("rect", { x: V.x, y: V.y, width: V.w, height: V.h, fill: "transparent", class: "bauhit" }, g);
-    hit.addEventListener("pointerdown", down);
+    tapGate(hit, down, () => endDrag());
   }
   const pt = e => { const svg = B.svg(), P = svg.createSVGPoint(); P.x = e.clientX; P.y = e.clientY; return P.matrixTransform(svg.getScreenCTM().inverse()); };
   const otherPart = () => B.say("Hier baut eine andere Gruppe. Du baust im Teil " + PART_N[NET.myPart] + ".", "bad");

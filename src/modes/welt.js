@@ -10,7 +10,7 @@ import * as CHAT from "../chat.js";
 import { drawStadt } from "../draw/stadt.js";
 import { pop as BPOP, closePop as BPOPX } from "../baunet.js";
 import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
-import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
+import { shell, levelSelect, miniVehicle as uiMini, zoomKeep } from "../ui.js";
 import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
@@ -625,7 +625,7 @@ function trafficUi(){const b=$("trafficBtn");b.textContent="Verkehr: "+(trafficO
 $("snd").onclick=()=>{sound=!sound;$("snd").firstChild.textContent=sound?"🔊":"🔇";};
 $("paper").onclick=()=>{karo=!karo;$("paper").textContent="Papier: "+(karo?"Karo":"weiss");try{localStorage.setItem("av-karo",karo?"1":"0");}catch(e){}buildMap();};
 $("gridBtn").onclick=()=>{showGrid=!showGrid;$("gridBtn").textContent="Kacheln: "+(showGrid?"sichtbar":"aus");buildMap();};
-$("zoomIn").onclick=()=>setZoom(zoom*1.2);$("zoomOut").onclick=()=>setZoom(zoom/1.2);
+$("zoomIn").onclick=()=>zoomKeep($("zoomIn"),$("mapwrap"),()=>setZoom(zoom*1.2));$("zoomOut").onclick=()=>zoomKeep($("zoomOut"),$("mapwrap"),()=>setZoom(zoom/1.2));
 if(AUF){const ed=$("ed");if(ed)ed.hidden=true;}
 const boot=()=>{$("paper").textContent="Papier: "+(karo?"Karo":"weiss");buildNav();requestAnimationFrame(loop);netBoot();if(AUF&&!(OPTS&&OPTS.net))setTimeout(auftraege.auStart,300);};
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(boot);else boot();
@@ -803,7 +803,7 @@ BAU=attachWeltBau({
   select:(x,y)=>{baukasten.brush="select";baukasten.sel=[x,y];baukasten.drawBrushes();baukasten.drawGrid();baukasten.drawInspector();},
   deselect:()=>{baukasten.sel=null;baukasten.drawGrid();baukasten.drawInspector();},
   checklist:()=>{const T=Object.values(baukasten.M.tiles||{});return[["Strasse",T.some(t=>t.type==="strasse")],["2 Orte",(baukasten.M.places||[]).length>=2],["1 Fahrzeug",(baukasten.M.vehicles||[]).length>=1]];},
-  setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);ed.open=true;}},openPanel:()=>{openMenu("ed");},step:()=>baukasten.STEP-1,setStep:n=>baukasten.setStep(n),steps:BSTEPS,
+  setPressed:on=>{/* Im Bau-Modus steht der Baukasten direkt unter der Karte */const ed=$("ed"),mb=$("mapbox");if(on&&ed&&mb){const tb=mb.nextElementSibling&&mb.nextElementSibling.classList.contains("toolbar")?mb.nextElementSibling:mb;tb.after(ed);}},openPanel:()=>{openMenu("ed");},step:()=>baukasten.STEP-1,setStep:n=>baukasten.setStep(n),steps:BSTEPS,
   newEmpty:()=>{$("newLvl").click();},emptyText:()=>CUSTOM_TEMPLATE,
   templates:()=>Array.from({length:NB+customs.length},(_,i)=>[i,(getText(i).match(/^name:\s*(.*)$/m)||[,"Welt "+(i+1)])[1],isCustom(i)?"Meine":"Levels"]),
   newNamed:(name,tpl)=>{let t=tpl==null?CUSTOM_TEMPLATE:getText(tpl);t=/^name:/m.test(t)?t.replace(/^name:.*$/m,"name: "+name):"name: "+name+"\n"+t;newLevel(t);},
