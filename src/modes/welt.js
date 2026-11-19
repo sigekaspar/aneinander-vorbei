@@ -101,14 +101,15 @@ const knappW=new Set();
 /* Ausfahrt aus dem Parkplatz: im ersten Teil der Runde vom Feld auf die Strasse, dann weiter auf dem Weg */
 /* Anschrift auf der Karte, damit man sieht, wer wer ist. Art: "schild" (Name auf dem Dach), "fahne" (Fähnchen darüber), "punkt" (Anfangsbuchstabe), "aus" */
 let gLab=null;
-function vehLabel(v,B,dx){let art="schild";try{art=window.__fzlab||localStorage.getItem("av-fz-label")||"schild";}catch(e){}if(art==="aus")return;
+function vehLabel(v,B,dx){let art="schild";try{art=window.__fzlab||localStorage.getItem("av-fz-label")||"fahne";}catch(e){}if(art==="aus")return;
   if(!gLab||!gLab.isConnected){gLab=el("g",{class:"vlab","pointer-events":"none"},gFx.parentNode);}
   if(gLab.nextSibling!==gFx)gFx.parentNode.insertBefore(gLab,gFx);
   const c=pcol(v.pi),name=String(v.person||"").trim()||"?";
   if(art==="punkt"){const g=el("g",{transform:`translate(${(B.cx+(dx||0)).toFixed(1)},${B.cy.toFixed(1)})`},gLab);el("circle",{r:6.6,fill:c,stroke:C.paper,"stroke-width":1.6},g);
     el("text",{y:3.4,"text-anchor":"middle","font-size":9.5,"font-weight":700,fill:"#fff",class:"hand"},g).textContent=name[0].toUpperCase();return;}
-  if(art==="fahne"){const x=B.cx+(dx||0),y=B.cy-Math.max(v.W,14)/2-15,fs=10,w=name.length*fs*.5+10;const g=el("g",{},gLab);
-    el("line",{x1:x,y1:y+6,x2:B.cx+(dx||0),y2:B.cy-2,stroke:c,"stroke-width":1.3},g);
+  if(art==="fahne"){/* über dem Fahrzeug; fährt es nach oben, darunter (dort steht vorne «zieh mich» bzw. das Tempo) */
+    const up=B.ay<-.6,off=Math.max(v.W,14)/2+(up?Math.max(0,v.L/2-v.W/2):0)+15,x=B.cx+(dx||0),y=up?B.cy+off:B.cy-off,fs=10,w=name.length*fs*.5+10;const g=el("g",{},gLab);
+    el("line",{x1:x,y1:up?y-6:y+6,x2:x,y2:up?B.cy+2:B.cy-2,stroke:c,"stroke-width":1.3},g);
     el("rect",{x:x-w/2,y:y-7,width:w,height:13,rx:6.5,fill:C.paper,stroke:c,"stroke-width":1.4},g);
     el("text",{x,y:y+3.3,"text-anchor":"middle","font-size":fs,fill:c,class:"hand"},g).textContent=name;return;}
   let a=Math.atan2(B.ay,B.ax)*180/Math.PI;if(a>90)a-=180;if(a<-90)a+=180;

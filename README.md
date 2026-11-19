@@ -217,5 +217,5 @@ Bei «📁 Meine» hat jedes eigene Level den Knopf «QR teilen», jede Online-K
 - **Parkplatz:** Fahrzeuge fahren sichtbar aus dem Parkfeld auf die Strasse.
 - **Rückwärts** folgt der Strasse durch Kurven. Wo die Strasse aufhört, geht es nicht weiter rückwärts (nie in Baum oder Haus).
 - **Keine Bäume** auf Gleisen, Bahnübergängen und Brücken.
-- **Namensschild:** Auf der Karte steht der Name der Person auf dem Dach des Fahrzeugs.
+- **Fähnchen mit Namen:** Auf der Karte zeigt ein Fähnchen in der Farbe der Person, wer welches Fahrzeug fährt.
 - **Gemeinsam bauen:** Änderungen der Mitbauenden kommen auch an, wenn die Welt gerade noch einen Fehler hat (z. B. zwei Fahrzeuge am gleichen Start). Vorher gingen dabei Fahrzeuge und Orte verloren.
