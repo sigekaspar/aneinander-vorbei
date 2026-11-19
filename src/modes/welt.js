@@ -325,16 +325,22 @@ function buildMap(){VCACHE.clear();
     if(t.type==="strasse"){const B=freeBands(t);Object.entries(B).forEach(([sd,b])=>{if(placedBands.has(t.x+","+t.y+","+sd))return;if(b[2]<16||b[3]<16)return;
         const n=Math.floor((Math.max(b[2],b[3]))/42);for(let k=0;k<n;k++){if(hash(t.x,t.y,k+sd.charCodeAt(0))<.45)continue;
           const along=(k+.5)/n,x=b[2]>b[3]?b[0]+b[2]*along:b[0]+b[2]/2,y=b[2]>b[3]?b[1]+b[3]/2:b[1]+b[3]*along;if(offRail(t,x,y))tree(gD,x,y,Math.floor(hash(k,t.x,t.y)*3),Math.min(1,Math.min(b[2],b[3])/30));}});
-      if(t.arms.length!==2||axisOf(t)===null){const h=Math.max(...t.arms.map(d=>STREETS[armKind(t,d)].w/2)),c=HT-h;if(c>22)[[0,0],[1,0],[0,1],[1,1]].forEach(([i,j],k)=>{const free=!t.arms.includes(j?"S":"N")||!t.arms.includes(i?"E":"W")||t.arms.length>=3;
-        if(hash(t.x,t.y,k+9)<.5)tree(gD,t.x*T+(i?T-c/2:c/2),t.y*T+(j?T-c/2:c/2),Math.floor(hash(k,t.y,t.x)*3),.9);});}}
+      if(t.arms.length!==2||axisOf(t)===null){const h=Math.max(...t.arms.map(d=>STREETS[armKind(t,d)].w/2)),c=HT-h;if(c>22)[[0,0],[1,0],[0,1],[1,1]].forEach(([i,j],k)=>{
+        /* Innenecke einer Kurve: die Strasse läuft im Bogen um die Ecke, der Baum muss ganz in die Ecke (Abstand zum Bogen) */
+        const inner=t.arms.length===2&&t.arms.includes(j?"S":"N")&&t.arms.includes(i?"E":"W");let d=c/2;
+        if(inner){const rr=c-16;if(rr<10)return;d=Math.min(c/2,rr/Math.SQRT2);}
+        if(hash(t.x,t.y,k+9)<.5)tree(gD,t.x*T+(i?T-d:d),t.y*T+(j?T-d:d),Math.floor(hash(k,t.y,t.x)*3),inner?.7:.9);});}}
     else if(t.type==="gleis"){if(!t.station)for(let k=0;k<2;k++){if(hash(t.x,t.y,k+21)<.5)continue;const ns=t.arms.includes("N")&&t.arms.includes("S"),ew=t.arms.includes("E")&&t.arms.includes("W");if(!ns&&!ew)continue;
         const o=(k?1:-1)*48,u=30+hash(t.y,t.x,k)*90;tree(gD,ns?t.x*T+HT+o:t.x*T+u,ns?t.y*T+u:t.y*T+HT+o,Math.floor(hash(k,t.x,t.y)*3),.9);}}
     else if(t.type==="berg"){drawBerg(gD,t.x*T,t.y*T);CK_PL.push({g:gD,kind:"berg",x:t.x,y:t.y,tile:true});}
     else if(t.type==="parkplatz")bahnSicht.drawParkplatz(gD,t);
     else if(t.type==="stadt"){drawStadt(el,gD,t.x,t.y,C.pencil);CK_PL.push({g:gD,kind:"stadt",x:t.x,y:t.y,tile:true});}
     else if(t.type==="wald"){/* dichter Wald: 5 × 5 Bäume, leicht verschoben */for(let a=0;a<5;a++)for(let b=0;b<5;b++){const k=a*5+b,tx=t.x*T+17+a*29+(hash(t.x,t.y,k)-.5)*16,ty=t.y*T+19+b*28+(hash(t.y,t.x,k+3)-.5)*14;if(inOrt(tx,ty))continue;tree(gD,tx,ty,hash(k,t.y,2)<.75?1:0,.95+hash(t.x,k,4)*.3);}}
-    else if(t.type!=="wasser"){const n=t.type==="park"?5:3;for(let k=0;k<n;k++){const tx=t.x*T+20+hash(t.x,t.y,k)*110,ty=t.y*T+20+hash(t.y,t.x,k+3)*110;if(inOrt(tx,ty))continue;tree(gD,tx,ty,t.type==="wald"?1:Math.floor(hash(k,t.x,1)*3),1.1);}}});
-  for(let x=0;x<Wd.cols;x++)for(let y=0;y<Wd.rows;y++)if(!Wd.tiles[x+","+y]&&!usedTiles.has(x+","+y)){for(let k=0;k<3;k++)if(hash(x,y,k)<.55)tree(gD,x*T+25+hash(x,y,k+5)*100,y*T+25+hash(y,x,k+7)*100,Math.floor(hash(k,x,y)*3),1);}
+    else if(t.type!=="wasser"){const n=t.type==="park"?5:3,pts=[];for(let k=0;k<n*4&&pts.length<n;k++){const tx=t.x*T+20+hash(t.x,t.y,k)*110,ty=t.y*T+20+hash(t.y,t.x,k+3)*110;if(inOrt(tx,ty)||pts.some(p=>Math.hypot(p[0]-tx,p[1]-ty)<30))continue;pts.push([tx,ty]);tree(gD,tx,ty,t.type==="wald"?1:Math.floor(hash(k,t.x,1)*3),1.1);}}});
+  /* Wiese: bis 3 Bäume, die sich nicht überdecken */
+  for(let x=0;x<Wd.cols;x++)for(let y=0;y<Wd.rows;y++)if(!Wd.tiles[x+","+y]&&!usedTiles.has(x+","+y)){const pts=[];for(let k=0;k<3;k++)if(hash(x,y,k)<.55){let tx=x*T+25+hash(x,y,k+5)*100,ty=y*T+25+hash(y,x,k+7)*100;
+      for(let r=0;r<4&&pts.some(p=>Math.hypot(p[0]-tx,p[1]-ty)<30);r++){tx=x*T+25+hash(x,y,k+11+r*3)*100;ty=y*T+25+hash(y,x,k+13+r*3)*100;}
+      if(pts.some(p=>Math.hypot(p[0]-tx,p[1]-ty)<30))continue;pts.push([tx,ty]);tree(gD,tx,ty,Math.floor(hash(k,x,y)*3),1);}}
   // Ziele
   Wd.vehicles.forEach(v=>{const c=pcol(v.pi),p=sample(v.route,v.goal),q=lane(v,p),nx=-p.ty,ny=p.tx;
     el("line",{x1:q.x-nx*12,y1:q.y-ny*12,x2:q.x+nx*12,y2:q.y+ny*12,stroke:c,"stroke-width":1.3,"stroke-dasharray":"3 2"},gS);

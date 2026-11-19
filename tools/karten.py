@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = "file://" + os.path.join(ROOT, "dist", "index.html")
 CLEAN = """(()=>{const s=document.getElementById('map').cloneNode(true);
-  s.querySelectorAll('.hit,.bauhit,.pichit,.bauov,.selhit').forEach(e=>e.remove());
+  s.querySelectorAll('.hit,.bauhit,.pichit,.bauov,.selhit,.vlab').forEach(e=>e.remove());
   [...s.querySelectorAll('text')].filter(t=>/zieh mich/.test(t.textContent)).forEach(t=>t.remove());
   ['width','height','style','id'].forEach(a=>s.removeAttribute(a));
   return s.outerHTML;})()"""
