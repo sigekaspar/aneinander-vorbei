@@ -370,7 +370,7 @@ def t_net(b, base, mode):
     mine = [p.eval_on_selector_all(".card.mine", "e=>e.length") for p, _ in players]
     check(dev, A, "Fahrzeuge zugeteilt, jedes Gerät sieht seine Karte", all(m >= 1 for m in mine), mine)
     p0 = players[0][0]; ci = p0.eval_on_selector(".card.mine", "e=>e.id.replace('card','')")
-    p0.click(f"#chat{ci}"); p0.wait_for_timeout(200); p0.click("#chatbox .cbq button"); h.wait_for_timeout(900)
+    p0.evaluate("()=>{const d=document.getElementById('people');if(d)d.open=true;}"); p0.click(f"#chat{ci}"); p0.wait_for_timeout(200); p0.click("#chatbox .cbq button"); h.wait_for_timeout(900)
     check(dev, A, "Sprechblase kommt bei den anderen an", "Fahr du zuerst" in h.inner_html("#map") and "Fahr du zuerst" in players[1][0].inner_html("#map"))
     c0 = h.text_content("#clocktxt")
     for p, _ in players:
@@ -479,6 +479,28 @@ def t_bau_group(b, base, mode):
     check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in ms), (He + [x for _, e in ms for x in e])[:3])
     for q, _ in ms: q.context.close()
     h.close()
+
+def t_platz(b, base):
+    """Platzplan: Bäume nie auf Strasse, Busspur, Veloweg, Gleis, Wasser; Häuser im 3D nie auf belegter Fläche (Stresswelt mit allem)."""
+    A = "Platzplan"; dev = "Server"
+    W = open(os.path.join(ROOT, "test", "platz-stress.txt")).read()
+    c = fake_cloud(b.new_context(viewport={"width": 1280, "height": 900})); pg = c.new_page(); E = errs_of(pg)
+    pg.goto(base + "/"); pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", W)
+    pg.goto(base + "/welt/allein"); pg.wait_for_timeout(1200)
+    v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stresstest'));return o?o.value:null}")
+    check(dev, A, "Stresswelt geladen", v is not None)
+    if v is None: c.close(); return
+    pg.select_option("#lvsel", v); pg.wait_for_timeout(900)
+    pl = pg.evaluate("window.__avA.platz()")
+    check(dev, A, "Bäume auf Busspur/Veloweg/Gleis/Wasser fallen weg, keiner bleibt auf belegter Fläche", pl["pruned"] > 0 and pl["left"] == 0, pl)
+    pg.click('#viewsw button[data-v="cockpit"]'); pg.wait_for_timeout(1800)
+    hs = pg.evaluate("window.__avHouses ? window.__avHouses() : []")
+    check(dev, A, "3D: kein Haus auf Strasse, Gleis oder Wasser", bool(hs) and not [h for h in hs if h["on"] >= 2], [h for h in hs if h["on"] >= 2][:3])
+    pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1000)
+    for k in range(3):
+        pg.click("text=⚄ Zufall"); pg.wait_for_timeout(3000); pl = pg.evaluate("window.__avA.platz()")
+        check(dev, A, f"Strasse Zufall {k + 1}: kein Baum auf Strasse oder Bach", pl["left"] == 0, pl)
+    check(dev, A, "keine Fehler im Browser", not E, E[:3]); c.close()
 
 def t_lock():
     """Spielleitung gesperrt: anderes Gerät braucht den Code, fremde Leitungs-Nachrichten werden verworfen."""
@@ -590,6 +612,8 @@ def main():
                     except Exception as e: check(dev, fn.__name__ + str(args), "Ablauf", False, repr(e)[:300])
                     c.close()
             if not only or only == "netz":
+                try: t_platz(b, base)
+                except Exception as e: check("Server", "t_platz", "Ablauf", False, repr(e)[:300])
                 try: t_lock()
                 except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
                 try: t_hub(b)

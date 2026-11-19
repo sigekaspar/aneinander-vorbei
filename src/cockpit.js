@@ -10,6 +10,8 @@ import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
 import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
 export function createCockpit(A) {
+  /* für die Prüfung (Tests): Häuser, die auf belegter Fläche stehen */
+  try { window.__avA = A; window.__avHouses = () => HOUSES.map(h => { const c = Math.cos(h.a), s = Math.sin(h.a), on = [[0, 0], [-.45, -.45], [.45, -.45], [-.45, .45], [.45, .45]].filter(([u, v]) => A.blocked && A.blocked(h.x + c * u * h.w - s * v * h.d, h.z + s * u * h.w + c * v * h.d)).length; return { x: Math.round(h.x), z: Math.round(h.z), on }; }); } catch (e) { /* */ }
 "use strict";
 const STUB = { setView() {}, onBuild() {}, onUpdate() {}, view: () => "draufsicht" };
 const NS="http://www.w3.org/2000/svg";
@@ -161,6 +163,16 @@ const MAXTEX=Math.min(4096,R.capabilities.maxTextureSize||4096),ANISO=R.capabili
 const scene=new THREE.Scene();scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,900,4200);
 const cam=new THREE.PerspectiveCamera(55,1.8,1.5,9000),mcam=new THREE.PerspectiveCamera(16,2.4,1.5,9000);
 const world=new THREE.Group(),dyn=new THREE.Group();scene.add(world,dyn);
+/* Häuser, die vorne die Sicht auf die Strasse verdecken, werden durchsichtig (nur in der Fahrersicht) */
+let HOUSES=[],fadeT=0;
+function setFade(h,on){if(h.faded===on)return;h.faded=on;h.g.traverse(o=>{if(o.isLineSegments){o.visible=!on;return;}if(!o.isMesh)return;
+  if(on){if(!o.userData.fm){const mk=m=>{const c=m.clone();c.transparent=true;c.opacity=.18;c.depthWrite=false;return c;};o.userData.om=o.material;o.userData.fm=Array.isArray(o.material)?o.material.map(mk):mk(o.material);}o.material=o.userData.fm;}
+  else if(o.userData.om)o.material=o.userData.om;});}
+function updFade(now,cs){if(now-fadeT<120)return;fadeT=now;
+  if(!cs){HOUSES.forEach(h=>setFade(h,false));return;}
+  const pts=[];for(let d=25;d<=230;d+=25)for(const da of[-.22,0,.22]){const a=cs.a+da;pts.push([cs.x+Math.cos(a)*d,cs.y+Math.sin(a)*d]);}
+  HOUSES.forEach(h=>{const dx=h.x-cs.x,dz=h.z-cs.y;if(dx*dx+dz*dz>300*300){setFade(h,false);return;}
+    setFade(h,pts.some(([px,pz])=>Math.hypot(px-h.x,pz-h.z)<h.r*.85));});}
 /* Licht für die neuen Fahrzeug-Modelle (die gezeichnete Welt bleibt flach ausgemalt) */
 {const hl=new THREE.HemisphereLight("#ffffff","#b9b2a4",1.05),dl=new THREE.DirectionalLight("#ffffff",1.4);dl.position.set(300,600,400);scene.add(hl,dl);}
 const mk=(w,h)=>{const c=document.createElement("canvas");c.width=Math.max(2,Math.round(w));c.height=Math.max(2,Math.round(h));return c;};
@@ -330,7 +342,7 @@ function box(m,rx,ry,rw,rh,H,mat,roof){const s=Math.sqrt(Math.abs(m[0]*m[3]-m[1]
   if(roof){const rh2=roof*s,cg=gable(w*1.08,rh2,d*1.08);const r=new THREE.Mesh(cg,roofMat());r.position.y=hh;g.add(r);
     const e=new THREE.LineSegments(new THREE.EdgesGeometry(cg),lineMat);e.position.copy(r.position);g.add(e);
     const ch=new THREE.BoxGeometry(Math.min(w,d)*.12,rh2*.9,Math.min(w,d)*.12),cm=new THREE.Mesh(ch,flatMat(RED));const along=w>=d;cm.position.set(along?w*.25:d*.18,hh+rh2*.75,along?d*.18:-d*.25);g.add(cm);edgeLines(ch,cm,0);}
-  world.add(g);return{g,top:hh+(roof?roof*s:0),c,s};}
+  world.add(g);HOUSES.push({g,x:c[0],z:c[1],r:Math.hypot(w,d)/2,w,d,a,faded:false});return{g,top:hh+(roof?roof*s:0),c,s};}
 
 /* Stadtkachel im 3D: mehrstöckige Häuser (Stockwerk 3 m = 34 mm), Balkone, Dachaufbau, Baum im Hof */
 function stadtHouses(tx,tz,trees){const L=stadtLayout(tx,tz);L.houses.forEach(h=>{const r=box([1,0,0,1,0,0],h.x,h.y,h.w,h.h,h.H,"haus",h.flat?0:30);
@@ -352,7 +364,7 @@ function roadTester(svg){const L=[...svg.querySelectorAll(".road")].map(el=>{con
     if(tag==="polygon"){const P=[...el.points].map(q=>({x:q.x,y:q.y}));return inPoly(lx,ly,P);}
     if(tag==="rect"){const rx=+el.getAttribute("x")||0,ry=+el.getAttribute("y")||0,rw=+el.getAttribute("width")||0,rh=+el.getAttribute("height")||0;return lx>=rx&&lx<=rx+rw&&ly>=ry&&ly<=ry+rh;}
     try{const pt=svg.createSVGPoint?svg.createSVGPoint():new DOMPoint();pt.x=lx;pt.y=ly;return el.isPointInFill(pt);}catch(e){return true;}});}
-function buildPlaces(){const svg=A.svg(),extraT=[],onRoad=roadTester(svg);
+function buildPlaces(){const svg=A.svg(),extraT=[],rt=roadTester(svg),onRoad=A.blocked?(x,y)=>A.blocked(x,y)||rt(x,y):rt;
   (A.places()||[]).forEach(p=>{const k=p.kind;
     if(k==="stadt"){stadtHouses(p.x,p.y,extraT);return;}
     if(k==="berg"){[[.30,.62,.42,.5,120],[.70,.66,.40,.46,100],[.50,.42,.50,.62,165]].forEach(([cx,cy,w,hh,H],j)=>{const r=w*150*.7,geo=new THREE.ConeGeometry(r,H,9,1);
@@ -363,7 +375,8 @@ function buildPlaces(){const svg=A.svg(),extraT=[],onRoad=roadTester(svg);
     const E0=ap(m,50,up?0:60),aw=up?ay:[-ay[0],-ay[1]],at=(dd,along=0)=>[E0[0]+aw[0]*dd+ax[0]*along,E0[1]+aw[1]*dd+ax[1]*along];
     const sz=SZ[k]||SZ.haus,[w,d,H,R]=sz;let off=d/2+4,c=at(off);
     /* nie auf der Strasse: so weit nach aussen schieben, bis kein Eckpunkt mehr auf einer Strasse liegt */
-    const hits=cc=>[[0,0],[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5],[0,-.5],[0,.5],[-.5,0],[.5,0]].some(([u,v])=>onRoad(cc[0]+ax[0]*u*w+aw[0]*v*d,cc[1]+ax[1]*u*w+aw[1]*v*d));
+    /* mit 6 mm Abstand rundum (Platzplan: Strasse, Busspur, Ausweichstelle, Gleis, Wasser) */
+    const W2=w+12,D2=d+12,hits=cc=>[[0,0],[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5],[0,-.5],[0,.5],[-.5,0],[.5,0],[-.25,-.5],[.25,-.5],[-.25,.5],[.25,.5]].some(([u,v])=>onRoad(cc[0]+ax[0]*u*W2+aw[0]*v*D2,cc[1]+ax[1]*u*W2+aw[1]*v*D2));
     for(let n=0;n<60&&hits(c);n++){off+=5;c=at(off);}
     const at2=(dd,al=0)=>at(dd+off-(d/2+4),al);let r=null;
     if(k==="kies"){[[-30,40,50],[25,30,40],[50,55,28]].forEach(([al,dd,rr])=>{const q=at2(dd,al);const cn=new THREE.Mesh(new THREE.ConeGeometry(rr,rr*.7,14),flatMat("#9a8f80"));cn.position.set(q[0],rr*.35,q[1]);world.add(cn);});return;}
@@ -453,7 +466,7 @@ async function pump(){if(rasterBusy)return;rasterBusy=true;try{if(needGlobal){ne
 let pool=[],tpool=[],npool=[],nlab=[],blab=[],blockG=new THREE.Group(),markG=new THREE.Group(),ghostG=new THREE.Group(),infos=[];scene.add(blockG,markG,ghostG);
 function disposeGroup(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();});while(g.children.length)g.remove(g.children[0]);}
 let builtKey=null;
-function rebuild(){if(!A.ready())return;disposeGroup(world);disposeGroup(dyn);pool=[];tpool=[];npool=[];nlab=[];blab=[];builtKey=A.key();
+function rebuild(){if(!A.ready())return;HOUSES=[];disposeGroup(world);disposeGroup(dyn);pool=[];tpool=[];npool=[];nlab=[];blab=[];builtKey=A.key();
   buildHills();buildPlaces();infos=A.vehs().map((v,i)=>A.info(i));needGlobal=true;pump();markSig=blockSig=ghostSig="";sync();}
 function ensurePool(fr){
   fr.vehs.forEach((f,i)=>{if(!f||pool[i])return;const inf=infos[i]||A.info(i);pool[i]=f.parts.map((p,k)=>{const g=makePart(inf,p.len,k===0,k===f.parts.length-1,inf.color,i);dyn.add(g);return g;});});
@@ -634,8 +647,8 @@ function frameLoop(now){requestAnimationFrame(frameLoop);if(!visible||document.h
     cam.position.set(x,e,y);cam.lookAt(x+dx*100,e-100*Math.tan(4.5*Math.PI/180),y+dy*100);
     markG.children.forEach(m=>{m.visible=Math.hypot(m.position.x-x,m.position.z-y)>60;}); /* Ziel-/Haltestellen-Stange nicht direkt vor der Nase */
     mcam.position.set(x+dx*2,e+3,y+dy*2);mcam.lookAt(x-dx*100,e-100*Math.tan(5*Math.PI/180),y-dy*100);
-    skyDome.position.x=x;skyDome.position.z=y;beam.position.set(x,0,y);beam.rotation.y=-a-Math.PI/2;}
-  else if(builtVB){markG.children.forEach(m=>{m.visible=true;});const VB=builtVB;cam.position.set(VB.x+VB.w/2,Math.max(VB.w,VB.h)*.8,VB.y+VB.h+VB.h*.4);cam.lookAt(VB.x+VB.w/2,0,VB.y+VB.h/2);}
+    skyDome.position.x=x;skyDome.position.z=y;beam.position.set(x,0,y);beam.rotation.y=-a-Math.PI/2;updFade(now,camState);}
+  else if(builtVB){updFade(now,null);markG.children.forEach(m=>{m.visible=true;});const VB=builtVB;cam.position.set(VB.x+VB.w/2,Math.max(VB.w,VB.h)*.8,VB.y+VB.h+VB.h*.4);cam.lookAt(VB.x+VB.w/2,0,VB.y+VB.h/2);}
   const W=R.domElement.width/R.getPixelRatio(),H=R.domElement.height/R.getPixelRatio(),asp=W/H;
   cam.aspect=asp;cam.fov=2*Math.atan(Math.tan(41*Math.PI/180)/asp)*180/Math.PI;cam.updateProjectionMatrix();
   R.setViewport(0,0,W,H);R.setScissorTest(false);R.clear();R.render(scene,cam);

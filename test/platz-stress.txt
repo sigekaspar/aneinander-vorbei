@@ -1,0 +1,37 @@
+name: Stresstest
+start: 7:30
+karte: 6 5
+kachel: 0 0 Park
+kachel: 1 0 Gleis ES
+kachel: 2 0 Gleis EW
+kachel: 3 0 Gleis WS
+kachel: 4 0 Wald
+kachel: 5 0 Wasser NS
+kachel: 0 1 Hauptstrasse EW busspur=S
+kachel: 1 1 Hauptstrasse EW busspur=S bahn=NS
+kachel: 2 1 Hauptstrasse EW busspur=S
+kachel: 3 1 Hauptstrasse EW busspur=N bahn=NS
+kachel: 4 1 Hauptstrasse EW busspur=S
+kachel: 5 1 Brücke EW
+kachel: 0 2 Wald
+kachel: 1 2 Gleis NS
+kachel: 2 2 Park
+kachel: 3 2 Gleis NS
+kachel: 4 2 Park
+kachel: 5 2 Wasser NW
+kachel: 0 3 Dorfstrasse EW ausweichstelle=N
+kachel: 1 3 Dorfstrasse EW bahn=NS
+kachel: 2 3 Quartierstrasse EW veloweg=S
+kachel: 3 3 Dorfstrasse EW bahn=NS
+kachel: 4 3 Wasser EW
+kachel: 5 3 Wald
+kachel: 0 4 Wald
+kachel: 1 4 Gleis NS
+kachel: 2 4 Wasser ES
+kachel: 3 4 Gleis NS brücke
+kachel: 4 4 Wasser EW
+kachel: 5 4 Park
+ort: Post 0 1 N
+ort: Laden 4 3 N
+ort: Beck 4 1 N
+fahrzeug: Auto | X | Post → Beck | 7:45 |

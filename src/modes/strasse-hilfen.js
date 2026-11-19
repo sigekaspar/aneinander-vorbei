@@ -20,7 +20,7 @@ export const VEH_INFO = { velo: "Das schmalste Fahrzeug. Langsam, leise und pass
     bus: "Füllt eine ganze Spur. Hält an seinen Haltestellen.", lastwagen: "So breit wie ein Bus, aber ohne Fahrplan.", gelenkbus: "Lang und mit Gelenk in der Mitte.", tram: "Sehr lang und auf Schienen, fährt 30 km/h oder steht, auch rückwärts." };
 export const CK_PL = [], CK_TR = [];
 export const ckPlace = (g, kind, x, y, up) => { const g2 = el("g", { class: "p3d" }, g); CK_PL.push({ g: g2, kind, x, y, up }); place(g2, kind, x, y, up); }; /* p3d: im Cockpit steht das Haus in 3D, das flache Bild fällt weg */
-export const ckTree = (g, x, y, s = 1, kind = 0) => { CK_TR.push({ g, x, y, kind, s }); tree(g, x, y, s, kind); };
+export const ckTree = (g, x, y, s = 1, kind = 0) => { const n0 = g.childNodes.length; tree(g, x, y, s, kind); CK_TR.push({ g, x, y, kind, s, els: [...g.childNodes].slice(n0) }); };
 export const ORDER = {};
 export const zoneOf = (cuts, x) => cuts.filter(c => c.m < x).length;
 export const WARN = 5;

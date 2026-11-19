@@ -16,6 +16,7 @@ import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
+import { makePlan, pruneTrees } from "./platzplan.js";
 import { pvar, bauMini, PLACES, VEH_INFO, CK_PL, CK_TR, ckPlace, ckTree, ORDER, zoneOf, WARN, showErrors, timeOpts, placeOpts, bind } from "./strasse-hilfen.js";
 import { baukasten as baukastenFn } from "./strasse-baukasten.js";
 
@@ -101,6 +102,7 @@ export function start(root, OPTS) {
   }
 
   /* ---------- Karte (einmal pro Level) ---------- */
+  let LAST_PRUNED = 0, PLAN_R = null;
   function buildMap() {
     svg.innerHTML = ""; pen(svg); CK_PL.length = 0; CK_TR.length = 0;
     let mt = 0, mb = 0; for (let x = 0; x <= L.length; x += 5) { mt = Math.min(mt, E.topE(L, x)); mb = Math.max(mb, E.botE(L, x)); }
@@ -108,16 +110,16 @@ export function start(root, OPTS) {
     VB = { x: -14, y: mt - MT, w: L.length + 28, h: (mb + MB) - (mt - MT) };
     svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
     el("rect", { x: VB.x, y: VB.y, width: VB.w, height: VB.h, fill: "#fff" }, svg);
-    const map = el("g", {}, svg);
+    const map = el("g", {}, svg), BLK = []; /* Platzplan: Strasse und Bach – dort steht kein Baum */
     // Bach unter der Brücke
     L.sections.filter(s => s.bridge).forEach(s => { const a = s.x0 + 16, b = s.x1 - 16, lb = [], rb = [];
       for (let y = VB.y; y <= VB.y + VB.h; y += 4) { lb.push([a + Math.sin(y / 13) * 3, y]); rb.push([b + Math.sin(y / 11 + 1) * 3, y]); }
-      el("polygon", { points: lb.concat(rb.slice().reverse()).map(p => p.join(",")).join(" "), fill: C.water, opacity: .7 }, map);
+      BLK.push(el("polygon", { points: lb.concat(rb.slice().reverse()).map(p => p.join(",")).join(" "), fill: C.water, opacity: .7 }, map));
       [lb, rb].forEach(bk => el("polyline", { points: bk.map(p => p.join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 1 }, map));
       txt(map, (a + b) / 2, VB.y + VB.h - 14, "Bach", { size: 9, fill: "#555" }); });
     // Strasse: exakt, hellgrau, klare Ränder
     const tp = [], bp = []; for (let x = 0; x <= L.length; x += 5) { tp.push([x, E.topE(L, x)]); bp.push([x, E.botE(L, x)]); }
-    const road = el("polygon", { points: tp.concat(bp.slice().reverse()).map(p => p.join(",")).join(" "), fill: ROAD, class: "road" }, map);
+    const road = el("polygon", { points: tp.concat(bp.slice().reverse()).map(p => p.join(",")).join(" "), fill: ROAD, class: "road" }, map); BLK.push(road);
     road.addEventListener("click", e => { const s = E.sectionAt(L, svgX(e)); say(STREET_INFO[s.key] || s.n); });
     [tp, bp].forEach(pts => el("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: INK, "stroke-width": 2.2, "stroke-linejoin": "round" }, map));
     L.sections.forEach(s => { if (s.c) for (let x = s.x0 + 12; x + 18 < s.x1 - 8; x += 32) line(map, x, 0, x + 18, 0, { sw: 1.4 }); });
@@ -180,6 +182,7 @@ export function start(root, OPTS) {
     let k = 0; [false, true].forEach(bt => { for (let x = 10; x < L.length - 60; x += 24) { if (!free(bt, x - 4, x + 104)) continue;
       if (!DK && ((x * 13 + (bt ? 7 : 0)) % 9) < 4) { house(bt, x, "haus", "", ""); x += 90; continue; }
       if (free(bt, x - 4, x + 30)) { const e = edgeY(bt, x, x + 24); ckTree(map, x + 12, bt ? e + 34 + ((k * 7) % 14) : e - 34 - ((k * 7) % 14), .9, (k++) % 2); occ[bt].push([x - 4, x + 30]); x += 20; } } });
+    try { PLAN_R = makePlan(svg, BLK, 150); LAST_PRUNED = pruneTrees(PLAN_R, CK_TR, t => t.s > .5); } catch (e) { LAST_PRUNED = -1; PLAN_R = null; }
     const ty = VB.y + VB.h - 9; if (!DK) for (let x = 0; x <= L.length; x += FELD) { line(map, x, ty, x, ty + (x % 150 === 0 ? 6 : 3.5), { stroke: "#888", sw: .6 });
       txt(map, x, ty - 1.5, String(x / 10), { size: x % 150 === 0 ? 8.5 : 7, fill: x % 150 === 0 ? "#444" : "#888", anchor: "middle" }); }
     if (!DK) txt(map, L.length * .42 + 15, ty - 11, "Zahlen in cm · ein Feld = 3 cm = 10 km/h", { size: 7.5, fill: "#777" });
@@ -429,7 +432,7 @@ GETEILT.fn=()=>{GETEILT.fn=null;empfangen().then(r=>{if(!r)return;if(r.karte){if
   CK = createCockpit({
     ready: () => !!(L && S && plan && VB && $("card0")), key: () => CK_BUILD + "|" + lvl,
     svg: () => svg, vb: () => VB, hideAlways: () => [gGhost, gVeh, gBub, gFx, gHit, gFog], hideDyn: () => [gBlk],
-    places: () => CK_PL, trees: () => CK_TR, vehs: () => L.vehicles,
+    platz: () => ({ pruned: LAST_PRUNED, trees: CK_TR.length, left: PLAN_R ? CK_TR.filter(t => t.s > .5 && PLAN_R.blocked(t.x, t.y, 9 * (t.s || 1))).length : -1 }), places: () => CK_PL, trees: () => CK_TR, blocked: (x, y) => !!(PLAN_R && PLAN_R.blocked(x, y, 0)), vehs: () => L.vehicles,
     pics: () => (L.pics || []).map(p => ({ url: (L.bilder || {})[p.id], x: p.x, y: p.y, s: (p.s || 1) * 90 })).filter(p => p.url),
     chat: (i, t) => sendChat(i, t),
     info: i => { const v = L.vehicles[i]; return { key: v.key, L: v.L, W: v.W, person: v.person, label: v.label, from: v.from, to: v.to, intent: v.intent, color: pcol(v.pi), line: v.line ? String(v.line) : "", max: v.t.max }; },

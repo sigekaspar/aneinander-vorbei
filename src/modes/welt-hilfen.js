@@ -58,14 +58,14 @@ export function waterCurve(g,x0,y0,axis,w){const ns=axis[0],ew=axis[1],cx=x0+(ew
   const pts1=[],pts2=[],n=24;for(let k=0;k<=n;k++){const a=a1+da*k/n,wa=Math.sin((x0+y0+k*6)/13)*3,wb=Math.sin((x0+y0+k*6)/11+1)*3,r1=HT-w/2+wa,r2=HT+w/2+wb;
     pts1.push([cx+Math.cos(a)*r1,cy+Math.sin(a)*r1]);pts2.push([cx+Math.cos(a)*r2,cy+Math.sin(a)*r2]);}
   const f=a=>a.map(p=>p.map(q=>q.toFixed(1)).join(",")).join(" ");
-  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
+  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water,class:"blk"},g);
   [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
   for(let k=1;k<5;k++){const a=a1+da*k/5,r=HT+((k*13)%30)-15,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;el("path",{d:`M${x-6} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
 export function water(g,x0,y0,axis,w){if(axis.length===2&&axis!=="NS"&&axis!=="EW")return waterCurve(g,x0,y0,axis,w);const pts1=[],pts2=[];
   for(let u=-2;u<=T+2;u+=4){const a=Math.sin((x0+y0+u)/13)*3,b=Math.sin((x0+y0+u)/11+1)*3;
     if(axis==="NS"){pts1.push([x0+HT-w/2+a,y0+u]);pts2.push([x0+HT+w/2+b,y0+u]);}else{pts1.push([x0+u,y0+HT-w/2+a]);pts2.push([x0+u,y0+HT+w/2+b]);}}
   const f=a=>a.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ");
-  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water},g);
+  el("polygon",{points:f(pts1.concat(pts2.slice().reverse())),fill:C.water,class:"blk"},g);
   [pts1,pts2].forEach(p=>el("polyline",{points:f(p),fill:"none",stroke:C.pencil,"stroke-width":.5},g));
   for(let k=0;k<5;k++){const u=15+k*28,o=((k*17)%Math.max(8,w-20))-w/2+10;const [x,y]=axis==="NS"?[x0+HT+o,y0+u]:[x0+u,y0+HT+o];
     el("path",{d:axis==="NS"?`M${x} ${y} q3 -2.5 6 0 t6 0`:`M${x} ${y} q3 -2.5 6 0 t6 0`,fill:"none",stroke:C.pencil,"stroke-width":.4},g);}}
