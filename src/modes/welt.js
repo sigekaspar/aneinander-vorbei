@@ -15,6 +15,7 @@ import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
+import { createWoche } from "./welt-woche.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import { DIRDE, NS, C, readColors, pcol, pvar, el, put, h, esc, STREET_INFO, kindOf, R, scallop, gardenFence, VCACHE, drawVehicle, miniVehicle, AUSEL_ALL, T, HT, axisOf, halfAt, bayAt, freeBands, waterCurve, water, signStop, signYield, signPrio, signSpeed, armPoint, limit2, TYPN, atPlace, setMenu, npcWaiting, WHY_DE, GAUGE, drawTrack, andreas, crossingGeo, closedSpan, crossClosed2, SLOTSEL, drawBerg, blockOn, ARTN, WARN, sightBlock, shuffle, SIDE_DE, FORMS, ROT, rotArms, formOf, PLACE_CHOICES, timeOpts, tileSvg, BSTEPS, inPoly, mRailArms, rnd, chance, NAMES, WHY, STATIONS, HALTS, naiveOk, CK_PL, CK_TR, CK_SG, s3 } from "./welt-hilfen.js";
@@ -31,6 +32,7 @@ export function start(root,OPTS){
 const AUF=!!(OPTS&&OPTS.auftrag);
 const BAUEN=!!(OPTS&&OPTS.bauen);
 const CLK=shell(root,AUF?"Aufträge":BAUEN?"Gemeinsam bauen":"Die Kachelwelt");
+if(!AUF&&!BAUEN){const wb=document.createElement("div");wb.id="woche";wb.className="woche box";wb.hidden=true;document.getElementById("storybox").after(wb);}
 document.getElementById("mapwrap").innerHTML='<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
 document.getElementById("msg").insertAdjacentHTML("afterend",'<div class="fahrplan box" id="fahrplan" hidden></div>'+(AUF?'<div class="auftraege box" id="auftraege"></div>':''));
 document.getElementById("extra").innerHTML='<button id="trafficBtn" class="traffic" type="button">Verkehr: an</button>';
@@ -81,6 +83,7 @@ const CK_KEY=AUF?"av4-custom-auf":"av4-custom",TPL_W=AUF?CUSTOM_TEMPLATE.replace
 try{const s=JSON.parse(localStorage.getItem(CK_KEY)||"null");if(Array.isArray(s))customs=s.filter(t=>typeof t==="string"&&t.trim()!==CUSTOM_TEMPLATE.trim()&&t.trim()!==TPL_W.trim());}catch(e){}
 const saveCustoms=()=>{if(SAM)SAM.changed();try{localStorage.setItem(CK_KEY,JSON.stringify(customs));}catch(e){try{say("Der Speicher dieses Browsers ist voll. Alte eigene Welten oder Zeichnungen löschen, oder die Welt als Text sichern.","bad");}catch(x){}}};
 const LV=AUF?[AU.AUFTRAG_TEXT]:LERN_WELT.concat(LEVELS);
+const WOCHE=createWoche(document.getElementById("woche"),{names:()=>LV.map(t=>(t.match(/^name:\s*(.*)$/m)||[,""])[1]),onPick:i=>{loadLevel(i);buildNav();}});
 const NB=LV.length,getText=i=>i<NB?LV[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB){customs[i-NB]=t;saveCustoms();if(BAU)BAU.onSetText(i,t);}},isCustom=i=>i>=NB;
 let karo=false;
 let showGrid=false;
@@ -168,7 +171,7 @@ function loadLevel(i,keep){
   if($("lvsel"))$("lvsel").value=String(i);
   baukasten.syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
-  if(replayT){clearTimeout(replayT);replayT=null;}replayFin=null;endMsg=null;
+  if(replayT){clearTimeout(replayT);replayT=null;}replayFin=null;endMsg=null;WOCHE.render(isCustom(i)?"":(LV[i]||"").match(/^name:\s*(.*)$/m)?.[1]);
   bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
   if(AUF){JB=AU.newJobs(Wd,auftraege.auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
@@ -530,7 +533,8 @@ function success(sp,res,now,lp){
     const withD=Wd.vehicles.filter(v=>v.deadline!=null),met=withD.filter(v=>arrivedAt[v.id]<=v.deadline).length,stars=withD.length?Math.round(met/withD.length*3):3;
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
-    endMsg=()=>say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]],!AUF&&NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]));endMsg();}
+    const wk=!AUF&&!BAUEN&&!isCustom(lvl)?WOCHE.solved(Wd.name):"";
+    endMsg=()=>say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}${wk?" "+wk:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]],!AUF&&NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]));endMsg();}
   else{const w=bahnSicht.soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",w?"warn":msgs.length?"good":"");}
   update();}
 /* ---------- Aufträge (Einzelspiel) ---------- */

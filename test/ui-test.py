@@ -153,6 +153,12 @@ def t_wiederholung(dev, pg, base, touch):
         check(dev, A, "Wiederholung endet beim Schluss", clock(pg) == c_end and "Alle" in pg.text_content("#msg"), (clock(pg), pg.text_content("#msg")[:60]))
         pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(900); pg.click("#msg button:has-text('Stopp')"); pg.wait_for_timeout(300)
         check(dev, A, "Wiederholung: «■ Stopp» springt zum Schluss", clock(pg) == c_end and "Wiederholung" in pg.text_content("#msg"))
+    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1200)
+    check(dev, "Seebach-Woche", "Leiste mit Mo–Fr und 20 Punkten", pg.is_visible("#woche") and len(pg.query_selector_all("#woche [data-nr]")) == 20)
+    tap_el(pg, '#woche [data-nr="1"]', touch); pg.wait_for_timeout(900)
+    check(dev, "Seebach-Woche", "Punkt springt zum Level", "Seebach 1" in pg.text_content("#lvname") and "Montag" in pg.text_content("#woche"))
+    pg.evaluate("localStorage.setItem('av-seebach-woche','[1,2,3,4,5]')"); pg.reload(); pg.wait_for_timeout(1200)
+    check(dev, "Seebach-Woche", "Fortschritt bleibt auf dem Gerät, Montag fertig", len(pg.query_selector_all("#woche .wkp.ok")) == 5 and "5 von 20" in pg.text_content("#woche") and len(pg.query_selector_all("#woche .wkd.fertig")) == 1)
     check(dev, "Wiederholung", "keine Fehler im Browser", not E, E[:3])
 
 def t_mode(dev, pg, base, mode, touch):

@@ -253,3 +253,14 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .meldpop textarea{font:inherit;width:100%;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:8px;padding:5px 8px;resize:vertical}
 .meldpop .frow{display:flex;gap:6px}
 .meldtoast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:66;background:var(--ink,#222);color:#fff;padding:7px 14px;border-radius:999px;font-size:15px;pointer-events:none;max-width:90vw}
+/* Seebach-Woche: eine schmale Leiste mit dem Fortschritt */
+.woche{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:5px 10px;font-size:15px}
+.woche[hidden]{display:none}
+.woche .wkdays{display:flex;flex-wrap:wrap;gap:3px 10px}
+.woche .wkd{display:inline-flex;align-items:center;gap:1px;border-radius:999px;padding:0 4px}
+.woche .wkd.heute{background:rgba(255,226,122,.6)}
+.woche .wkd.fertig .wkk{text-decoration:underline 2px}
+.woche .wkk{font-weight:700;margin-right:3px;font-size:13px}
+.woche .wkp{border:0;background:none;padding:0;font:inherit;font-size:14px;line-height:1;width:19px;height:19px;display:inline-grid;place-items:center;cursor:pointer;color:var(--ink);border-radius:50%}
+.woche .wkp.ok{color:#2c8a3e}.woche .wkp.on{box-shadow:0 0 0 2px var(--ink)}
+@media (pointer:coarse){.woche .wkp{width:30px;height:30px;font-size:18px}}
