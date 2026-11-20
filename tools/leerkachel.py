@@ -259,4 +259,5 @@ if __name__ == "__main__":
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(); pg.goto("file://" + src); pg.wait_for_timeout(600)
         pg.evaluate("document.fonts.ready"); pg.pdf(path=pdf, prefer_css_page_size=True, print_background=True); b.close()
-    print(pdf)
+    import shutil; dst = os.path.join(ROOT, "Druckvorlagen", "7 Kachel-Unterlage zum Anzeichnen.pdf"); shutil.copyfile(pdf, dst)
+    print(pdf, "→", dst)
