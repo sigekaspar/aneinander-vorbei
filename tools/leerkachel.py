@@ -1,8 +1,9 @@
-"""Leere Kachel mit leichten Hilfslinien für die analoge Kachelwelt (A4, 1:1).
-    python3 tools/leerkachel.py            → druck-pdf/Leerkachel mit Hilfslinien.pdf
+"""Kachel-Unterlage für die analoge Kachelwelt (A4, 1:1): Ein Papier 15 x 15 cm wird in den Rahmen gelegt,
+alle Marken liegen aussen an der Kante und werden mit Bleistift aufs Papier übertragen.
+    python3 tools/leerkachel.py            → druck-pdf/Kachel-Unterlage zum Anzeichnen.pdf
 Masse aus dem Spielmotor (src/engine/welt.js): Kachel 150 mm, Feld 30 mm, Kurvenmitte 75 mm um die Ecke,
 Strassenbreiten H 70, D 65, Q 50, G/Brücke 40, K 30, Wasser 80, Gleis 16,5 (H0), Busspur +32, Veloweg +14, Ausweichstelle +30.
-Seite 1: die Kachel zum Drucken (beliebig oft). Seite 2: so zeichnest du (Beispiele, kleiner)."""
+Seite 1: die Unterlage (einmal drucken, immer wieder brauchen). Seite 2: Beispiele, wie die Kacheln aussehen."""
 import math, os
 from playwright.sync_api import sync_playwright
 
@@ -62,9 +63,9 @@ def marks(s=1.0, labels=True):
             L(cx + ux * (HT - 2.2), cy + uy * (HT - 2.2), cx + ux * (HT + 2.2), cy + uy * (HT + 2.2), .2, HELP)
     return "".join(o)
 
-def tile(x, y, s=1.0, labels=True, cut=True, extra=""):
+def tile(x, y, s=1.0, labels=True, cut=True, extra="", inner=True):
     S = T * s
-    g = f'<g transform="translate({f(x)} {f(y)})"><rect x="0" y="0" width="{f(S)}" height="{f(S)}" fill="#fff"/>{marks(s, labels)}{extra}'
+    g = f'<g transform="translate({f(x)} {f(y)})"><rect x="0" y="0" width="{f(S)}" height="{f(S)}" fill="#fff"/>{marks(s, labels) if inner else ""}{extra}'
     if cut:
         g += f'<rect x="0" y="0" width="{f(S)}" height="{f(S)}" fill="none" stroke="#6f6f6f" stroke-width="{.3 if s >= 1 else .25}"/>'
     return g + "</g>"
@@ -138,51 +139,86 @@ def ex_fluss(k):
     return "".join(o)
 
 EXAMPLES = [
-    ("Gerade · Hauptstrasse", "Bei den Strichen 7 anfangen und gerade hinüber. Die Kreuzchen zeigen die Felder (3 cm).", lambda k: ex_gerade(k, 70)),
-    ("Kurve · Dorfstrasse", "Zirkelspitze in den Eckpunkt, bis zum Strich 6,5 an der Kante öffnen. Zweimal: innen und aussen.", lambda k: ex_kurve(k, 65)),
-    ("Einmündung · Quartierstrasse", "Ränder bei 5. Die Mitte mit den blauen Mittellinien in Viertel teilen.", lambda k: ex_einm(k, 50, 50)),
+    ("Gerade · Hauptstrasse", "Links und rechts bei 7 anzeichnen, gerade verbinden. Felder alle 3 cm.", lambda k: ex_gerade(k, 70)),
+    ("Kurve · Dorfstrasse", "Bei 6,5 anzeichnen. Zirkelspitze in die Papierecke, zweimal: innen und aussen.", lambda k: ex_kurve(k, 65)),
+    ("Einmündung · Quartierstrasse", "Ränder bei 5. Die Mitte (Striche «Mitte») teilt die Kreuzung in Viertel.", lambda k: ex_einm(k, 50, 50)),
     ("Kreuzung · Haupt mit Gasse", "Die breitere Strasse läuft durch, die Gasse (4) stösst an.", lambda k: ex_einm(k, 70, 40, True)),
-    ("Busspur · Hauptstrasse", "Auf einer Seite 3,2 cm dazu (Massstab am Rand: 6 Strichlein und etwas).", lambda k: ex_gerade(k, 70, True, True)),
+    ("Busspur · Hauptstrasse", "Auf einer Seite 3,2 cm dazu (Massstab: Strichlein alle 5 mm).", lambda k: ex_gerade(k, 70, True, True)),
     ("Ausweichstelle · Gasse", "3 cm breiter, mit schrägen Anfängen.", lambda k: ex_gerade(k, 40, False, False, True)),
-    ("Gleis", "Zwei Schienen bei «Gleis» (1,65 cm Abstand), in der Kachelmitte.", lambda k: ex_gleis(k)),
+    ("Gleis", "Zwei Schienen bei den braunen Strichen (1,65 cm Abstand).", lambda k: ex_gleis(k)),
     ("Bahnübergang", "Strasse quer über das Gleis, rot gestrichelt: Schranke.", lambda k: ex_gleis(k, True)),
     ("Fluss mit Brücke", "Wasser bei 8. Die Brücke ist 4 cm breit wie eine Gasse.", lambda k: ex_fluss(k)),
 ]
 
-def page1():
-    x0, y0 = 30, 40
-    s = f'<text x="105" y="17" font-size="9" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Leere Kachel zum Selberzeichnen</text>'
-    s += f'<text x="105" y="25" font-size="3.6" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Aneinander vorbei · Kachelwelt · 15 × 15 cm · beim Drucken «Tatsächliche Grösse» bzw. 100 % wählen</text>'
-    s += tile(x0, y0) + cropmarks(x0, y0, T)
-    # Kontrolle 3 cm
-    s += f'<path d="M30 197 H60 M30 195.6 V198.4 M60 195.6 V198.4" stroke="{INK}" stroke-width=".3"/><text x="63" y="198.3" font-size="3" font-family="Atkinson Hyperlegible" fill="#555">Kontrolle: Dieser Strich ist genau 3 cm lang (1 Feld = 10 km/h).</text>'
-    # Legende
-    y = 207
-    s += f'<text x="30" y="{y}" font-size="5.2" font-family="Patrick Hand" fill="{INK}">Die blauen Markierungen</text>'
-    rows = [
-        "Strassen treffen sich immer in der Kantenmitte. Die Striche an jeder Kante zeigen die Ränder:",
-        "7 Hauptstrasse (60 km/h) · 6,5 Dorfstrasse (50) · 5 Quartierstrasse (30) · 4 Gasse oder Brücke (30)",
-        "3 Kiesweg (20) · 8 Wasser · Gleis: die zwei kurzen Striche sind die Schienen. Zahlen = Breite in cm.",
-        "Kurve: Zirkelspitze in den Punkt in der Ecke, bis zum Strich an der Kante öffnen, Bogen ziehen;",
-        "das zweimal, für den inneren und den äusseren Rand. Der gepunktete Bogen ist die Mitte der Kurve,",
-        "die drei Querstriche darauf teilen sie in 4 Felder.",
-        "Felder: Kreuzchen und lange Randstriche alle 3 cm. Bei geraden Strassen sind das die Felder.",
-        "Mittellinien: teilen die Mitte einer Kreuzung oder Einmündung in Viertel.",
-        "Kleine Randstriche alle 5 mm: Busspur 3,2 cm, Veloweg 1,4 cm, Ausweichstelle 3 cm breiter (eine Seite).",
-    ]
-    yy = y + 6
-    for t in rows:
-        s += f'<text x="30" y="{f(yy)}" font-size="3.05" font-family="Atkinson Hyperlegible" fill="{INK}">{t}</text>'; yy += 4.6
-    s += f'<text x="30" y="{f(yy+3)}" font-size="3.05" font-family="Atkinson Hyperlegible" fill="#555">Tipp: mit Bleistift vorzeichnen, dann anmalen. Die Kachel lässt sich drehen. Beispiele auf der Rückseite.</text>'
-    return s
+def unterlage():
+    """Seite 1: Unterlage. Ein Papier 15 x 15 cm kommt in den Rahmen, alle Marken liegen aussen an der Kante."""
+    x0, y0, S = 30.0, 52.0, T
+    o = []
+    L = lambda x1, y1, x2, y2, w=.3, c=INK, d=None: o.append(f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" stroke="{c}" stroke-width="{w}"' + (f' stroke-dasharray="{d}"' if d else "") + ' stroke-linecap="round"/>')
+    txt = lambda x, y, t, sz=2.6, anc="middle", c=INK, wt=700, fam="Atkinson Hyperlegible": o.append(f'<text x="{f(x)}" y="{f(y)}" font-size="{sz}" text-anchor="{anc}" fill="{c}" font-family="{fam}" font-weight="{wt}">{t}</text>')
+    BL = "#2f6fa8"; GR = "#8a8a8a"
+    o.append(f'<text x="105" y="15" font-size="8.5" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Kachel-Unterlage</text>')
+    o.append(f'<text x="105" y="22.5" font-size="3.4" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Papier 15 × 15 cm in den Rahmen legen, an der Kante anzeichnen. Drucken mit 100 % («Tatsächliche Grösse»).</text>')
+    # Rahmen: Kante des Papiers, Eckwinkel aussen
+    o.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(S)}" height="{f(S)}" fill="#f6f9fc" stroke="{INK}" stroke-width=".45"/>')
+    for cx, cy, sx, sy in [(x0, y0, -1, -1), (x0 + S, y0, 1, -1), (x0, y0 + S, -1, 1), (x0 + S, y0 + S, 1, 1)]:
+        o.append(f'<path d="M{f(cx + sx*.6)} {f(cy + sy*9)} V{f(cy + sy*.6)} H{f(cx + sx*9)}" fill="none" stroke="{INK}" stroke-width="1.1" stroke-linejoin="miter"/>')
+    # Marken an allen vier Kanten. a = Abstand vom Kantenanfang (links bzw. oben), aussen = vom Papier weg
+    sides = [(lambda a, d: (x0 + a, y0 - d), "N"), (lambda a, d: (x0 + a, y0 + S + d), "S"), (lambda a, d: (x0 - d, y0 + a), "W"), (lambda a, d: (x0 + S + d, y0 + a), "E")]
+    WID = [(35, "7", 13.5), (32.5, "6,5", 8.5), (25, "5", 13.5), (20, "4", 8.5), (15, "3", 13.5), (40, "8", 18.5)]
+    for P, side in sides:
+        vert = side in "WE"
+        def lab(a, d, t, sz=2.6, c=INK, wt=700):
+            x, y = P(a, d)
+            if vert: txt(x + (1 if side == "E" else -1) * .2, y + .9, t, sz, "start" if side == "E" else "end", c, wt)
+            else: txt(x, y + (.0 if side == "N" else sz * .75), t, sz, "middle", c, wt)
+        # Massstab: alle 5 mm
+        for m in range(5, 150, 5):
+            x1, y1 = P(m, .6); x2, y2 = P(m, 2.2 if m % 10 == 0 else 1.6); L(x1, y1, x2, y2, .15, GR)
+        # Felder: alle 3 cm
+        for m in (30, 60, 90, 120):
+            x1, y1 = P(m, .6); x2, y2 = P(m, 4.5); L(x1, y1, x2, y2, .35, GR)
+        # Mitte der Kante
+        if vert:  # links und rechts kürzer, Wort über dem Strich (bleibt im Druckbereich)
+            x1, y1 = P(HT, .6); x2, y2 = P(HT, 19); L(x1, y1, x2, y2, .5, INK); xm, ym = P(HT, 11); txt(xm, ym - 1.3, "Mitte", 2.3)
+        else:
+            x1, y1 = P(HT, .6); x2, y2 = P(HT, 22); L(x1, y1, x2, y2, .5, INK); lab(HT, 23.4, "Mitte", 2.4)
+        # Strassenränder (Breite in cm) beidseits der Mitte
+        for half, t, ln in WID:
+            for sg in (-1, 1):
+                a = HT + sg * half; x1, y1 = P(a, .6); x2, y2 = P(a, ln); L(x1, y1, x2, y2, .4 if t != "8" else .35, BL if t != "8" else "#5aa0d0")
+                lab(a, ln + (1.1 if not vert else .9) + (.0 if side == "N" or vert else .0), t, 2.6, BL if t != "8" else "#3c86bf")
+        # Gleis: Schienen 1,65 cm
+        for sg in (-1, 1):
+            a = HT + sg * GAUGE / 2; x1, y1 = P(a, .6); x2, y2 = P(a, 5.5); L(x1, y1, x2, y2, .45, "#8a5a2b")
+        # Kurven-Felder: Lineal von der gegenüberliegenden Ecke durch diese Marke (22,5° und 67,5°)
+        for a in (S * math.tan(math.pi / 8), S - S * math.tan(math.pi / 8)):
+            x, y = P(a, 2.6); o.append(f'<path d="M{f(x)} {f(y-1.1)} l1.1 1.1 l-1.1 1.1 l-1.1 -1.1 Z" fill="none" stroke="#c4302b" stroke-width=".3"/>')
+    # Kanten-Beschriftung «Gleis» einmal oben
+    x, y = sides[0][0](HT + 12, 7.6); txt(x, y, "Gleis", 2.2, "start", "#8a5a2b", 400)
+    # Text im Rahmen (sichtbar, solange kein Papier aufliegt)
+    lines = ["Hier das Papier 15 × 15 cm hinlegen,", "genau in die vier Ecken.", "", "1  An der Kante mit Bleistift kleine Striche machen:", "    bei der Breite der Strasse (blau, in cm),", "    für Felder alle 3 cm (grau), Mitte (schwarz).",
+             "2  Papier wegnehmen, Striche mit dem Lineal verbinden.", "3  Kurve: Zirkelspitze in die Papierecke,", "    bis zum Strich öffnen, Bogen ziehen (innen und aussen).", "4  Kurve in 4 Felder: Lineal an die Ecke der Kurve, dann", "    zur Ecke gegenüber und zu den zwei roten ◇,", "    die auf den zwei anderen Kanten näher bei der Kurve liegen.",
+             "5  Busspur 3,2 cm, Veloweg 1,4 cm, Ausweichstelle 3 cm:", "    mit dem Massstab (Strichlein alle 5 mm) abmessen."]
+    yy = y0 + 22
+    for t in lines:
+        o.append(f'<text x="{f(x0 + 12)}" y="{f(yy)}" font-size="3.3" font-family="Atkinson Hyperlegible" fill="#4a5a68" xml:space="preserve">{t}</text>'); yy += 6.6 if t == "" else 5.6
+    # Kontrolle 3 cm und Legende unten
+    yb = y0 + S + 30
+    o.append(f'<path d="M30 {f(yb)} H60 M30 {f(yb-1.4)} V{f(yb+1.4)} M60 {f(yb-1.4)} V{f(yb+1.4)}" stroke="{INK}" stroke-width=".3"/><text x="63" y="{f(yb+1.2)}" font-size="3" font-family="Atkinson Hyperlegible" fill="#555">Kontrolle: Dieser Strich ist genau 3 cm lang (1 Feld = 10 km/h).</text>')
+    leg = ["Blau, Breite in cm: 7 Hauptstrasse (60 km/h) · 6,5 Dorfstrasse (50) · 5 Quartierstrasse (30) · 4 Gasse, Brücke (30) · 3 Kiesweg (20)",
+           "Hellblau 8: Wasser · Braun: die zwei Schienen vom Gleis · Schwarz: Mitte der Kante, da treffen sich alle Strassen.",
+           "Tipp: Die Unterlage auf Halbkarton drucken oder auf Karton kleben, dann hält sie lange."]
+    for k, t in enumerate(leg): o.append(f'<text x="30" y="{f(yb + 8 + k*4.8)}" font-size="2.85" font-family="Atkinson Hyperlegible" fill="{INK}">{t}</text>')
+    return "".join(o)
 
 def page2():
-    s = f'<text x="105" y="17" font-size="9" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">So zeichnest du die Kacheln</text>'
-    s += f'<text x="105" y="25" font-size="3.6" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Beispiele, kleiner als echt. Alle Kacheln lassen sich drehen.</text>'
+    s = f'<text x="105" y="17" font-size="9" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">So sehen die Kacheln aus</text>'
+    s += f'<text x="105" y="25" font-size="3.6" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Beispiele, kleiner als echt. Alle Kacheln lassen sich drehen. Gezeichnet mit der Unterlage auf der Vorderseite.</text>'
     k = 0.38; S = T * k; gx = (210 - 3 * S) / 4
     for i, (title, tip, fn) in enumerate(EXAMPLES):
         cx = gx + (i % 3) * (S + gx); cy = 34 + (i // 3) * (S + 30)
-        s += tile(cx, cy, k, labels=False, extra=fn(k))
+        s += tile(cx, cy, k, labels=False, extra=fn(k), inner=False)
         s += f'<text x="{f(cx)}" y="{f(cy+S+5)}" font-size="3.6" font-family="Patrick Hand" fill="{INK}">{title}</text>'
         # Tipp umbrechen
         words, line, lines = tip.split(), "", []
@@ -198,11 +234,11 @@ def html():
     css = ff("Patrick Hand", "patrick-hand/files/patrick-hand-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2", 700)
     css += "@page{size:A4;margin:0}html,body{margin:0}svg{display:block;page-break-after:always}"
     pg = lambda inner: f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">{inner}</svg>'
-    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(page1())}{pg(page2())}</body></html>'
+    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(unterlage())}{pg(page2())}</body></html>'
 
 if __name__ == "__main__":
     src = os.path.join(OUT, "leerkachel.html"); open(src, "w", encoding="utf-8").write(html())
-    pdf = os.path.join(OUT, "Leerkachel mit Hilfslinien.pdf")
+    pdf = os.path.join(OUT, "Kachel-Unterlage zum Anzeichnen.pdf")
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(); pg.goto("file://" + src); pg.wait_for_timeout(600)
         pg.evaluate("document.fonts.ready"); pg.pdf(path=pdf, prefer_css_page_size=True, print_background=True); b.close()
