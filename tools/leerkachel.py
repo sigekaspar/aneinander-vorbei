@@ -2,7 +2,7 @@
 Ein Papier 15 x 15 cm wird in den Rahmen gelegt. Alle Marken liegen aussen an der Kante und tragen Buchstaben;
 man überträgt sie mit Bleistift aufs Papier.
     python3 tools/leerkachel.py            → druck-pdf/Kachel-Unterlage zum Anzeichnen.pdf
-Seite 1: Unterlage mit Legende. Seiten 2 und 3: alle Kachelarten (wie im Spiel), kleiner.
+Seite 1: Unterlage mit Legende. Seite 2: alle 23 Kachelarten mit Strassen, Wasser und Gleis (wie im Spiel), kleiner.
 Masse aus dem Spielmotor (src/engine/welt.js, src/modes/welt*.js):
   Kachel 150 mm, Feld 30 mm, Strassen H 70, D 65, Q 50, G 40 (Brücke 40), K 30, Wasser 80, Gleis 16,5,
   Kurven um die Ecke (Mitte 75 mm), Busspur +32 (Anfang schräg 10–40 mm), Veloweg +14, Ausweichstelle +30 (schräg 25–45),
@@ -16,7 +16,7 @@ OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
 FONT = os.path.join(ROOT, "node_modules", "@fontsource")
 T, HT = 150.0, 75.0
 INK, GR, BL, LB, BR, RD, OR, GN = "#1d1d1d", "#8a8a8a", "#2f6fa8", "#3c86bf", "#8a5a2b", "#c4302b", "#d0761c", "#5f9a4a"
-ROAD, WAT, LAWN, TREE = "#e6e6e6", "#cfe6f5", "#e9f3df", "#9cc58a"
+ROAD, WAT, LAWN = "#e6e6e6", "#cfe6f5", "#e9f3df"
 STR = [("H", "Hauptstrasse", 70, 60), ("D", "Dorfstrasse", 65, 50), ("Q", "Quartierstrasse", 50, 30), ("G", "Gasse oder Brücke", 40, 30), ("K", "Kiesweg", 30, 20)]
 GAUGE = 16.5
 def f(v): return f"{v:.2f}".rstrip("0").rstrip(".")
@@ -63,9 +63,10 @@ def unterlage():
             for a, t in LANG:
                 x1, y1 = P(a, 21); x2, y2 = P(a, 23.8); o.append(ln(x1, y1, x2, y2, .45, OR)); o.append(lab(a, 25.2, t, OR, 2.5))
     # im Rahmen: kurze Anleitung (sichtbar ohne Papier)
-    inside = ["So geht's", "1  Papier in die vier Ecken legen.", "2  An der Kante bei den Buchstaben der Kachel", "    kleine Striche machen (siehe Seiten 2 und 3).", "3  Papier wegnehmen, mit dem Lineal verbinden.",
+    inside = ["So geht's", "1  Papier in die vier Ecken legen.", "2  An der Kante bei den Buchstaben der Kachel", "    kleine Striche machen (siehe Seite 2).", "3  Papier wegnehmen, mit dem Lineal verbinden.",
               "    Kurven mit dem Zirkel: Spitze in die Papierecke,", "    öffnen bis zum Strich.", "4  Längs-Marken A, I, B, Ü gibt es nur oben und", "    unten: das Papier so drehen, dass die Strasse", "    von links nach rechts geht.",
-              "5  Wendeplatz: Zirkel in die Mitte, Masse unten."]
+              "5  Wendeplatz: Zirkel in die Mitte, Masse unten.",
+              "6  Alle Kachelarten: Seite 2."]
     yy = y0 + 26
     for i, t in enumerate(inside):
         o.append(f'<text x="{f(x0 + 16)}" y="{f(yy)}" font-size="{4.4 if i == 0 else 3.3}" font-family="{"Patrick Hand" if i == 0 else "Atkinson Hyperlegible"}" fill="#4a5a68" xml:space="preserve">{t}</text>'); yy += 8 if i == 0 else 5.5
@@ -121,7 +122,6 @@ def road_ew(top, bot, fields=True, mitte=False):
         for a in (30, 60, 90, 120): s += dashl(f"M{a} {f(HT - top(a))} V{f(HT + bot(a))}", .7, INK, "2.5 3.5")
     return s
 def W(k): return [w for c, _, w, _ in STR if c == k][0] / 2
-def trees(pts, r=7): return "".join(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{TREE}" stroke="#5f8a4f" stroke-width="1"/>' for x, y in pts)
 def rails_ew(x1=0, x2=150, y=HT, skip=None):
     s = ""
     for x in range(int(x1) + 4, int(x2), 9):
@@ -181,10 +181,6 @@ def k_tunnel():
     q = W("Q"); s = road_ew(lambda u: q, lambda u: q, False)
     s += f'<path d="M40 22 Q75 4 110 22 L110 128 Q75 146 40 128 Z" fill="#c9b9a3" stroke="{INK}" stroke-width="{PEN}"/>'
     return s + pen(f"M40 {HT-q-3} V{HT+q+3} M110 {HT-q-3} V{HT+q+3}", 3) + hand(HT, HT + 3.5, "Tunnel", 11)
-def k_ort():
-    return road_ew(lambda u: W("Q"), lambda u: W("Q"), False) + f'<path d="M58 42 V22 L75 9 L92 22 V42 Z" fill="#f6e3b4" stroke="{INK}" stroke-width="{PEN}"/>' + hand(75, 38, "Ort", 9)
-def k_halt():
-    return road_ew(lambda u: W("Q"), lambda u: W("Q"), False) + f'<rect x="96" y="106" width="22" height="22" rx="3" fill="#ffd84a" stroke="{INK}" stroke-width="1.2"/>' + tx(107, 122.5, "H", 15) + pen("M107 128 V142", 1.6)
 def k_fluss(): return area(f"M{HT-40} 0 V150 H{HT+40} V0 Z", WAT) + pen(f"M{HT-40} 0 V150 M{HT+40} 0 V150", 1.1)
 def k_flusskurve():
     ri, ro = HT - 40, HT + 40
@@ -207,21 +203,6 @@ def k_parkplatz():
     s = area("M10 10 H140 V140 H10 Z", ROAD) + pen("M90 140 H140 V10 H10 V140 H60")
     for x in range(10, 141, 26): s += pen(f"M{x} 10 V48 M{x} 102 V140", 1)
     return s + tx(HT, 83, "P", 22) + pen("M60 140 V150 M90 140 V150", 1.2)
-def k_wiese(): return area("M0 0 H150 V150 H0 Z", LAWN) + "".join(pen(f"M{x} {y} l2 -5 M{x+4} {y} l-1 -5", .8, "#7aa86a") for x, y in [(30, 40), (95, 30), (60, 90), (115, 110), (25, 120)])
-def k_park():
-    return area("M0 0 H150 V150 H0 Z", LAWN) + pen("M0 100 C40 90 70 40 150 45", 6, "#e3d7bd") + trees([(30, 35), (105, 100), (120, 20), (45, 125)], 10) + '<rect x="62" y="108" width="22" height="5" fill="#b08a5a"/>'
-def k_wald(): return area("M0 0 H150 V150 H0 Z", "#d6e8c8") + trees([(x, y) for x in range(18, 150, 26) for y in range(18 + (x // 26 % 2) * 12, 150, 26)], 10)
-def k_berg():
-    s = area("M0 0 H150 V150 H0 Z", "#e7e1d3")
-    for x, y, w in [(45, 95, 60), (100, 70, 70), (40, 145, 40), (122, 145, 36)]:
-        s += f'<path d="M{f(x-w/2)} {y} L{x} {f(y-w*.8)} L{f(x+w/2)} {y} Z" fill="#c2b49b" stroke="{INK}" stroke-width="1.2"/><path d="M{f(x-w*.12)} {f(y-w*.65)} L{x} {f(y-w*.8)} L{f(x+w*.12)} {f(y-w*.65)} Z" fill="#fff"/>'
-    return s
-def k_stadt():
-    s = area("M0 0 H150 V150 H0 Z", "#ece8e2")
-    for x, y, w, h in [(10, 10, 55, 40), (80, 12, 60, 50), (12, 65, 40, 70), (62, 75, 30, 60), (100, 80, 40, 55)]:
-        s += f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#f4d9c6" stroke="{INK}" stroke-width="1.2"/>'
-    return s
-
 ALLE = [
     ("Gerade · Hauptstrasse", "Ränder H. Mittellinie, Felder F.", k_gerade),
     ("Kurve · Dorfstrasse", "Ränder D, Zirkel in die Ecke. Felder ◇.", k_kurve),
@@ -237,8 +218,6 @@ ALLE = [
     ("Engstelle · Dorfstrasse", "D, unten −2 cm, schräg I–I.", k_eng),
     ("Tunnel · Quartierstrasse", "Ränder Q, Berg darüber.", k_tunnel),
     ("Kiesweg", "Ränder K, ohne Mittellinie.", k_kies),
-    ("Ort an der Strasse", "Haus neben die Strasse.", k_ort),
-    ("Haltestelle", "Schild mit H an den Rand.", k_halt),
     ("Fluss gerade", "Ufer W.", k_fluss),
     ("Fluss mit Kurve", "Ufer W, Zirkel in die Ecke.", k_flusskurve),
     ("Brücke über den Fluss", "Ufer W, Strasse G (4 cm).", k_bruecke),
@@ -248,29 +227,23 @@ ALLE = [
     ("Bahnhof", "Schienen S, Perron daneben.", k_bahnhof),
     ("Eisenbahnbrücke", "Ufer W, Schienen S gerade.", k_ebruecke),
     ("Parkplatz", "Einfahrt bei der Mitte M.", k_parkplatz),
-    ("Wiese", "Ohne Marken.", k_wiese),
-    ("Park", "Ohne Marken.", k_park),
-    ("Wald", "Ohne Marken.", k_wald),
-    ("Berg", "Ohne Marken.", k_berg),
-    ("Stadt", "Ohne Marken.", k_stadt),
 ]
 
-def katalog(part):
-    items = ALLE[:16] if part == 1 else ALLE[16:]
-    s = f'<text x="105" y="14" font-size="8" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Alle Kachelarten ({part}/2)</text>'
+def katalog():
+    s = f'<text x="105" y="14" font-size="8" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Alle Kachelarten</text>'
     s += tx(105, 20.5, "Kleiner als echt. Alle Kacheln lassen sich drehen. Die Buchstaben sind die Marken auf der Unterlage.", 3.0, wt=400, c="#555")
-    S = 40.0; k = S / T; gx = (210 - 4 * S) / 5
-    for i, (name, tip, fn) in enumerate(items):
-        cx = gx + (i % 4) * (S + gx); cy = 28 + (i // 4) * (S + 25)
+    S = 34.0; gx = (210 - 5 * S) / 6
+    for i, (name, tip, fn) in enumerate(ALLE):
+        cx = gx + (i % 5) * (S + gx); cy = 27 + (i // 5) * (S + 19)
         s += f'<g transform="translate({f(cx)} {f(cy)})"><rect width="{f(S)}" height="{f(S)}" fill="#fff"/><svg width="{f(S)}" height="{f(S)}" viewBox="0 0 150 150" overflow="hidden">{fn()}</svg>'
         s += f'<rect width="{f(S)}" height="{f(S)}" fill="none" stroke="#6f6f6f" stroke-width=".25"/></g>'
-        s += f'<text x="{f(cx)}" y="{f(cy+S+4.6)}" font-size="3.5" font-family="Patrick Hand" fill="{INK}">{name}</text>'
+        s += f'<text x="{f(cx)}" y="{f(cy+S+4)}" font-size="3.1" font-family="Patrick Hand" fill="{INK}">{name}</text>'
         words, line, lines = tip.split(), "", []
         for w in words:
-            if len(line) + len(w) > 27: lines.append(line); line = w
+            if len(line) + len(w) > 25: lines.append(line); line = w
             else: line = (line + " " + w).strip()
         lines.append(line)
-        for j, l in enumerate(lines): s += tx(cx, cy + S + 8.8 + j * 3.4, l, 2.55, "start", "#444", 400)
+        for j, l in enumerate(lines): s += tx(cx, cy + S + 7.6 + j * 3.0, l, 2.3, "start", "#444", 400)
     return s
 
 def html():
@@ -278,7 +251,7 @@ def html():
     css = ff("Patrick Hand", "patrick-hand/files/patrick-hand-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2", 700)
     css += "@page{size:A4;margin:0}html,body{margin:0}svg{display:block;page-break-after:always}"
     pg = lambda inner: f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">{inner}</svg>'
-    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(unterlage())}{pg(katalog(1))}{pg(katalog(2))}</body></html>'
+    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(unterlage())}{pg(katalog())}</body></html>'
 
 if __name__ == "__main__":
     src = os.path.join(OUT, "leerkachel.html"); open(src, "w", encoding="utf-8").write(html())
