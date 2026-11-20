@@ -721,7 +721,7 @@ def main():
             b = p.chromium.launch(args=["--use-gl=swiftshader", "--ignore-gpu-blocklist"])
             only = os.environ.get("NUR")
             for dev, opts in DEVICES:
-                if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
+                if only and (only != dev if os.environ.get("NUR_EXAKT") else only not in dev): continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
                 for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ()), (t_wiederholung, ())]:
                     if os.environ.get("NURTEST") and os.environ["NURTEST"] not in fn.__name__: continue

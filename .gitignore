@@ -21,3 +21,4 @@ app/android/local.properties
 !app/android/signing/aneinander-vorbei.jks
 test/bilder/
 test/platz/
+test/logs/

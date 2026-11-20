@@ -8,6 +8,13 @@
 - **Die Kachelwelt**: 20 Levels in der Stadt **Seebach** (18 × 13 = 234 Kacheln). Level 1 zeigt nur ein Stück Dorfstrasse, jedes Level öffnet mehr (Zebrastreifen, Stopp, Sackgasse, Gasse mit Ausweichstelle, Steinschlag, Tunnel, Bus, Bahnübergang, Klappbrücke, Ostufer, langer Fluss, Veloweg und Pizza, Blaulicht, Baustelle, Feuer, Polizei, Umzug, Stadtfest), ab Level 16 die ganze Stadt. Erzeugt mit `python3 tools/stadt.py && node tools/stadt.mjs` (setzt die Fristen; `PRUEFEN=1` löst zusätzlich jedes Level mit der Strahlsuche).
 - **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch ganz Seebach. 12 Aufträge von 7:30 bis 9:00, mit Verkehr, Zügen, Zebrastreifen und Schiff. Die Karte kommt auch aus `tools/stadt.py` (`tools/auftrag-roh.txt`).
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
+- **Hinüber** ist ein eigener Spielmodus (nur Strasse): Einzelspiel, Mehrspiel und Editor.
+- **Aufträge** gibt es auch im Mehrspiel (jedes Kind fährt ein Fahrzeug, eines kann die Zentrale sein) und im Editor (eigene Welt mit eigenen Aufträgen).
+- **Seebach-Woche:** Die 20 Seebach-Levels sind eine Woche, Montag bis Freitag. Eine Leiste zeigt, was geschafft ist (gemerkt auf dem Gerät).
+- **Wiederholung:** Am Schluss eines Levels läuft die ganze Fahrt nochmals im Zeitraffer, aber nur auf Klick («▶ Wiederholung»).
+- **⚑ Problem:** Knopf in der Werkzeugleiste. Schickt ein Bild der Karte, die Welt als Text und einen kurzen Satz an die Verwaltung (Reiter «🐞 Probleme»). Das Spiel läuft weiter.
+- **Scanner** (im Baukasten «📷 Einscannen»): Zeichnungen und Gegenstände fotografieren. Bilderkennung ohne Internet, Radierer, Pinsel, «Objekt antippen». Danach «Was ist das?»: Fahrzeug (Grösse und Tempo bleiben von der Art, «Wo ist vorne?»), Haus eines Orts, Hindernis oder Schmuck. Im Cockpit stehen die Bilder als Kartonfiguren. «Meine Bilder» bleiben auf dem Gerät.
+- **Stempel** im Kachel-Baukasten: Bahnhof, Fluss mit Brücken, Bushaltestelle mit einem Tipp.
 
 ## Programme: Spiel und Server mit einem Doppelklick
 Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.
@@ -219,6 +226,11 @@ Bei «📁 Meine» hat jedes eigene Level den Knopf «QR teilen», jede Online-K
 - **Keine Bäume** auf Gleisen, Bahnübergängen und Brücken.
 - **Fähnchen mit Namen:** Auf der Karte zeigt ein Fähnchen in der Farbe der Person, wer welches Fahrzeug fährt.
 - **Gemeinsam bauen:** Änderungen der Mitbauenden kommen auch an, wenn die Welt gerade noch einen Fehler hat (z. B. zwei Fahrzeuge am gleichen Start). Vorher gingen dabei Fahrzeuge und Orte verloren.
+
+## Tests
+- `npm test`: Spielmotor und Regeln. `npm run levels`: alle Levels lösbar.
+- `python3 tools/test-parallel.py`: Bedienung auf 6 Geräten und im Netz, mehrere Geräte gleichzeitig (`JOBS=3`). Ausgabe je Gerät in `test/logs/`.
+- `python3 tools/bildvergleich.py`: Bilder aller Levels gegen die letzte Basis (`--basis` macht die neuen Bilder zur Basis).
 
 ## Fremde Teile
 
