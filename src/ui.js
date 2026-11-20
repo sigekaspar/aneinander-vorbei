@@ -1,5 +1,6 @@
 /* Gemeinsame Bedienung für alle Spielarten: Kopf mit Uhr, Levels, Geschichte, Meldung, Karte, Personenkarten, Knöpfe. */
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
+import { attachMelden } from "./melden.js";
 
 export const $ = (id) => document.getElementById(id);
 export function h(tag, attrs = {}, html) { const e = document.createElement(tag); for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
@@ -26,6 +27,7 @@ export function shell(root, title) {
     <span class="sp"></span><span id="extra" class="extra"></span>
     <button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
     <button id="snd" type="button" aria-label="Ton an oder aus" title="Ton an oder aus">🔊<span class="lb"> Ton</span></button>
+    <button id="melden" type="button" aria-label="Problem melden" title="Problem melden">⚑<span class="lb"> Problem</span></button>
   </div>
   <details class="box people" id="people"><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
   <div id="bauslot"></div>
@@ -36,6 +38,7 @@ export function shell(root, title) {
     <p class="dnote" id="dnote"></p>
   </div>`;
   const face = clockSvg(19); $("clockface").appendChild(face);
+  attachMelden($("melden"), () => ({ art: title, seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`, inhalt: ($("lvtext") || {}).value || "" }));
   /* Platz unten für die Steuerleiste, damit nichts darunter verschwindet */
   try { new ResizeObserver(() => { const d = $("dock"); document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : ""; }).observe($("dock")); } catch (e) { /* alt */ }
   if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;

@@ -248,3 +248,8 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .lccard{height:auto!important;max-height:none!important;white-space:normal;overflow:visible;justify-content:flex-start}
 .lcgrid{grid-auto-rows:max-content}
 .lccard{min-height:max-content!important}
+/* Problem melden: kleines Feld beim Knopf, schliesst sich nach dem Senden sofort */
+.meldpop{position:fixed;z-index:65;display:grid;gap:6px;padding:10px 12px;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.meldpop textarea{font:inherit;width:100%;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:8px;padding:5px 8px;resize:vertical}
+.meldpop .frow{display:flex;gap:6px}
+.meldtoast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:66;background:var(--ink,#222);color:#fff;padding:7px 14px;border-radius:999px;font-size:15px;pointer-events:none;max-width:90vw}

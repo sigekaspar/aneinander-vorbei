@@ -44,6 +44,7 @@ export function start(root, OPTS) {
   const clk = shell(root, BAUEN ? "Gemeinsam bauen · " + (HIN ? "Hinüber" : "Strasse") : HIN ? "Hinüber" : "Eine Strasse");
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
   let lvl = 0, L, S, plan, planLn, round, history, finished, anim, fx = [], arrivedAt, zoom = 1.4, VB, warned = false, drag = null;
+  let replayT = null, replayFin = null, endMsg = null;
   /* Fehlerstelle auf der Karte markieren (bleibt bis zur nächsten Runde) */
   let gErr = null, errMark = null;
   const drawErr = () => { if (!gErr) return; gErr.innerHTML = ""; if (!errMark) return; const { x, y } = errMark;
@@ -102,6 +103,7 @@ export function start(root, OPTS) {
     if (P.errors.length) { say("Im Level hat es noch etwas, das nicht passt. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
       if (!keep) { lvl = i; M = E.toModel(P); lastText = getText(i); baukasten.buildBuilder(); $("lvtext").value = getText(i); } return false; }
     lvl = i; curText = playText(i); L = P; S = E.newStates(L); plan = L.vehicles.map(() => 0); planLn = L.vehicles.map(() => 0);
+    if (replayT) { clearTimeout(replayT); replayT = null; replayFin = null; } endMsg = null;
     round = 0; history = []; finished = false; anim = null; fx = []; arrivedAt = L.vehicles.map(() => null);
     nav(); if (!keep) { M = E.toModel(L); lastText = getText(i); baukasten.buildBuilder(); $("lvtext").value = getText(i); }
     $("lvname").textContent = L.name; $("story").textContent = L.story || ""; $("story").hidden = !L.story;
@@ -261,7 +263,7 @@ export function start(root, OPTS) {
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else n = `${sec.n}: höchstens ${sec.v} km/h`;
       $("note" + i).textContent = n; });
-    $("go").disabled = !!anim || finished; $("undo").disabled = !!anim || !history.length; renderQueue();
+    $("go").disabled = !!anim || finished; $("undo").disabled = !!anim || !!replayFin || !history.length; renderQueue();
     NET.update(); draw(performance.now()); if (CK) CK.onUpdate();
   }
 
@@ -391,11 +393,21 @@ export function start(root, OPTS) {
     S.forEach((s, i) => { const v = L.vehicles[i]; if (v.deadline == null || s.arrived || s.gone || knappW.has(i)) return; const left = v.deadline - (L.start + round), need = Math.ceil(Math.abs(v.goal - s.x) / (Math.max(1, v.t.max || 3) * E.FELD));
       if (left >= 0 && need >= left - 1) { knappW.add(i); fx.push({ type: "text", t: "Frist knapp!", x: s.x - v.dir * v.L / 2, y: E.placeY(L, v, s.x).y - 26, c: "#cf2059", t0: now, life: 1700 }); tick(); } });
     if (S.every(s => s.arrived)) { finished = true; setTimeout(fanfare, 380); if (MEINE) MEINE.forget(curText); const wd = L.vehicles.filter(v => v.deadline != null), met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length, stars = wd.length ? Math.round(met / wd.length * 3) : 3;
-      say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
-        (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]])); }
+      endMsg = () => say(`${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`, "good",
+        (lvl < LEVELS.length - 1 ? [["Nächstes Level", () => load(lvl + 1)]] : []).concat([["Nochmals", () => load(lvl)]], NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", replay]] : [])); endMsg(); }
     else { const w = soonWarn(); say((msgs.concat(w ? [w] : [])).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.", w ? "warn" : msgs.length ? "good" : ""); }
     update(); }
-  function undo() { if (anim || !history.length) return; const hh = history.pop(); S = hh.S; round = hh.round; plan = hh.plan; planLn = hh.planLn; arrivedAt = hh.arrivedAt; finished = false; fx = []; say("Eine Runde zurück."); update(); }
+  /* Wiederholung: läuft nur, wenn man sie anklickt. Zeigt die Runden nacheinander im Zeitraffer, danach wieder der Schluss. */
+  function replay() { if (anim || replayT || !history.length) return;
+    const fin = replayFin = { S, round, plan, planLn, arrivedAt }, frames = history.concat([fin]); let k = 0;
+    const set = f => { S = f.S; round = f.round; plan = f.plan; planLn = f.planLn; arrivedAt = f.arrivedAt; };
+    set(frames[0]); fx = []; say("▶ Wiederholung im Zeitraffer", "", [["■ Stopp", stopReplay]]); update();
+    const next = () => { k++; if (k >= frames.length) { stopReplay(); return; } const from = S.map(s => s.x); set(frames[k]);
+      anim = { from, to: S.map(s => s.x), t0: performance.now(), dur: reduce ? 0 : 650, done: () => { update(); replayT = setTimeout(next, 200); } }; update(); };
+    replayT = setTimeout(next, 450); }
+  function stopReplay() { if (!replayFin) return; clearTimeout(replayT); replayT = null; const f = replayFin; replayFin = null; anim = null;
+    S = f.S; round = f.round; plan = f.plan; planLn = f.planLn; arrivedAt = f.arrivedAt; finished = true; fx = []; update(); if (endMsg) endMsg(); }
+  function undo() { if (anim || replayT || !history.length) return; const hh = history.pop(); S = hh.S; round = hh.round; plan = hh.plan; planLn = hh.planLn; arrivedAt = hh.arrivedAt; finished = false; fx = []; say("Eine Runde zurück."); update(); }
 
   /* ---------- Ziehen, Zoom ---------- */
   function svgX(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()).x; }

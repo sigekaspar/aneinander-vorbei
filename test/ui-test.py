@@ -41,6 +41,7 @@ def start_server():
 
 # ---------- Hilfen ----------
 CLOUD = []  # nachgebaute Online-Sammlung (Supabase) für die Tests
+RPC = []
 def fake_cloud(target):
     import urllib.parse as up
     def h(route):
@@ -50,6 +51,8 @@ def fake_cloud(target):
             rows = [r for r in CLOUD if (not ident or r["id"] == ident) and ("art" not in q or r["art"] == q["art"][3:])]
             cols = q.get("select", "*").split(","); out = [{k: r.get(k) for k in cols} if cols != ["*"] else r for r in rows]
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(out))
+        if "/rpc/" in u.path:
+            RPC.append((u.path.rsplit("/", 1)[-1], json.loads(rq.post_data or "{}"))); return route.fulfill(status=204, body="")
         if rq.method == "POST":
             d = json.loads(rq.post_data or "{}"); d["key"] = key; d["geaendert"] = time.strftime("%Y-%m-%dT%H:%M:%SZ"); CLOUD.insert(0, d); return route.fulfill(status=201, body="")
         if rq.method == "PATCH":
@@ -122,6 +125,36 @@ def t_start(dev, pg, base, touch):
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-start.png"), full_page=True)
 
+def play_to_end(pg, touch, n=40):
+    for _ in range(n):
+        if "Wiederholung" in pg.text_content("#msg"): return True
+        for ch in pg.query_selector_all("#dchips button"):
+            try:
+                ch.click()
+                for _ in range(4):
+                    if pg.is_enabled("#dplus"): pg.click("#dplus")
+            except Exception: pass
+        if pg.is_enabled("#go"): pg.click("#go")
+        pg.wait_for_timeout(650)
+    return "Wiederholung" in pg.text_content("#msg")
+
+def t_wiederholung(dev, pg, base, touch):
+    E = errs_of(pg)
+    for mode, A in (("strasse", "Eine Strasse"), ("welt", "Kachelwelt")):
+        pg.goto(f"{base}/{mode}/allein"); pg.wait_for_timeout(1200)
+        ok = play_to_end(pg, touch); c_end = clock(pg); pg.wait_for_timeout(1500)
+        check(dev, A, "Schluss: «▶ Wiederholung» da, läuft nicht von selbst", ok and clock(pg) == c_end and "Wiederholung im Zeitraffer" not in pg.text_content("#msg"))
+        if not ok: continue
+        pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(300); c1 = clock(pg)
+        check(dev, A, "Wiederholung beginnt am Anfang", "Zeitraffer" in pg.text_content("#msg") and c1 != c_end and pg.is_disabled("#go") and pg.is_disabled("#undo"), (c1, c_end))
+        for _ in range(60):
+            pg.wait_for_timeout(300)
+            if "Zeitraffer" not in pg.text_content("#msg"): break
+        check(dev, A, "Wiederholung endet beim Schluss", clock(pg) == c_end and "Alle" in pg.text_content("#msg"), (clock(pg), pg.text_content("#msg")[:60]))
+        pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(900); pg.click("#msg button:has-text('Stopp')"); pg.wait_for_timeout(300)
+        check(dev, A, "Wiederholung: «■ Stopp» springt zum Schluss", clock(pg) == c_end and "Wiederholung" in pg.text_content("#msg"))
+    check(dev, "Wiederholung", "keine Fehler im Browser", not E, E[:3])
+
 def t_mode(dev, pg, base, mode, touch):
     A = {"strasse": "Eine Strasse", "welt": "Kachelwelt", "auftrag": "Aufträge"}[mode]; E = errs_of(pg)
     pg.goto(f"{base}/{mode}/allein"); pg.wait_for_timeout(1200)
@@ -144,6 +177,13 @@ def t_mode(dev, pg, base, mode, touch):
     check(dev, A, "Kopfzeile: Start, Titel, Klappmenü, Uhr sichtbar", all(pg.is_visible(s) for s in ["#back", "h1", "#lvsel", "#clockbox"]))
     dock = pg.eval_on_selector("#dock", "e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom,innerHeight]}")
     check(dev, A, "Steuerleiste unten fest und ganz sichtbar", dock[1] <= dock[2] + 1 and dock[0] > dock[2] * .55, dock)
+    if mode == "welt":  # ⚑ Problem melden: kleines Feld, Spiel läuft weiter, schickt Karte und Welt
+        c0 = clock(pg); n0 = len(RPC); tap_el(pg, "#melden", touch); pg.wait_for_timeout(300)
+        check(dev, A, "⚑ Problem: kleines Feld beim Knopf", pg.is_visible(".meldpop") and pg.is_visible("#dock"))
+        pg.fill("#meldTx", "Test-Meldung"); tap_el(pg, ".meldpop [data-s]", touch); pg.wait_for_timeout(1500)
+        got = [a for f, a in RPC[n0:] if f == "problem_melden"]
+        check(dev, A, "⚑ Problem: gesendet mit Bild und Welt, Feld zu", bool(got) and got[0]["text"] == "Test-Meldung" and got[0]["bild"].startswith("data:image/jpeg") and len(got[0]["inhalt"]) > 50 and not pg.is_visible(".meldpop") and clock(pg) == c0,
+              (len(got), got and len(got[0]["bild"]), got and len(got[0]["inhalt"])))
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-{mode}.png"))
     # alle Levels durchgehen
     opts = pg.eval_on_selector_all("#lvsel option", "e=>e.map(o=>o.value)"); bad = []
@@ -677,7 +717,7 @@ def main():
             for dev, opts in DEVICES:
                 if only and only not in dev: continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
-                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ())]:
+                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ()), (t_wiederholung, ())]:
                     if os.environ.get("NURTEST") and os.environ["NURTEST"] not in fn.__name__: continue
                     c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)

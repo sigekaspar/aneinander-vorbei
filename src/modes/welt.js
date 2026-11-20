@@ -85,6 +85,7 @@ const NB=LV.length,getText=i=>i<NB?LV[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB)
 let karo=false;
 let showGrid=false;
 let JB=null;
+let replayT=null,replayFin=null,endMsg=null;
 let lvl=0,Wd,S,plan,warned=false,round=0,tries=0,history=[],finished=false,anim=null,fx=[],zoom=1,sound=true,dirty=true,VB,drag=null,lastBoil=0,arrivedAt=[],planLn=[],holdOv=null;
 let gPlan,gGhost,gVeh,gFx,gHit,gTop,gBlk,gFog,gNpc,gNpcG,hits=[];
 let NST=[],NP={sp:[],why:[],T:0},holdNpc=null,trafficOn=!!OPTS.verkehr||AUF;
@@ -167,6 +168,7 @@ function loadLevel(i,keep){
   if($("lvsel"))$("lvsel").value=String(i);
   baukasten.syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
+  if(replayT){clearTimeout(replayT);replayT=null;}replayFin=null;endMsg=null;
   bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
   if(AUF){JB=AU.newJobs(Wd,auftraege.auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
@@ -481,7 +483,7 @@ function update(){if(Wd)CLK.setTime(Wd.start+round);
     $("note"+i).textContent=n;});
   bahnSicht.renderFahrplan();if(AUF)auftraege.renderJobs();
   $("clock").textContent=fmtTime(now);
-  $("go").disabled=!!anim||finished;planLn=planLn.map((l,i)=>S[i]&&S[i].gone?0:l);$("undo").disabled=!!anim||!history.length;
+  $("go").disabled=!!anim||finished;planLn=planLn.map((l,i)=>S[i]&&S[i].gone?0:l);$("undo").disabled=!!anim||!!replayFin||!history.length;
   $("kies").disabled=warned||!!anim||finished;$("kies").textContent=warned?"Kies ist gewarnt":"Achtung, Kies!";
   dienstUi();netUpdate();const gm=$("goMap");if(gm){gm.disabled=$("go").disabled;gm.textContent=$("go").textContent;gm.classList.toggle("ready",$("go").classList.contains("ready"));}dirty=true;}
 function say(t,kind,btns){NET.lastMsg={t,kind:kind||""};const m=$("msg");m.className="msg box"+(kind?" "+kind:"");m.innerHTML="";const p=document.createElement("span");p.textContent=t;m.appendChild(p);
@@ -528,7 +530,7 @@ function success(sp,res,now,lp){
     const withD=Wd.vehicles.filter(v=>v.deadline!=null),met=withD.filter(v=>arrivedAt[v.id]<=v.deadline).length,stars=withD.length?Math.round(met/withD.length*3):3;
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
-    say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]]));}
+    endMsg=()=>say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]],!AUF&&NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]));endMsg();}
   else{const w=bahnSicht.soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",w?"warn":msgs.length?"good":"");}
   update();}
 /* ---------- Aufträge (Einzelspiel) ---------- */
@@ -560,7 +562,17 @@ const auftraege=auftraegeFn({
   get say(){return say;},
   get trafficUi(){return trafficUi;},
   get bahnSicht(){return bahnSicht;}});
-function undo(){if(anim||!history.length)return;bahnSicht.holdPos=bahnSicht.holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auftraege.auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
+/* Wiederholung: nur auf Klick. Die Runden laufen nacheinander im Zeitraffer, danach wieder der Schluss. */
+function replay(){if(anim||replayT||!history.length)return;
+  const fin=replayFin={S,N:NST,round,plan,planLn,arrivedAt},frames=history.concat([fin]);let k=0;
+  const set=f=>{S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn||S.map(()=>0);arrivedAt=f.arrivedAt;holdOv=holdNpc=null;bahnSicht.holdPos=bahnSicht.holdTr=null;refreshNpc();};
+  set(frames[0]);fx=[];say("▶ Wiederholung im Zeitraffer","",[["■ Stopp",stopReplay]]);update();
+  const next=()=>{k++;if(k>=frames.length){stopReplay();return;}const from=S.map(s=>s.s),nFrom=NST.map(q=>q.s);set(frames[k]);
+    anim={from,to:S.map(s=>s.s),nFrom:nFrom.length===NST.length?nFrom:null,nTo:NST.map(q=>q.s),t0:performance.now(),dur:reduce?0:650,done:()=>{update();replayT=setTimeout(next,200);}};update();};
+  replayT=setTimeout(next,450);}
+function stopReplay(){if(!replayFin)return;clearTimeout(replayT);replayT=null;const f=replayFin;replayFin=null;anim=null;
+  S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn;arrivedAt=f.arrivedAt;finished=true;fx=[];refreshNpc();update();if(endMsg)endMsg();}
+function undo(){if(anim||replayT||!history.length)return;bahnSicht.holdPos=bahnSicht.holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auftraege.auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
 
 /* ---------- Zoom ---------- */
 function setZoom(z){zoom=Math.max(.45,Math.min(3,z));svg.setAttribute("width",VB.w*zoom);svg.setAttribute("height",VB.h*zoom);}

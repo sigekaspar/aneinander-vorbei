@@ -15,7 +15,7 @@ const ART = { strasse: "Eine Strasse", welt: "Kachelwelt" };
 
 export function startVerwaltung(root) {
   document.title = "Aneinander vorbei · Verwaltung";
-  let code = ss.get(), rows = [], filt = "alle", art = "", such = "", sure = "", modus = false, busy = false;
+  let code = ss.get(), rows = [], probs = [], filt = "alle", art = "", such = "", sure = "", modus = false, busy = false;
   root.innerHTML = `<header class="bar"><a class="back" href="./">← Start</a><h1>Verwaltung</h1><span class="meta">Online-Karten der Kinder</span></header>
     <div id="vwmsg" class="box vwmsg" role="status" hidden></div><main id="vw"></main>`;
   const main = root.querySelector("#vw"), msg = root.querySelector("#vwmsg");
@@ -34,7 +34,7 @@ export function startVerwaltung(root) {
   }
   async function load(first) {
     if (!code) { login(); return; } say("Lade …");
-    try { rows = await rpc("verwaltung_liste", { code }) || []; ss.set(code); modus = rows.length ? !!rows[0].freigabe_modus : modus; say(first ? `${rows.length} Karten.` : ""); render(); }
+    try { rows = await rpc("verwaltung_liste", { code }) || []; ss.set(code); try { probs = await rpc("verwaltung_probleme", { code }) || []; } catch (e) { probs = []; } modus = rows.length ? !!rows[0].freigabe_modus : modus; say(first ? `${rows.length} Karten.` : ""); render(); }
     catch (er) { fehler(er); }
   }
   const act = async (id, aktion, wert, text) => { if (busy) return; busy = true;
@@ -42,14 +42,47 @@ export function startVerwaltung(root) {
     catch (er) { busy = false; fehler(er); } };
 
   const zahl = f => rows.filter(f).length;
+  const chipsHTML = () => FIL.map(([k, t, f]) => `<button type="button" class="small${filt === k ? " on" : ""}" data-f="${k}" aria-pressed="${filt === k}">${t} <span class="meta">${zahl(f)}</span></button>`).join("")
+    + `<button type="button" class="small${filt === "probleme" ? " on" : ""}" data-f="probleme" aria-pressed="${filt === "probleme"}">🐞 Probleme <span class="meta">${probs.filter(p => !p.erledigt).length}</span></button>`;
+  function renderProbs() {
+    main.innerHTML = `<section class="box vwbar"><div class="chips">${chipsHTML()}</div>
+        <div class="chips"><button type="button" class="small" id="vwreload" aria-label="Neu laden">⟳</button><button type="button" class="small" id="vwout">Abmelden</button></div>
+        <p class="meta">Meldungen aus dem Spiel («⚑ Problem»): Bild der Karte, was das Kind geschrieben hat, und die Welt als Text.</p></section>
+      <div class="vwgrid">${probs.length ? probs.map(pcard).join("") : `<p class="meta">Keine Meldungen.</p>`}</div>`;
+    main.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filt = b.dataset.f; render(); });
+    main.querySelector("#vwreload").onclick = () => load();
+    main.querySelector("#vwout").onclick = () => { ss.set(""); code = ""; rows = []; probs = []; say(""); login(); };
+    main.querySelectorAll(".vwprob [data-p]").forEach(b => b.onclick = () => paktion(b));
+  }
   const FIL = [["alle", "Alle", r => !r.archiv], ["gemeldet", "⚑ Gemeldet", r => r.meldungen > 0 && !r.archiv], ["frei", "Zur Freigabe", r => !r.freigegeben && !r.archiv], ["empf", "★ Empfohlen", r => r.empfohlen && !r.archiv], ["archiv", "Archiv", r => r.archiv]];
 
+  const pact = async (id, aktion, text) => { try { await rpc("verwaltung_problem", { code, problem: id, aktion }); await load(); say(text, "good"); } catch (er) { fehler(er); } };
+  function pcard(p) {
+    const id = esc(p.id), s = sure === "pdel" + p.id;
+    return `<article class="box vwcard vwprob${p.erledigt ? " erledigt" : " gemeldet"}" data-pid="${id}">
+      <div class="vwmini">${p.bild ? `<img src="${esc(p.bild)}" alt="Bild der Karte beim Melden" loading="lazy">` : `<span class="meta">kein Bild</span>`}</div>
+      <div class="vwhead"><b>${esc(p.text || "(ohne Text)")}</b><span class="meta">${esc(p.art)} · ${esc(p.seite)} · Bau ${esc(p.version)} · ${day(p.erstellt)}</span></div>
+      <div class="chips">${p.erledigt ? `<span class="tag good">erledigt</span>` : `<span class="tag bad">offen</span>`}</div>
+      <div class="vwbtns">
+        <button type="button" class="small" data-p="${p.erledigt ? "offen" : "erledigt"}">${p.erledigt ? "Wieder offen" : "✓ Erledigt"}</button>
+        ${p.inhalt ? `<button type="button" class="small" data-p="text">Welt als Text</button><button type="button" class="small" data-p="dl">⤓ Welt</button>` : ""}
+        <button type="button" class="small danger" data-p="del">${s ? "Wirklich löschen?" : "🗑 Löschen"}</button></div>
+      <pre class="vwtext" hidden>${esc(p.inhalt || "")}</pre></article>`;
+  }
+  function paktion(b) {
+    const c = b.closest(".vwprob"), id = c.dataset.pid, p = probs.find(x => x.id === id), a = b.dataset.p; if (!p) return;
+    if (a === "text") { const t = c.querySelector(".vwtext"); t.hidden = !t.hidden; return; }
+    if (a === "dl") { const l = document.createElement("a"); l.href = URL.createObjectURL(new Blob([p.inhalt], { type: "text/plain" })); l.download = `meldung-${day(p.erstellt).replace(/\W+/g, "-")}.txt`; document.body.appendChild(l); l.click(); l.remove(); return; }
+    if (a === "del") { if (sure !== "pdel" + id) { sure = "pdel" + id; render(); setTimeout(() => { if (sure === "pdel" + id) { sure = ""; render(); } }, 4000); return; } sure = ""; pact(id, "loeschen", "Meldung gelöscht."); return; }
+    pact(id, a, a === "erledigt" ? "Als erledigt markiert." : "Wieder offen.");
+  }
   function render() {
+    if (filt === "probleme") { renderProbs(); return; }
     const F = FIL.find(f => f[0] === filt)[2], q = such.toLowerCase();
     const list = rows.filter(F).filter(r => !art || r.art === art).filter(r => !q || (r.name + " " + (r.autor || "")).toLowerCase().includes(q))
       .sort((a, b) => (b.meldungen > 0) - (a.meldungen > 0) || (!b.freigegeben) - (!a.freigegeben) || new Date(b.geaendert) - new Date(a.geaendert));
     main.innerHTML = `<section class="box vwbar">
-        <div class="chips">${FIL.map(([k, t, f]) => `<button type="button" class="small${filt === k ? " on" : ""}" data-f="${k}" aria-pressed="${filt === k}">${t} <span class="meta">${zahl(f)}</span></button>`).join("")}</div>
+        <div class="chips">${chipsHTML()}</div>
         <div class="chips"><select id="vwart" aria-label="Spielart"><option value="">beide Spielarten</option><option value="strasse"${art === "strasse" ? " selected" : ""}>Eine Strasse</option><option value="welt"${art === "welt" ? " selected" : ""}>Kachelwelt</option></select>
           <input type="search" id="vwsuch" placeholder="Name oder Autor" value="${esc(such)}" aria-label="Suchen"></div>
         <div class="chips"><button type="button" class="small${modus ? " on" : ""}" id="vwmodus" aria-pressed="${modus}" title="Neue und geänderte Karten erscheinen erst nach der Freigabe">Freigabe-Modus: ${modus ? "an" : "aus"}</button>
