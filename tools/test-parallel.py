@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Alle UI-Tests, mehrere Geräte gleichzeitig (nur Entwicklung, im Spiel unsichtbar).
 
-    python3 tools/test-parallel.py            # alle Geräte und Netz, JOBS=3 gleichzeitig
+    python3 tools/test-parallel.py            # alle Geräte und Netz, so viele gleichzeitig wie Prozessoren (höchstens 3)
     JOBS=2 python3 tools/test-parallel.py Desktop "Handy klein"
 
 Jedes Gerät läuft als eigener Prozess mit eigenem Testserver (eigener Port).
@@ -14,7 +14,7 @@ sys.argv, args = sys.argv[:1], sys.argv[1:]
 src = open(os.path.join(ROOT, "test", "ui-test.py"), encoding="utf-8").read()
 devices = re.findall(r'^\s*\("([^"]+)", dict\(', src[src.index("DEVICES = ["):], re.M)
 groups = args or devices + ["netz"]
-jobs = max(1, int(os.environ.get("JOBS", "3")))
+jobs = max(1, int(os.environ.get("JOBS", str(min(3, os.cpu_count() or 2)))))  # mehr als Prozessoren: das 3D-Cockpit wird zu langsam
 logs = os.path.join(ROOT, "test", "logs"); os.makedirs(logs, exist_ok=True)
 
 t0 = time.time(); todo = list(groups); running = {}; result = {}

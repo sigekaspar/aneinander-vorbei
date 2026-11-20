@@ -188,7 +188,7 @@ def t_mode(dev, pg, base, mode, touch):
         check(dev, A, "⚑ Problem: kleines Feld beim Knopf", pg.is_visible(".meldpop") and pg.is_visible("#dock"))
         pg.fill("#meldTx", "Test-Meldung"); tap_el(pg, ".meldpop [data-s]", touch); pg.wait_for_timeout(1500)
         got = [a for f, a in RPC[n0:] if f == "problem_melden"]
-        check(dev, A, "⚑ Problem: gesendet mit Bild und Welt, Feld zu", bool(got) and got[0]["text"] == "Test-Meldung" and got[0]["bild"].startswith("data:image/jpeg") and len(got[0]["inhalt"]) > 50 and not pg.is_visible(".meldpop") and clock(pg) == c0,
+        check(dev, A, "⚑ Problem: gesendet mit Bild und Welt, Feld zu", bool(got) and got[0]["text"] == "Test-Meldung" and got[0]["bild"].startswith("data:image/jpeg") and len(got[0]["inhalt"]) > 50 and pg.text_content("#lvname").strip()[:12] in got[0]["inhalt"] and not pg.is_visible(".meldpop") and clock(pg) == c0,
               (len(got), got and len(got[0]["bild"]), got and len(got[0]["inhalt"])))
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-{mode}.png"))
     # alle Levels durchgehen
@@ -307,8 +307,8 @@ def t_editor_strasse(dev, pg, base, touch):
     stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); x0 = int(lines(pg, "insel")[-1].split()[1]); svg_client(pg, x0 + 60, 0); pg.wait_for_timeout(80); X, Y = svg_pos(pg, x0, 0); X2, _ = svg_pos(pg, x0 + 120, 0)
     drag(pg, pg.context.new_cdp_session(pg), [(X, Y), (X2, Y)], touch)
     check(dev, A, "Insel ziehen", int(lines(pg, "insel")[-1].split()[1]) != x0, f"{x0} → {lines(pg, 'insel')[-1]}")
-    tap_el(pg, '#mapbau [data-b="erase"]', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
-    check(dev, A, "Radieren", len(lines(pg, "ausweichstelle")) == n - 1)
+    tap_el(pg, '#mapbau .mbera', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
+    check(dev, A, "Radierer (fester Knopf): Ausweichstelle antippen nimmt sie weg", len(lines(pg, "ausweichstelle")) == n - 1, (n, lines(pg, "ausweichstelle"), pg.text_content("#msg")[:80]))
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
     check(dev, A, "Zeichnung einscannen: Vorschau", pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')"))
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-scan.png")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
@@ -404,8 +404,8 @@ def t_editor_welt(dev, pg, base, touch):
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="stadt"]', touch); svg_tap(pg, 5.5 * T, .5 * T, touch); check(dev, A, "Stadtkachel malen", any("Stadt" in l for l in lines(pg, "kachel: 5 0")))
     tp = []
     for n in (1, 2, 3):
-        stufe(pg, n, touch); tp.append(pg.is_visible("#mapbau .mbtap"))
-    check(dev, A, "«👆 Antippen» in jeder Stufe als eigener Knopf", all(tp), tp)
+        stufe(pg, n, touch); tp.append(pg.is_visible("#mapbau .mbtap") and pg.is_visible("#mapbau .mbera"))
+    check(dev, A, "«👆 Antippen» und «🧽 Radierer» in jeder Stufe als eigene Knöpfe", all(tp), tp)
     stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="gleis"]', touch); X, Y = svg_pos(pg, 5.5 * T, 1.5 * T); X2, Y2 = svg_pos(pg, 5.5 * T, 2.5 * T); drag(pg, cdp, [(X, Y), (X2, Y2)], touch); pg.wait_for_timeout(200)
     stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "zug"); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
     pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
@@ -438,6 +438,17 @@ def t_editor_welt(dev, pg, base, touch):
     pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
     check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
     if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
+    # Radierer (fester Knopf): nimmt zuerst das Fahrzeug, dann den Ort, nicht gleich die ganze Kachel
+    nv, no, nk = len(lines(pg, "fahrzeug:")), len(lines(pg, "ort:")), len(lines(pg, "kachel: "))
+    tap_el(pg, "#mapbau .mbera", touch)
+    vb = pg.evaluate("(()=>{const g=document.getElementById('gveh');const c=g&&g.children[0];if(!c)return null;const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
+    if vb:
+        if touch: pg.touchscreen.tap(*vb)
+        else: pg.mouse.click(*vb)
+        pg.wait_for_timeout(300)
+    check(dev, A, "Radierer: Fahrzeug antippen nimmt nur das Fahrzeug weg", len(lines(pg, "fahrzeug:")) == nv - 1 and len(lines(pg, "kachel: ")) == nk, (nv, lines(pg, "fahrzeug:")))
+    svg_tap(pg, 3.5 * T, 3.85 * T, touch); pg.wait_for_timeout(300)
+    check(dev, A, "Radierer: Ort antippen nimmt nur den Ort weg", len(lines(pg, "ort:")) == no - 1 and len(lines(pg, "kachel: ")) == nk, (no, lines(pg, "ort:"), pg.text_content("#msg")[:80]))
     tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200)
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
@@ -558,6 +569,15 @@ def t_bau_group(b, base, mode):
         for _ in range(2): svg_tap(p, .5 * 150, .5 * 150, True); p.wait_for_timeout(900); p.keyboard.press("Escape")
         h.wait_for_timeout(1500)
         check(dev, A, "Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an", len(lines(h, "ort:")) >= 2 and len(lines(h, "fahrzeug:")) >= 2, [lines(h, "ort:"), lines(h, "fahrzeug:"), lines(p, "fahrzeug:")])
+    if mode == "welt":  # Meldung 20.11.2026: gedrehte Kurven sprangen beim gemeinsamen Bauen zurück oder wurden gerade
+        p = ms[1][0]; stufe(p, 1, True); p.tap('#mapbau [data-b="road"]'); svg_client(p, 2.5 * T, 1.5 * T); p.wait_for_timeout(80)
+        pts = [svg_pos(p, (x + .5) * T, (y + .5) * T) for x, y in [(2, 1), (3, 1), (3, 2)]]; drag(p, p.context.new_cdp_session(p), pts, True); p.wait_for_timeout(1200)
+        kl = lambda pg: ([l for l in lines(pg, "kachel: ") if l.split()[1:3] == ["3", "1"]] or [""])[0]
+        before = kl(h); tap_el(p, "#mapbau .mbtap", True); svg_tap(p, 3.5 * T, 1.5 * T, True); p.wait_for_timeout(400)
+        if p.query_selector("#iRot"): p.tap("#iRot"); p.wait_for_timeout(120); p.tap("#iRot"); p.wait_for_timeout(120); p.tap("#iRot")
+        p.wait_for_timeout(2500); after_h, after_m = kl(h), kl(p)
+        check(dev, A, "Kurve drehen beim gemeinsamen Bauen: bleibt gedreht, gleich bei allen", before and after_h == after_m and after_h != before and after_h.split()[-1] not in ("EW", "NS"), (before, after_h, after_m))
+        if p.is_visible(".baupop"): p.keyboard.press("Escape")
     h.screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-leitung.png")); ms[1][0].screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-handy.png"))
     h.click("#bauSave"); h.wait_for_timeout(600); check(dev, A, "auf dem Server sichern", "Gesichert" in h.text_content("#msg"), h.text_content("#msg")[:60])
     h.wait_for_timeout(3000); cn = [r for r in CLOUD if r.get("name") == "Gemeinsame " + mode]

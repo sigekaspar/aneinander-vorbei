@@ -401,7 +401,7 @@ function sample(R,s){const S=R.S,i0=Math.round((s-S[0].s)/STEP);const i=Math.max
 function sampleByM(R,mm){const S=R.S;let lo=0,hi=S.length-1;if(mm<=S[0].m)return S[0];if(mm>=S[hi].m)return S[hi];
   while(hi-lo>1){const mid=(lo+hi)>>1;if(S[mid].m<mm)lo=mid;else hi=mid;}return S[hi];}
 /* Gelenkfahrzeuge: Anteile der Teile an der Länge. Alle anderen sind starr. */
-const PARTS={gelenkbus:[.56,.44],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
+const PARTS={gelenkbus:[.36,.32,.32],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
 const partsOf=v=>(PARTS[v.key]||[1]).map(f=>f*v.L);
 /* Lange starre Teile (ab 80 mm) holen in der Kurve aus: Abstand vom Kurvenmittelpunkt so, dass der Teil möglichst mittig in der Strasse liegt. */
 const LONG=80,RC=TILE/2,_cr={};
@@ -424,7 +424,9 @@ function bodyAt(v,s,ov){const R=v.route,F=sample(R,s),Ls=partsOf(v);
   for(const Lp of Ls){const A=sampleByM(R,m),Bq=sampleByM(R,m-Lp);let cv=null;
     if(Lp>=LONG&&!v.t.rail){let n=0,best=null;for(let mm=m-Lp;mm<=m;mm+=5){const q=sampleByM(R,mm);if(q.turn){n++;if(!best||Math.abs(q.cu-.5)<Math.abs(best.cu-.5))best=q;}}
       if(best)cv={b:Math.min(1,n*5/40),turn:best.turn,hw:(best.hl+best.hr)/2};}
-    const f=lane(v,A,ov,Lp,cv),r=lane(v,Bq,ov,Lp,cv);
+    let f=lane(v,A,ov,Lp,cv),r=lane(v,Bq,ov,Lp,cv);
+    /* Gelenkbus: jeder Teil liegt mit seiner Mitte auf der eigenen Spur, nicht nur mit den Enden (so schneidet er die Kurve kaum) */
+    if(!cv&&Ls.length>1&&!v.t.rail){const M=lane(v,sampleByM(R,m-Lp/2),ov,Lp),dx=(M.x-(f.x+r.x)/2)/2,dy=(M.y-(f.y+r.y)/2)/2;f={...f,x:f.x+dx,y:f.y+dy};r={...r,x:r.x+dx,y:r.y+dy};}
     if(!f.ok||!r.ok)ok=false;
     if(cv&&cv.b>.5&&!curveFit(Lp,v.W,cv.hw).fits)ok=false;
     const P=rect(f,r,v.W);P.Lp=Lp;parts.push(P);m-=Lp;}

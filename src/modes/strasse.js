@@ -11,7 +11,7 @@ const CKEY = { strasse: "av-custom-1", hinueber: "av-custom-hin" };
 function moveHinCustoms() { try { const a = JSON.parse(localStorage.getItem(CKEY.strasse) || "[]"), h = JSON.parse(localStorage.getItem(CKEY.hinueber) || "[]"); if (!Array.isArray(a)) return; const m = a.filter(t => typeof t === "string" && isHin(t)); if (!m.length) return;
   localStorage.setItem(CKEY.hinueber, JSON.stringify((Array.isArray(h) ? h : []).concat(m))); localStorage.setItem(CKEY.strasse, JSON.stringify(a.filter(t => !(typeof t === "string" && isHin(t))))); } catch (e) { /* */ } }
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
-import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, fanfare, tick, sound, pcol, zoomKeep } from "../ui.js";
+import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, fanfare, tick, sound, pcol, zoomKeep, MELDE } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
@@ -50,7 +50,7 @@ export function start(root, OPTS) {
   const drawErr = () => { if (!gErr) return; gErr.innerHTML = ""; if (!errMark) return; const { x, y } = errMark;
     el("ellipse", { cx: x, cy: y, rx: 52, ry: 30, fill: "none", stroke: "#cf2059", "stroke-width": 3, "stroke-dasharray": "9 6", class: "errmark" }, gErr);
     el("circle", { cx: x + 40, cy: y - 24, r: 10, fill: "#cf2059" }, gErr); const t = el("text", { x: x + 40, y: y - 19, "text-anchor": "middle", "font-size": 14, "font-weight": 700, fill: "#fff" }, gErr); t.textContent = "!"; };
-  let gGhost, gBlk, gVeh, gBub, gFx, gHit, gFog, vehG = [], hits = [], curText = "";
+  let gGhost, gBlk, gVeh, gBub, gFx, gHit, gFog, vehG = [], hits = [], curText = ""; MELDE.text = () => curText;
   const say = (t, k, b) => { NET.setMsg(t, k); uiSay(t, k, b); };
   let SAM = null, customs = []; try { const s = JSON.parse(localStorage.getItem(CKEY[KIND]) || "null"); if (Array.isArray(s)) customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim() && t.trim() !== TPL.trim()); } catch (e) {}
   const saveCustoms = () => { try { localStorage.setItem(CKEY[KIND], JSON.stringify(customs)); } catch (e) {} if (SAM) SAM.changed(); };

@@ -24,6 +24,9 @@ export function createBauNet(A, opts) {
   const id = store.get("net-id", "") || (() => { const v = Math.random().toString(36).slice(2, 10); store.set("net-id", v); return v; })();
   const S = { role, split: 1, parts: {}, myPart: -1, on: false, clients: [], busy: () => false };
   let es = null, base = "", bilder = {}, applying = false, sent = new Set(), tmr = null, slot = -1, pending = null;
+  /* Reihenfolge: Mitbauende nummerieren ihre Pakete, die Spielleitung meldet zurück, bis wohin sie eingearbeitet hat.
+     Ein älterer Stand, der noch unterwegs war, überschreibt so keine neuere eigene Änderung (nichts springt zurück). */
+  let seq = 0, lastSend = 0; const acks = {};
   const send = msg => { msg.from = id; fetch("/send?g=" + group, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg) }).catch(() => {}); };
   const status = t => { const s = $("baustatus"); if (s) s.textContent = t; };
   function connect(name) { if (es) es.close();
@@ -39,8 +42,8 @@ export function createBauNet(A, opts) {
     if (m.from === id && m.type !== "clients") return;
     if (m.type === "clients") { S.clients = m.list.filter(c => c.role === "member"); if (role === "host") { autoParts(); renderHost(); broadcast(); } return; }
     if (role === "host") { if (m.type === "bau-hello") { sent = new Set(); broadcast(true); }
-      if (m.type === "bau-patch") { const p = S.split < 2 ? -1 : (S.parts[m.from] == null ? null : S.parts[m.from]); if (p === null) return;
-        if (A.apply(m.patch, p)) { const c = S.clients.find(c => c.id === m.from); if (c) note(`${c.name} hat gebaut.`); } } return; }
+      if (m.type === "bau-patch") { if (m.seq) acks[m.from] = Math.max(acks[m.from] || 0, m.seq); const p = S.split < 2 ? -1 : (S.parts[m.from] == null ? null : S.parts[m.from]); if (p === null) { broadcast(); return; }
+        if (A.apply(m.patch, p)) { const c = S.clients.find(c => c.id === m.from); if (c) note(`${c.name} hat gebaut.`); } else broadcast(); } return; }
     if (m.type === "bau-bilder") Object.assign(bilder, m.bilder);
     if (m.type === "bau-state") { if (S.busy()) { pending = m; return; } applyState(m); }
   }
@@ -51,8 +54,9 @@ export function createBauNet(A, opts) {
     tmr = setTimeout(() => { const t = A.getText(), bl = dataOf(t), nb = {};
       Object.entries(bl).forEach(([k, u]) => { if (all || !sent.has(k)) { nb[k] = u; sent.add(k); } });
       if (Object.keys(nb).length) send({ type: "bau-bilder", bilder: nb });
-      send({ type: "bau-state", text: stripData(t), split: S.split, parts: S.parts }); }, all ? 10 : 160); }
+      send({ type: "bau-state", text: stripData(t), split: S.split, parts: S.parts, acks }); }, all ? 10 : 160); }
   function applyState(m) {
+    if (seq && m.acks && (m.acks[id] || 0) < seq && Date.now() - lastSend < 3000) return; /* älter als die eigene letzte Änderung: der neue Stand kommt gleich */
     S.split = m.split || 1; S.parts = m.parts || {}; S.myPart = S.split > 1 && S.parts[id] != null ? S.parts[id] : -1;
     const ids = [...new Set(m.text.split("\n").map(l => (l.match(/^bild:\s*(\S+)/) || [])[1]).filter(Boolean))].filter(k => bilder[k]);
     const full = m.text + (ids.length ? "\n" + ids.map(k => `bilddaten: ${k} ${bilder[k]}`).join("\n") : "");
@@ -63,7 +67,7 @@ export function createBauNet(A, opts) {
     if (!S.on) return;
     if (role === "host") { broadcast(); return; }
     if (applying || !base) return; const patch = A.diff(base, text); if (!patch) return;
-    Object.assign(bilder, dataOf(text)); send({ type: "bau-patch", patch }); base = text; }
+    Object.assign(bilder, dataOf(text)); seq++; lastSend = Date.now(); send({ type: "bau-patch", patch, seq }); base = text; }
   let noteT = null; const note = t => { const n = $("baunote"); if (!n) return; n.textContent = t; clearTimeout(noteT); noteT = setTimeout(() => { n.textContent = ""; }, 2500); };
   const whoIn = p => S.clients.filter(c => S.parts[c.id] === p).map(c => c.name).join(", ") || "frei";
   function renderHost() { const list = $("baudevs"); if (!list) return;
@@ -128,7 +132,9 @@ export function bauBar(cfg) {
   function draw() {
     const b = cfg.brush(), kinds = cfg.kinds[b], lib = cfg.lib(), cur = cfg.cur();
     const BR = typeof cfg.brushes === "function" ? cfg.brushes() : cfg.brushes, ST = cfg.steps ? cfg.steps() : null;
-    const TP = cfg.tap ? `<button type="button" class="mbtap" data-b="${cfg.tap}" aria-pressed="${b === cfg.tap}" aria-label="Antippen: etwas auf der Karte antippen und einstellen">👆<span class="tpl"> Antippen</span></button>` : "";
+    /* Zwei Werkzeuge, die es in jeder Stufe gibt: Antippen und Radierer */
+    const TP = (cfg.tap ? `<button type="button" class="mbtap" data-b="${cfg.tap}" aria-pressed="${b === cfg.tap}" aria-label="Antippen: etwas auf der Karte antippen und einstellen">👆<span class="tpl"> Antippen</span></button>` : "")
+      + (cfg.erase ? `<button type="button" class="mbtap mbera" data-b="${cfg.erase}" aria-pressed="${b === cfg.erase}" aria-label="Radierer: antippen, was weg soll">🧽<span class="tpl"> Radierer</span></button>` : "");
     bar.innerHTML = `${ST || TP ? `<div class="mbtop">${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}" aria-label="Stufe ${n}: ${l}"><b>${n}</b><span class="stl"> ${l}</span></button>`).join("")}</div>` : ""}${TP}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(([k, t]) => { const m = t.match(/^(\S+)\s(.+)$/), ic = m && /\p{Extended_Pictographic}|[✏⛰]/u.test(m[1]); return `<button type="button" data-b="${k}" aria-pressed="${b === k}"${ic ? ` class="bico" aria-label="${m[2]}"` : ""}>${ic ? `<span class="bi" aria-hidden="true">${m[1]}</span><span class="bl">${m[2]}</span>` : t}</button>`; }).join("")}</span>
       ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
       <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button>${cfg.check ? `<button type="button" class="small" id="mbCheck" aria-label="Prüfen">🔍<span class="mbl"> Prüfen</span></button>` : ""}<button type="button" class="small" id="mbDone">Fertig</button></div>

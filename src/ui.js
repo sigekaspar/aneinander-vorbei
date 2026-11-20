@@ -10,6 +10,8 @@ export const fmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, 
 /* Startadresse: auf dem Server "/", als Datei dieselbe Datei ohne Spielart */
 export function homeHref() { return location.hash ? "#start" : "/"; }
 /* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Karte · Knöpfe · Personen */
+/* Die gespielte Welt als Text, für «⚑ Problem» (jede Spielart setzt das) */
+export const MELDE = { text: () => "" };
 export function shell(root, title) {
   root.innerHTML = `
   <header class="bar">
@@ -38,7 +40,7 @@ export function shell(root, title) {
     <p class="dnote" id="dnote"></p>
   </div>`;
   const face = clockSvg(19); $("clockface").appendChild(face);
-  attachMelden($("melden"), () => ({ art: title, seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`, inhalt: ($("lvtext") || {}).value || "" }));
+  attachMelden($("melden"), () => ({ art: title, seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`, inhalt: MELDE.text() || ($("lvtext") || {}).value || "" }));
   /* Platz unten für die Steuerleiste, damit nichts darunter verschwindet */
   try { new ResizeObserver(() => { const d = $("dock"); document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : ""; }).observe($("dock")); } catch (e) { /* alt */ }
   if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;

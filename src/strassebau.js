@@ -31,13 +31,13 @@ export function attachStrasseBau(B, OPTS) {
   /* Bauen in vier Stufen: 1 Strasse, 2 Ausbau, 3 Fahrzeuge, 4 Zeiten. Mitbauende dürfen auch Fahrzeuge setzen und löschen. */
   const STEPS = [["1", "Strasse"], ["2", "Ausbau"], ["3", "Fahrzeuge"], ["4", "Zeiten"]];
   let step = +(store.get("baus-step", "1")) || 1;
-  const BRS = { 1: [...(member ? [] : [["strasse", "Strasse"]]), ["bild", "Zeichnung"], ["erase", "Radieren"]], 2: [["ausweich", "Ausweichstelle"], ["halt", "Haltestelle"], ["hindernis", "Hindernis"], ["erase", "Radieren"]],
-    3: [["fahrzeug", "Fahrzeug"], ["erase", "Radieren"]], 4: [] };
-  const BR = () => { const l = BRS[step] || []; if (brush !== "select" && !l.some(([k]) => k === brush)) brush = l.length ? l[0][0] : "select"; return l; };
+  const BRS = { 1: [...(member ? [] : [["strasse", "Strasse"]]), ["bild", "Zeichnung"]], 2: [["ausweich", "Ausweichstelle"], ["halt", "Haltestelle"], ["hindernis", "Hindernis"]],
+    3: [["fahrzeug", "Fahrzeug"]], 4: [] };
+  const BR = () => { const l = BRS[step] || []; if (brush !== "select" && brush !== "erase" && !l.some(([k]) => k === brush)) brush = l.length ? l[0][0] : "select"; return l; };
   const HINT = { select: "Etwas antippen zum Einstellen, oder nach links und rechts ziehen. Auf die Strasse tippen: Strassenstück ändern, teilen, anhängen.", strasse: "Auf ein Strassenstück tippen: es wird zu dieser Strassenart.",
     ausweich: "Auf die Strasse tippen, oben oder unten: dort entsteht eine Ausweichstelle.", halt: "Auf die Strasse tippen: dort hält der Bus.", hindernis: "Art wählen, dann auf die Strasse tippen (oben oder unten).",
-    fahrzeug: "Art wählen, dann auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Antippen, was weg soll." };
-  const bar = bauBar({ tap: "select", get brushes() { return BR(); }, steps: () => STEPS, step: () => step, setStep: n => { step = n; store.set("baus-step", String(n)); brush = (BRS[n][0] || ["select"])[0]; closePop(); overlay(); if (n === 4) B.openPanel(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
+    fahrzeug: "Art wählen, dann auf die Strasse tippen: unten fährt es nach rechts, oben nach links.", bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.", erase: "Antippen, was weg soll: Fahrzeug, Hindernis, Ausweichstelle, Haltestelle oder Zeichnung." };
+  const bar = bauBar({ tap: "select", erase: "erase", get brushes() { return BR(); }, steps: () => STEPS, step: () => step, setStep: n => { step = n; store.set("baus-step", String(n)); brush = (BRS[n][0] || ["select"])[0]; closePop(); overlay(); if (n === 4) B.openPanel(); }, kinds: { strasse: Object.entries(E.STREETS).map(([k, t]) => [k, t.n]), hindernis: HIN, fahrzeug: Object.entries(E.VT).map(([k, t]) => [k, k === "kies" ? "Kiesfahrzeug" : t.n]) },
     brush: () => brush, kind: b => kinds[b], setBrush: b => { brush = b; store.set("baus-brush", b); closePop(); overlay(); }, setKind: (b, k) => { kinds[b] = k; store.set({ strasse: "baus-street", hindernis: "baus-hin", fahrzeug: "baus-veh" }[b], k); },
     hint: b => HINT[b], lib: () => libUrls(B.M()), cur: () => curPic, setCur: id => { curPic = id; }, done: () => setOn(false), check: (btn, quick) => runCheck("strasse", B.getText(B.lvl()), btn, quick, B.say), panel: () => B.openPanel(),
     scanOpts: () => { const M = B.M() || {}, vn = k => (E.VT[k] || {}).n || k;

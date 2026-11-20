@@ -15,6 +15,8 @@
 - **⚑ Problem:** Knopf in der Werkzeugleiste. Schickt ein Bild der Karte, die Welt als Text und einen kurzen Satz an die Verwaltung (Reiter «🐞 Probleme»). Das Spiel läuft weiter.
 - **Scanner** (im Baukasten «📷 Einscannen»): Zeichnungen und Gegenstände fotografieren. Bilderkennung ohne Internet, Radierer, Pinsel, «Objekt antippen». Danach «Was ist das?»: Fahrzeug (Grösse und Tempo bleiben von der Art, «Wo ist vorne?»), Haus eines Orts, Hindernis oder Schmuck. Im Cockpit stehen die Bilder als Kartonfiguren. «Meine Bilder» bleiben auf dem Gerät.
 - **Stempel** im Kachel-Baukasten: Bahnhof, Fluss mit Brücken, Bushaltestelle mit einem Tipp.
+- **🧽 Radierer** ist in beiden Baukästen ein fester Knopf neben «👆 Antippen», in jeder Stufe. Er nimmt zuerst weg, was man antippt (Fahrzeug, Ort, Hindernis, Zeichnung), sonst die Kachel.
+- **Gelenkbus** in der Kachelwelt mit drei Teilen: Er bleibt in Kurven auf seiner Spur.
 
 ## Programme: Spiel und Server mit einem Doppelklick
 Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.

@@ -234,3 +234,5 @@ svg.dienst{cursor:crosshair}
 .vwbtns{display:flex;flex-wrap:wrap;gap:5px}.vwbtns .danger{border-color:#cf2059;color:#a3123f}.vwtext{max-height:220px;overflow:auto;font-size:.75em;background:#f7f7f7;padding:6px;border-radius:6px;white-space:pre-wrap}
 .meine .melden{opacity:.75}.meine .star{color:#e3a400}
 .teilen .qrbig svg{width:min(70vw,360px);height:auto}.teilen{max-width:440px}
+/* Radierer: fester Knopf neben «Antippen», gedrückt rosa statt gelb */
+.mbera[aria-pressed="true"]{background:#ffc4cb}

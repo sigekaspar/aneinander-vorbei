@@ -50,8 +50,11 @@ export function halfAt(t,u){// u 0..150 entlang der Achse von W bzw. N
 export function bayAt(u){if(u>=25&&u<45)return(u-25)/20*30;if(u>=45&&u<=105)return 30;if(u>105&&u<=125)return(1-(u-105)/20)*30;return 0;}
 export function freeBands(t){// freie Flächen in Kachel für Ort/Deko
   const x0=t.x*T,y0=t.y*T,h=STREETS[t.kind].w/2,ax=axisOf(t),b={};
-  if(ax==="EW"){b.N=[x0+6,y0+4,T-12,HT-h-8-(t.bay==="N"?30:0)];b.S=[x0+6,y0+HT+h+4+(t.bay==="S"?30:0),T-12,HT-h-8-(t.bay==="S"?30:0)];}
-  else if(ax==="NS"){b.W=[x0+4,y0+6,HT-h-8-(t.bay==="W"?30:0),T-12];b.E=[x0+HT+h+4+(t.bay==="E"?30:0),y0+6,HT-h-8-(t.bay==="E"?30:0),T-12];}
+  /* Busspur und Veloweg machen die Strasse auf ihrer Seite breiter: dort ist weniger Platz */
+  const ex=d=>(t.bay===d?30:0)+(t.bus===d?(t.velo?14:32):0);
+  if(ax==="EW"){b.N=[x0+6,y0+4,T-12,HT-h-8-ex("N")];b.S=[x0+6,y0+HT+h+4+ex("S"),T-12,HT-h-8-ex("S")];}
+  else if(ax==="NS"){b.W=[x0+4,y0+6,HT-h-8-ex("W"),T-12];b.E=[x0+HT+h+4+ex("E"),y0+6,HT-h-8-ex("E"),T-12];}
+  Object.keys(b).forEach(k=>{if(Math.min(b[k][2],b[k][3])<14)delete b[k];});
   return b;}
 export function waterCurve(g,x0,y0,axis,w){const ns=axis[0],ew=axis[1],cx=x0+(ew==="E"?T:0),cy=y0+(ns==="S"?T:0);
   const a1=Math.atan2((ns==="N"?y0:y0+T)-cy,x0+HT-cx),a2=Math.atan2(y0+HT-cy,(ew==="E"?x0+T:x0)-cx);let da=a2-a1;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
