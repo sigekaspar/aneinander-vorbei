@@ -40,7 +40,8 @@ export function attachMelden(btn, info) {
       const I = (info && info()) || {}, text = d.querySelector("#meldTx").value.trim(); close();
       flash(btn, "⏳");
       try {
-        await rpc("problem_melden", { art: I.art || "", seite: (I.seite || "") + " · " + location.pathname, text, inhalt: I.inhalt || "", bild: await shot, version: String(VERSION) });
+        let ml = ""; try { const o = JSON.parse(localStorage.getItem("av-bilderkennung") || "null"); if (o && o.ms) ml = ` · Bilderkennung ${(o.ms / 1000).toFixed(1)} s ${o.be || ""}`; } catch (e) { /* leer */ }
+        await rpc("problem_melden", { art: I.art || "", seite: (I.seite || "") + " · " + location.pathname + ml, text, inhalt: I.inhalt || "", bild: await shot, version: String(VERSION) });
         flash(btn, "✓", "Danke! Die Meldung ist unterwegs.");
       } catch (e) {
         flash(btn, "✗", "Senden ging nicht (kein Internet?). Später nochmals versuchen.");

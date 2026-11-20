@@ -57,7 +57,8 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   // 0. Orte nicht auf Wendeplatz, Haltestelle oder Ausweichstelle
   if (art === "welt") W.ortKonflikte(L).forEach(k => bad(`Der Ort „${k.p.name}“ ${k.why} (Kachel ${W.kachelName(k.p.x, k.p.y)}). Dort darf kein Ort sein – eine Kachel weiter oder auf die andere Strassenseite setzen.`));
   // 1. Kommt jedes Fahrzeug um die Kurven? (nur Welt: lange Fahrzeuge in engen Kurven)
-  if (art === "welt") L.vehicles.forEach(v => { if (!v.route || v.line) return;
+  /* auch Linienbusse (Meldung 20.11.2026: Bus F kam nicht durch, Prüfen sagte nichts) */
+  if (art === "welt") L.vehicles.forEach(v => { if (!v.route) return;
     for (let s = 0; s <= v.goal; s += .5) { const B = W.bodyAt(v, s, 0); if (!B.ok) { const t = B.tile; bad(`${label(v)} kommt nicht um die Kurve${t ? ` (Kachel ${W.kachelName(t.x, t.y)})` : ""}.`); return; } } });
   if (art === "strasse") L.vehicles.forEach(v => { const sg = Math.sign(v.goal - v.x) || 1, ovs = [0, 1].concat(v.t.bus ? [-1] : []);
     for (let x = v.x; sg * (v.goal - x) >= 0; x += sg * S.FELD / 2) if (!ovs.some(o => S.placeY(L, v, x, o).ok)) { bad(`${label(v)} passt bei ${Math.round(x / 10)} cm nicht durch – zu breit für diese Stelle.`); return; } });
@@ -67,11 +68,13 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
       bad(ids.length >= 2 ? `${label(L.vehicles[ids[0]])} und ${label(L.vehicles[ids[1]])} stehen aufeinander.` : "Zwei Fahrzeuge stehen schon beim Start aufeinander."); } }
   if (out.length) return out;
   // 3. Schafft jedes Fahrzeug seine Frist, wenn es allein unterwegs ist?
-  for (let i = 0; i < L.vehicles.length; i++) { const v = L.vehicles[i]; if (performance.now() > until) break;
+  let soloOffen = false;
+  for (let i = 0; i < L.vehicles.length; i++) { const v = L.vehicles[i]; if (performance.now() > until) { soloOffen = true; break; }
     const Ls = parse(art, soloText(txt, i, v.key)); if (Ls.errors.length || !Ls.vehicles.length) continue;
     const all = { rev: [0], bus: [0], until: Math.min(until, performance.now() + 1500) }, r = E.solve(Ls, 45, 3e4, [0], all);
+    if (r === undefined) soloOffen = true;
     if (r === null) { const dl = Ls.vehicles[0].deadline; Ls.vehicles[0].deadline = null; all.until = Math.min(until, performance.now() + 1500); const r2 = E.solve(Ls, 45, 3e4, [0], all);
-      if (r2 === undefined) continue;
+      if (r2 === undefined) { soloOffen = true; continue; }
       if (r2 === null) bad(`${label(v)} kommt allein nicht ans Ziel.`);
       else bad(`${label(v)} schafft die Frist ${fmt(dl)} nicht allein (braucht ${r2} Runden, ankommen um ${fmt(L.start + r2)}).`); }
     const pz = pause(); if (pz) await pz; }
@@ -82,7 +85,7 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   let b = await beam(art, L, { until });
   if (b.rounds == null && !b.timeout && performance.now() < until - 1500) b = await beam(art, L, { until, K: 140, samp: 300 });
   if (b.rounds != null) out.push({ t: `Lösbar – schnellste gefundene Lösung: ${b.rounds} Runden.`, kind: "good" });
-  else if (b.timeout) warn(`Nicht fertig geprüft – ${art === "strasse" ? "die Strasse" : "die Welt"} ist gross. Allein schafft es jedes Fahrzeug; zusammen habe ich in der Zeit keine Lösung gefunden.`);
+  else if (b.timeout) warn(`Nicht fertig geprüft – ${art === "strasse" ? "die Strasse" : "die Welt"} ist gross. ${soloOffen ? "Ich konnte nicht jedes Fahrzeug allein ausprobieren, und zusammen" : "Allein schafft es jedes Fahrzeug; zusammen"} habe ich in der Zeit keine Lösung gefunden.`);
   else bad("Keine Lösung gefunden – wahrscheinlich nicht lösbar: Zusammen schaffen es nicht alle rechtzeitig. Fristen lockern oder Platz zum Ausweichen schaffen.");
   return out;
 }

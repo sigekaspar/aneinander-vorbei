@@ -10,13 +10,14 @@
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 - **Hinüber** ist ein eigener Spielmodus (nur Strasse): Einzelspiel, Mehrspiel und Editor.
 - **Aufträge** gibt es auch im Mehrspiel (jedes Kind fährt ein Fahrzeug, eines kann die Zentrale sein) und im Editor (eigene Welt mit eigenen Aufträgen).
-- **Seebach-Woche:** Die 20 Seebach-Levels sind eine Woche, Montag bis Freitag. Eine Leiste zeigt, was geschafft ist (gemerkt auf dem Gerät).
 - **Wiederholung:** Am Schluss eines Levels läuft die ganze Fahrt nochmals im Zeitraffer, aber nur auf Klick («▶ Wiederholung»).
 - **⚑ Problem:** Knopf in der Werkzeugleiste. Schickt ein Bild der Karte, die Welt als Text und einen kurzen Satz an die Verwaltung (Reiter «🐞 Probleme»). Das Spiel läuft weiter.
 - **Scanner** (im Baukasten «📷 Einscannen»): Zeichnungen und Gegenstände fotografieren. Bilderkennung ohne Internet, Radierer, Pinsel, «Objekt antippen». Danach «Was ist das?»: Fahrzeug (Grösse und Tempo bleiben von der Art, «Wo ist vorne?»), Haus eines Orts, Hindernis oder Schmuck. Im Cockpit stehen die Bilder als Kartonfiguren. «Meine Bilder» bleiben auf dem Gerät.
 - **Stempel** im Kachel-Baukasten: Bahnhof, Fluss mit Brücken, Bushaltestelle mit einem Tipp.
 - **🧽 Radierer** ist in beiden Baukästen ein fester Knopf neben «👆 Antippen», in jeder Stufe. Er nimmt zuerst weg, was man antippt (Fahrzeug, Ort, Hindernis, Zeichnung), sonst die Kachel.
-- **Gelenkbus** in der Kachelwelt mit drei Teilen: Er bleibt in Kurven auf seiner Spur.
+- **Gelenkbus** in der Kachelwelt: zwei Teile mit Gelenk; jeder Teil biegt sich in der Kurve mit und bleibt auf seiner Spur.
+- **Wiederholung** gibt es auch bei Aufträgen. **Berge** sind in der Draufsicht von oben gezeichnet (Höhenlinien, Grat, Schnee).
+- **Scanner:** zeigt, wie lange die Bilderkennung gebraucht hat (mit oder ohne Grafikkarte). «⚑ Problem» schickt die letzte Messung mit.
 
 ## Programme: Spiel und Server mit einem Doppelklick
 Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.

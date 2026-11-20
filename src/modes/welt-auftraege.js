@@ -31,7 +31,8 @@ function auAfter(before,now,msgs){const c=X.Wd.start+X.round,q=AU.afterRound(X.W
   if(q.msgs.some(m=>m.kind==="pick"||m.kind==="done"))X.buildMap(),X.buildCards();
   const nu=X.JB.filter(j=>j.state==="neu"&&j.at===c);nu.forEach(j=>msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${fmtTime(j.until)})`));
   if(AU.over(X.JB,c,X.Wd)){X.finished=true;setTimeout(X.fanfare,380);const sc=AU.score(X.JB),st=Math.round(sc.stars/sc.all*3);
-    X.say(`${"★".repeat(st)}${"☆".repeat(3-st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`,"good",[["Nochmals spielen",()=>X.loadLevel(X.lvl)]]);}
+    const msg=`${"★".repeat(st)}${"☆".repeat(3-st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`;
+    X.endWith(extra=>X.say(msg,"good",[["Nochmals spielen",()=>X.loadLevel(X.lvl)]].concat(extra)));}
   else{const w=X.bahnSicht.soonWarn();X.say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Plane die nächste Runde.",w?"warn":msgs.length?"good":"");}}
 /* Mehrspiel: Aufträge und Wege als kleine Daten für die anderen Geräte */
 function auNet(){return{JB:X.JB,V:X.Wd.vehicles.map(v=>({r:E.routeJSON(v.route),goal:v.goal,from:v.from,to:v.to,via:v.via,deadline:v.deadline,intent:v.intent,job:v.job,pending:v.pending,lastJob:v.lastJob}))};}

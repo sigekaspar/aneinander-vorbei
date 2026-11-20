@@ -153,12 +153,24 @@ def t_wiederholung(dev, pg, base, touch):
         check(dev, A, "Wiederholung endet beim Schluss", clock(pg) == c_end and "Alle" in pg.text_content("#msg"), (clock(pg), pg.text_content("#msg")[:60]))
         pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(900); pg.click("#msg button:has-text('Stopp')"); pg.wait_for_timeout(300)
         check(dev, A, "Wiederholung: «■ Stopp» springt zum Schluss", clock(pg) == c_end and "Wiederholung" in pg.text_content("#msg"))
-    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1200)
-    check(dev, "Seebach-Woche", "Leiste mit Mo–Fr und 20 Punkten", pg.is_visible("#woche") and len(pg.query_selector_all("#woche [data-nr]")) == 20)
-    tap_el(pg, '#woche [data-nr="1"]', touch); pg.wait_for_timeout(900)
-    check(dev, "Seebach-Woche", "Punkt springt zum Level", "Seebach 1" in pg.text_content("#lvname") and "Montag" in pg.text_content("#woche"))
-    pg.evaluate("localStorage.setItem('av-seebach-woche','[1,2,3,4,5]')"); pg.reload(); pg.wait_for_timeout(1200)
-    check(dev, "Seebach-Woche", "Fortschritt bleibt auf dem Gerät, Montag fertig", len(pg.query_selector_all("#woche .wkp.ok")) == 5 and "5 von 20" in pg.text_content("#woche") and len(pg.query_selector_all("#woche .wkd.fertig")) == 1)
+    if dev.startswith("Desktop"):  # Aufträge: eigene kleine Welt mit Feierabend 7:36, dann Wiederholung
+        A = "Aufträge"; TA = "name: Kurz\nstart: 7:30\nkarte: 3 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse W\nort: A 0 0 N\nort: B 2 0 N\nfahrzeug: Pizzakurier | P | A → B | |\nfeierabend: 7:36\nauftrag: pizza | 7:30 | A → B | 7:45 | Zwei Pizzas"
+        pg.goto(f"{base}/"); pg.evaluate("t=>localStorage.setItem('av4-custom-auf',JSON.stringify([t]))", TA)
+        pg.goto(f"{base}/auftrag/allein"); pg.wait_for_timeout(1200)
+        if pg.is_visible("#audlg"): tap_el(pg, '#audlg .aucard[data-k="pizza"]', touch); tap_el(pg, '#audlg .austufe [data-st="1"]', touch); tap_el(pg, "#auGo", touch); pg.wait_for_timeout(600)
+        v = pg.eval_on_selector("#lvsel", "e=>([...e.options].find(o=>o.textContent.includes('Kurz'))||{}).value")
+        if v is not None: pg.select_option("#lvsel", v); pg.wait_for_timeout(1000)
+        for _ in range(20):
+            if "Feierabend um" in pg.text_content("#msg"): break
+            if pg.is_enabled("#go"): pg.click("#go")
+            pg.wait_for_timeout(600)
+        c_end = clock(pg); ok = "Wiederholung" in pg.text_content("#msg")
+        check(dev, A, "Feierabend: «▶ Wiederholung» da, läuft nicht von selbst", ok, pg.text_content("#msg")[:90])
+        if ok:
+            pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(400)
+            check(dev, A, "Wiederholung beginnt am Anfang", "Zeitraffer" in pg.text_content("#msg") and clock(pg) != c_end)
+            pg.click("#msg button:has-text('Stopp')"); pg.wait_for_timeout(400)
+            check(dev, A, "«■ Stopp»: zurück zum Feierabend", clock(pg) == c_end and "Feierabend" in pg.text_content("#msg"))
     check(dev, "Wiederholung", "keine Fehler im Browser", not E, E[:3])
 
 def t_mode(dev, pg, base, mode, touch):
@@ -328,11 +340,11 @@ def t_editor_strasse(dev, pg, base, touch):
     tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
     if dev.startswith("Desktop"):
         t1 = time.time(); tap_el(pg, '.scan [data-mode="ding"]', touch)
-        for _ in range(120):
+        for _ in range(240):
             pg.wait_for_timeout(250)
-            if "Moment" not in pg.text_content(".scan [data-m]") and "Bilderkennung" not in pg.text_content(".scan [data-m]"): break
+            if "Moment" not in pg.text_content(".scan [data-m]") and "schaut das Foto" not in pg.text_content(".scan [data-m]"): break
         fg = pg.evaluate("(()=>{const c=document.querySelector('.scan [data-cv]');return !!c})()")
-        check(dev, A, f"Scan Gegenstand: Bilderkennung läuft ({time.time() - t1:.1f} s)", fg and pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')") and not pg.is_disabled(".scan [data-ok]"), pg.text_content(".scan [data-m]"))
+        check(dev, A, f"Scan Gegenstand: Bilderkennung läuft ({time.time() - t1:.1f} s)", fg and pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')") and not pg.is_disabled(".scan [data-ok]") and "Bilderkennung" in pg.text_content(".scan [data-m]") and "Grafikkarte" in pg.text_content(".scan [data-m]"), pg.text_content(".scan [data-m]"))
     tap_el(pg, '.scan [data-r="hindernis"]', touch); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300); svg_tap(pg, 700, 15, touch); pg.wait_for_timeout(300)
     check(dev, A, "Scan als Hindernis: Sperrung mit Bild", any("bild=" in l for l in lines(pg, "sperrung:")), (lines(pg, "sperrung:"), pg.text_content("#msg")[:150], pg.eval_on_selector('#mapbau [aria-pressed="true"]', "e=>e.outerHTML")[:120]))
     check(dev, A, "Meine Bilder: auf dem Gerät gemerkt", pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('av-bilder')||'{}')).length") >= 2)

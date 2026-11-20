@@ -12,6 +12,7 @@ import W64 from "./models/u2netp.f16.b64?raw";
 
 /* Wahrscheinlichkeit «gehört zum Gegenstand» pro Pixel, in der Grösse des Bildes (canvas) */
 const R = makeRunner(tf, GRAPH, W64), S = 320;
+export const backend = () => { try { return tf.getBackend(); } catch (e) { return ""; } };
 export async function saliency(canvas) { await R.init(); const w = canvas.width, h = canvas.height;
   const x = tf.tidy(() => { const im = tf.image.resizeBilinear(tf.cast(tf.browser.fromPixels(canvas), "float32"), [S, S], false, true), mx = tf.max(im), n = tf.div(im, tf.maximum(mx, 1e-6));
     return tf.expandDims(tf.div(tf.sub(n, tf.tensor1d([.485, .456, .406])), tf.tensor1d([.229, .224, .225])), 0); });

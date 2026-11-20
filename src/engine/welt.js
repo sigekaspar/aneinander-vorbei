@@ -400,8 +400,16 @@ function obstF(pos){if(pos>=35&&pos<55)return(pos-35)/20;if(pos>=55&&pos<=95)ret
 function sample(R,s){const S=R.S,i0=Math.round((s-S[0].s)/STEP);const i=Math.max(0,Math.min(S.length-1,i0));return S[i];}
 function sampleByM(R,mm){const S=R.S;let lo=0,hi=S.length-1;if(mm<=S[0].m)return S[0];if(mm>=S[hi].m)return S[hi];
   while(hi-lo>1){const mid=(lo+hi)>>1;if(S[mid].m<mm)lo=mid;else hi=mid;}return S[hi];}
-/* Gelenkfahrzeuge: Anteile der Teile an der Länge. Alle anderen sind starr. */
-const PARTS={gelenkbus:[.36,.32,.32],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
+/* Gelenkfahrzeuge: Anteile der Teile an der Länge. Alle anderen sind starr.
+   Gelenkbus: zwei sichtbare Teile (vorne 56 %, hinten 44 %) mit einem Gelenk. Jeder Teil besteht innen aus zwei Stücken,
+   damit er sich in der Kurve mit der Spur biegt und nicht auf die andere Strassenseite ausholt (Meldung 20.11.2026). */
+const PARTS={gelenkbus:[.28,.28,.22,.22],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
+const INNER={gelenkbus:[true,false,true]};/* true: Übergang innerhalb eines sichtbaren Teils (kein Gelenk) */
+const isInner=(v,k)=>!!(INNER[v.key]&&INNER[v.key][k]);
+/* Zeichnen: Stücke mit Länge, Lage und Rolle. Am Gelenk und an den Enden 1,5 Lücke, innen 1 Überlappung. */
+function partDraw(v,parts){const n=parts.length;if(n<2)return[{cx:parts[0].cx,cy:parts[0].cy,ang:parts[0].ang,len:v.L,first:true,last:true,joint:false}];
+  return parts.map((P,k)=>{const gF=k>0&&isInner(v,k-1)?-.5:1.5,gB=k<n-1&&isInner(v,k)?-.5:1.5,sh=(gB-gF)/2;
+    return{cx:P.cx+Math.cos(P.ang)*sh,cy:P.cy+Math.sin(P.ang)*sh,ang:P.ang,len:P.Lp-gF-gB,first:k===0,last:k===n-1,joint:k>0&&!isInner(v,k-1),inner:[k>0&&isInner(v,k-1),k<n-1&&isInner(v,k)]};});}
 const partsOf=v=>(PARTS[v.key]||[1]).map(f=>f*v.L);
 /* Lange starre Teile (ab 80 mm) holen in der Kurve aus: Abstand vom Kurvenmittelpunkt so, dass der Teil möglichst mittig in der Strasse liegt. */
 const LONG=80,RC=TILE/2,_cr={};
@@ -672,4 +680,4 @@ function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)r
         const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
         if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
     fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {routeJSON,routeRestore,ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+export {partDraw,isInner,routeJSON,routeRestore,ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};

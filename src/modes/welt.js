@@ -15,7 +15,6 @@ import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
-import { createWoche } from "./welt-woche.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import { DIRDE, NS, C, readColors, pcol, pvar, el, put, h, esc, STREET_INFO, kindOf, R, scallop, gardenFence, VCACHE, drawVehicle, miniVehicle, AUSEL_ALL, T, HT, axisOf, halfAt, bayAt, freeBands, waterCurve, water, signStop, signYield, signPrio, signSpeed, armPoint, limit2, TYPN, atPlace, setMenu, npcWaiting, WHY_DE, GAUGE, drawTrack, andreas, crossingGeo, closedSpan, crossClosed2, SLOTSEL, drawBerg, blockOn, ARTN, WARN, sightBlock, shuffle, SIDE_DE, FORMS, ROT, rotArms, formOf, PLACE_CHOICES, timeOpts, tileSvg, BSTEPS, inPoly, mRailArms, rnd, chance, NAMES, WHY, STATIONS, HALTS, naiveOk, CK_PL, CK_TR, CK_SG, s3 } from "./welt-hilfen.js";
@@ -32,7 +31,6 @@ export function start(root,OPTS){
 const AUF=!!(OPTS&&OPTS.auftrag);
 const BAUEN=!!(OPTS&&OPTS.bauen);
 const CLK=shell(root,AUF?"Aufträge":BAUEN?"Gemeinsam bauen":"Die Kachelwelt");
-if(!AUF&&!BAUEN){const wb=document.createElement("div");wb.id="woche";wb.className="woche box";wb.hidden=true;document.getElementById("storybox").after(wb);}
 document.getElementById("mapwrap").innerHTML='<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
 document.getElementById("msg").insertAdjacentHTML("afterend",'<div class="fahrplan box" id="fahrplan" hidden></div>'+(AUF?'<div class="auftraege box" id="auftraege"></div>':''));
 document.getElementById("extra").innerHTML='<button id="trafficBtn" class="traffic" type="button">Verkehr: an</button>';
@@ -83,7 +81,6 @@ const CK_KEY=AUF?"av4-custom-auf":"av4-custom",TPL_W=AUF?CUSTOM_TEMPLATE.replace
 try{const s=JSON.parse(localStorage.getItem(CK_KEY)||"null");if(Array.isArray(s))customs=s.filter(t=>typeof t==="string"&&t.trim()!==CUSTOM_TEMPLATE.trim()&&t.trim()!==TPL_W.trim());}catch(e){}
 const saveCustoms=()=>{if(SAM)SAM.changed();try{localStorage.setItem(CK_KEY,JSON.stringify(customs));}catch(e){try{say("Der Speicher dieses Browsers ist voll. Alte eigene Welten oder Zeichnungen löschen, oder die Welt als Text sichern.","bad");}catch(x){}}};
 const LV=AUF?[AU.AUFTRAG_TEXT]:LERN_WELT.concat(LEVELS);
-const WOCHE=createWoche(document.getElementById("woche"),{names:()=>LV.map(t=>(t.match(/^name:\s*(.*)$/m)||[,""])[1]),onPick:i=>{loadLevel(i);buildNav();}});
 const NB=LV.length,getText=i=>i<NB?LV[i]:customs[i-NB],setText=(i,t)=>{if(i>=NB){customs[i-NB]=t;saveCustoms();if(BAU)BAU.onSetText(i,t);}},isCustom=i=>i>=NB;
 let karo=false;
 let showGrid=false;
@@ -171,7 +168,7 @@ function loadLevel(i,keep){
   if($("lvsel"))$("lvsel").value=String(i);
   baukasten.syncBuilder(P,keep);
   if(P.errors.length){say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.","bad");return false;}
-  if(replayT){clearTimeout(replayT);replayT=null;}replayFin=null;endMsg=null;WOCHE.render(isCustom(i)?"":(LV[i]||"").match(/^name:\s*(.*)$/m)?.[1]);
+  if(replayT){clearTimeout(replayT);replayT=null;}replayFin=null;endMsg=null;
   bahnSicht.holdPos=bahnSicht.holdTr=holdOv=holdNpc=null;knappW.clear();Wd=P;if(!trafficOn)Wd.traffic=[];S=newStates(Wd);NST=npcSpawn(Wd,S,newNpc(Wd),Wd.start);refreshNpc();plan=Wd.vehicles.map(()=>0);planLn=Wd.vehicles.map(()=>0);warned=false;round=0;tries=0;history=[];finished=false;anim=null;fx=[];arrivedAt=Wd.vehicles.map(()=>null);
   if(AUF){JB=AU.newJobs(Wd,auftraege.auUntil(),auSel);AU.prepare(Wd,JB);S=S.map((q,k)=>Wd.vehicles[k].job==null?{...q,arrived:true}:q);}
   $("lvname").textContent=Wd.name;$("story").textContent=Wd.story||"";$("story").hidden=!Wd.story;
@@ -399,9 +396,9 @@ function render(now){
     if(lv&&lv.f<.4){const P0=lotPose(i,lv.f);if(P0){const g=el("g",{transform:`translate(${P0.x},${P0.y}) rotate(${P0.a*180/Math.PI})`},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}hits[i].style.display="none";return;}
     const B=bodyAt(v,lv?lv.s:ss[i],ovs[i]);let dx=0;const sh=fx.find(f=>f.type==="shake"&&f.ids.includes(i));if(sh&&!reduce)dx=Math.sin((now-sh.t0)/28)*2*Math.max(0,1-(now-sh.t0)/700);
     const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]);
-    if(((S[i].gone&&!anim&&v.park)||inLot)&&!(hvR&&hvR.has(i))){const q=bahnSicht.parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
+    if(((S[i].gone&&v.park&&!(anim&&anim.sp&&anim.sp[i]))||inLot)&&!(hvR&&hvR.has(i))){const q=bahnSicht.parkSlot(i);if(q){const g=el("g",{transform:`translate(${q.cx},${q.cy}) rotate(${q.ang})`,opacity:.9},gVeh);vehicleTop(g,v.key,v.L,v.W,pcol(v.pi),{line:v.line});}}
     if(inLot){const q=bahnSicht.parkSlot(i),r=hits[i];if(q&&!finished){r.style.display="";r.setAttribute("points",`${q.cx-q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy-q.h/2} ${q.cx+q.w/2},${q.cy+q.h/2} ${q.cx-q.w/2},${q.cy+q.h/2}`);}else r.style.display="none";return;}
-    if((S[i].gone&&!anim)||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const LK=lookOf(Wd,v),g=LK?lookImage(gVeh,LK.url,B.cx+Math.cos(B.ang)*dx,B.cy+Math.sin(B.ang)*dx,Math.max(v.L,v.W)*1.15,B.ang*180/Math.PI-LK.deg):drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");vehLabel(v,B,dx);{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
+    if((S[i].gone&&!(anim&&anim.sp&&anim.sp[i]))||(hvR&&hvR.has(i))){hits[i].style.display="none";return;}const LK=lookOf(Wd,v),g=LK?lookImage(gVeh,LK.url,B.cx+Math.cos(B.ang)*dx,B.cy+Math.sin(B.ang)*dx,Math.max(v.L,v.W)*1.15,B.ang*180/Math.PI-LK.deg):drawVehicle(gVeh,v,B,seed+i*7,{dx});if(S[i].arrived&&!anim)g.setAttribute("opacity",".8");vehLabel(v,B,dx);{const bb=CHAT.bubble(i);if(bb)speech(gFx,B.cx,B.cy,v.W,bb.text,`var(${pvar(v.pi)})`);}
     const r=hits[i];if(S[i].gone||(S[i].arrived&&v.offS==null)||finished||(hvR&&hvR.has(i))){r.style.display="none";return;}r.style.display="";
     const reach=allowed(Wd,v,S[i],warned).max,Bf=bodyAt(v,S[i].s+reach,S[i].ln||0);
     const hull=convexHull([...(B.polys||[B.poly]).flat(),...(Bf.polys||[Bf.poly]).flat()]);r.setAttribute("points",hull.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" "));});
@@ -537,12 +534,13 @@ function success(sp,res,now,lp){
     const withD=Wd.vehicles.filter(v=>v.deadline!=null),met=withD.filter(v=>arrivedAt[v.id]<=v.deadline).length,stars=withD.length?Math.round(met/withD.length*3):3;
     const head=withD.length?(met===withD.length?"Alle Pläne haben geklappt.":`${met} von ${withD.length} Plänen haben geklappt.`):"Alle sind angekommen.";
     const nxt=lvl<NB-1?[["Nächste Welt",()=>loadLevel(lvl+1)]]:[];
-    const wk=!AUF&&!BAUEN&&!isCustom(lvl)?WOCHE.solved(Wd.name):"";
-    endMsg=()=>say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}${wk?" "+wk:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]],!AUF&&NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]));endMsg();}
+    endMsg=()=>say(`${"★".repeat(stars)}${"☆".repeat(3-stars)}  ${head} ${met===withD.length&&Wd.outro?Wd.outro:""}`,"good",nxt.concat([["Nochmals spielen",()=>loadLevel(lvl)]],!AUF&&NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]));endMsg();}
   else{const w=bahnSicht.soonWarn();say(msgs.concat(w?[w]:[]).join(" ")||"Wie geht es weiter? Besprecht die nächste Runde.",w?"warn":msgs.length?"good":"");}
   update();}
 /* ---------- Aufträge (Einzelspiel) ---------- */
 const auftraege=auftraegeFn({
+  /* Schluss bei Aufträgen: Meldung merken, damit die Wiederholung danach wieder dahin zurückkehrt */
+  endWith(fn){endMsg=()=>fn(NET.mode!=="player"&&history.length>1?[["▶ Wiederholung",replay]]:[]);endMsg();},
   get NET(){return NET;},
   get $(){return $;},
   get JB(){return JB;},set JB(q){JB=q;},
@@ -572,14 +570,15 @@ const auftraege=auftraegeFn({
   get bahnSicht(){return bahnSicht;}});
 /* Wiederholung: nur auf Klick. Die Runden laufen nacheinander im Zeitraffer, danach wieder der Schluss. */
 function replay(){if(anim||replayT||!history.length)return;
-  const fin=replayFin={S,N:NST,round,plan,planLn,arrivedAt},frames=history.concat([fin]);let k=0;
-  const set=f=>{S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn||S.map(()=>0);arrivedAt=f.arrivedAt;holdOv=holdNpc=null;bahnSicht.holdPos=bahnSicht.holdTr=null;refreshNpc();};
+  const fin=replayFin={S,N:NST,round,plan,planLn,arrivedAt,...(AUF?auftraege.auSnap():{})},frames=history.concat([fin]);let k=0;
+  const set=f=>{if(AUF&&f.VR)auftraege.auRestore(f);S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn||S.map(()=>0);arrivedAt=f.arrivedAt;holdOv=holdNpc=null;bahnSicht.holdPos=bahnSicht.holdTr=null;refreshNpc();};
   set(frames[0]);fx=[];say("▶ Wiederholung im Zeitraffer","",[["■ Stopp",stopReplay]]);update();
-  const next=()=>{k++;if(k>=frames.length){stopReplay();return;}const from=S.map(s=>s.s),nFrom=NST.map(q=>q.s);set(frames[k]);
+  const next=()=>{k++;if(k>=frames.length){stopReplay();return;}const R0=Wd.vehicles.map(v=>v.route),from0=S.map(s=>s.s),nFrom=NST.map(q=>q.s);set(frames[k]);
+    const from=from0.map((s,i)=>Wd.vehicles[i].route===R0[i]?s:S[i].s);/* neuer Auftrag, neuer Weg: dort nicht gleiten */
     anim={from,to:S.map(s=>s.s),nFrom:nFrom.length===NST.length?nFrom:null,nTo:NST.map(q=>q.s),t0:performance.now(),dur:reduce?0:650,done:()=>{update();replayT=setTimeout(next,200);}};update();};
   replayT=setTimeout(next,450);}
 function stopReplay(){if(!replayFin)return;clearTimeout(replayT);replayT=null;const f=replayFin;replayFin=null;anim=null;
-  S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn;arrivedAt=f.arrivedAt;finished=true;fx=[];refreshNpc();update();if(endMsg)endMsg();}
+  if(AUF&&f.VR)auftraege.auRestore(f);S=f.S;NST=f.N||NST;round=f.round;plan=f.plan;planLn=f.planLn;arrivedAt=f.arrivedAt;finished=true;fx=[];refreshNpc();update();if(endMsg)endMsg();}
 function undo(){if(anim||replayT||!history.length)return;bahnSicht.holdPos=bahnSicht.holdTr=null;const hh=history.pop();if(AUF&&hh.VR)auftraege.auRestore(hh);S=hh.S;NST=hh.N||NST;round=hh.round;holdNpc=null;plan=hh.plan;planLn=hh.planLn||S.map(()=>0);holdOv=null;arrivedAt=hh.arrivedAt;finished=false;fx=[];refreshNpc();if(AUF&&hh.VR){buildMap();buildCards();}say("Eine Runde zurück.");update();}
 
 /* ---------- Zoom ---------- */
@@ -772,22 +771,22 @@ CKo=createCockpit({
     const sg=bahnSicht.sight(ss),hidAt=(x,y)=>sg&&!sg.vis.has(sg.cellOf(x,y));
     Wd.vehicles.forEach((v,i)=>{
       /* auf dem Parkplatz: im Feld stehen, Blick zur Fahrgasse */
-      const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]),parked=S[i].gone&&!anim&&v.park;
+      const inLot=S[i].lot&&!(anim&&anim.sp&&anim.sp[i]),parked=S[i].gone&&v.park&&!(anim&&anim.sp&&anim.sp[i]);
       if((inLot||parked)&&!(sg&&sg.hidVeh.has(i))){const q=bahnSicht.parkSlot(i);if(q){const key=S[i].lot?v.lotTile:bahnSicht.parkTileOf(i),t=Wd.tiles[key],mx=t.x*T+HT,my=t.y*T+HT,
         a=q.ang===0?(q.cx<mx?0:Math.PI):(q.cy<my?Math.PI/2:-Math.PI/2);
         /* lange Fahrzeuge (Gelenkbus, Tram) mit allen Teilen gerade hintereinander */
-        const Ls=E.partsOf(v),ca=Math.cos(a),sa=Math.sin(a);let m=v.L/2;const parts=Ls.map(Lp=>{const c=m-Lp/2;m-=Lp;return{cx:q.cx+ca*c,cy:q.cy+sa*c,ang:a,len:Ls.length>1?Lp-3:v.L};});
+        const Ls=E.partsOf(v),ca=Math.cos(a),sa=Math.sin(a);let m=v.L/2;const parts0=Ls.map(Lp=>{const c=m-Lp/2;m-=Lp;return{cx:q.cx+ca*c,cy:q.cy+sa*c,ang:a,Lp,len:v.L};}),parts=Ls.length>1?E.partDraw(v,parts0):parts0;
         out.vehs.push({f:{x:q.cx+ca*v.L/2,y:q.cy+sa*v.L/2},ang:a,parts,shake:false});return;}}
-      if((S[i].gone&&!anim)||(sg&&sg.hidVeh.has(i))){out.vehs.push(null);return;}
+      if((S[i].gone&&!(anim&&anim.sp&&anim.sp[i]))||(sg&&sg.hidVeh.has(i))){out.vehs.push(null);return;}
       const lv=lotLeave(i,ss[i]);
       if(lv&&lv.f<.4){const P0=lotPose(i,lv.f);if(P0){const ca=Math.cos(P0.a),sa=Math.sin(P0.a),Ls=E.partsOf(v);let m=v.L/2;
-        const parts=Ls.map(Lp=>{const c=m-Lp/2;m-=Lp;return{cx:P0.x+ca*c,cy:P0.y+sa*c,ang:P0.a,len:Ls.length>1?Lp-3:v.L};});out.vehs.push({f:{x:P0.x+ca*v.L/2,y:P0.y+sa*v.L/2},ang:P0.a,parts,shake:false});return;}}
+        const parts0=Ls.map(Lp=>{const c=m-Lp/2;m-=Lp;return{cx:P0.x+ca*c,cy:P0.y+sa*c,ang:P0.a,Lp,len:v.L};}),parts=Ls.length>1?E.partDraw(v,parts0):parts0;out.vehs.push({f:{x:P0.x+ca*v.L/2,y:P0.y+sa*v.L/2},ang:P0.a,parts,shake:false});return;}}
       const B=bodyAt(v,lv?lv.s:ss[i],ovs[i]),n=B.parts.length;
-      out.vehs.push({f:{x:B.f.x,y:B.f.y},ang:B.parts[0].ang,parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:n>1?P.Lp-3:v.L})),shake:fx.some(f=>f.type==="shake"&&f.ids&&f.ids.includes(i))});});
+      out.vehs.push({f:{x:B.f.x,y:B.f.y},ang:B.parts[0].ang,parts:n>1?E.partDraw(v,B.parts):B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:v.L})),shake:fx.some(f=>f.type==="shake"&&f.ids&&f.ids.includes(i))});});
     if(Wd.trains&&Wd.trains.length){const ts=bahnSicht.trainPos(now);Wd.trains.forEach((tr,j)=>{const s=ts[j];if(!(s>tr.sIn&&s-tr.L/30<tr.sOut)){out.trains.push(null);return;}
       const B=bodyAt(tr,s);if(hidAt(B.f.x,B.f.y)&&hidAt(B.r.x,B.r.y)){out.trains.push(null);return;}out.trains.push({parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:P.Lp-3}))});});}
     const TV=Wd.traffic||[];if(TV.length){const ns=curNpc(now);out.npcs=TV.map((v,j)=>{if(!npcActive(NST[j]))return null;const B=bodyAt(v,ns[j]),n=B.parts.length;if(hidAt(B.f.x,B.f.y)&&hidAt(B.r.x,B.r.y))return null;
-      return{parts:B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:n>1?P.Lp-3:v.L}))};});}
+      return{parts:n>1?E.partDraw(v,B.parts):B.parts.map(P=>({cx:P.cx,cy:P.cy,ang:P.ang,len:v.L}))};});}
     out.hup=fx.some(f=>f.type==="hup");return out;},
   npcInfo:j=>{const v=Wd.traffic[j];return{key:v.key,L:v.L,W:v.W,label:v.label,color:C.npc||"#9c9c9c",line:"",max:v.t.max};},
   npcSay(j){const v=(Wd.traffic||[])[j],st=NST[j];if(!v||!npcActive(st)||anim||finished)return"";const k=NP.sp[j]||0;

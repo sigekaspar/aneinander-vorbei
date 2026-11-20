@@ -42,9 +42,9 @@ export function line(p, a, b, c, d, o = {}) {
 /* ---------- Fahrzeuge von oben ----------
    Ursprung = Mitte, Fahrtrichtung = +x. l = halbe Länge, w = halbe Breite. */
 function wheels(g, l, w, xs, len) { xs.forEach(x => [-1, 1].forEach(s => el("rect", { x: x - len / 2, y: s * w - 1.6 + (s < 0 ? -.6 : .6), width: len, height: 3.2, rx: .8, fill: "#2a2a2a" }, g))); }
-function body(g, d, col) { const f = RC.path(d, { roughness: .25, bowing: .2, stroke: "none", fill: col, fillStyle: "hachure", hachureGap: 2, fillWeight: 2.4, hachureAngle: -40, seed: sd() });
+function body(g, d, col, outline) { const f = RC.path(d, { roughness: .25, bowing: .2, stroke: "none", fill: col, fillStyle: "hachure", hachureGap: 2, fillWeight: 2.4, hachureAngle: -40, seed: sd() });
   f.setAttribute("transform", "translate(1 .7)"); f.setAttribute("opacity", ".9"); g.appendChild(f);
-  el("path", { d, fill: "none", stroke: INK, "stroke-width": 1.3, "stroke-linejoin": "round" }, g); }
+  el("path", { d: outline || d, fill: "none", stroke: INK, "stroke-width": 1.3, "stroke-linejoin": "round" }, g); }
 const glass = (g, d, sw = .9) => el("path", { d, fill: C.glass, stroke: INK, "stroke-width": sw, "stroke-linejoin": "round" }, g);
 const rr = (l, w, r1, r2) => `M${-l} ${-w + r2} Q${-l} ${-w} ${-l + r2} ${-w} H${l - r1} Q${l} ${-w} ${l} ${-w + r1} V${w - r1} Q${l} ${w} ${l - r1} ${w} H${-l + r2} Q${-l} ${w} ${-l} ${w - r2} Z`;
 
@@ -115,7 +115,11 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
   else if (key === "bus") busTop(g, l, w, col, o.axles === 3 ? { axles: [l * .64, -l * .44, -l * .72] } : {});
   else if (key === "gelenkbus") { busTop(g, l, w, col, { axles: [l * .78, l * .02, -l * .7] }); el("rect", { x: l * .08, y: -w, width: 5, height: w * 2, fill: "#3a3a3a" }, g); }
   else if (key === "tram") tramTop(g, l, w, col);
-  else if (key === "seg") { body(g, rr(l, w, o.first ? 3 : 1, o.last ? 3 : 1), col);
+  else if (key === "seg") { const iF = !!(o.inner && o.inner[0]), iB = !!(o.inner && o.inner[1]), r1 = o.first ? 3 : iF ? 0 : 1, r2 = o.last ? 3 : iB ? 0 : 1;
+    if (!iF && !iB) body(g, rr(l, w, r1, r2), col);
+    else { /* Stück innerhalb eines Gelenkbus-Teils: an der inneren Seite offen, so sieht der Teil wie ein Stück aus */
+      const op = `M${-l + (iB ? 0 : r2)} ${-w} H${l - (iF ? 0 : r1)}` + (iF ? ` M${l} ${w}` : ` Q${l} ${-w} ${l} ${-w + r1} V${w - r1} Q${l} ${w} ${l - r1} ${w}`) + ` H${-l + (iB ? 0 : r2)}` + (iB ? "" : ` Q${-l} ${w} ${-l} ${w - r2} V${-w + r2} Q${-l} ${-w} ${-l + r2} ${-w}`);
+      body(g, rr(l, w, r1, r2), col, op); }
     for (let x = -l + 4; x < l - (o.first ? 10 : 6); x += 12) [-1, 1].forEach(s => el("rect", { x, y: s < 0 ? -w + .9 : w - 3.3, width: 9.5, height: 2.4, rx: .6, fill: C.glass, stroke: INK, "stroke-width": .5 }, g));
     if (o.first) el("rect", { x: l - 4.4, y: -w + 1.6, width: 3.4, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g);
     if (o.last && o.cab2) el("rect", { x: -l + 1, y: -w + 1.6, width: 3.4, height: w * 2 - 3.2, rx: 1, fill: C.glass, stroke: INK, "stroke-width": .8 }, g); }

@@ -34,11 +34,15 @@ export function drawVehicle(parent,v,B,seed,opt={}){
   if(opt.ghost){const g=el("g",{transform:`translate(${(B.cx+Math.cos(B.ang)*dx).toFixed(2)},${(B.cy+Math.sin(B.ang)*dx).toFixed(2)}) rotate(${(B.ang*180/Math.PI).toFixed(2)})`},parent);
     el("rect",{x:-v.L/2,y:-v.W/2,width:v.L,height:v.W,rx:3,fill:"none",stroke:opt.bad?C.alert:col,"stroke-width":1,"stroke-dasharray":"3 2.5"},g);return g;}
   const parts=B.parts&&B.parts.length>1?B.parts:[{cx:B.cx,cy:B.cy,ang:B.ang,Lp:v.L+3}],n=parts.length,G=el("g",{},parent);
-  const kseg="seg";
+  const kseg="seg",D=n>1?E.partDraw(v,parts):null;
   parts.forEach((Pt,k)=>{const id=(v.npc?"n":v.key==="zug"?"z":"p")+(v.id??v.label)+"|"+k+"|"+col+"|"+(opt.mini?1:0);let g=VCACHE.get(id);
-    if(!g){const len=n>1?Pt.Lp-3:v.L;g=el("g",{});vehicleTop(g,n>1?kseg:v.key,len,v.W,col,{line:k===0&&v.line?(v.line.name||v.line):null,person:col,first:k===0,last:k===n-1,cab2:v.key!=="gelenkbus"});VCACHE.set(id,g);}
-    const cx=Pt.cx+Math.cos(B.ang)*dx,cy=Pt.cy+Math.sin(B.ang)*dx;g.setAttribute("transform",`translate(${cx.toFixed(2)},${cy.toFixed(2)}) rotate(${(Pt.ang*180/Math.PI).toFixed(2)})`);
-    G.appendChild(g);if(k>0){const pv=parts[k-1];el("circle",{cx:(pv.r.x+Pt.f.x)/2,cy:(pv.r.y+Pt.f.y)/2,r:v.key==="gelenkbus"?4:3,fill:C.pencil},G);}});
+    if(!g){const len=n>1?D[k].len:v.L;g=el("g",{});vehicleTop(g,n>1?kseg:v.key,len,v.W,col,{line:k===0&&v.line?(v.line.name||v.line):null,person:col,first:k===0,last:k===n-1,cab2:v.key!=="gelenkbus",inner:n>1?D[k].inner:null});VCACHE.set(id,g);}
+    const q=n>1?D[k]:Pt,cx=q.cx+Math.cos(B.ang)*dx,cy=q.cy+Math.sin(B.ang)*dx;g.setAttribute("transform",`translate(${cx.toFixed(2)},${cy.toFixed(2)}) rotate(${(Pt.ang*180/Math.PI).toFixed(2)})`);
+    if(k>0&&!D[k].joint){/* innen im Teil: Keil zwischen den Stücken füllen, damit der Teil wie gebogen aussieht */
+      const pv=parts[k-1],near=(poly,c)=>poly.slice().sort((a,b)=>Math.hypot(a[0]-c.cx,a[1]-c.cy)-Math.hypot(b[0]-c.cx,b[1]-c.cy)).slice(0,2),Q=near(pv.poly,Pt).concat(near(Pt.poly,pv)),mx=Q.reduce((a,p)=>a+p[0],0)/4,my=Q.reduce((a,p)=>a+p[1],0)/4;
+      Q.sort((a,b)=>Math.atan2(a[1]-my,a[0]-mx)-Math.atan2(b[1]-my,b[0]-mx));const ox=Math.cos(B.ang)*dx,oy=Math.sin(B.ang)*dx;
+      el("path",{d:"M"+Q.map(p=>(p[0]+ox).toFixed(1)+" "+(p[1]+oy).toFixed(1)).join(" L")+" Z",fill:col},G);}
+    G.appendChild(g);if(k>0&&D[k].joint){const pv=parts[k-1];el("circle",{cx:(pv.r.x+Pt.f.x)/2,cy:(pv.r.y+Pt.f.y)/2,r:v.key==="gelenkbus"?4:3,fill:C.pencil},G);}});
   G.querySelectorAll(".blau").forEach(b=>b.setAttribute("fill",Math.floor(performance.now()/260)%2?"#3a7bff":"#ffffff"));
   return G;}
 export function miniVehicle(key,pi,maxW){const t=VT[key];return uiMini(key,t.L,t.W,pcol(pi));}
@@ -115,10 +119,21 @@ export function closedSpan(tr,c,n){let first=null,last=null;const d=trainDep(tr,
   return first==null?null:[first,last];}
 export const crossClosed2=(tr,c,s)=>s>=c.s-4&&s<=c.s+5+tr.L/30+.3;
 export const SLOTSEL={};
-export function drawBerg(g,x0,y0){[[.30,.62,.42,.5],[.70,.66,.40,.46],[.50,.42,.50,.62]].forEach(([cx,cy,w,hh],k)=>{const x=x0+cx*T,y=y0+cy*T,W=w*T,H=hh*T;
-    el("path",{d:`M${x-W/2} ${y+H/2} Q${x-W/4} ${y-H/2} ${x} ${y-H/2} Q${x+W/4} ${y-H/2} ${x+W/2} ${y+H/2} Z`,fill:k===2?"#e4ddcf":"#ece6da",stroke:C.pencil,"stroke-width":1},g);
-    for(let q=1;q<5;q++){const u=q/5;el("line",{x1:x+W*(u*.45),y1:y-H/2+H*u*.9,x2:x+W*(u*.45)+6,y2:y+H/2-2,stroke:C.pencil,"stroke-width":.5,opacity:.6},g);}
-    if(k===2)el("path",{d:`M${x-W*.13} ${y-H*.3} Q${x} ${y-H*.56} ${x+W*.13} ${y-H*.3} Q${x} ${y-H*.22} ${x-W*.13} ${y-H*.3} Z`,fill:"#fff",stroke:C.pencil,"stroke-width":.6},g);});}
+/* Berg von oben (Meldung 20.11.2026): Höhenlinien wie auf der Landkarte, Grat, Schnee auf dem Gipfel, Schraffen am Hang */
+export function drawBerg(g,x0,y0){
+  const sd=((x0*7+y0*13)/T)|0,rnd=k=>{const v=Math.sin((sd+1)*(k+1)*12.9898)*43758.5453;return v-Math.floor(v);};
+  const blob=(cx,cy,R,k,sc)=>{const a1=rnd(k)*6.28,a2=rnd(k+5)*6.28,P=[];for(let q=0;q<36;q++){const t=q/36*Math.PI*2,r=R*sc*(1+.13*Math.sin(3*t+a1)+.07*Math.sin(5*t+a2));P.push([cx+Math.cos(t)*r,cy+Math.sin(t)*r*.92]);}
+    return "M"+P.map(p=>p.map(n=>n.toFixed(1)).join(" ")).join(" L")+" Z";};
+  const peaks=[[.27,.72,.24,1],[.74,.7,.2,2],[.52,.42,.4,0]];
+  const RING=[[1,"#d9cfba"],[.74,"#e2d9c6"],[.5,"#ebe4d5"],[.28,"#f4efe6"]];
+  peaks.forEach(([px,py,pr,k])=>{const cx=x0+px*T,cy=y0+py*T,R=pr*T;
+    RING.forEach(([sc,col],q)=>el("path",{d:blob(cx,cy,R,k,sc),fill:col,stroke:C.pencil,"stroke-width":q===0?1:.55,opacity:q===0?1:.95},g));
+    for(let q=0;q<14;q++){const t=q/14*Math.PI*2+rnd(k+q)*.2,r0=R*.78,r1=R*.98;  /* Schraffen am unteren Hang */
+      el("line",{x1:cx+Math.cos(t)*r0,y1:cy+Math.sin(t)*r0*.92,x2:cx+Math.cos(t)*r1,y2:cy+Math.sin(t)*r1*.92,stroke:C.pencil,"stroke-width":.5,opacity:.45},g);}
+    el("path",{d:blob(cx,cy-R*.02,R,k+9,.13),fill:"#fff",stroke:C.pencil,"stroke-width":.6},g);});  /* Schnee */
+  const [a,b]=[peaks[0],peaks[2]],[c2]=[peaks[1]];  /* Grat: vom kleinen Gipfel über den Hauptgipfel */
+  el("path",{d:`M${x0+a[0]*T} ${y0+a[1]*T} Q${x0+(a[0]+b[0])/2*T-6} ${y0+(a[1]+b[1])/2*T} ${x0+b[0]*T} ${y0+b[1]*T} Q${x0+(b[0]+c2[0])/2*T+6} ${y0+(b[1]+c2[1])/2*T} ${x0+c2[0]*T} ${y0+c2[1]*T}`,fill:"none",stroke:C.pencil,"stroke-width":.9,"stroke-dasharray":"5 2.5",opacity:.7},g);
+  const top=peaks[2];el("path",{d:`M${x0+top[0]*T-3.5} ${y0+top[1]*T+3} L${x0+top[0]*T} ${y0+top[1]*T-3.5} L${x0+top[0]*T+3.5} ${y0+top[1]*T+3} Z`,fill:C.pencil},g);}
 export function blockOn(b,c,m){return b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id));}
 export const ARTN={unfall:"Unfall",brand:"Brand",baustelle:"Baustelle"};
 export const WARN=5;

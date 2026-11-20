@@ -4,6 +4,12 @@
    - Gegenstand (3D): eingebaute Bilderkennung (U²-Netp, läuft ohne Internet, siehe scan-ml.js). Ohne sie: Farbe gegen den Hintergrund.
    Ergebnis: PNG mit dünnem schwarzem Rand (wie ein Aufkleber). Läuft ganz im Browser. */
 const MAXW = 900, OUT = 260;
+/* Dauer der Bilderkennung messen und auf dem Gerät merken («⚑ Problem» schickt sie mit) */
+let mlZeit = "";
+export function mlMerken(ms, be) {
+  const t = `Bilderkennung ${(ms / 1000).toFixed(1).replace(".", ",")} s (${be === "webgl" ? "mit Grafikkarte" : "ohne Grafikkarte"})`;
+  try { localStorage.setItem("av-bilderkennung", JSON.stringify({ ms: Math.round(ms), be, t: Date.now() })); } catch (e) { /* voll */ }
+  return t; }
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export function loadImage(file) {
@@ -131,7 +137,7 @@ export function cutout(img, strength = 50, fill = true) { const W = work(img), r
 /* ---------- Dialog ---------- */
 const ROLES = [["schmuck", "🌳", "Schmuck", "steht in der Landschaft"], ["fahrzeug", "🚗", "Fahrzeug", "fährt mit den Regeln der gewählten Art"], ["ort", "🏠", "Haus / Ort", "wird das Haus eines Orts"], ["hindernis", "🪨", "Hindernis", "sperrt eine Spur"]];
 /* opts: { roles: true, vehTypes: [[key, name]], places: [name] } */
-export function openScanner(onDone, opts = {}) {
+export function openScanner(onDone, opts = {}) { mlZeit = "";
   const dlg = document.createElement("div"); dlg.className = "scanwrap";
   dlg.innerHTML = `<div class="scan box" role="dialog" aria-label="Einscannen">
     <div class="scanhead"><b class="hand">Einscannen</b><button type="button" class="small" data-x>Schliessen</button></div>
@@ -177,10 +183,12 @@ export function openScanner(onDone, opts = {}) {
     try {
       if (mode === "flach") { const r = maskFlat(W, s); mask = r.mask; ink = r.ink; }
       else { ink = null;
-        if (!prob) { msg("Die Bilderkennung schaut das Foto an …"); try { const ML = await import("./scan-ml.js"); prob = await ML.saliency(W.c); } catch (e) { prob = false; } }
+        if (!prob) { msg("Die Bilderkennung schaut das Foto an …");
+          try { const t0 = performance.now(), ML = await import("./scan-ml.js"); prob = await ML.saliency(W.c); mlZeit = mlMerken(performance.now() - t0, ML.backend()); } catch (e) { prob = false; } }
         mask = prob ? maskFromProb(prob, W.w, W.h, s) : maskColor(W, s); }
     } catch (e) { mask = new Uint8Array(W.w * W.h); }
-    undo = []; busy = false; draw(); }
+    undo = []; busy = false; draw();
+    if (mlZeit && mode !== "flach") { const m = q("[data-m]"); if (m) m.textContent = (m.textContent ? m.textContent + " · " : "") + mlZeit; } }
   const pt = e => { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * W.w), Math.round((e.clientY - r.top) / r.height * W.h)]; };
   function brush(p, on) { const R = Math.round(+q("[data-bs]").value * W.w / 400); for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { if (dx * dx + dy * dy > R * R) continue; const x = p[0] + dx, y = p[1] + dy; if (x >= 0 && y >= 0 && x < W.w && y < W.h) { mask[y * W.w + x] = on ? 1 : 0; if (on && ink) ink[y * W.w + x] = 1; } } }
   let drawing = false, lastP = null;

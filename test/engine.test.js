@@ -47,6 +47,11 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const r1=await pruefen("welt",K,{ms:5000}),r2=await pruefen("welt",K.replace("Lastwagen","Auto").replace("| | Kies","| 7:31 | Kies"),{ms:5000}),r3=await pruefen("welt",K.replace("Lastwagen","Auto"),{ms:5000}),r4=await pruefen("strasse",LS[0],{ms:20000});
   const ok=r1[0].t.includes("Kurve")&&r2[0].t.includes("Frist")&&r3[0].kind==="good"&&r4[0].kind==="good";
   console.log("Prüfen",ok?"ok":"FEHLER",[r1,r2,r3,r4].map(r=>r[0].t).join(" | "));if(!ok)bad++;}
+{ // Meldung 20.11.2026: Linienbus kommt nicht um eine enge Kurve – «Prüfen» muss das sagen
+  const {pruefen}=await import("../src/pruefen.js");
+  const K=`name: Linie Kurve\nstart: 7:30\nkarte: 3 3\nkachel: 0 1 Kiesweg EW\nkachel: 1 1 Kiesweg WS\nkachel: 1 2 Kiesweg NS\nhaltestelle: Eins 1 0 1\nhaltestelle: Zwei 1 1 2\nlinie: 1 | Eins, Zwei\nfahrzeug: Bus 1 | Sara | Eins → Zwei | |`;
+  const r=await pruefen("welt",K,{ms:5000}),ok=r.length&&r[0].kind==="bad"&&r[0].t.includes("Kurve");
+  console.log("Prüfen Linienbus",ok?"ok":"FEHLER",r.map(x=>x.t).join(" | "));if(!ok)bad++;}
 { // «Hinüber»: Aufstellung und Reihenfolge
   const {HINUEBER}=await import("../src/levels/hinueber.js");const S=await import("../src/engine/strasse.js");
   const t=HINUEBER.find(x=>/grosse Stau/.test(x)),L=S.parseLevel(t),left=L.vehicles.filter(v=>v.dir>0),right=L.vehicles.filter(v=>v.dir<0);
