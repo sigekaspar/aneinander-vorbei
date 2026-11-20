@@ -1,9 +1,13 @@
-"""Kachel-Unterlage für die analoge Kachelwelt (A4, 1:1): Ein Papier 15 x 15 cm wird in den Rahmen gelegt,
-alle Marken liegen aussen an der Kante und werden mit Bleistift aufs Papier übertragen.
+"""Kachel-Unterlage für die analoge Kachelwelt (A4, 1:1).
+Ein Papier 15 x 15 cm wird in den Rahmen gelegt. Alle Marken liegen aussen an der Kante und tragen Buchstaben;
+man überträgt sie mit Bleistift aufs Papier.
     python3 tools/leerkachel.py            → druck-pdf/Kachel-Unterlage zum Anzeichnen.pdf
-Masse aus dem Spielmotor (src/engine/welt.js): Kachel 150 mm, Feld 30 mm, Kurvenmitte 75 mm um die Ecke,
-Strassenbreiten H 70, D 65, Q 50, G/Brücke 40, K 30, Wasser 80, Gleis 16,5 (H0), Busspur +32, Veloweg +14, Ausweichstelle +30.
-Seite 1: die Unterlage (einmal drucken, immer wieder brauchen). Seite 2: Beispiele, wie die Kacheln aussehen."""
+Seite 1: Unterlage mit Legende. Seiten 2 und 3: alle Kachelarten (wie im Spiel), kleiner.
+Masse aus dem Spielmotor (src/engine/welt.js, src/modes/welt*.js):
+  Kachel 150 mm, Feld 30 mm, Strassen H 70, D 65, Q 50, G 40 (Brücke 40), K 30, Wasser 80, Gleis 16,5,
+  Kurven um die Ecke (Mitte 75 mm), Busspur +32 (Anfang schräg 10–40 mm), Veloweg +14, Ausweichstelle +30 (schräg 25–45),
+  Insel 12 mm (Strasse beidseits +6, schräg 35–55), Engstelle −20 (schräg 35–55), Strassenwechsel 65–85,
+  Wendeplatz um die Kachelmitte: Platz 38 + halbe Breite (höchstens 71), Insel 38 − halbe Breite (mindestens 6)."""
 import math, os
 from playwright.sync_api import sync_playwright
 
@@ -11,222 +15,262 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
 FONT = os.path.join(ROOT, "node_modules", "@fontsource")
 T, HT = 150.0, 75.0
-HELP = "#7fb0d6"      # leichtes Blau: gut sichtbar, verschwindet unter Bleistift und Farbe
-HELP2 = "#a9cbe6"
-INK = "#1d1d1d"
-WIDTHS = [("7", "Hauptstrasse", 70, "60"), ("6,5", "Dorfstrasse", 65, "50"), ("5", "Quartierstrasse", 50, "30"), ("4", "Gasse, Brücke", 40, "30"), ("3", "Kiesweg", 30, "20")]
-WATER, GAUGE = 80, 16.5
-
+INK, GR, BL, LB, BR, RD, OR, GN = "#1d1d1d", "#8a8a8a", "#2f6fa8", "#3c86bf", "#8a5a2b", "#c4302b", "#d0761c", "#5f9a4a"
+ROAD, WAT, LAWN, TREE = "#e6e6e6", "#cfe6f5", "#e9f3df", "#9cc58a"
+STR = [("H", "Hauptstrasse", 70, 60), ("D", "Dorfstrasse", 65, 50), ("Q", "Quartierstrasse", 50, 30), ("G", "Gasse oder Brücke", 40, 30), ("K", "Kiesweg", 30, 20)]
+GAUGE = 16.5
 def f(v): return f"{v:.2f}".rstrip("0").rstrip(".")
+def tx(x, y, t, sz=2.6, anc="middle", c=INK, wt=700, fam="Atkinson Hyperlegible", extra=""):
+    return f'<text x="{f(x)}" y="{f(y)}" font-size="{f(sz)}" text-anchor="{anc}" fill="{c}" font-family="{fam}" font-weight="{wt}"{extra}>{t}</text>'
+def ln(x1, y1, x2, y2, w=.3, c=INK, d=None):
+    return f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" stroke="{c}" stroke-width="{f(w)}"' + (f' stroke-dasharray="{d}"' if d else "") + ' stroke-linecap="round"/>'
+def wende(w): return min(71, 38 + w / 2), max(6, 38 - w / 2)
 
-def marks(s=1.0, labels=True):
-    """Hilfslinien einer Kachel, Ursprung oben links, Grösse 150*s"""
-    o = []; k = s
-    L = lambda x1, y1, x2, y2, w=.18, c=HELP, d=None: o.append(f'<line x1="{f(x1*k)}" y1="{f(y1*k)}" x2="{f(x2*k)}" y2="{f(y2*k)}" stroke="{c}" stroke-width="{f(w*max(k,.6))}"' + (f' stroke-dasharray="{d}"' if d else "") + ' stroke-linecap="round"/>')
-    txt = lambda x, y, t, sz=1.9, anc="middle", c=HELP, rot=0: o.append(f'<text x="{f(x*k)}" y="{f(y*k)}" font-size="{f(sz*max(k,.7))}" text-anchor="{anc}" fill="{c}" font-family="Atkinson Hyperlegible" font-weight="700"' + (f' transform="rotate({rot} {f(x*k)} {f(y*k)})"' if rot else "") + f'>{t}</text>')
-    # 1) Mittellinien (auch die Viertel der Kreuzungsmitte)
-    L(HT, 0, HT, T, .2, HELP, "0.6 1.4"); L(0, HT, T, HT, .2, HELP, "0.6 1.4")
-    # 2) Feld-Raster 3 cm: kleine Kreuzchen, am Rand längere Striche
-    for i in range(1, 5):
-        for j in range(1, 5):
-            x, y = i * 30, j * 30; L(x - 1.4, y, x + 1.4, y, .16, HELP2); L(x, y - 1.4, x, y + 1.4, .16, HELP2)
-        a = i * 30
-        for (x1, y1, x2, y2) in [(a, 0, a, 4), (a, T, a, T - 4), (0, a, 4, a), (T, a, T - 4, a)]: L(x1, y1, x2, y2, .2, HELP)
-    # 3) Massstab am Rand: alle 5 mm ein Strichlein (Busspur, Veloweg, Ausweichstelle abmessen)
-    for m in range(5, 150, 5):
-        if m % 30 == 0 or m == 75: continue
-        ln = 1.6 if m % 10 == 0 else 1.0
-        for (x1, y1, x2, y2) in [(m, 0, m, ln), (m, T, m, T - ln), (0, m, ln, m), (T, m, T - ln, m)]: L(x1, y1, x2, y2, .12, HELP2)
-    # 4) Strassenränder an jeder Kante (immer in der Kantenmitte): H D Q G K, Wasser, Gleis
-    edges = [("N", lambda d: (HT + d, 0), (0, 1)), ("S", lambda d: (HT + d, T), (0, -1)), ("W", lambda d: (0, HT + d), (1, 0)), ("E", lambda d: (T, HT + d), (-1, 0))]
-    ticks = [(w / 2, ch, 7.5 if ch in ("7", "5", "3") else 5.2) for ch, _, w, _ in WIDTHS] + [(WATER / 2, "8", 9.5), (GAUGE / 2, "", 3.2)]
-    for side, P, (nx, ny) in edges:
-        for half, ch, ln in ticks:
-            for sg in (-1, 1):
-                x, y = P(sg * half); L(x, y, x + nx * ln, y + ny * ln, .22 if ch else .3, HELP if ch != "8" else HELP2)
-                if labels and ch:
-                    if side in "NS": txt(x, y + ny * (ln + 2.2) + .6, ch, 1.7)
-                    else: txt(x + nx * (ln + 1.0), y + .6, ch, 1.7, "start" if nx > 0 else "end")
-        if labels:  # Gleis-Zeichen zwischen den Schienen-Strichen
-            x, y = P(0); txt(x + nx * 4.8, y + ny * 4.8 + .6, "Gleis", 1.3)
-    # 5) Kurven: Zirkelpunkt in jeder Ecke, Mittelbogen (Radius 7,5 cm), auf der Diagonale die Ränder jeder Strasse
-    corners = [(0, 0, 1, 1), (T, 0, -1, 1), (0, T, 1, -1), (T, T, -1, -1)]
-    for cx, cy, sx, sy in corners:
-        o.append(f'<circle cx="{f(cx*k + sx*1.6*k)}" cy="{f(cy*k + sy*1.6*k)}" r="{f(.55*max(k,.6))}" fill="{HELP}"/>')
-        a0 = math.atan2(sy, 0); a1 = math.atan2(0, sx)
-        x1, y1 = cx + sx * 0, cy + sy * HT; x2, y2 = cx + sx * HT, cy
-        sweep = 1 if sx * sy < 0 else 0
-        o.append(f'<path d="M{f(x1*k)} {f(y1*k)} A{f(HT*k)} {f(HT*k)} 0 0 {sweep} {f(x2*k)} {f(y2*k)}" fill="none" stroke="{HELP2}" stroke-width="{f(.16*max(k,.6))}" stroke-dasharray="0.6 1.6" stroke-linecap="round"/>')
-        # Felder in der Kurve: 4 gleich lange Stücke auf dem Mittelbogen
-        for q in (1, 2, 3):
-            ang = q * math.pi / 8; ux, uy = sx * math.sin(ang), sy * math.cos(ang)
-            L(cx + ux * (HT - 2.2), cy + uy * (HT - 2.2), cx + ux * (HT + 2.2), cy + uy * (HT + 2.2), .2, HELP)
-    return "".join(o)
-
-def tile(x, y, s=1.0, labels=True, cut=True, extra="", inner=True):
-    S = T * s
-    g = f'<g transform="translate({f(x)} {f(y)})"><rect x="0" y="0" width="{f(S)}" height="{f(S)}" fill="#fff"/>{marks(s, labels) if inner else ""}{extra}'
-    if cut:
-        g += f'<rect x="0" y="0" width="{f(S)}" height="{f(S)}" fill="none" stroke="#6f6f6f" stroke-width="{.3 if s >= 1 else .25}"/>'
-    return g + "</g>"
-
-def cropmarks(x, y, S, d=4, gap=1.5):
-    o = []
-    for cx, cy, sx, sy in [(x, y, -1, -1), (x + S, y, 1, -1), (x, y + S, -1, 1), (x + S, y + S, 1, 1)]:
-        o.append(f'<line x1="{f(cx + sx*gap)}" y1="{f(cy)}" x2="{f(cx + sx*(gap+d))}" y2="{f(cy)}" stroke="#555" stroke-width=".2"/>')
-        o.append(f'<line x1="{f(cx)}" y1="{f(cy + sy*gap)}" x2="{f(cx)}" y2="{f(cy + sy*(gap+d))}" stroke="#555" stroke-width=".2"/>')
-    return "".join(o)
-
-# ---------- Beispiele (Bleistift-Look) für Seite 2 ----------
-def pencil(d, w=.45): return f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
-def dash(d, w=.3): return f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="{w}" stroke-dasharray="2 2"/>'
-def fill(d, c): return f'<path d="{d}" fill="{c}" stroke="none"/>'
-ROAD = "#e9e9e9"
-
-def ex_gerade(k, w=70, mitte=True, bus=False, bay=False):
-    h = w / 2; o = []
-    top, bot = HT - h, HT + h
-    if bus: bot += 32
-    if bay:
-        o.append(fill(f"M{f(15*k)} {f(bot*k)} L{f(35*k)} {f((bot+30)*k)} L{f(115*k)} {f((bot+30)*k)} L{f(135*k)} {f(bot*k)} Z", ROAD))
-        o.append(pencil(f"M0 {f(bot*k)} L{f(15*k)} {f(bot*k)} L{f(35*k)} {f((bot+30)*k)} L{f(115*k)} {f((bot+30)*k)} L{f(135*k)} {f(bot*k)} L{f(T*k)} {f(bot*k)}"))
-    o.insert(0, fill(f"M0 {f(top*k)} H{f(T*k)} V{f(bot*k)} H0 Z", ROAD))
-    o.append(pencil(f"M0 {f(top*k)} H{f(T*k)}"))
-    if not bay: o.append(pencil(f"M0 {f(bot*k)} H{f(T*k)}"))
-    if mitte: o.append(dash(f"M0 {f(HT*k)} H{f(T*k)}", .35))
-    if bus:
-        o.append(pencil(f"M0 {f((HT+h)*k)} H{f(T*k)}", .3)); o.append(f'<text x="{f(HT*k)}" y="{f((HT+h+20)*k)}" font-size="{f(9*k)}" text-anchor="middle" fill="{INK}" font-family="Patrick Hand">BUS</text>')
-    for a in (30, 60, 90, 120): o.append(f'<path d="M{f(a*k)} {f(top*k)} V{f((HT+h)*k)}" stroke="{INK}" stroke-width=".22" stroke-dasharray="1 1.6"/>')
-    return "".join(o)
-
-def ex_kurve(k, w=65):
-    h = w / 2; ri, ro = HT - h, HT + h  # Ecke unten links (Arme W und S)
-    d = f"M0 {f((T-ro)*k)} A{f(ro*k)} {f(ro*k)} 0 0 1 {f(ro*k)} {f(T*k)} L{f(ri*k)} {f(T*k)} A{f(ri*k)} {f(ri*k)} 0 0 0 0 {f((T-ri)*k)} Z"
-    o = [fill(d, ROAD), pencil(f"M0 {f((T-ro)*k)} A{f(ro*k)} {f(ro*k)} 0 0 1 {f(ro*k)} {f(T*k)}"), pencil(f"M0 {f((T-ri)*k)} A{f(ri*k)} {f(ri*k)} 0 0 1 {f(ri*k)} {f(T*k)}"),
-         dash(f"M0 {f((T-HT)*k)} A{f(HT*k)} {f(HT*k)} 0 0 1 {f(HT*k)} {f(T*k)}", .35)]
-    # Zirkel
-    o.append(f'<circle cx="{f(1.6*k)}" cy="{f((T-1.6)*k)}" r="{f(1.6)}" fill="none" stroke="#c4302b" stroke-width=".35"/>')
-    o.append(f'<path d="M{f(1.6*k)} {f((T-1.6)*k)} L{f(ro*.707*k)} {f((T-ro*.707)*k)}" stroke="#c4302b" stroke-width=".3" stroke-dasharray="1.2 1"/>')
-    return "".join(o)
-
-def ex_einm(k, wa=50, wb=50, kreuz=False):
-    ha, hb = wa / 2, wb / 2; o = []
-    rect = f"M0 {f((HT-ha)*k)} H{f(T*k)} V{f((HT+ha)*k)} H0 Z"
-    stem = f"M{f((HT-hb)*k)} {f((HT)*k)} V{f(T*k)} H{f((HT+hb)*k)} V{f(HT*k)} Z"
-    o.append(fill(rect, ROAD)); o.append(fill(stem, ROAD))
-    if kreuz: o.append(fill(f"M{f((HT-hb)*k)} 0 V{f(HT*k)} H{f((HT+hb)*k)} V0 Z", ROAD))
-    o.append(pencil(f"M0 {f((HT-ha)*k)} H{f((HT-hb)*k)}" + (f" V0 M{f((HT+hb)*k)} 0 V{f((HT-ha)*k)} H{f(T*k)}" if kreuz else f" H{f(T*k)}")))
-    o.append(pencil(f"M0 {f((HT+ha)*k)} H{f((HT-hb)*k)} V{f(T*k)} M{f((HT+hb)*k)} {f(T*k)} V{f((HT+ha)*k)} H{f(T*k)}"))
-    # Mitte in Viertel
-    o.append(f'<path d="M{f((HT-hb)*k)} {f(HT*k)} H{f((HT+hb)*k)} M{f(HT*k)} {f((HT-ha)*k)} V{f((HT+ha)*k)}" stroke="{INK}" stroke-width=".22" stroke-dasharray="1 1.4"/>')
-    return "".join(o)
-
-def ex_gleis(k, ueber=False):
-    o = []
-    if ueber: o.append(fill(f"M{f((HT-25)*k)} 0 V{f(T*k)} H{f((HT+25)*k)} V0 Z", ROAD)); o.append(pencil(f"M{f((HT-25)*k)} 0 V{f(T*k)} M{f((HT+25)*k)} 0 V{f(T*k)}"))
-    for x in range(4, 150, 9):
-        if ueber and HT - 27 < x < HT + 27: continue
-        o.append(f'<path d="M{f(x*k)} {f((HT-13)*k)} V{f((HT+13)*k)}" stroke="#8a7a66" stroke-width="{f(1.6*k)}"/>')
-    for d in (-GAUGE / 2, GAUGE / 2): o.append(pencil(f"M0 {f((HT+d)*k)} H{f(T*k)}", .4))
-    if ueber:
-        for x in (HT - 31, HT + 31): o.append(f'<path d="M{f(x*k)} {f((HT-22)*k)} V{f((HT+22)*k)}" stroke="#c4302b" stroke-width=".5" stroke-dasharray="1.6 1.2"/>')
-    return "".join(o)
-
-def ex_fluss(k):
-    o = [fill(f"M{f((HT-40)*k)} 0 V{f(T*k)} H{f((HT+40)*k)} V0 Z", "#d6ebf7"), pencil(f"M{f((HT-40)*k)} 0 V{f(T*k)} M{f((HT+40)*k)} 0 V{f(T*k)}", .35)]
-    o.append(fill(f"M0 {f((HT-20)*k)} H{f(T*k)} V{f((HT+20)*k)} H0 Z", ROAD)); o.append(pencil(f"M0 {f((HT-20)*k)} H{f(T*k)} M0 {f((HT+20)*k)} H{f(T*k)}"))
-    o.append(pencil(f"M{f((HT-40)*k)} {f((HT-23)*k)} H{f((HT+40)*k)} M{f((HT-40)*k)} {f((HT+23)*k)} H{f((HT+40)*k)}", .6))
-    return "".join(o)
-
-EXAMPLES = [
-    ("Gerade · Hauptstrasse", "Links und rechts bei 7 anzeichnen, gerade verbinden. Felder alle 3 cm.", lambda k: ex_gerade(k, 70)),
-    ("Kurve · Dorfstrasse", "Bei 6,5 anzeichnen. Zirkelspitze in die Papierecke, zweimal: innen und aussen.", lambda k: ex_kurve(k, 65)),
-    ("Einmündung · Quartierstrasse", "Ränder bei 5. Die Mitte (Striche «Mitte») teilt die Kreuzung in Viertel.", lambda k: ex_einm(k, 50, 50)),
-    ("Kreuzung · Haupt mit Gasse", "Die breitere Strasse läuft durch, die Gasse (4) stösst an.", lambda k: ex_einm(k, 70, 40, True)),
-    ("Busspur · Hauptstrasse", "Auf einer Seite 3,2 cm dazu (Massstab: Strichlein alle 5 mm).", lambda k: ex_gerade(k, 70, True, True)),
-    ("Ausweichstelle · Gasse", "3 cm breiter, mit schrägen Anfängen.", lambda k: ex_gerade(k, 40, False, False, True)),
-    ("Gleis", "Zwei Schienen bei den braunen Strichen (1,65 cm Abstand).", lambda k: ex_gleis(k)),
-    ("Bahnübergang", "Strasse quer über das Gleis, rot gestrichelt: Schranke.", lambda k: ex_gleis(k, True)),
-    ("Fluss mit Brücke", "Wasser bei 8. Die Brücke ist 4 cm breit wie eine Gasse.", lambda k: ex_fluss(k)),
-]
-
+# ------------------------------------------------------------------ Seite 1: Unterlage
 def unterlage():
-    """Seite 1: Unterlage. Ein Papier 15 x 15 cm kommt in den Rahmen, alle Marken liegen aussen an der Kante."""
-    x0, y0, S = 30.0, 52.0, T
-    o = []
-    L = lambda x1, y1, x2, y2, w=.3, c=INK, d=None: o.append(f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" stroke="{c}" stroke-width="{w}"' + (f' stroke-dasharray="{d}"' if d else "") + ' stroke-linecap="round"/>')
-    txt = lambda x, y, t, sz=2.6, anc="middle", c=INK, wt=700, fam="Atkinson Hyperlegible": o.append(f'<text x="{f(x)}" y="{f(y)}" font-size="{sz}" text-anchor="{anc}" fill="{c}" font-family="{fam}" font-weight="{wt}">{t}</text>')
-    BL = "#2f6fa8"; GR = "#8a8a8a"
-    o.append(f'<text x="105" y="15" font-size="8.5" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Kachel-Unterlage</text>')
-    o.append(f'<text x="105" y="22.5" font-size="3.4" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Papier 15 × 15 cm in den Rahmen legen, an der Kante anzeichnen. Drucken mit 100 % («Tatsächliche Grösse»).</text>')
-    # Rahmen: Kante des Papiers, Eckwinkel aussen
+    x0, y0, S = 30.0, 50.0, T
+    o = [f'<text x="105" y="13" font-size="8" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Kachel-Unterlage</text>',
+         tx(105, 19.5, "Papier 15 × 15 cm in die vier Ecken legen, an der Kante bei den Buchstaben anzeichnen. Drucken mit 100 % («Tatsächliche Grösse»).", 3.0, wt=400, c="#555")]
     o.append(f'<rect x="{f(x0)}" y="{f(y0)}" width="{f(S)}" height="{f(S)}" fill="#f6f9fc" stroke="{INK}" stroke-width=".45"/>')
     for cx, cy, sx, sy in [(x0, y0, -1, -1), (x0 + S, y0, 1, -1), (x0, y0 + S, -1, 1), (x0 + S, y0 + S, 1, 1)]:
-        o.append(f'<path d="M{f(cx + sx*.6)} {f(cy + sy*9)} V{f(cy + sy*.6)} H{f(cx + sx*9)}" fill="none" stroke="{INK}" stroke-width="1.1" stroke-linejoin="miter"/>')
-    # Marken an allen vier Kanten. a = Abstand vom Kantenanfang (links bzw. oben), aussen = vom Papier weg
-    sides = [(lambda a, d: (x0 + a, y0 - d), "N"), (lambda a, d: (x0 + a, y0 + S + d), "S"), (lambda a, d: (x0 - d, y0 + a), "W"), (lambda a, d: (x0 + S + d, y0 + a), "E")]
-    WID = [(35, "7", 13.5), (32.5, "6,5", 8.5), (25, "5", 13.5), (20, "4", 8.5), (15, "3", 13.5), (40, "8", 18.5)]
-    for P, side in sides:
-        vert = side in "WE"
-        def lab(a, d, t, sz=2.6, c=INK, wt=700):
+        o.append(f'<path d="M{f(cx + sx*.6)} {f(cy + sy*9)} V{f(cy + sy*.6)} H{f(cx + sx*9)}" fill="none" stroke="{INK}" stroke-width="1.1"/>')
+    # P(a, d): Punkt an der Kante, a = Abstand vom Kantenanfang (links bzw. oben), d = Abstand vom Papier nach aussen
+    sides = {"N": lambda a, d: (x0 + a, y0 - d), "S": lambda a, d: (x0 + a, y0 + S + d), "W": lambda a, d: (x0 - d, y0 + a), "E": lambda a, d: (x0 + S + d, y0 + a)}
+    # Querschnitt: Ränder von der Kantenmitte aus. Länge gestaffelt, damit die Buchstaben Platz haben.
+    QUER = [(35, "H", 13, BL), (32.5, "D", 7.5, BL), (25, "Q", 13, BL), (20, "G", 7.5, BL), (15, "K", 13, BL), (40, "W", 16.5, LB), (GAUGE / 2, "S", 5, BR)]
+    # Längs (orange, nur oben und unten): wo etwas schräg anfängt und aufhört, vom linken Rand gemessen
+    LANG = [(10, "B"), (40, "B"), (110, "B"), (140, "B"), (25, "A"), (45, "A"), (105, "A"), (125, "A"), (35, "I"), (55, "I"), (95, "I"), (115, "I"), (65, "Ü"), (85, "Ü")]
+    for side, P in sides.items():
+        vert = side in "WE"; out = 1 if side in "SE" else -1
+        def lab(a, d, t, c, sz=2.7):
             x, y = P(a, d)
-            if vert: txt(x + (1 if side == "E" else -1) * .2, y + .9, t, sz, "start" if side == "E" else "end", c, wt)
-            else: txt(x, y + (.0 if side == "N" else sz * .75), t, sz, "middle", c, wt)
-        # Massstab: alle 5 mm
-        for m in range(5, 150, 5):
-            x1, y1 = P(m, .6); x2, y2 = P(m, 2.2 if m % 10 == 0 else 1.6); L(x1, y1, x2, y2, .15, GR)
-        # Felder: alle 3 cm
-        for m in (30, 60, 90, 120):
-            x1, y1 = P(m, .6); x2, y2 = P(m, 4.5); L(x1, y1, x2, y2, .35, GR)
-        # Mitte der Kante
-        if vert:  # links und rechts kürzer, Wort über dem Strich (bleibt im Druckbereich)
-            x1, y1 = P(HT, .6); x2, y2 = P(HT, 19); L(x1, y1, x2, y2, .5, INK); xm, ym = P(HT, 11); txt(xm, ym - 1.3, "Mitte", 2.3)
-        else:
-            x1, y1 = P(HT, .6); x2, y2 = P(HT, 22); L(x1, y1, x2, y2, .5, INK); lab(HT, 23.4, "Mitte", 2.4)
-        # Strassenränder (Breite in cm) beidseits der Mitte
-        for half, t, ln in WID:
+            if vert: return tx(x + out * .3, y + .95, t, sz, "start" if side == "E" else "end", c)
+            return tx(x, y + (sz * .72 if side == "S" else 0), t, sz, "middle", c)
+        for m in range(5, 150, 5):  # Massstab alle 5 mm
+            x1, y1 = P(m, .6); x2, y2 = P(m, 2.2 if m % 10 == 0 else 1.5); o.append(ln(x1, y1, x2, y2, .15, GR))
+        for m in (30, 60, 90, 120):  # Felder alle 3 cm
+            x1, y1 = P(m, .6); x2, y2 = P(m, 4.2); o.append(ln(x1, y1, x2, y2, .4, GR))
+            if m in (30, 120): o.append(lab(m, 5.4, "F", GR, 2.3))
+        x1, y1 = P(HT, .6); x2, y2 = P(HT, 18); o.append(ln(x1, y1, x2, y2, .55, INK)); o.append(lab(HT, 19.2, "M", INK))
+        for half, t, L, c in QUER:
             for sg in (-1, 1):
-                a = HT + sg * half; x1, y1 = P(a, .6); x2, y2 = P(a, ln); L(x1, y1, x2, y2, .4 if t != "8" else .35, BL if t != "8" else "#5aa0d0")
-                lab(a, ln + (1.1 if not vert else .9) + (.0 if side == "N" or vert else .0), t, 2.6, BL if t != "8" else "#3c86bf")
-        # Gleis: Schienen 1,65 cm
-        for sg in (-1, 1):
-            a = HT + sg * GAUGE / 2; x1, y1 = P(a, .6); x2, y2 = P(a, 5.5); L(x1, y1, x2, y2, .45, "#8a5a2b")
-        # Kurven-Felder: Lineal von der gegenüberliegenden Ecke durch diese Marke (22,5° und 67,5°)
-        for a in (S * math.tan(math.pi / 8), S - S * math.tan(math.pi / 8)):
-            x, y = P(a, 2.6); o.append(f'<path d="M{f(x)} {f(y-1.1)} l1.1 1.1 l-1.1 1.1 l-1.1 -1.1 Z" fill="none" stroke="#c4302b" stroke-width=".3"/>')
-    # Kanten-Beschriftung «Gleis» einmal oben
-    x, y = sides[0][0](HT + 12, 7.6); txt(x, y, "Gleis", 2.2, "start", "#8a5a2b", 400)
-    # Text im Rahmen (sichtbar, solange kein Papier aufliegt)
-    lines = ["Hier das Papier 15 × 15 cm hinlegen,", "genau in die vier Ecken.", "", "1  An der Kante mit Bleistift kleine Striche machen:", "    bei der Breite der Strasse (blau, in cm),", "    für Felder alle 3 cm (grau), Mitte (schwarz).",
-             "2  Papier wegnehmen, Striche mit dem Lineal verbinden.", "3  Kurve: Zirkelspitze in die Papierecke,", "    bis zum Strich öffnen, Bogen ziehen (innen und aussen).", "4  Kurve in 4 Felder: Lineal an die Ecke der Kurve, dann", "    zur Ecke gegenüber und zu den zwei roten ◇,", "    die auf den zwei anderen Kanten näher bei der Kurve liegen.",
-             "5  Busspur 3,2 cm, Veloweg 1,4 cm, Ausweichstelle 3 cm:", "    mit dem Massstab (Strichlein alle 5 mm) abmessen."]
-    yy = y0 + 22
-    for t in lines:
-        o.append(f'<text x="{f(x0 + 12)}" y="{f(yy)}" font-size="3.3" font-family="Atkinson Hyperlegible" fill="#4a5a68" xml:space="preserve">{t}</text>'); yy += 6.6 if t == "" else 5.6
-    # Kontrolle 3 cm und Legende unten
-    yb = y0 + S + 30
-    o.append(f'<path d="M30 {f(yb)} H60 M30 {f(yb-1.4)} V{f(yb+1.4)} M60 {f(yb-1.4)} V{f(yb+1.4)}" stroke="{INK}" stroke-width=".3"/><text x="63" y="{f(yb+1.2)}" font-size="3" font-family="Atkinson Hyperlegible" fill="#555">Kontrolle: Dieser Strich ist genau 3 cm lang (1 Feld = 10 km/h).</text>')
-    leg = ["Blau, Breite in cm: 7 Hauptstrasse (60 km/h) · 6,5 Dorfstrasse (50) · 5 Quartierstrasse (30) · 4 Gasse, Brücke (30) · 3 Kiesweg (20)",
-           "Hellblau 8: Wasser · Braun: die zwei Schienen vom Gleis · Schwarz: Mitte der Kante, da treffen sich alle Strassen.",
-           "Tipp: Die Unterlage auf Halbkarton drucken oder auf Karton kleben, dann hält sie lange."]
-    for k, t in enumerate(leg): o.append(f'<text x="30" y="{f(yb + 8 + k*4.8)}" font-size="2.85" font-family="Atkinson Hyperlegible" fill="{INK}">{t}</text>')
+                a = HT + sg * half; x1, y1 = P(a, .6); x2, y2 = P(a, L); o.append(ln(x1, y1, x2, y2, .42 if t != "S" else .5, c))
+                if t != "S": o.append(lab(a, L + 1.1, t, c))
+        o.append(lab(HT + 3.6, 6.4, "S", BR, 2.4))  # S neben den Schienen-Strichen
+        for a in (S * math.tan(math.pi / 8), S - S * math.tan(math.pi / 8)):  # Kurvenfelder
+            x, y = P(a, 2.8); o.append(f'<path d="M{f(x)} {f(y-1.1)} l1.1 1.1 l-1.1 1.1 l-1.1 -1.1 Z" fill="none" stroke="{RD}" stroke-width=".32"/>')
+        if not vert:
+            for a, t in LANG:
+                x1, y1 = P(a, 21); x2, y2 = P(a, 23.8); o.append(ln(x1, y1, x2, y2, .45, OR)); o.append(lab(a, 25.2, t, OR, 2.5))
+    # im Rahmen: kurze Anleitung (sichtbar ohne Papier)
+    inside = ["So geht's", "1  Papier in die vier Ecken legen.", "2  An der Kante bei den Buchstaben der Kachel", "    kleine Striche machen (siehe Seiten 2 und 3).", "3  Papier wegnehmen, mit dem Lineal verbinden.",
+              "    Kurven mit dem Zirkel: Spitze in die Papierecke,", "    öffnen bis zum Strich.", "4  Längs-Marken A, I, B, Ü gibt es nur oben und", "    unten: das Papier so drehen, dass die Strasse", "    von links nach rechts geht.",
+              "5  Wendeplatz: Zirkel in die Mitte, Masse unten."]
+    yy = y0 + 26
+    for i, t in enumerate(inside):
+        o.append(f'<text x="{f(x0 + 16)}" y="{f(yy)}" font-size="{4.4 if i == 0 else 3.3}" font-family="{"Patrick Hand" if i == 0 else "Atkinson Hyperlegible"}" fill="#4a5a68" xml:space="preserve">{t}</text>'); yy += 8 if i == 0 else 5.5
+    # Kontrolle und Legende
+    yb = y0 + S + 33
+    o.append(f'<path d="M30 {f(yb)} H60 M30 {f(yb-1.4)} V{f(yb+1.4)} M60 {f(yb-1.4)} V{f(yb+1.4)}" stroke="{INK}" stroke-width=".3"/>' + tx(63, yb + 1.1, "Kontrolle: genau 3 cm = 1 Feld = 10 km/h", 2.9, "start", "#555", 400))
+    col1 = [("Quer: Ränder, an allen Kanten", None, None),
+            ("H", "Hauptstrasse 7 cm · 60 km/h", BL), ("D", "Dorfstrasse 6,5 cm · 50 km/h", BL), ("Q", "Quartierstrasse 5 cm · 30 km/h", BL),
+            ("G", "Gasse oder Brücke 4 cm · 30 km/h", BL), ("K", "Kiesweg 3 cm · 20 km/h", BL), ("W", "Wasser 8 cm", LB), ("S", "Schienen vom Gleis 1,65 cm", BR),
+            ("M", "Mitte: da treffen sich alle Strassen", INK)]
+    col2 = [("Längs: nur oben und unten", None, None),
+            ("A", "Ausweichstelle 3 cm breiter", OR), ("I", "Insel (beidseits +6 mm) oder Engstelle (−2 cm)", OR),
+            ("B", "Busspur +3,2 cm oder Veloweg +1,4 cm", OR), ("Ü", "Übergang: Strasse wird schmaler", OR), ("", "Bei A, I, B: schräg vom 1. zum 2. Strich", OR),
+            ("F", "Felder alle 3 cm (graue Striche)", GR), ("◇", "Kurve in 4 Felder: Lineal von der Kurvenecke", RD), ("", "durch die zwei näheren ◇ und die Ecke gegenüber", RD)]
+    for ci, col in enumerate((col1, col2)):
+        xx = 30 if ci == 0 else 108; yy = yb + 7.5
+        for L, t, c in col:
+            if c is None: o.append(tx(xx, yy, L, 3.0, "start", INK, 700)); yy += 4.6; continue
+            o.append(tx(xx + 1.6, yy, L, 2.9, "middle", c, 700)); o.append(tx(xx + 4.6, yy, t, 2.7, "start", INK, 400)); yy += 3.8
+    # Zirkelmass Wendeplatz
+    zy = 284.0; zx = 30
+    o.append(tx(zx, zy - 6.4, "Wendeplatz (Sackgasse): Zirkelspitze in die Kachelmitte, wo sich die M-Striche kreuzen. So weit öffnen:", 2.7, "start", INK, 700))
+    o.append(ln(zx, zy, zx + 72, zy, .35, INK)); o.append(ln(zx, zy - 1.8, zx, zy + 1.8, .45, INK)); o.append(tx(zx - 1, zy + .9, "0", 2.4, "end", INK, 400))
+    for c, _, w, _ in STR:
+        ro, ri = wende(w)
+        o.append(ln(zx + ro, zy - 2.4, zx + ro, zy, .35, BL)); o.append(ln(zx + ri, zy, zx + ri, zy + 2.4, .35, GN))
+    lab_o = {}; lab_i = {}
+    for c, _, w, _ in STR:
+        ro, ri = wende(w); lab_o.setdefault(round(ro, 1), []).append(c); lab_i.setdefault(round(ri, 1), []).append(c)
+    for r, cs in lab_o.items(): o.append(tx(zx + r + {"D": -1.5, "H": 1.3}.get("".join(cs), 0), zy - 3.1, "".join(cs), 2.2, "middle", BL))
+    for r, cs in lab_i.items(): o.append(tx(zx + r, zy + 4.8, "".join(cs), 2.2, "middle", GN))
+    o.append(tx(zx + 77, zy - 1.0, "oben: Rand vom Platz", 2.5, "start", BL, 400)); o.append(tx(zx + 77, zy + 2.9, "unten: Insel in der Mitte", 2.5, "start", GN, 400))
     return "".join(o)
 
-def page2():
-    s = f'<text x="105" y="17" font-size="9" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">So sehen die Kacheln aus</text>'
-    s += f'<text x="105" y="25" font-size="3.6" text-anchor="middle" font-family="Atkinson Hyperlegible" fill="#555">Beispiele, kleiner als echt. Alle Kacheln lassen sich drehen. Gezeichnet mit der Unterlage auf der Vorderseite.</text>'
-    k = 0.38; S = T * k; gx = (210 - 3 * S) / 4
-    for i, (title, tip, fn) in enumerate(EXAMPLES):
-        cx = gx + (i % 3) * (S + gx); cy = 34 + (i // 3) * (S + 30)
-        s += tile(cx, cy, k, labels=False, extra=fn(k), inner=False)
-        s += f'<text x="{f(cx)}" y="{f(cy+S+5)}" font-size="3.6" font-family="Patrick Hand" fill="{INK}">{title}</text>'
-        # Tipp umbrechen
+# ------------------------------------------------------------------ Seiten 2 und 3: alle Kachelarten
+PEN = 1.5
+def pen(d, w=PEN, c=INK, extra=""): return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="{f(w)}" stroke-linecap="round" stroke-linejoin="round"{extra}/>'
+def area(d, c): return f'<path d="{d}" fill="{c}"/>'
+def dashl(d, w=.9, c=INK, da="5 5"): return pen(d, w, c, f' stroke-dasharray="{da}"')
+def poly(pts, close=True): return "M" + " L".join(f"{f(x)} {f(y)}" for x, y in pts) + (" Z" if close else "")
+def ramp(u, a, b, c, d):  # 0 vor a, steigt bis b, 1 bis c, fällt bis d
+    if u <= a or u >= d: return 0.0
+    if u < b: return (u - a) / (b - a)
+    if u <= c: return 1.0
+    return (d - u) / (d - c)
+def road_ew(top, bot, fields=True, mitte=False):
+    """gerade Strasse von links nach rechts; top(u), bot(u) = Abstand des Randes von der Mittellinie"""
+    us = list(range(0, 151, 1))
+    up = [(u, HT - top(u)) for u in us]; dn = [(u, HT + bot(u)) for u in us]
+    s = area(poly(up + dn[::-1]), ROAD) + pen(poly(up, False)) + pen(poly(dn, False))
+    if mitte: s += dashl(f"M4 {HT} H146", 1.1, INK, "16 12")
+    if fields:
+        for a in (30, 60, 90, 120): s += dashl(f"M{a} {f(HT - top(a))} V{f(HT + bot(a))}", .7, INK, "2.5 3.5")
+    return s
+def W(k): return [w for c, _, w, _ in STR if c == k][0] / 2
+def trees(pts, r=7): return "".join(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{TREE}" stroke="#5f8a4f" stroke-width="1"/>' for x, y in pts)
+def rails_ew(x1=0, x2=150, y=HT, skip=None):
+    s = ""
+    for x in range(int(x1) + 4, int(x2), 9):
+        if skip and skip[0] < x < skip[1]: continue
+        s += pen(f"M{x} {f(y-12)} V{f(y+12)}", 2.4, "#a08a70")
+    return s + pen(f"M{f(x1)} {f(y-GAUGE/2)} H{f(x2)}", 1.3) + pen(f"M{f(x1)} {f(y+GAUGE/2)} H{f(x2)}", 1.3)
+def arc_ws(r): return f"M0 {f(T-r)} A{f(r)} {f(r)} 0 0 1 {f(r)} {T}"  # Bogen um die Ecke unten links
+def hand(x, y, t, sz=10): return tx(x, y, t, sz, extra=' font-family="Patrick Hand" font-weight="400"').replace('font-family="Atkinson Hyperlegible" font-weight="700" ', "")
+
+def k_gerade(): return road_ew(lambda u: W("H"), lambda u: W("H"), True, True)
+def k_kies(): return road_ew(lambda u: W("K"), lambda u: W("K"), True) + "".join(f'<circle cx="{x}" cy="{y}" r="1" fill="#9a9a9a"/>' for x in range(7, 150, 13) for y in (69, 81))
+def k_kurve():
+    h = W("D"); ri, ro = HT - h, HT + h
+    s = area(f"M0 {f(T-ro)} A{f(ro)} {f(ro)} 0 0 1 {f(ro)} {T} L{f(ri)} {T} A{f(ri)} {f(ri)} 0 0 0 0 {f(T-ri)} Z", ROAD)
+    s += pen(arc_ws(ro)) + pen(arc_ws(ri)) + dashl(arc_ws(HT), 1.1, INK, "16 12")
+    for q in (1, 2, 3):
+        a = q * math.pi / 8; s += dashl(f"M{f(ri*math.sin(a))} {f(T-ri*math.cos(a))} L{f(ro*math.sin(a))} {f(T-ro*math.cos(a))}", .7, INK, "2.5 3.5")
+    return s + f'<circle cx="3" cy="{T-3}" r="3" fill="none" stroke="{RD}" stroke-width="1"/>'
+def junction(main, cross, arms, prio=True):
+    hm, hc = W(main), W(cross); s = area(f"M0 {HT-hm} H150 V{HT+hm} H0 Z", ROAD)
+    if "S" in arms: s += area(f"M{HT-hc} {HT} V150 H{HT+hc} V{HT} Z", ROAD)
+    if "N" in arms: s += area(f"M{HT-hc} 0 V{HT} H{HT+hc} V0 Z", ROAD)
+    top = f"M0 {HT-hm} H{HT-hc} V0 M{HT+hc} 0 V{HT-hm} H150" if "N" in arms else f"M0 {HT-hm} H150"
+    bot = f"M0 {HT+hm} H{HT-hc} V150 M{HT+hc} 150 V{HT+hm} H150" if "S" in arms else f"M0 {HT+hm} H150"
+    s += pen(top) + pen(bot) + dashl(f"M{HT-hc} {HT} H{HT+hc} M{HT} {HT-hm} V{HT+hm}", .8, INK, "3 3")
+    if prio and cross != main:  # Haifischzähne: die schmalere Strasse wartet
+        for d in [a for a in arms if a in "NS"]:
+            sg = 1 if d == "S" else -1; y = HT + sg * (hm + 3)
+            for i in range(int(-hc) + 3, int(hc) - 2, 7): s += area(poly([(HT + i, y), (HT + i + 5, y), (HT + i + 2.5, y + sg * 5)]), INK)
+    return s
+def k_einm(): return junction("Q", "Q", "S", False)
+def k_kreuz(): return junction("H", "G", "NS")
+def k_stop():
+    y = HT + W("D") + 4
+    return junction("D", "G", "S", False) + pen(f"M{HT-W('G')} {y} H{HT+W('G')}", 2.4) + hand(HT, y + 14, "STOP", 9)
+def k_sack():
+    h = W("Q"); ro, ri = wende(2 * h); dl = math.asin(h / ro); x = HT - ro * math.cos(dl)
+    s = area(f"M0 {HT-h} H{HT} V{HT+h} H0 Z", ROAD) + f'<circle cx="{HT}" cy="{HT}" r="{f(ro)}" fill="{ROAD}"/>'
+    s += pen(f"M0 {HT-h} H{f(x)} A{f(ro)} {f(ro)} 0 1 1 {f(x)} {f(HT+h)} H0")
+    return s + f'<circle cx="{HT}" cy="{HT}" r="{f(ri)}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/><circle cx="{HT}" cy="{HT}" r="1.8" fill="{RD}"/>'
+def k_wechsel():
+    a, b = W("H"), W("Q"); g = lambda u: a + (b - a) * max(0, min(1, (u - 65) / 20))
+    return road_ew(g, g, True)
+def k_bus(velo=False):
+    h = W("D") if velo else W("H"); extra = 14 if velo else 32
+    s = road_ew(lambda u: h, lambda u: h + extra * ramp(u, 10, 40, 110, 140), True, True) + pen(f"M40 {HT+h} H110", .9)
+    return s + hand(HT, HT + h + (11 if velo else 21), "VELO" if velo else "BUS", 8 if velo else 10)
+def k_bay():
+    h = W("G"); return road_ew(lambda u: h, lambda u: h + 30 * ramp(u, 25, 45, 105, 125), False)
+def k_insel():
+    h = W("H"); g = lambda u: h + 6 * ramp(u, 35, 55, 95, 115)
+    return road_ew(g, g, False) + f'<path d="{poly([(38, HT), (55, HT-6), (95, HT-6), (112, HT), (95, HT+6), (55, HT+6)])}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
+def k_eng():
+    h = W("D"); s = road_ew(lambda u: h, lambda u: h - 20 * ramp(u, 35, 55, 95, 115), False, True)
+    return s + f'<path d="M35 {HT+h} L55 {HT+h-20} L95 {HT+h-20} L115 {HT+h} Z" fill="#f2d7a6" stroke="{INK}" stroke-width="1"/>'
+def k_tunnel():
+    q = W("Q"); s = road_ew(lambda u: q, lambda u: q, False)
+    s += f'<path d="M40 22 Q75 4 110 22 L110 128 Q75 146 40 128 Z" fill="#c9b9a3" stroke="{INK}" stroke-width="{PEN}"/>'
+    return s + pen(f"M40 {HT-q-3} V{HT+q+3} M110 {HT-q-3} V{HT+q+3}", 3) + hand(HT, HT + 3.5, "Tunnel", 11)
+def k_ort():
+    return road_ew(lambda u: W("Q"), lambda u: W("Q"), False) + f'<path d="M58 42 V22 L75 9 L92 22 V42 Z" fill="#f6e3b4" stroke="{INK}" stroke-width="{PEN}"/>' + hand(75, 38, "Ort", 9)
+def k_halt():
+    return road_ew(lambda u: W("Q"), lambda u: W("Q"), False) + f'<rect x="96" y="106" width="22" height="22" rx="3" fill="#ffd84a" stroke="{INK}" stroke-width="1.2"/>' + tx(107, 122.5, "H", 15) + pen("M107 128 V142", 1.6)
+def k_fluss(): return area(f"M{HT-40} 0 V150 H{HT+40} V0 Z", WAT) + pen(f"M{HT-40} 0 V150 M{HT+40} 0 V150", 1.1)
+def k_flusskurve():
+    ri, ro = HT - 40, HT + 40
+    return area(f"M0 {f(T-ro)} A{f(ro)} {f(ro)} 0 0 1 {f(ro)} {T} L{f(ri)} {T} A{f(ri)} {f(ri)} 0 0 0 0 {f(T-ri)} Z", WAT) + pen(arc_ws(ro), 1.1) + pen(arc_ws(ri), 1.1)
+def k_bruecke():
+    return k_fluss() + area(f"M0 {HT-20} H150 V{HT+20} H0 Z", ROAD) + pen(f"M0 {HT-20} H150 M0 {HT+20} H150") + pen(f"M{HT-40} {HT-24} H{HT+40} M{HT-40} {HT+24} H{HT+40}", 2.2)
+def k_gleis(): return rails_ew()
+def k_gleiskurve():
+    s = ""
+    for q in range(1, 17):
+        a = (q - .5) * math.pi / 32; s += pen(f"M{f((HT-12)*math.sin(a))} {f(T-(HT-12)*math.cos(a))} L{f((HT+12)*math.sin(a))} {f(T-(HT+12)*math.cos(a))}", 2.4, "#a08a70")
+    return s + pen(arc_ws(HT - GAUGE / 2), 1.3) + pen(arc_ws(HT + GAUGE / 2), 1.3)
+def k_bue():
+    h = W("Q"); s = area(f"M{HT-h} 0 V150 H{HT+h} V0 Z", ROAD) + pen(f"M{HT-h} 0 V150 M{HT+h} 0 V150") + rails_ew(skip=(HT - h - 2, HT + h + 2))
+    return s + pen(f"M{HT-h-6} {HT-22} V{HT+22} M{HT+h+6} {HT-22} V{HT+22}", 1.6, RD, ' stroke-dasharray="4 3"')
+def k_bahnhof():
+    return rails_ew() + f'<rect x="12" y="{HT+16}" width="126" height="20" fill="#d9d2c6" stroke="{INK}" stroke-width="1.2"/>' + hand(HT, HT + 31, "Bahnhof", 11)
+def k_ebruecke(): return k_fluss() + area(f"M0 {HT-14} H150 V{HT+14} H0 Z", "#ffffff") + rails_ew() + pen(f"M{HT-40} {HT-16} H{HT+40} M{HT-40} {HT+16} H{HT+40}", 2.2)
+def k_parkplatz():
+    s = area("M10 10 H140 V140 H10 Z", ROAD) + pen("M90 140 H140 V10 H10 V140 H60")
+    for x in range(10, 141, 26): s += pen(f"M{x} 10 V48 M{x} 102 V140", 1)
+    return s + tx(HT, 83, "P", 22) + pen("M60 140 V150 M90 140 V150", 1.2)
+def k_wiese(): return area("M0 0 H150 V150 H0 Z", LAWN) + "".join(pen(f"M{x} {y} l2 -5 M{x+4} {y} l-1 -5", .8, "#7aa86a") for x, y in [(30, 40), (95, 30), (60, 90), (115, 110), (25, 120)])
+def k_park():
+    return area("M0 0 H150 V150 H0 Z", LAWN) + pen("M0 100 C40 90 70 40 150 45", 6, "#e3d7bd") + trees([(30, 35), (105, 100), (120, 20), (45, 125)], 10) + '<rect x="62" y="108" width="22" height="5" fill="#b08a5a"/>'
+def k_wald(): return area("M0 0 H150 V150 H0 Z", "#d6e8c8") + trees([(x, y) for x in range(18, 150, 26) for y in range(18 + (x // 26 % 2) * 12, 150, 26)], 10)
+def k_berg():
+    s = area("M0 0 H150 V150 H0 Z", "#e7e1d3")
+    for x, y, w in [(45, 95, 60), (100, 70, 70), (40, 145, 40), (122, 145, 36)]:
+        s += f'<path d="M{f(x-w/2)} {y} L{x} {f(y-w*.8)} L{f(x+w/2)} {y} Z" fill="#c2b49b" stroke="{INK}" stroke-width="1.2"/><path d="M{f(x-w*.12)} {f(y-w*.65)} L{x} {f(y-w*.8)} L{f(x+w*.12)} {f(y-w*.65)} Z" fill="#fff"/>'
+    return s
+def k_stadt():
+    s = area("M0 0 H150 V150 H0 Z", "#ece8e2")
+    for x, y, w, h in [(10, 10, 55, 40), (80, 12, 60, 50), (12, 65, 40, 70), (62, 75, 30, 60), (100, 80, 40, 55)]:
+        s += f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#f4d9c6" stroke="{INK}" stroke-width="1.2"/>'
+    return s
+
+ALLE = [
+    ("Gerade · Hauptstrasse", "Ränder H. Mittellinie, Felder F.", k_gerade),
+    ("Kurve · Dorfstrasse", "Ränder D, Zirkel in die Ecke. Felder ◇.", k_kurve),
+    ("Einmündung · Quartier", "Ränder Q. Die Mitte M in Viertel.", k_einm),
+    ("Kreuzung · Haupt + Gasse", "H gerade durch, G quer. G wartet.", k_kreuz),
+    ("Stopp · Dorf + Gasse", "D gerade durch, G mit Stopplinie.", k_stop),
+    ("Sackgasse, Wendeplatz", "Q bis zur Mitte, Zirkelmass Seite 1.", k_sack),
+    ("Strasse wird schmaler", "Links H, rechts Q, schräg Ü–Ü.", k_wechsel),
+    ("Busspur · Hauptstrasse", "H, unten +3,2 cm, schräg B–B.", k_bus),
+    ("Veloweg · Dorfstrasse", "D, unten +1,4 cm, schräg B–B.", lambda: k_bus(True)),
+    ("Ausweichstelle · Gasse", "G, unten +3 cm, schräg A–A.", k_bay),
+    ("Insel · Hauptstrasse", "H, beidseits +6 mm, schräg I–I.", k_insel),
+    ("Engstelle · Dorfstrasse", "D, unten −2 cm, schräg I–I.", k_eng),
+    ("Tunnel · Quartierstrasse", "Ränder Q, Berg darüber.", k_tunnel),
+    ("Kiesweg", "Ränder K, ohne Mittellinie.", k_kies),
+    ("Ort an der Strasse", "Haus neben die Strasse.", k_ort),
+    ("Haltestelle", "Schild mit H an den Rand.", k_halt),
+    ("Fluss gerade", "Ufer W.", k_fluss),
+    ("Fluss mit Kurve", "Ufer W, Zirkel in die Ecke.", k_flusskurve),
+    ("Brücke über den Fluss", "Ufer W, Strasse G (4 cm).", k_bruecke),
+    ("Gleis gerade", "Schienen S.", k_gleis),
+    ("Gleis mit Kurve", "Schienen S, Zirkel in die Ecke.", k_gleiskurve),
+    ("Bahnübergang", "Strasse Q quer über die Schienen S.", k_bue),
+    ("Bahnhof", "Schienen S, Perron daneben.", k_bahnhof),
+    ("Eisenbahnbrücke", "Ufer W, Schienen S gerade.", k_ebruecke),
+    ("Parkplatz", "Einfahrt bei der Mitte M.", k_parkplatz),
+    ("Wiese", "Ohne Marken.", k_wiese),
+    ("Park", "Ohne Marken.", k_park),
+    ("Wald", "Ohne Marken.", k_wald),
+    ("Berg", "Ohne Marken.", k_berg),
+    ("Stadt", "Ohne Marken.", k_stadt),
+]
+
+def katalog(part):
+    items = ALLE[:16] if part == 1 else ALLE[16:]
+    s = f'<text x="105" y="14" font-size="8" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Alle Kachelarten ({part}/2)</text>'
+    s += tx(105, 20.5, "Kleiner als echt. Alle Kacheln lassen sich drehen. Die Buchstaben sind die Marken auf der Unterlage.", 3.0, wt=400, c="#555")
+    S = 40.0; k = S / T; gx = (210 - 4 * S) / 5
+    for i, (name, tip, fn) in enumerate(items):
+        cx = gx + (i % 4) * (S + gx); cy = 28 + (i // 4) * (S + 25)
+        s += f'<g transform="translate({f(cx)} {f(cy)})"><rect width="{f(S)}" height="{f(S)}" fill="#fff"/><svg width="{f(S)}" height="{f(S)}" viewBox="0 0 150 150" overflow="hidden">{fn()}</svg>'
+        s += f'<rect width="{f(S)}" height="{f(S)}" fill="none" stroke="#6f6f6f" stroke-width=".25"/></g>'
+        s += f'<text x="{f(cx)}" y="{f(cy+S+4.6)}" font-size="3.5" font-family="Patrick Hand" fill="{INK}">{name}</text>'
         words, line, lines = tip.split(), "", []
         for w in words:
-            if len(line) + len(w) > 34: lines.append(line); line = w
+            if len(line) + len(w) > 27: lines.append(line); line = w
             else: line = (line + " " + w).strip()
         lines.append(line)
-        for j, ln in enumerate(lines): s += f'<text x="{f(cx)}" y="{f(cy+S+9.5+j*3.6)}" font-size="2.7" font-family="Atkinson Hyperlegible" fill="#444">{ln}</text>'
+        for j, l in enumerate(lines): s += tx(cx, cy + S + 8.8 + j * 3.4, l, 2.55, "start", "#444", 400)
     return s
 
 def html():
@@ -234,7 +278,7 @@ def html():
     css = ff("Patrick Hand", "patrick-hand/files/patrick-hand-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2") + ff("Atkinson Hyperlegible", "atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2", 700)
     css += "@page{size:A4;margin:0}html,body{margin:0}svg{display:block;page-break-after:always}"
     pg = lambda inner: f'<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">{inner}</svg>'
-    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(unterlage())}{pg(page2())}</body></html>'
+    return f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body>{pg(unterlage())}{pg(katalog(1))}{pg(katalog(2))}</body></html>'
 
 if __name__ == "__main__":
     src = os.path.join(OUT, "leerkachel.html"); open(src, "w", encoding="utf-8").write(html())
