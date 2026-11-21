@@ -480,7 +480,7 @@ export function start(root, OPTS) {
         fs = 10,
         w = name.length * fs * 0.5 + 10,
         box = yy => ({ x: x - w / 2, y: yy - 7, w, h: 14 }),
-        frei = (yy, auchOrte) => labPlatz.free(box(yy), null, 1.5) && (!auchOrte || platz.free(box(yy), ["ort"])),
+        frei = (yy, auchOrte) => labPlatz.free(box(yy), null, 1.5) && (!auchOrte || platz.free(box(yy), ["ort", "bild"])),
         cands = [
           [up, 0],
           [up, 15],
@@ -535,14 +535,39 @@ export function start(root, OPTS) {
   }
   /* Einfahrt in den Parkplatz: Hält das Fahrzeug in dieser Runde am Ziel beim Parkplatz, fährt es im letzten Teil sichtbar ins Feld
      (Spiegelbild der Ausfahrt) statt am Schluss hinüberzuspringen. */
-  function lotEnter(i, si) {
+  function lotEnter(i) {
     const v = Wd.vehicles[i];
     if (!(v.park && S[i] && !S[i].gone && !S[i].lot && anim && anim.sp && anim.sp[i] > 0)) return null;
-    if (anim.parkEnd == null) anim.parkEnd = posAt(Wd, S, anim.sp, anim.tEnd != null ? anim.tEnd : 1, round);
+    const tE = anim.tEnd != null ? anim.tEnd : 1;
+    if (anim.parkEnd == null) anim.parkEnd = posAt(Wd, S, anim.sp, tE, round);
     const sEnd = anim.parkEnd[i];
     if (!(sEnd >= v.goal - 1e-6) || sEnd <= S[i].s) return null; /* kommt in dieser Runde nicht an */
-    const f = Math.max(0, Math.min(1, (si - S[i].s) / (sEnd - S[i].s)));
-    return { f, s: S[i].s + (sEnd - S[i].s) * Math.min(1, f / 0.7), sEnd };
+    /* wann (Anteil der Runde) ist es am Ziel? Fürs Einparken bleibt mindestens 40 % der Runde */
+    if (!anim.parkArr) anim.parkArr = {};
+    if (anim.parkArr[i] == null) {
+      let pa = 1;
+      for (let q = 1; q <= 50; q++)
+        if (posAt(Wd, S, anim.sp, (q / 50) * tE, round)[i] >= sEnd - 1e-6) {
+          pa = q / 50;
+          break;
+        }
+      anim.parkArr[i] = pa;
+    }
+    const pArr = anim.parkArr[i],
+      pS = Math.min(pArr, 0.6),
+      p = anim.dur ? Math.min(1, (performance.now() - anim.t0) / anim.dur) : 1;
+    if (p < pS) return { park: false, s: posAt(Wd, S, anim.sp, (p / pS) * pArr * tE, round)[i], sEnd };
+    return { park: true, g: (p - pS) / Math.max(1e-6, 1 - pS), s: sEnd, sEnd };
+  }
+  /* Blickrichtung eines eingeparkten Fahrzeugs: Schnauze voran im Feld (wie es hineingefahren ist) */
+  function parkInAng(i) {
+    const v = Wd.vehicles[i],
+      q = bahnSicht.parkSlot(i),
+      P = Wd.places[v.to];
+    if (!q || !P) return null;
+    const mx = (P.x + DIR[P.side][0]) * T + HT,
+      my = (P.y + DIR[P.side][1]) * T + HT;
+    return q.ang === 0 ? (q.cx < mx ? Math.PI : 0) : q.cy < my ? -Math.PI / 2 : Math.PI / 2;
   }
   function lotEnterPose(i, g, sEnd) {
     const v = Wd.vehicles[i],
@@ -1266,9 +1291,9 @@ export function start(root, OPTS) {
         hits[i].style.display = "none";
         return;
       }
-      const le = lotEnter(i, ss[i]);
-      if (le && le.f > 0.7) {
-        const P1 = lotEnterPose(i, Math.min(1, (le.f - 0.7) / 0.3), le.sEnd);
+      const le = lotEnter(i);
+      if (le && le.park) {
+        const P1 = lotEnterPose(i, Math.min(1, le.g), le.sEnd);
         if (P1) {
           const g = el("g", { transform: `translate(${P1.x},${P1.y}) rotate(${(P1.a * 180) / Math.PI})` }, gVeh);
           vehicleTop(g, v.key, v.L, v.W, pcol(v.pi), { line: v.line });
@@ -1284,7 +1309,12 @@ export function start(root, OPTS) {
       if (((S[i].gone && v.park && !(anim && anim.sp && anim.sp[i])) || inLot) && !(hvR && hvR.has(i))) {
         const q = bahnSicht.parkSlot(i);
         if (q) {
-          const g = el("g", { transform: `translate(${q.cx},${q.cy}) rotate(${q.ang})`, opacity: 0.9 }, gVeh);
+          const pa = !inLot ? parkInAng(i) : null,
+            g = el(
+              "g",
+              { transform: `translate(${q.cx},${q.cy}) rotate(${pa != null ? (pa * 180) / Math.PI : q.ang})`, opacity: 0.9 },
+              gVeh
+            );
           vehicleTop(g, v.key, v.L, v.W, pcol(v.pi), { line: v.line });
         }
       }
@@ -1682,6 +1712,12 @@ export function start(root, OPTS) {
       dur: reduce ? 0 : Math.max(250, T_ * 330 * res.t),
       done: t => (res.fail ? failed(res, t, sp, lp) : success(sp, res, t, lp))
     };
+    /* parkt jemand in dieser Runde ein, soll man es sehen können: mindestens 1,4 s */
+    if (!reduce && !res.fail) {
+      const pe = posAt(Wd, S, sp, res.t, round);
+      if (Wd.vehicles.some((v, i) => v.park && sp[i] > 0 && !S[i].gone && !S[i].lot && pe[i] >= v.goal - 1e-6))
+        anim.dur = Math.max(anim.dur, 1400);
+    }
     update();
   }
   function failed(res, now, sp, lp) {
@@ -2882,6 +2918,15 @@ export function start(root, OPTS) {
     },
     get lotPose() {
       return lotPose;
+    },
+    get lotEnter() {
+      return lotEnter;
+    },
+    get lotEnterPose() {
+      return lotEnterPose;
+    },
+    get parkInAng() {
+      return parkInAng;
     },
     get bodyAt() {
       return bodyAt;

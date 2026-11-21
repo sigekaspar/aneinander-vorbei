@@ -18,8 +18,8 @@ jobs:
   spiel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - run: npm ci
       - run: npx vite build
@@ -46,8 +46,8 @@ jobs:
           - { os: ubuntu-latest, name: "Aneinander-vorbei-Linux.tar.gz", kind: linux }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: "${{ env.NODE_VERSION }}" }
       - run: npm ci
       - name: Spiel holen
@@ -103,11 +103,11 @@ jobs:
     needs: spiel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Spiel holen
         env: { GH_TOKEN: "${{ github.token }}" }
         run: mkdir -p dist && gh release download bau-${{ github.run_number }} -p Aneinander-vorbei.html -O dist/index.html
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
@@ -170,7 +170,7 @@ jobs:
     needs: android
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: App holen
         env: { GH_TOKEN: "${{ github.token }}" }
         run: mkdir -p out && gh release download bau-${{ github.run_number }} -p "Emulator-Test-x86_64.apk" -D out
@@ -201,7 +201,7 @@ jobs:
     runs-on: ubuntu-latest
     env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Release «neuste» erneuern
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

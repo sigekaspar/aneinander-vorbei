@@ -287,6 +287,73 @@ function background(W, box) {
       });
       cnt[j] = top.length;
     }
+  /* Felder, die ganz in einer ausgemalten Fläche liegen, sind kein Papier: deutlich farbig (anders als das übrige Papier) oder sehr dunkel.
+     Sie bekommen den Papierwert aus den Nachbarfeldern (Schatten bleiben so erhalten, ausgemalte Flächen heben sich ab). */
+  {
+    const n = bw * bh,
+      col = j => [acc[j * 3] / (cnt[j] || 1), acc[j * 3 + 1] / (cnt[j] || 1), acc[j * 3 + 2] / (cnt[j] || 1)],
+      lum = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2],
+      nrm = c => {
+        const l = Math.max(1, lum(c));
+        return [c[0] / l, c[1] / l, c[2] / l];
+      };
+    const L = [];
+    for (let j = 0; j < n; j++) if (cnt[j]) L.push(lum(col(j)));
+    L.sort((a, b) => a - b);
+    const ref = L.length ? L[Math.floor(L.length * 0.75)] : 255,
+      paper = [0, 1, 2].map(c => {
+        const v = [];
+        for (let j = 0; j < n; j++) if (cnt[j] && lum(col(j)) >= ref * 0.9) v.push(nrm(col(j))[c]);
+        v.sort((a, b) => a - b);
+        return v.length ? v[v.length >> 1] : 1;
+      });
+    const good = new Uint8Array(n);
+    for (let j = 0; j < n; j++) {
+      if (!cnt[j]) continue;
+      const c = col(j),
+        q = nrm(c);
+      good[j] = lum(c) > ref * 0.45 && Math.hypot(q[0] - paper[0], q[1] - paper[1], q[2] - paper[2]) < 0.16 ? 1 : 0;
+    }
+    if (good.some(Boolean))
+      for (let pass = 0; pass < bw + bh; pass++) {
+        let changed = false;
+        for (let y = 0; y < bh; y++)
+          for (let x = 0; x < bw; x++) {
+            const j = y * bw + x;
+            if (good[j]) continue;
+            let sr = 0,
+              sg = 0,
+              sb = 0,
+              k = 0;
+            for (const [dx, dy] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1]
+            ]) {
+              const xx = x + dx,
+                yy = y + dy;
+              if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
+              const m = yy * bw + xx;
+              if (good[m] !== 1) continue;
+              const c = col(m);
+              sr += c[0];
+              sg += c[1];
+              sb += c[2];
+              k++;
+            }
+            if (!k) continue;
+            acc[j * 3] = sr / k;
+            acc[j * 3 + 1] = sg / k;
+            acc[j * 3 + 2] = sb / k;
+            cnt[j] = 1;
+            good[j] = 2; /* in dieser Runde gefüllt, zählt ab der nächsten */
+            changed = true;
+          }
+        for (let j = 0; j < n; j++) if (good[j] === 2) good[j] = 1;
+        if (!changed) break;
+      }
+  }
   const s = document.createElement("canvas");
   s.width = bw;
   s.height = bh;
@@ -316,14 +383,16 @@ export function maskFlat(W, strength = 50) {
   const { w, h, d } = W,
     box = paperBox(d, w, h) || { x0: 0, y0: 0, x1: w - 1, y1: h - 1 },
     B = background(W, box),
-    n = w * h;
+    n = w * h,
+    mg = Math.round(Math.max(w, h) * 0.012);
   const dl = new Float32Array(n),
     dc = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const k = i * 4,
       x = i % w,
       y = (i / w) | 0;
-    if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue;
+    if (x < box.x0 + mg || x > box.x1 - mg || y < box.y0 + mg || y > box.y1 - mg)
+      continue; /* schmaler Rand am Papier: dort liegt oft der Tisch */
     const l = lumOf(d, k),
       lb = lumOf(B, k);
     dl[i] = (Math.max(0, lb - l) * 255) / Math.max(60, lb);

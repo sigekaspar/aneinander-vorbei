@@ -110,4 +110,9 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   M.set("av4-custom",JSON.stringify([o]));M.set("av-bild-alt","data:image/png;base64,xx");B.aufraeumen();
   const ok=o.length<200&&bk.length===1&&B.einlagern(o)===T&&M.has(bk[0])&&!M.has("av-bild-alt")&&Wd.parseWorld(B.einlagern(o)+"\nkarte: 1 1").bilder.a===u;
   console.log("Bilder getrennt gespeichert",ok?"ok":"FEHLER",o.length,bk.length);if(!ok)bad++;delete globalThis.localStorage;}
+{ // Prüfen: bei «nicht lösbar» die Stelle, wo es klemmt (mit Ort für die Markierung); viele Fahrzeuge ohne Speicherüberlauf
+  const P=await import("../src/pruefen.js");P.setNoYield(true);
+  const r=await P.pruefen("welt","name: Eng\nstart: 7:30\nkarte: 5 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Gasse EW bis=Dorfstrasse\nkachel: 2 0 Gasse EW\nkachel: 3 0 Gasse EW bis=Dorfstrasse\nkachel: 4 0 Dorfstrasse W\nort: A 1 0 N\nort: B 3 0 N\nfahrzeug: Lastwagen | Sara | A → B | 7:40 |\nfahrzeug: Lastwagen | Tim | B → A | 7:40 |",{ms:20000});
+  const m=r.find(q=>q.kind==="bad"),ok=!!m&&/klemmt es bei Kachel/.test(m.t)&&m.at&&m.at.tile;
+  console.log("Prüfen zeigt, wo es klemmt",ok?"ok":"FEHLER",m&&m.t.slice(-70));if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

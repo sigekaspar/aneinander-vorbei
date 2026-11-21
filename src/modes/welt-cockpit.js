@@ -131,7 +131,8 @@ export function makeCockpitAnschluss(X) {
               t = X.Wd.tiles[key],
               mx = t.x * X.T + X.HT,
               my = t.y * X.T + X.HT,
-              a = q.ang === 0 ? (q.cx < mx ? 0 : Math.PI) : q.cy < my ? Math.PI / 2 : -Math.PI / 2;
+              pa = parked && X.parkInAng ? X.parkInAng(i) : null /* eingeparkt: Schnauze voran */,
+              a = pa != null ? pa : q.ang === 0 ? (q.cx < mx ? 0 : Math.PI) : q.cy < my ? Math.PI / 2 : -Math.PI / 2;
             /* lange Fahrzeuge (Gelenkbus, Tram) mit allen Teilen gerade hintereinander */
             const Ls = X.E.partsOf(v),
               ca = Math.cos(a),
@@ -151,9 +152,10 @@ export function makeCockpitAnschluss(X) {
           out.vehs.push(null);
           return;
         }
-        const lv = X.lotLeave(i, ss[i]);
-        if (lv && lv.f < 0.4) {
-          const P0 = X.lotPose(i, lv.f);
+        const lv = X.lotLeave(i, ss[i]),
+          le = X.lotEnter ? X.lotEnter(i) : null;
+        if ((lv && lv.f < 0.4) || (le && le.park)) {
+          const P0 = lv && lv.f < 0.4 ? X.lotPose(i, lv.f) : X.lotEnterPose(i, Math.min(1, le.g), le.sEnd);
           if (P0) {
             const ca = Math.cos(P0.a),
               sa = Math.sin(P0.a),
@@ -169,7 +171,7 @@ export function makeCockpitAnschluss(X) {
             return;
           }
         }
-        const B = X.bodyAt(v, lv ? lv.s : ss[i], ovs[i]),
+        const B = X.bodyAt(v, lv ? lv.s : le ? le.s : ss[i], ovs[i]),
           n = B.parts.length;
         out.vehs.push({
           f: { x: B.f.x, y: B.f.y },

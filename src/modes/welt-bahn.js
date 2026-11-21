@@ -507,7 +507,8 @@ export function bahnSicht(X) {
       const clip = "tclip" + t.x + "_" + t.y,
         cp = el("clipPath", { id: clip }, g);
       el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], rx: 10 }, cp);
-      drawBerg(el("g", { "clip-path": `url(#${clip})` }, g), x0, y0);
+      el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "#d9cfba", rx: 10 }, g); /* Fels auch in den Ecken */
+      drawBerg(el("g", { "clip-path": `url(#${clip})` }, g), x0, y0, { ohneGipfel: true });
       el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "none", stroke: C.pencil, "stroke-width": 0.9, rx: 10 }, g);
       const rw = STREETS[t.kind].w / 2 + 3; /* halbe Breite der Öffnung */
       [0, 1].forEach(e => {

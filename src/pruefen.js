@@ -37,7 +37,12 @@ const label = v => `${v.t && v.t.n ? v.t.n : "Fahrzeug"}${v.person ? " von " + v
 async function beam(art, L, { K = 40, samp = 150, maxR = 45, until }) {
   const E = art === "strasse" ? S : W,
     V = L.vehicles,
+    big = V.length >= 6 && K <= 40 /* viele Fahrzeuge: weniger Zufall, dafür die gezielten Vorschläge */,
     pos = st => (art === "strasse" ? st.x : st.s);
+  if (big) {
+    K = 14;
+    samp = 40;
+  }
   let rnd = 7;
   const rand = () => {
     rnd = (rnd * 16807) % 2147483647;
@@ -64,13 +69,48 @@ async function beam(art, L, { K = 40, samp = 150, maxR = 45, until }) {
   };
   let fr = [{ st: E.newStates(L) }];
   const seen = new Set();
+  /* Wo stossen die Versuche zusammen? Später in der Suche zählt mehr. Ergibt die Stelle, wo es am meisten klemmt. */
+  const jam = new Map();
+  const noteFail = (st, sp, res, r) => {
+    const ids = (res.fail && (res.fail.ids || res.fail.who)) || [];
+    if (!ids.length) return;
+    const i = ids[0],
+      v = V[i];
+    let key, at;
+    try {
+      if (art === "strasse") {
+        const x = Math.round(S.posAt(L, st, sp, res.t, r - 1)[i] / 30) * 30;
+        key = "x" + x;
+        at = { x, veh: ids.slice(0, 2) };
+      } else {
+        const s = W.posAt(L, st, sp, res.t, r - 1)[i],
+          B = W.bodyAt(v, s, st[i].ln || 0),
+          t = B.tile;
+        if (!t) return;
+        key = t.x + "," + t.y;
+        at = { tile: [t.x, t.y], veh: ids.slice(0, 2) };
+      }
+    } catch (e) {
+      return;
+    }
+    const o = jam.get(key) || { n: 0, at };
+    o.n += r;
+    jam.set(key, o);
+  };
+  const jamAt = () => {
+    let best = null;
+    jam.forEach(o => {
+      if (!best || o.n > best.n) best = o;
+    });
+    return best ? best.at : null;
+  };
   for (let r = 1; r <= maxR; r++) {
     const next = [];
     for (const node of fr) {
       const st = node.st;
       if (performance.now() > until) {
         if (globalThis.DBGP) console.log("timeout at", r, fr.length);
-        return { rounds: null, timeout: true };
+        return { rounds: null, timeout: true, jam: jamAt() };
       }
       const opts = V.map((v, i) => {
         const al = E.allowed(L, v, st[i], true).list,
@@ -96,11 +136,45 @@ async function beam(art, L, { K = 40, samp = 150, maxR = 45, until }) {
         };
         for (let k = 0; k < samp; k++) combos.push(opts.map(pick));
       }
+      /* Gezielte Vorschläge (wichtig bei vielen Fahrzeugen, wo Zufall fast immer zusammenstösst):
+         alle so schnell wie möglich; wer dabei zusammenstösst, gibt nach (langsamer oder warten). Mehrmals, mit wechselndem Nachgeben. */
+      const sim = (sp, lp) => (art === "strasse" ? S.simulate(L, st, sp, 4, r - 1, lp) : W.simulate(L, st, sp, 3, r - 1, lp));
+      const known = new Map();
+      if (total > samp)
+        for (let rep = 0; rep < Math.min(8, 2 + V.length); rep++) {
+          const k = opts.map(() => 0),
+            lim = 4 * V.length;
+          for (let t = 0; t < lim; t++) {
+            const cmb = opts.map((o, i) => o[k[i]]),
+              sp = cmb.map(c => c[0]),
+              lp = cmb.map(c => c[1]),
+              res = sim(sp, lp);
+            if (res.fail) noteFail(st, sp, res, r);
+            if (!res.fail) {
+              known.set(cmb.map(c => c.join(",")).join(";"), res);
+              combos.unshift(cmb);
+              break;
+            }
+            const ids = (res.fail.ids || res.fail.who || []).filter(i => opts[i] && opts[i][k[i]][0] !== 0);
+            if (!ids.length) break;
+            const i = rep === 0 ? ids[ids.length - 1] : ids[Math.floor(rand() * ids.length)];
+            /* langsamer: nächste kleinere Vorwärts-Geschwindigkeit, sonst warten */
+            const o = opts[i],
+              cur = o[k[i]][0];
+            let j = o.findIndex((q, n) => n > k[i] && q[0] >= 0 && q[0] < cur && q[1] === o[k[i]][1]);
+            if (j < 0) j = o.findIndex(q => q[0] === 0);
+            if (j < 0) break;
+            k[i] = j;
+          }
+        }
       for (const cmb of combos) {
         const sp = cmb.map(c => c[0]),
           lp = cmb.map(c => c[1]);
-        const res = art === "strasse" ? S.simulate(L, st, sp, 4, r - 1, lp) : W.simulate(L, st, sp, 3, r - 1, lp);
-        if (res.fail) continue;
+        const res = known.get(cmb.map(c => c.join(",")).join(";")) || sim(sp, lp);
+        if (res.fail) {
+          noteFail(st, sp, res, r);
+          continue;
+        }
         const n = art === "strasse" ? S.applyMove(L, st, sp, res.x1, lp, r - 1) : W.applyMove(L, st, sp, res.s1, lp, r - 1);
         const key =
           n
@@ -130,10 +204,11 @@ async function beam(art, L, { K = 40, samp = 150, maxR = 45, until }) {
       if (pz) await pz;
     }
     next.sort((a, b) => a.sc - b.sc);
+    if (globalThis.DBGP) console.log("Runde", r, "Kandidaten", next.length, Math.round(performance.now()), "best", next[0] && next[0].sc);
     fr = next.slice(0, K);
-    if (!fr.length) return { rounds: null };
+    if (!fr.length) return { rounds: null, jam: jamAt() };
   }
-  return { rounds: null };
+  return { rounds: null, jam: jamAt() };
 }
 
 /* Ergebnis: Liste von {t, kind:"bad"|"good"|"warn", at?}. at sagt, wo es klemmt (für die Markierung auf der Karte):
@@ -142,7 +217,7 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   const until = performance.now() + ms,
     out = [],
     bad = (t, at) => out.push(at ? { t, kind: "bad", at } : { t, kind: "bad" }),
-    warn = t => out.push({ t, kind: "warn" });
+    warn = (t, at) => out.push(at ? { t, kind: "warn", at } : { t, kind: "warn" });
   const L = parse(art, txt);
   if (L.errors.length) {
     L.errors.slice(0, 4).forEach(e => bad(e));
@@ -244,14 +319,25 @@ export async function pruefen(art, txt, { ms = 8000 } = {}) {
   }
   let b = await beam(art, L, { until });
   if (b.rounds == null && !b.timeout && performance.now() < until - 1500) b = await beam(art, L, { until, K: 140, samp: 300 });
+  /* Wo klemmt es am meisten? (Stelle, an der die Versuche am häufigsten zusammenstossen) */
+  const J = b.jam,
+    wo = !J
+      ? ""
+      : J.tile
+        ? ` Am meisten klemmt es bei Kachel ${W.kachelName(J.tile[0], J.tile[1])}${J.veh && J.veh.length > 1 ? ` (${label(L.vehicles[J.veh[0]])} und ${label(L.vehicles[J.veh[1]])})` : ""}.`
+        : ` Am meisten klemmt es bei ${Math.round(J.x / 10)} cm${J.veh && J.veh.length > 1 ? ` (${label(L.vehicles[J.veh[0]])} und ${label(L.vehicles[J.veh[1]])})` : ""}.`;
   if (b.rounds != null) out.push({ t: `Lösbar – schnellste gefundene Lösung: ${b.rounds} Runden.`, kind: "good" });
   else if (b.timeout)
     warn(
-      `Nicht fertig geprüft – ${art === "strasse" ? "die Strasse" : "die Welt"} ist gross. ${soloOffen ? "Ich konnte nicht jedes Fahrzeug allein ausprobieren, und zusammen" : "Allein schafft es jedes Fahrzeug; zusammen"} habe ich in der Zeit keine Lösung gefunden.`
+      `Nicht fertig geprüft – ${art === "strasse" ? "die Strasse" : "die Welt"} ist gross. ${soloOffen ? "Ich konnte nicht jedes Fahrzeug allein ausprobieren, und zusammen" : "Allein schafft es jedes Fahrzeug; zusammen"} habe ich in der Zeit keine Lösung gefunden.` +
+        wo,
+      J
     );
   else
     bad(
-      "Keine Lösung gefunden – wahrscheinlich nicht lösbar: Zusammen schaffen es nicht alle rechtzeitig. Fristen lockern oder Platz zum Ausweichen schaffen."
+      "Keine Lösung gefunden – wahrscheinlich nicht lösbar: Zusammen schaffen es nicht alle rechtzeitig. Fristen lockern oder Platz zum Ausweichen schaffen." +
+        wo,
+      J
     );
   return out;
 }

@@ -98,7 +98,7 @@ export async function runCheck(art, txt, btn, quick, say, onDone) {
    Ergebnis geht an onResult({busy}) bzw. onResult({list}); Stellen werden auf der Karte markiert. */
 let autoJob = null,
   autoT = null,
-  autoLast = null, /* {txt, list}: zuletzt fertig geprüft */
+  autoLast = null /* {txt, list}: zuletzt fertig geprüft */,
   autoWant = null; /* Text, der gerade geprüft wird oder gleich drankommt */
 export function autoCheck(art, txt, onResult) {
   if (txt === autoWant) return; /* läuft schon */
@@ -118,7 +118,7 @@ export function autoCheck(art, txt, onResult) {
       onResult(null); /* die ausführliche Prüfung läuft gerade */
       return;
     }
-    const job = inWorker(art, txt, 6000);
+    const job = inWorker(art, txt, 10000);
     autoJob = job;
     job.done.then(r0 => {
       if (autoJob !== job) return;

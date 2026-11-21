@@ -65,6 +65,19 @@ const RIGHTOF = { N: "E", E: "S", S: "W", W: "N" },
   LEFTOF = { N: "W", W: "S", S: "E", E: "N" };
 const SIDE_DE = { N: "oben", E: "rechts", S: "unten", W: "links" };
 const moveDir = entry => OPP[entry]; // kommt von Seite "entry", fährt Richtung OPP
+/* Alle Kombinationen der Möglichkeiten nacheinander erzeugen (nicht alle auf einmal: bei vielen Fahrzeugen wären es Milliarden).
+   Gleiche Reihenfolge wie vorher: das erste Fahrzeug wechselt am langsamsten. */
+function* combosOf(opts) {
+  const n = opts.length,
+    k = new Array(n).fill(0);
+  if (opts.some(l => !l.length)) return;
+  while (true) {
+    yield opts.map((l, i) => l[k[i]]);
+    let i = n - 1;
+    while (i >= 0 && ++k[i] >= opts[i].length) k[i--] = 0;
+    if (i < 0) return;
+  }
+}
 function parseTime(s) {
   const m = String(s).match(/(\d{1,2})[:.](\d{2})/);
   return m ? +m[1] * 60 + +m[2] : null;
@@ -2216,8 +2229,7 @@ function solve(W, maxR = 40, budget = 4e4, ovIdx, opt) {
         if (BUS.includes(i)) out = out.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === -1 ? 0 : -1]));
         return out;
       });
-      const combos = opts.reduce((a, l) => a.flatMap(c => l.map(s => c.concat([s]))), [[]]);
-      for (const cmb of combos) {
+      for (const cmb of combosOf(opts)) {
         if (++calls > budget || (opt && opt.until && !(calls & 63) && performance.now() > opt.until)) return undefined;
         /* abgebrochen: unbekannt */ const sp = cmb.map(c => c[0]),
           lp = cmb.map(c => c[1]);
@@ -2532,8 +2544,7 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
         const l = (st[i].arrived && al.length > 1 ? [al[al.length - 1], 0] : al.slice().reverse()).map(s => [s, st[i].ln || 0]);
         return OV.includes(i) ? l.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === 1 ? 0 : 1])) : l;
       });
-      const combos = opts.reduce((a, l) => a.flatMap(c => l.map(s => c.concat([s]))), [[]]);
-      for (const cmb of combos) {
+      for (const cmb of combosOf(opts)) {
         if (++calls > budget) {
           W._npcT = 0;
           return null;

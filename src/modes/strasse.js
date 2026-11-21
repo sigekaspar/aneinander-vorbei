@@ -51,7 +51,7 @@ import {
 } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
-import { attachStrasseBau, drawPics } from "../strassebau.js";
+import { attachStrasseBau, drawPics, PIC } from "../strassebau.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
@@ -140,7 +140,7 @@ export function start(root, OPTS) {
   };
   /* Stelle aus «Prüfen» markieren (bis zur nächsten Prüfung oder Runde) */
   window.addEventListener("av-pruefen", e => {
-    const q = (e.detail || []).find(m => m.kind === "bad" && m.at);
+    const q = (e.detail || []).find(m => m.kind !== "good" && m.at);
     errMark = null;
     if (q && L) {
       const at = q.at,
@@ -518,6 +518,9 @@ export function start(root, OPTS) {
     set PLAN_R(v) {
       PLAN_R = v;
     },
+    get PIC() {
+      return PIC;
+    },
     get makePlatz() {
       return makePlatz;
     },
@@ -891,6 +894,17 @@ export function start(root, OPTS) {
           const sl = Math.atan2(y - lp.y, Math.abs(cx - lp.x)) * (180 / Math.PI) * (v.dir < 0 ? -1 : 1);
           knick = Math.max(-8, Math.min(8, lp.k * 0.7 + sl * 0.3));
         } else if (anim && lp) knick = lp.k;
+        /* nicht über den Strassenrand: vorne höchstens so weit hinaus, wie zwischen Bus und Rand Platz ist (hinten ebenso) */
+        if (knick) {
+          const h = v.L / 2,
+            room = xx => [y - v.W / 2 - E.topE(L, xx), E.botE(L, xx) - (y + v.W / 2)],
+            [fu, fd] = room(cx + v.dir * h),
+            [ru, rd] = room(cx - v.dir * h),
+            up = v.dir * Math.sin((knick * Math.PI) / 180) < 0 /* Schnauze nach oben */,
+            lim = Math.max(0, Math.min(up ? fu : fd, up ? rd : ru) - 0.5) / h,
+            kmax = (Math.asin(Math.min(1, lim)) * 180) / Math.PI;
+          knick = Math.sign(knick) * Math.min(Math.abs(knick), kmax);
+        }
         knickP[i] = anim ? { x: cx, y, k: knick } : null;
         rear.setAttribute("transform", knick ? `rotate(${(-knick * 0.6).toFixed(2)})` : ""); /* hinten folgt weniger */
       }

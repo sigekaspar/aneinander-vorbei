@@ -361,7 +361,14 @@ export function makeStrasseKarte(X) {
       }
     });
     try {
-      X.PLAN_R = X.makePlan(X.svg, BLK, 150);
+      /* eingescannte Bilder belegen ihren Platz: keine Bäume und keine Cockpit-Häuser darunter */
+      const PR = (X.L.pics || [])
+        .filter(q => (X.L.bilder || {})[q.id])
+        .map(q => {
+          const s = (q.s || 1) * X.PIC * 0.7;
+          return { x: q.x - s / 2, y: q.y - s / 2, w: s, h: s };
+        });
+      X.PLAN_R = X.makePlan(X.svg, BLK, 150, PR);
       X.LAST_PRUNED = X.pruneTrees(X.PLAN_R, X.CK_TR, t => t.s > 0.5);
     } catch (e) {
       X.LAST_PRUNED = -1;

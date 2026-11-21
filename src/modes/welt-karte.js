@@ -7,6 +7,15 @@ export function makeKarte(S_) {
     S_.placedBands = new Set();
     S_.usedTiles = new Set();
     S_.platz.clear();
+    /* Platzplan: eingescannte Bilder und Parkplätze belegen ihren Platz (Bäume darunter fallen weg, Fähnchen weichen aus) */
+    (S_.Wd.pics || []).forEach(q => {
+      if (!(S_.Wd.bilder || {})[q.id]) return;
+      const s = (q.s || 1) * S_.T * 0.9 * 0.7; /* das Bild hat einen durchsichtigen Rand */
+      S_.platz.reserve({ x: q.x * S_.T - s / 2, y: q.y * S_.T - s / 2, w: s, h: s }, "bild");
+    });
+    Object.values(S_.Wd.tiles).forEach(t => {
+      if (t.type === "parkplatz") S_.platz.reserve({ x: t.x * S_.T + 4, y: t.y * S_.T + 4, w: S_.T - 8, h: S_.T - 8 }, "parkplatz");
+    });
     S_.VB = { x: -12, y: -12, w: S_.Wd.cols * S_.T + 24, h: S_.Wd.rows * S_.T + 24 };
     S_.svg.setAttribute("viewBox", `${S_.VB.x} ${S_.VB.y} ${S_.VB.w} ${S_.VB.h}`);
     S_.svg.innerHTML = "";
@@ -163,7 +172,7 @@ export function makeKarte(S_) {
                 E: [x0 + a, y0 + 6, D, S_.T - 12]
               }[p.side];
             /* nicht auf einen anderen Ort */
-            if (S_.platz.free({ x: c[0], y: c[1], w: c[2], h: c[3] }, ["ort"])) b = c;
+            if (S_.platz.free({ x: c[0], y: c[1], w: c[2], h: c[3] }, ["ort", "bild"])) b = c;
           }
         }
         if (b) {

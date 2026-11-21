@@ -32,6 +32,19 @@ const VT = {
 const INSEL = 12,
   ENG = 20;
 /* Verkehrsinsel und Einengung: um die Mitte x, 160 mm mit Anlauf */
+/* Alle Kombinationen der Möglichkeiten nacheinander erzeugen (nicht alle auf einmal: bei vielen Fahrzeugen wären es Milliarden).
+   Gleiche Reihenfolge wie vorher: das erste Fahrzeug wechselt am langsamsten. */
+function* combosOf(opts) {
+  const n = opts.length,
+    k = new Array(n).fill(0);
+  if (opts.some(l => !l.length)) return;
+  while (true) {
+    yield opts.map((l, i) => l[k[i]]);
+    let i = n - 1;
+    while (i >= 0 && ++k[i] >= opts[i].length) k[i--] = 0;
+    if (i < 0) return;
+  }
+}
 function obstF(d) {
   d = Math.abs(d);
   if (d <= 20) return 1;
@@ -958,8 +971,7 @@ function solve(L, maxR = 40, budget = 1e6, ovIdx, opt) {
         if (BUS.includes(i)) out = out.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === -1 ? 0 : -1]));
         return out;
       });
-      const combos = opts.reduce((acc, l) => acc.flatMap(c => l.map(s => c.concat([s]))), [[]]);
-      for (const cmb of combos) {
+      for (const cmb of combosOf(opts)) {
         if (++calls > budget || (opt && opt.until && !(calls & 63) && performance.now() > opt.until)) return undefined;
         /* abgebrochen: unbekannt */ const sp = cmb.map(c => c[0]),
           lp = cmb.map(c => c[1]);

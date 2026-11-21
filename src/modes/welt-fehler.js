@@ -80,7 +80,7 @@ export function makeFehler(X) {
       const at = q.at;
       if (!at || !X.Wd) return;
       if (at.tile && !has(at.tile[0], at.tile[1])) out.push({ tile: true, x: at.tile[0], y: at.tile[1] });
-      (at.veh || []).forEach(i => {
+      (at.tile ? [] : at.veh || []).forEach(i => {
         const v = X.Wd.vehicles[i];
         if (!v || !v.route) return;
         try {

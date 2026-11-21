@@ -541,7 +541,7 @@ export function closedSpan(tr, c, n) {
 export const crossClosed2 = (tr, c, s) => s >= c.s - 4 && s <= c.s + 5 + tr.L / 30 + 0.3;
 export const SLOTSEL = {};
 /* Berg von oben (Meldung 20.11.2026): Höhenlinien wie auf der Landkarte, Grat, Schnee auf dem Gipfel, Schraffen am Hang */
-export function drawBerg(g, x0, y0) {
+export function drawBerg(g, x0, y0, opt) {
   const sd = ((x0 * 7 + y0 * 13) / T) | 0,
     rnd = k => {
       const v = Math.sin((sd + 1) * (k + 1) * 12.9898) * 43758.5453;
@@ -632,6 +632,7 @@ export function drawBerg(g, x0, y0) {
     g
   );
   const top = main;
+  if (opt && opt.ohneGipfel) return; /* Tunnel: dort steht die Schrift */
   el(
     "path",
     {
