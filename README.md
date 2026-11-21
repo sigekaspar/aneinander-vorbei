@@ -126,6 +126,13 @@ src/modes/welt-hilfen.js     reine Hilfen der Kachelwelt ohne Spielzustand (Farb
 src/modes/welt-baukasten.js  Baukasten der Kachelwelt; X = Zugang zum Spielzustand
 src/modes/welt-bahn.js       Gleise, Züge, Schranken, Parkplatz, Tunnel, Sperrungen, Sicht
 src/modes/welt-auftraege.js  Aufträge (Einzelspiel)
+src/modes/welt-karte.js, welt-cockpit.js, welt-verkehr.js, welt-dienst.js, welt-fehler.js, welt-strassen.js
+                             Teile der Kachelwelt (Karte zeichnen, Cockpit-Anschluss, Verkehr, Verkehrsdienst, Fehlerstellen, Strassenbild)
+src/modes/strasse-karte.js, strasse-cockpit.js, strasse-sperren.js, strasse-sicht.js   Teile von «Eine Strasse»
+src/modes/platzplan.js       Platzplan: belegte Flächen (Bäume weg) und makePlatz (wer etwas hinstellt, reserviert Platz)
+src/wiederholung.js     Wiederholung am Schluss (Tempo, Spur), für beide Spielarten
+src/pruefen.js, pruefen-ui.js   «Prüfen» (im Hintergrund, läuft beim Bauen mit; Meldungen mit Ort für die Markierung)
+src/bildspeicher.js     Zeichnungen getrennt vom Leveltext im Browser-Speicher
 src/teilen.js           eigenes Level per QR-Code teilen
 src/modes/strasse-hilfen.js, strasse-baukasten.js  dasselbe für «Eine Strasse»
 src/icons.js            handgezeichnete Symbole; ersetzen die Emoji in Knöpfen und Hinweisen automatisch
@@ -134,6 +141,7 @@ src/net.js              gemeinsam spielen: Spielleitung, Beitreten, QR-Code, Sic
 druck/*.js              Druckvorlagen (Spielhefte, Bögen) im Stil D, Karten direkt aus dem Spiel
 tools/karten.py         holt die Karten aller Levels und Welten aus dem gebauten Spiel (druck/karten.json)
 tools/druck.py          macht die PDFs in druck-pdf/ (meldet zu volle Seiten, --bilder für Vorschau)
+tools/leerkachel.py     Kachel-Unterlage (Masse aus dem Spielmotor über tools/masse.mjs)
 tools/affinity.py       Seiten als SVG für Affinity, alle Grafiken als PNG/SVG, Bausteine (druck/bausteine.js, tools/svgexport.js)
 server/server.js        derselbe Server für alle Systeme (auch als Programmdatei und in der Android-App)
 tools/build-desktop.mjs Programmdatei für Windows/Mac/Linux (Node.js + Server + Spiel in einer Datei)
@@ -163,6 +171,8 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 
 ## Prüfen
 - `npm test` – Code auf fehlende Namen (eslint) und alle Levels, Welten und Aufträge lösbar.
+- `python3 tools/test-parallel.py` – dieselben Gerätetests, zwei Geräte gleichzeitig (schneller).
+- `python3 tools/bildvergleich.py` – zeichnet alle Karten und vergleicht sie mit `test/bilder/basis` (`--basis` macht die neuen Bilder zur Basis).
 - `npm run test:geraete` – baut das Spiel und testet die ganze Bedienung auf sechs nachgestellten Geräten plus Mehrspiel und gemeinsames Bauen (Python mit `pip install playwright pillow` und `playwright install chromium`). Ergebnis: `test/bericht.json`, Fotos in `test/fotos/`.
 
 ## Updates und öffentlicher Download

@@ -147,6 +147,10 @@ def t_wiederholung(dev, pg, base, touch):
         if not ok: continue
         pg.click("#msg button:has-text('Wiederholung')"); pg.wait_for_timeout(300); c1 = clock(pg)
         check(dev, A, "Wiederholung beginnt am Anfang", "Zeitraffer" in pg.text_content("#msg") and c1 != c_end and pg.is_disabled("#go") and pg.is_disabled("#undo"), (c1, c_end))
+        pg.click("#msg button:has-text('schneller')"); pg.wait_for_timeout(150)
+        check(dev, A, "Wiederholung: «🐇 schneller» wählbar", "schnell" in pg.text_content("#msg") and pg.is_visible("#msg button:has-text('langsamer')"))
+        pg.wait_for_timeout(1500)
+        check(dev, A, "Wiederholung: Spur der gefahrenen Wege", pg.eval_on_selector_all(".trail polyline", "e=>e.length") > 0)
         for _ in range(60):
             pg.wait_for_timeout(300)
             if "Zeitraffer" not in pg.text_content("#msg"): break
@@ -359,6 +363,7 @@ def t_editor_strasse(dev, pg, base, touch):
         fl = [l for l in lines(pg, "fahrzeug") if l.count("→") >= 3]
         check(dev, A, "Strasse: zwei Vias (über zwei Orte) im Baukasten", bool(fl), lines(pg, "fahrzeug")[:3])
     else: check(dev, A, "Strasse: Knopf «+ über einen Ort» da", False)
+    st = wait_auto(pg); check(dev, A, "Prüfen läuft beim Bauen mit: Knopf zeigt das Ergebnis", st in ("good", "bad"), st)
     tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
     try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
     except Exception: pass
@@ -372,6 +377,12 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
     t = text(pg).replace("name: ", "name: Test ", 1); pg.evaluate("document.getElementById('lvtext').closest('details').open=true;document.getElementById('bau').open=true"); pg.fill("#lvtext", t); pg.click("#edtry"); pg.wait_for_timeout(300); check(dev, A, "Text bearbeiten und übernehmen", "Test" in pg.text_content("#lvname"))
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
+
+def wait_auto(pg):
+    pg.evaluate("window.addEventListener('av-pruefen',e=>{if((e.detail||[]).length)window.__pr=e.detail})")
+    try: pg.wait_for_function("(()=>{const b=document.querySelector('#mbCheck');return b&&(b.dataset.auto==='good'||b.dataset.auto==='bad')})()", timeout=25000)
+    except Exception: pass
+    return pg.get_attribute("#mbCheck", "data-auto") if pg.query_selector("#mbCheck") else None
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
@@ -444,6 +455,8 @@ def t_editor_welt(dev, pg, base, touch):
         pg.wait_for_timeout(300)
     check(dev, A, "Fahrzeug auf der Karte antippen öffnet das Menü", pg.is_visible(".baupop #pP"), vb)
     if pg.is_visible(".baupop #pOk"): pg.click(".baupop #pOk"); pg.wait_for_timeout(300)
+    st = wait_auto(pg); mk = pg.eval_on_selector_all("#errmarks .errmark", "e=>e.length"); pr = pg.evaluate("window.__avAuto||null")
+    check(dev, A, "Prüfen läuft beim Bauen mit: Knopf zeigt das Ergebnis, Probleme auf der Karte markiert", st == "good" or (st == "bad" and mk > 0), (st, mk, pr))
     tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
     try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
     except Exception: pass
@@ -482,23 +495,60 @@ def t_net(b, base, mode):
     p0.evaluate("()=>{const d=document.getElementById('people');if(d)d.open=true;}"); p0.click(f"#chat{ci}"); p0.wait_for_timeout(200); p0.click("#chatbox .cbq button"); h.wait_for_timeout(900)
     check(dev, A, "Sprechblase kommt bei den anderen an", "Fahr du zuerst" in h.inner_html("#map") and "Fahr du zuerst" in players[1][0].inner_html("#map"))
     c0 = h.text_content("#clocktxt")
+    # schlechte Verbindung: beim ersten Gerät geht der erste Sendeversuch verloren; «bereit» muss trotzdem ankommen
+    lost = {"n": 0}
+    def flaky(route):
+        if lost["n"] == 0: lost["n"] += 1; route.abort()
+        else: route.continue_()
+    p0.route("**/send*", flaky)
     for p, _ in players:
         p.evaluate("(()=>{const b=document.getElementById('dplus');if(b&&!b.disabled)b.click();})()")
         p.wait_for_timeout(200); p.click("#go"); p.wait_for_timeout(300)
-    h.wait_for_timeout(5000); check(dev, A, "alle bereit → fährt automatisch los", h.text_content("#clocktxt") != c0, f"{c0} → {h.text_content('#clocktxt')}")
+    h.wait_for_timeout(5000); check(dev, A, "alle bereit → fährt automatisch los (auch wenn ein Senden verloren ging)", h.text_content("#clocktxt") != c0 and lost["n"] == 1, f"{c0} → {h.text_content('#clocktxt')}, verloren: {lost['n']}")
+    p0.unroute("**/send*")
     check(dev, A, "Geräte zeigen die gleiche Zeit", all(p.text_content("#clocktxt") == h.text_content("#clocktxt") for p, _ in players), [p.text_content("#clocktxt") for p, _ in players])
+    # Verbindung kurz weg (WLAN): das Gerät verbindet sich wieder und bekommt die Änderungen
+    p1 = players[1][0]; p1.context.set_offline(True); p1.wait_for_timeout(2500); p1.context.set_offline(False); p1.wait_for_timeout(4000)
     if not h.is_visible("#netview"): h.click("#nettoggle"); h.wait_for_timeout(200)
     h.select_option("#netview", "cockpit"); h.wait_for_timeout(1200)
-    check(dev, A, "Sicht «nur Cockpit» gilt auf den Geräten", all(p.is_visible("#ck") and not p.is_visible("#mapbox") for p, _ in players))
+    check(dev, A, "Sicht «nur Cockpit» gilt auf den Geräten (auch nach kurzer Funkstille)", all(p.is_visible("#ck") and not p.is_visible("#mapbox") for p, _ in players))
     h.select_option("#netview", "frei"); h.wait_for_timeout(800); check(dev, A, "Sicht «frei»: Geräte dürfen umschalten", all(p.is_visible("#viewsw") for p, _ in players))
     h.select_option("#netview", "draufsicht"); h.wait_for_timeout(600)
     h.click("#netsave"); h.wait_for_timeout(600); check(dev, A, "Spielstand auf dem Server speichern", "gespeichert" in h.text_content("#msg").lower() or "spielstand" in h.text_content("#msg").lower(), h.text_content("#msg")[:80])
     h.click("#netload"); h.wait_for_timeout(600); bt = h.query_selector("#netsaves button")
     if bt: bt.click(); h.wait_for_timeout(800)
     check(dev, A, "Spielstand laden", bt is not None and "geladen" in h.text_content("#msg").lower(), h.text_content("#msg")[:80])
-    check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in players), (He + [x for _, e in players for x in e])[:3])
+    netz = lambda e: "net::ERR" in e or "Failed to load resource" in e  # absichtlich unterbrochene Verbindung
+    pe = [x for _, e in players for x in e if not netz(x)]
+    check(dev, A, "keine Fehler im Browser", not He and not pe, (He + pe)[:3])
     for p, _ in players: p.context.close()
     h.close()
+
+def t_verwaltung(b, base):
+    dev = "Server"; A = "Verwaltung: Probleme"
+    W = "name: Gemeldet\nstart: 7:30\nkarte: 3 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse W\nort: A 0 0 N\nort: B 2 0 N\nfahrzeug: Auto | Mira | A → B | 7:45 |"
+    img = "data:image/svg+xml;base64," + __import__("base64").b64encode(b'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="#cde"/></svg>').decode()
+    P = [{"id": "p1", "text": "Bus kommt nicht durch", "art": "welt", "seite": "Kachelwelt", "version": "lokal", "erstellt": "2026-11-20T10:00:00Z", "erledigt": False, "bild": img, "inhalt": W},
+         {"id": "p2", "text": "alt", "art": "strasse", "seite": "Eine Strasse", "version": "lokal", "erstellt": "2026-11-19T10:00:00Z", "erledigt": True, "bild": "", "inhalt": ""}]
+    pg = b.new_page(viewport={"width": 1280, "height": 900}); E = errs_of(pg)
+    def h(route):
+        n = route.request.url.rsplit("/", 1)[-1].split("?")[0]
+        body = {"verwaltung_liste": [], "verwaltung_probleme": P}.get(n)
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps(body)) if body is not None else route.fulfill(status=204, body="")
+    pg.route("**/*supabase.co/**", h)
+    pg.goto(f"{base}/verwaltung"); pg.wait_for_timeout(600)
+    if pg.is_visible("#vwcode"): pg.fill("#vwcode", "1"); pg.press("#vwcode", "Enter"); pg.wait_for_timeout(800)
+    pg.click('[data-f="probleme"]'); pg.wait_for_timeout(300)
+    check(dev, A, "«nur offene» ist an: nur die offene Meldung", len(pg.query_selector_all(".vwprob")) == 1 and pg.get_attribute("#vwpnur", "aria-pressed") == "true")
+    pg.click("#vwpnur"); pg.wait_for_timeout(200); check(dev, A, "«nur offene» aus: alle Meldungen", len(pg.query_selector_all(".vwprob")) == 2)
+    h0 = pg.eval_on_selector(".vwprob .vwmini img", "e=>e.getBoundingClientRect().height"); pg.click(".vwprob .vwmini img"); pg.wait_for_timeout(200)
+    h1 = pg.eval_on_selector(".vwprob .vwmini img", "e=>e.getBoundingClientRect().height")
+    check(dev, A, "Bild antippen: gross", h1 > h0 * 1.5, (h0, h1))
+    with pg.context.expect_page() as np: pg.click('.vwprob [data-p="spiel"]')
+    g = np.value; g.wait_for_load_state(); g.wait_for_timeout(1800)
+    check(dev, A, "«▶ Im Spiel öffnen»: die gemeldete Welt läuft", "/welt/allein" in g.url or "Gemeldet" in (g.text_content("#lvname") or ""), (g.url[:80], g.text_content("#lvname") if g.query_selector("#lvname") else ""))
+    check(dev, A, "keine Fehler im Browser", not E, E[:3])
+    g.close(); pg.close()
 
 def t_teilen(b, base):
     import base64
@@ -770,6 +820,8 @@ def main():
                 except Exception as e: check("Server", "t_lock", "Ablauf", False, repr(e)[:300])
                 try: t_hub(b)
                 except Exception as e: check("Server", "t_hub", "Ablauf", False, repr(e)[:300])
+                try: t_verwaltung(b, base)
+                except Exception as e: check("Server", "t_verwaltung", "Ablauf", False, repr(e)[:300])
                 try: t_teilen(b, base)
                 except Exception as e: check("Server", "t_teilen", "Ablauf", False, repr(e)[:300])
                 try: t_dienst(b, base)

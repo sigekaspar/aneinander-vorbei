@@ -1,8 +1,8 @@
 /* Einzelspiel «Aufträge»: allein mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt.
    Reine Logik, ohne Zeichnen. Wird von modes/welt.js und vom Test benutzt. */
-import {routeFrom,sample,bodyAt,touch,OPP,fmtTime,parseTime,npcActive} from "./welt.js";
+import { routeFrom, sample, bodyAt, touch, OPP, fmtTime, parseTime, npcActive } from "./welt.js";
 
-export const AUFTRAG_TEXT=`name: Aufträge in Seebach
+export const AUFTRAG_TEXT = `name: Aufträge in Seebach
 start: 7:30
 geschichte: Du arbeitest allein in Seebach. Mit dem Töff bringst du Pizzas, mit dem Taxi Fahrgäste und mit dem Lastwagen Pakete. Neue Aufträge kommen laufend dazu, manche sind ziemlich seltsam. Der graue Verkehr fährt von selbst.
 hinweis: Wähle für jedes Fahrzeug ein Tempo und drücke «Los». Kommt ein Fahrzeug am Abholort an, lädt es ein und fährt zum Ziel weiter. Ist es frei, wählst du bei «Aufträge» den nächsten Auftrag.
@@ -252,94 +252,241 @@ fahrzeug: Auto | Taxi Blitz | Bahnhof → Hotel Krone | | Ein Gast mit drei Koff
 fahrzeug: Lastwagen | Paketdienst | Post → Zoo | | Ein Paket mit 100 Bananen für die Affen.`;
 
 /* Aufträge: typ, ab wann sichtbar, von (abholen), nach (abgeben), bis wann, Text. Die ersten drei haben die Fahrzeuge schon beim Start. */
-export const JOBS=[
-  ["pizza","7:30","Pizzeria","Freibad","7:40","Zwei Pizzas für den Bademeister."],
-  ["taxi","7:30","Bahnhof","Hotel Krone","7:50","Ein Gast mit drei Koffern und einem Papagei."],
-  ["paket","7:30","Post","Zoo","7:48","Ein Paket mit 100 Bananen für die Affen."],
-  ["taxi","7:38","Spital","Bahnhof","8:12","Eine Ärztin muss auf den Zug. Sie hat noch den Kittel an."],
-  ["pizza","7:40","Pizzeria","Sternwarte","8:20","Der Sternengucker will eine Pizza, rund wie der Mond."],
-  ["paket","7:42","Museum","Bibliothek","8:05","Ein Dinosaurierknochen für die Bibliothek. Vorsicht, schwer!"],
-  ["taxi","7:48","Campingplatz","Kino","8:35","Zwei Camper wollen ins Kino. Im Pyjama."],
-  ["paket","7:52","Werkhof","Schulhaus","8:25","Neue Stühle. Die alten wackeln."],
-  ["pizza","7:55","Pizzeria","Grosi","8:40","Grosi bestellt eine Pizza mit extra viel Käse."],
-  ["taxi","8:02","Altersheim","Minigolf","8:55","Drei Grosis wollen Minigolf spielen. Sie sind sehr gut."],
-  ["paket","8:05","Bäckerei Krümel","Fabrik","8:45","Kisten mit Brot für die Kantine."],
-  ["pizza","8:08","Pizzeria","Tierheim","8:58","Pizza für den Tierpfleger. Ohne Salami, die Hunde schauen zu."]];
-export const END="9:00";
-export const TYP={
-  pizza:{key:"pizza",n:"Pizza",pick:"Pizza abholen",drop:"Pizza abgeben",picked:"hat die Pizza abgeholt",done:"hat die Pizza gebracht"},
-  taxi:{key:"auto",n:"Fahrgast",pick:"Fahrgast abholen",drop:"Fahrgast absetzen",picked:"hat den Fahrgast eingeladen",done:"hat den Fahrgast abgesetzt"},
-  paket:{key:"lastwagen",n:"Paket",pick:"Paket abholen",drop:"Paket abgeben",picked:"hat das Paket geladen",done:"hat das Paket abgegeben"}};
-export const typOf=v=>v.key==="pizza"?"pizza":v.key==="lastwagen"?"paket":"taxi";
+export const JOBS = [
+  ["pizza", "7:30", "Pizzeria", "Freibad", "7:40", "Zwei Pizzas für den Bademeister."],
+  ["taxi", "7:30", "Bahnhof", "Hotel Krone", "7:50", "Ein Gast mit drei Koffern und einem Papagei."],
+  ["paket", "7:30", "Post", "Zoo", "7:48", "Ein Paket mit 100 Bananen für die Affen."],
+  ["taxi", "7:38", "Spital", "Bahnhof", "8:12", "Eine Ärztin muss auf den Zug. Sie hat noch den Kittel an."],
+  ["pizza", "7:40", "Pizzeria", "Sternwarte", "8:20", "Der Sternengucker will eine Pizza, rund wie der Mond."],
+  ["paket", "7:42", "Museum", "Bibliothek", "8:05", "Ein Dinosaurierknochen für die Bibliothek. Vorsicht, schwer!"],
+  ["taxi", "7:48", "Campingplatz", "Kino", "8:35", "Zwei Camper wollen ins Kino. Im Pyjama."],
+  ["paket", "7:52", "Werkhof", "Schulhaus", "8:25", "Neue Stühle. Die alten wackeln."],
+  ["pizza", "7:55", "Pizzeria", "Grosi", "8:40", "Grosi bestellt eine Pizza mit extra viel Käse."],
+  ["taxi", "8:02", "Altersheim", "Minigolf", "8:55", "Drei Grosis wollen Minigolf spielen. Sie sind sehr gut."],
+  ["paket", "8:05", "Bäckerei Krümel", "Fabrik", "8:45", "Kisten mit Brot für die Kantine."],
+  ["pizza", "8:08", "Pizzeria", "Tierheim", "8:58", "Pizza für den Tierpfleger. Ohne Salami, die Hunde schauen zu."]
+];
+export const END = "9:00";
+export const TYP = {
+  pizza: {
+    key: "pizza",
+    n: "Pizza",
+    pick: "Pizza abholen",
+    drop: "Pizza abgeben",
+    picked: "hat die Pizza abgeholt",
+    done: "hat die Pizza gebracht"
+  },
+  taxi: {
+    key: "auto",
+    n: "Fahrgast",
+    pick: "Fahrgast abholen",
+    drop: "Fahrgast absetzen",
+    picked: "hat den Fahrgast eingeladen",
+    done: "hat den Fahrgast abgesetzt"
+  },
+  paket: {
+    key: "lastwagen",
+    n: "Paket",
+    pick: "Paket abholen",
+    drop: "Paket abgeben",
+    picked: "hat das Paket geladen",
+    done: "hat das Paket abgegeben"
+  }
+};
+export const typOf = v => (v.key === "pizza" ? "pizza" : v.key === "lastwagen" ? "paket" : "taxi");
 
 /* Alle Aufträge als Zustand */
 /* Auswahl: welche Fahrzeugarten (pizza/taxi/paket) und welche Aufträge (ids) gespielt werden. Nicht gewählte Aufträge sind «aus». */
-export function filterText(txt,sel){if(!sel||!sel.typen)return txt;const keep=k=>sel.typen.includes(k==="pizzakurier"?"pizza":k==="lastwagen"?"paket":"taxi");
-  return txt.split("\n").filter(l=>{if(!l.startsWith("fahrzeug:"))return true;const k=l.slice(9).trim().split(/[\s|]/)[0].toLowerCase();return keep(k);}).join("\n");}
-export const jobsOf=W=>W&&W.jobs&&W.jobs.length?W.jobs:JOBS;
-export const endOf=W=>(W&&W.feierabend)||END;
-export function newJobs(W,until,sel){
-  const J=jobsOf(W).map((j,k)=>({id:k,typ:j[0],at:parseTime(j[1]),from:j[2],to:j[3],until:until&&until[k]!=null?until[k]:parseTime(j[4]),text:j[5],state:"neu",veh:null,picked:false,doneAt:null,star:false}));
-  if(sel)J.forEach(j=>{if((sel.typen&&!sel.typen.includes(j.typ))||(sel.jobs&&!sel.jobs.includes(j.id)))j.state="aus";});
+export function filterText(txt, sel) {
+  if (!sel || !sel.typen) return txt;
+  const keep = k => sel.typen.includes(k === "pizzakurier" ? "pizza" : k === "lastwagen" ? "paket" : "taxi");
+  return txt
+    .split("\n")
+    .filter(l => {
+      if (!l.startsWith("fahrzeug:")) return true;
+      const k = l.slice(9).trim().split(/[\s|]/)[0].toLowerCase();
+      return keep(k);
+    })
+    .join("\n");
+}
+export const jobsOf = W => (W && W.jobs && W.jobs.length ? W.jobs : JOBS);
+export const endOf = W => (W && W.feierabend) || END;
+export function newJobs(W, until, sel) {
+  const J = jobsOf(W).map((j, k) => ({
+    id: k,
+    typ: j[0],
+    at: parseTime(j[1]),
+    from: j[2],
+    to: j[3],
+    until: until && until[k] != null ? until[k] : parseTime(j[4]),
+    text: j[5],
+    state: "neu",
+    veh: null,
+    picked: false,
+    doneAt: null,
+    star: false
+  }));
+  if (sel)
+    J.forEach(j => {
+      if ((sel.typen && !sel.typen.includes(j.typ)) || (sel.jobs && !sel.jobs.includes(j.id))) j.state = "aus";
+    });
   // die ersten drei sind schon unterwegs
-  W.vehicles.forEach((v,i)=>{const j=J.find(q=>q.state==="neu"&&q.typ===typOf(v)&&q.at<=W.start);if(j){j.state="unterwegs";j.veh=i;j.picked=true;v.job=j.id;}});
-  return J;}
+  W.vehicles.forEach((v, i) => {
+    const j = J.find(q => q.state === "neu" && q.typ === typOf(v) && q.at <= W.start);
+    if (j) {
+      j.state = "unterwegs";
+      j.veh = i;
+      j.picked = true;
+      v.job = j.id;
+    }
+  });
+  return J;
+}
 /* Nach dem Einlesen: Fahrzeuge bleiben am Ziel stehen, Namen anpassen */
-export function prepare(W,J){
-  W.vehicles.forEach((v,i)=>{v.offS=null;if(v.key==="auto")v.label="Taxi";if(v.key==="lastwagen")v.label="Lastwagen";if(v.key==="pizza")v.label="Pizza-Töff";
-    const j=J.find(q=>q.veh===i&&q.state==="unterwegs");if(j){v.deadline=j.until;v.intent=j.text;}else{v.job=null;v.deadline=null;v.intent="Frei: wartet beim Start auf den nächsten Auftrag.";}});}
+export function prepare(W, J) {
+  W.vehicles.forEach((v, i) => {
+    v.offS = null;
+    if (v.key === "auto") v.label = "Taxi";
+    if (v.key === "lastwagen") v.label = "Lastwagen";
+    if (v.key === "pizza") v.label = "Pizza-Töff";
+    const j = J.find(q => q.veh === i && q.state === "unterwegs");
+    if (j) {
+      v.deadline = j.until;
+      v.intent = j.text;
+    } else {
+      v.job = null;
+      v.deadline = null;
+      v.intent = "Frei: wartet beim Start auf den nächsten Auftrag.";
+    }
+  });
+}
 
-export const offen=(J,clock)=>J.filter(j=>j.state==="neu"&&j.at<=clock);
-export const frei=(W,S,i)=>{const v=W.vehicles[i];return S[i].arrived&&!(v.job!=null);};
+export const offen = (J, clock) => J.filter(j => j.state === "neu" && j.at <= clock);
+export const frei = (W, S, i) => {
+  const v = W.vehicles[i];
+  return S[i].arrived && !(v.job != null);
+};
 
 /* Wo steht das Fahrzeug? Kachel, Eingangsseite und Weg in der Kachel */
-function whereIs(v,st){const segs=v.route.segs.filter(sg=>sg.entry&&sg.s0!=null);let seg=null;
-  for(const sg of segs)if(st.s>=sg.s0-1e-6&&st.s<=sg.s0+sg.n+1e-6)seg=sg;
-  if(!seg)seg=segs[segs.length-1];
-  return{seg,tile:seg.tile,entry:seg.entry,frac:Math.max(0,Math.min(seg.n,st.s-seg.s0))};}
+function whereIs(v, st) {
+  const segs = v.route.segs.filter(sg => sg.entry && sg.s0 != null);
+  let seg = null;
+  for (const sg of segs) if (st.s >= sg.s0 - 1e-6 && st.s <= sg.s0 + sg.n + 1e-6) seg = sg;
+  if (!seg) seg = segs[segs.length - 1];
+  return { seg, tile: seg.tile, entry: seg.entry, frac: Math.max(0, Math.min(seg.n, st.s - seg.s0)) };
+}
 
 /* Neuer Weg für Fahrzeug i zum Ort «name». Steht es, darf es wenden (kürzerer Weg). Gibt neue Zustände oder {error}. */
-function retarget(W,S,N,i,name){
-  const v=W.vehicles[i],st=S[i],w=whereIs(v,st),Q=W.places[name];
-  if(Q.x===w.tile.x&&Q.y===w.tile.y)return{S,same:true};
-  const a=routeFrom(W,w.tile,w.entry,[Q]),b=routeFrom(W,w.tile,null,[Q]);
-  let r=a.error?b:(b.error?a:(b.goalS+4<a.goalS?b:a));if(r.error)return{error:r.error};
-  const turned=r===b&&!(r.exit0===OPP[w.entry]);
-  const straight=!turned&&r.exit0===OPP[w.entry]&&w.seg.n===5;
-  const tries=(straight?[w.frac-5]:[]).concat([-2.5,-3.5,-1.5,-.5,0]);
-  const old={route:v.route,stops:v.stops,goal:v.goal};
-  v.route=r;v.goal=r.goalS;v.stops=[];
-  const others=W.vehicles.map((o,k)=>k===i||S[k].gone?null:bodyAt(o,S[k].s,S[k].ln||0)).filter(Boolean);
-  (W.traffic||[]).forEach((o,k)=>{if(N&&N[k]&&npcActive(N[k]))others.push(bodyAt(o,N[k].s));});
-  let s0=null;for(const s of tries){const s1=Math.max(-5,Math.min(0,s)),B=bodyAt(v,s1,0);if(B.ok&&!others.some(o=>touch(B,o))){s0=s1;break;}}
-  if(s0==null){Object.assign(v,old);return{error:"Hier ist gerade kein Platz zum Losfahren. Eine Runde warten."};}
-  return{S:S.map((q,k)=>k===i?{...q,s:s0,arrived:false,stopIdx:0,ln:0}:q),turned};}
+function retarget(W, S, N, i, name) {
+  const v = W.vehicles[i],
+    st = S[i],
+    w = whereIs(v, st),
+    Q = W.places[name];
+  if (Q.x === w.tile.x && Q.y === w.tile.y) return { S, same: true };
+  const a = routeFrom(W, w.tile, w.entry, [Q]),
+    b = routeFrom(W, w.tile, null, [Q]);
+  let r = a.error ? b : b.error ? a : b.goalS + 4 < a.goalS ? b : a;
+  if (r.error) return { error: r.error };
+  const turned = r === b && !(r.exit0 === OPP[w.entry]);
+  const straight = !turned && r.exit0 === OPP[w.entry] && w.seg.n === 5;
+  const tries = (straight ? [w.frac - 5] : []).concat([-2.5, -3.5, -1.5, -0.5, 0]);
+  const old = { route: v.route, stops: v.stops, goal: v.goal };
+  v.route = r;
+  v.goal = r.goalS;
+  v.stops = [];
+  const others = W.vehicles.map((o, k) => (k === i || S[k].gone ? null : bodyAt(o, S[k].s, S[k].ln || 0))).filter(Boolean);
+  (W.traffic || []).forEach((o, k) => {
+    if (N && N[k] && npcActive(N[k])) others.push(bodyAt(o, N[k].s));
+  });
+  let s0 = null;
+  for (const s of tries) {
+    const s1 = Math.max(-5, Math.min(0, s)),
+      B = bodyAt(v, s1, 0);
+    if (B.ok && !others.some(o => touch(B, o))) {
+      s0 = s1;
+      break;
+    }
+  }
+  if (s0 == null) {
+    Object.assign(v, old);
+    return { error: "Hier ist gerade kein Platz zum Losfahren. Eine Runde warten." };
+  }
+  return { S: S.map((q, k) => (k === i ? { ...q, s: s0, arrived: false, stopIdx: 0, ln: 0 } : q)), turned };
+}
 
 /* Auftrag jid an Fahrzeug i geben: zuerst zum Abholort, dann (nach dem Abholen) zum Ziel. */
-export function assign(W,S,N,J,i,jid){
-  const v=W.vehicles[i],j=J[jid];
-  if(j.state!=="neu")return{error:"Diesen Auftrag hat schon jemand."};
-  if(TYP[j.typ].key!==v.key)return{error:`Das kann nur ${j.typ==="pizza"?"der Töff":j.typ==="taxi"?"das Taxi":"der Lastwagen"}.`};
-  let r=retarget(W,S,N,i,j.from),picked=false;
-  if(r.same){picked=true;r=retarget(W,S,N,i,j.to);}
-  if(r.error)return r;
-  v.from=picked?j.from:v.to;v.to=picked?j.to:j.from;v.via=[v.from,v.to];
-  v.deadline=j.until;v.intent=j.text;v.job=j.id;v.pending=null;
-  j.state="unterwegs";j.veh=i;j.picked=picked;
-  return{S:r.S,picked,turned:r.turned};}
+export function assign(W, S, N, J, i, jid) {
+  const v = W.vehicles[i],
+    j = J[jid];
+  if (j.state !== "neu") return { error: "Diesen Auftrag hat schon jemand." };
+  if (TYP[j.typ].key !== v.key)
+    return { error: `Das kann nur ${j.typ === "pizza" ? "der Töff" : j.typ === "taxi" ? "das Taxi" : "der Lastwagen"}.` };
+  let r = retarget(W, S, N, i, j.from),
+    picked = false;
+  if (r.same) {
+    picked = true;
+    r = retarget(W, S, N, i, j.to);
+  }
+  if (r.error) return r;
+  v.from = picked ? j.from : v.to;
+  v.to = picked ? j.to : j.from;
+  v.via = [v.from, v.to];
+  v.deadline = j.until;
+  v.intent = j.text;
+  v.job = j.id;
+  v.pending = null;
+  j.state = "unterwegs";
+  j.veh = i;
+  j.picked = picked;
+  return { S: r.S, picked, turned: r.turned };
+}
 
 /* Nach einer Runde: abgeholt? abgegeben? Ändert J und die Wege. Gibt {S, msgs}. */
-export function afterRound(W,before,S,N,J,clock){
-  const msgs=[];
-  W.vehicles.forEach((v,i)=>{const j=v.job!=null?J[v.job]:null;if(!j)return;const T=TYP[j.typ];
-    const nowArr=S[i].arrived&&!before[i].arrived;
-    if(nowArr&&!j.picked){j.picked=true;msgs.push({i,t:`${v.person} ${T.picked} (${j.from}). Jetzt nach ${j.to}.`,kind:"pick"});v.pending=j.to;}
-    else if(nowArr&&j.picked){j.state="fertig";j.doneAt=clock;j.star=clock<=j.until;v.lastJob=j.id;v.job=null;
-      msgs.push({i,t:`${v.person} ${T.done}: ${j.to}${j.star?", rechtzeitig.":`, ${clock-j.until} Min. zu spät.`}`,kind:"done",star:j.star});}
-    if(v.pending&&S[i].arrived){const r=retarget(W,S,N,i,v.pending);if(!r.error){S=r.S;v.from=j.from;v.to=v.pending;v.via=[v.from,v.to];v.pending=null;}
-      else if(nowArr)msgs.push({i,t:`${v.person}: ${r.error}`,kind:"wait"});}});
-  return{S,msgs};}
+export function afterRound(W, before, S, N, J, clock) {
+  const msgs = [];
+  W.vehicles.forEach((v, i) => {
+    const j = v.job != null ? J[v.job] : null;
+    if (!j) return;
+    const T = TYP[j.typ];
+    const nowArr = S[i].arrived && !before[i].arrived;
+    if (nowArr && !j.picked) {
+      j.picked = true;
+      msgs.push({ i, t: `${v.person} ${T.picked} (${j.from}). Jetzt nach ${j.to}.`, kind: "pick" });
+      v.pending = j.to;
+    } else if (nowArr && j.picked) {
+      j.state = "fertig";
+      j.doneAt = clock;
+      j.star = clock <= j.until;
+      v.lastJob = j.id;
+      v.job = null;
+      msgs.push({
+        i,
+        t: `${v.person} ${T.done}: ${j.to}${j.star ? ", rechtzeitig." : `, ${clock - j.until} Min. zu spät.`}`,
+        kind: "done",
+        star: j.star
+      });
+    }
+    if (v.pending && S[i].arrived) {
+      const r = retarget(W, S, N, i, v.pending);
+      if (!r.error) {
+        S = r.S;
+        v.from = j.from;
+        v.to = v.pending;
+        v.via = [v.from, v.to];
+        v.pending = null;
+      } else if (nowArr) msgs.push({ i, t: `${v.person}: ${r.error}`, kind: "wait" });
+    }
+  });
+  return { S, msgs };
+}
 
-export function score(J){const done=J.filter(j=>j.state==="fertig"),stars=done.filter(j=>j.star).length;return{done:done.length,stars,all:J.filter(j=>j.state!=="aus").length};}
-export function over(J,clock,W){const act=J.filter(j=>j.state!=="aus");return clock>=parseTime(endOf(W))||(act.length>0&&act.every(j=>j.state==="fertig"));}
-export {fmtTime};
+export function score(J) {
+  const done = J.filter(j => j.state === "fertig"),
+    stars = done.filter(j => j.star).length;
+  return { done: done.length, stars, all: J.filter(j => j.state !== "aus").length };
+}
+export function over(J, clock, W) {
+  const act = J.filter(j => j.state !== "aus");
+  return clock >= parseTime(endOf(W)) || (act.length > 0 && act.every(j => j.state === "fertig"));
+}
+export { fmtTime };

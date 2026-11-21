@@ -103,4 +103,11 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const E2=Wd.parseWorld(T),J=A.newJobs(E2,null,null);
   ok=ok&&!E2.errors.length&&A.jobsOf(E2).length===2&&J.length===2&&J[0].state==="unterwegs"&&J[1].from==="B"&&A.endOf(E2)==="8:10"&&Wd.parseWorld(T.replace("| 7:45 |","| x |")).errors.length===1;
   console.log("Aufträge Netz und eigene Aufträge",ok?"ok":"FEHLER",E2.errors);if(!ok)bad++;}
+{ // Zeichnungen getrennt vom Text speichern: hin und zurück, gleiche Bilder einmal, Aufräumen
+  const M=new Map();globalThis.localStorage={getItem:k=>M.has(k)?M.get(k):null,setItem:(k,v)=>M.set(k,String(v)),removeItem:k=>M.delete(k),key:i=>[...M.keys()][i],get length(){return M.size;}};
+  const B=await import("../src/bildspeicher.js"),u="data:image/png;base64,"+"AB".repeat(5000),
+    T="name: X\nbild: a 1 1\nbilddaten: a "+u+"\nbilddaten: b "+u,o=B.auslagern(T),bk=[...M.keys()].filter(k=>k.startsWith("av-bild-"));
+  M.set("av4-custom",JSON.stringify([o]));M.set("av-bild-alt","data:image/png;base64,xx");B.aufraeumen();
+  const ok=o.length<200&&bk.length===1&&B.einlagern(o)===T&&M.has(bk[0])&&!M.has("av-bild-alt")&&Wd.parseWorld(B.einlagern(o)+"\nkarte: 1 1").bilder.a===u;
+  console.log("Bilder getrennt gespeichert",ok?"ok":"FEHLER",o.length,bk.length);if(!ok)bad++;delete globalThis.localStorage;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

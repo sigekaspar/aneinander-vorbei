@@ -8,23 +8,28 @@ Masse aus dem Spielmotor (src/engine/welt.js, src/modes/welt*.js):
   Kurven um die Ecke (Mitte 75 mm), Busspur +32 (Anfang schräg 10–40 mm), Veloweg +14, Ausweichstelle +30 (schräg 25–45),
   Insel 12 mm (Strasse beidseits +6, schräg 35–55), Engstelle −20 (schräg 35–55), Strassenwechsel 65–85,
   Wendeplatz um die Kachelmitte: Platz 38 + halbe Breite (höchstens 71), Insel 38 − halbe Breite (mindestens 6)."""
-import math, os
+import math, os, json, subprocess
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
 FONT = os.path.join(ROOT, "node_modules", "@fontsource")
-T, HT = 150.0, 75.0
+# Masse aus dem Spielmotor (eine Quelle für Spiel und Druck): node tools/masse.mjs
+M = json.loads(subprocess.run(["node", os.path.join(ROOT, "tools", "masse.mjs")], capture_output=True, text=True, check=True).stdout)
+T = float(M["KACHEL"]); HT = T / 2
 INK, GR, BL, LB, BR, RD, OR, GN = "#1d1d1d", "#8a8a8a", "#2f6fa8", "#3c86bf", "#8a5a2b", "#c4302b", "#d0761c", "#5f9a4a"
 ROAD, WAT, LAWN = "#e6e6e6", "#cfe6f5", "#e9f3df"
-STR = [("H", "Hauptstrasse", 70, 60), ("D", "Dorfstrasse", 65, 50), ("Q", "Quartierstrasse", 50, 30), ("G", "Gasse oder Brücke", 40, 30), ("K", "Kiesweg", 30, 20)]
-GAUGE = 16.5
+BUCH = {"hauptstrasse": "H", "dorfstrasse": "D", "quartierstrasse": "Q", "gasse": "G", "kiesweg": "K"}
+STR = [(BUCH[s["k"]], s["n"] + (" oder Brücke" if s["k"] == "gasse" else ""), s["w"], s["v"]) for s in M["STRASSEN"] if s["k"] in BUCH]
+assert M["BRUECKE"] == dict((b, w) for b, _, w, _ in STR)["G"], "Brücke und Gasse sind auf der Unterlage gleich breit"
+GAUGE = M["GLEIS"]; WASSER = M["WASSER"]; BUSW, VELOW, AUSW, INSELW, ENGW, WENDE_R = M["BUS"], M["VELO"], M["AUSWEICH"], M["INSEL"], M["ENG"], M["WENDE_R"]
 def f(v): return f"{v:.2f}".rstrip("0").rstrip(".")
+def cm(mm): return f(mm / 10).replace(".", ",")
 def tx(x, y, t, sz=2.6, anc="middle", c=INK, wt=700, fam="Atkinson Hyperlegible", extra=""):
     return f'<text x="{f(x)}" y="{f(y)}" font-size="{f(sz)}" text-anchor="{anc}" fill="{c}" font-family="{fam}" font-weight="{wt}"{extra}>{t}</text>'
 def ln(x1, y1, x2, y2, w=.3, c=INK, d=None):
     return f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" stroke="{c}" stroke-width="{f(w)}"' + (f' stroke-dasharray="{d}"' if d else "") + ' stroke-linecap="round"/>'
-def wende(w): return min(71, 38 + w / 2), max(6, 38 - w / 2)
+def wende(w): return min(71, WENDE_R + w / 2), max(6, WENDE_R - w / 2)
 
 # ------------------------------------------------------------------ Seite 1: Unterlage
 def unterlage():
@@ -37,7 +42,7 @@ def unterlage():
     # P(a, d): Punkt an der Kante, a = Abstand vom Kantenanfang (links bzw. oben), d = Abstand vom Papier nach aussen
     sides = {"N": lambda a, d: (x0 + a, y0 - d), "S": lambda a, d: (x0 + a, y0 + S + d), "W": lambda a, d: (x0 - d, y0 + a), "E": lambda a, d: (x0 + S + d, y0 + a)}
     # Querschnitt: Ränder von der Kantenmitte aus. Länge gestaffelt, damit die Buchstaben Platz haben.
-    QUER = [(35, "H", 13, BL), (32.5, "D", 7.5, BL), (25, "Q", 13, BL), (20, "G", 7.5, BL), (15, "K", 13, BL), (40, "W", 16.5, LB), (GAUGE / 2, "S", 5, BR)]
+    QUER = [(w / 2, b, 13 if i % 2 == 0 else 7.5, BL) for i, (b, _, w, _) in enumerate(STR)] + [(WASSER / 2, "W", 16.5, LB), (GAUGE / 2, "S", 5, BR)]
     # Längs (orange, nur oben und unten): wo etwas schräg anfängt und aufhört, vom linken Rand gemessen
     LANG = [(10, "B"), (40, "B"), (110, "B"), (140, "B"), (25, "A"), (45, "A"), (105, "A"), (125, "A"), (35, "I"), (55, "I"), (95, "I"), (115, "I"), (65, "Ü"), (85, "Ü")]
     for side, P in sides.items():
@@ -74,12 +79,11 @@ def unterlage():
     yb = y0 + S + 33
     o.append(f'<path d="M30 {f(yb)} H60 M30 {f(yb-1.4)} V{f(yb+1.4)} M60 {f(yb-1.4)} V{f(yb+1.4)}" stroke="{INK}" stroke-width=".3"/>' + tx(63, yb + 1.1, "Kontrolle: genau 3 cm = 1 Feld = 10 km/h", 2.9, "start", "#555", 400))
     col1 = [("Quer: Ränder, an allen Kanten", None, None),
-            ("H", "Hauptstrasse 7 cm · 60 km/h", BL), ("D", "Dorfstrasse 6,5 cm · 50 km/h", BL), ("Q", "Quartierstrasse 5 cm · 30 km/h", BL),
-            ("G", "Gasse oder Brücke 4 cm · 30 km/h", BL), ("K", "Kiesweg 3 cm · 20 km/h", BL), ("W", "Wasser 8 cm", LB), ("S", "Schienen vom Gleis 1,65 cm", BR),
+            *[(b, f"{n} {cm(w)} cm · {v} km/h", BL) for b, n, w, v in STR], ("W", f"Wasser {cm(WASSER)} cm", LB), ("S", f"Schienen vom Gleis {cm(GAUGE)} cm", BR),
             ("M", "Mitte: da treffen sich alle Strassen", INK)]
     col2 = [("Längs: nur oben und unten", None, None),
-            ("A", "Ausweichstelle 3 cm breiter", OR), ("I", "Insel (beidseits +6 mm) oder Engstelle (−2 cm)", OR),
-            ("B", "Busspur +3,2 cm oder Veloweg +1,4 cm", OR), ("Ü", "Übergang: Strasse wird schmaler", OR), ("", "Bei A, I, B: schräg vom 1. zum 2. Strich", OR),
+            ("A", f"Ausweichstelle {cm(AUSW)} cm breiter", OR), ("I", f"Insel (beidseits +{f(INSELW / 2)} mm) oder Engstelle (−{cm(ENGW)} cm)", OR),
+            ("B", f"Busspur +{cm(BUSW)} cm oder Veloweg +{cm(VELOW)} cm", OR), ("Ü", "Übergang: Strasse wird schmaler", OR), ("", "Bei A, I, B: schräg vom 1. zum 2. Strich", OR),
             ("F", "Felder alle 3 cm (graue Striche)", GR), ("◇", "Kurve in 4 Felder: Lineal von der Kurvenecke", RD), ("", "durch die zwei näheren ◇ und die Ecke gegenüber", RD)]
     for ci, col in enumerate((col1, col2)):
         xx = 30 if ci == 0 else 108; yy = yb + 7.5
@@ -166,24 +170,25 @@ def k_wechsel():
     a, b = W("H"), W("Q"); g = lambda u: a + (b - a) * max(0, min(1, (u - 65) / 20))
     return road_ew(g, g, True)
 def k_bus(velo=False):
-    h = W("D") if velo else W("H"); extra = 14 if velo else 32
+    h = W("D") if velo else W("H"); extra = VELOW if velo else BUSW
     s = road_ew(lambda u: h, lambda u: h + extra * ramp(u, 10, 40, 110, 140), True, True) + pen(f"M40 {HT+h} H110", .9)
     return s + hand(HT, HT + h + (11 if velo else 21), "VELO" if velo else "BUS", 8 if velo else 10)
 def k_bay():
-    h = W("G"); return road_ew(lambda u: h, lambda u: h + 30 * ramp(u, 25, 45, 105, 125), False)
+    h = W("G"); return road_ew(lambda u: h, lambda u: h + AUSW * ramp(u, 25, 45, 105, 125), False)
 def k_insel():
     h = W("H"); g = lambda u: h + 6 * ramp(u, 35, 55, 95, 115)
-    return road_ew(g, g, False) + f'<path d="{poly([(38, HT), (55, HT-6), (95, HT-6), (112, HT), (95, HT+6), (55, HT+6)])}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
+    return road_ew(g, g, False) + f'<path d="{poly([(38, HT), (55, HT-INSELW/2), (95, HT-INSELW/2), (112, HT), (95, HT+INSELW/2), (55, HT+INSELW/2)])}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
 def k_eng():
-    h = W("D"); s = road_ew(lambda u: h, lambda u: h - 20 * ramp(u, 35, 55, 95, 115), False, True)
-    return s + f'<path d="M35 {HT+h} L55 {HT+h-20} L95 {HT+h-20} L115 {HT+h} Z" fill="#f2d7a6" stroke="{INK}" stroke-width="1"/>'
+    h = W("D"); s = road_ew(lambda u: h, lambda u: h - ENGW * ramp(u, 35, 55, 95, 115), False, True)
+    return s + f'<path d="M35 {HT+h} L55 {HT+h-ENGW} L95 {HT+h-ENGW} L115 {HT+h} Z" fill="#f2d7a6" stroke="{INK}" stroke-width="1"/>'
 def k_tunnel():
     q = W("Q"); s = road_ew(lambda u: q, lambda u: q, False)
     s += f'<path d="M40 22 Q75 4 110 22 L110 128 Q75 146 40 128 Z" fill="#c9b9a3" stroke="{INK}" stroke-width="{PEN}"/>'
     return s + pen(f"M40 {HT-q-3} V{HT+q+3} M110 {HT-q-3} V{HT+q+3}", 3) + hand(HT, HT + 3.5, "Tunnel", 11)
-def k_fluss(): return area(f"M{HT-40} 0 V150 H{HT+40} V0 Z", WAT) + pen(f"M{HT-40} 0 V150 M{HT+40} 0 V150", 1.1)
+def k_fluss():
+    w = WASSER / 2; return area(f"M{HT-w} 0 V150 H{HT+w} V0 Z", WAT) + pen(f"M{HT-w} 0 V150 M{HT+w} 0 V150", 1.1)
 def k_flusskurve():
-    ri, ro = HT - 40, HT + 40
+    ri, ro = HT - WASSER / 2, HT + WASSER / 2
     return area(f"M0 {f(T-ro)} A{f(ro)} {f(ro)} 0 0 1 {f(ro)} {T} L{f(ri)} {T} A{f(ri)} {f(ri)} 0 0 0 0 {f(T-ri)} Z", WAT) + pen(arc_ws(ro), 1.1) + pen(arc_ws(ri), 1.1)
 def k_bruecke():
     return k_fluss() + area(f"M0 {HT-20} H150 V{HT+20} H0 Z", ROAD) + pen(f"M0 {HT-20} H150 M0 {HT+20} H150") + pen(f"M{HT-40} {HT-24} H{HT+40} M{HT-40} {HT+24} H{HT+40}", 2.2)

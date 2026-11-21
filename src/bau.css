@@ -236,3 +236,11 @@ svg.dienst{cursor:crosshair}
 .teilen .qrbig svg{width:min(70vw,360px);height:auto}.teilen{max-width:440px}
 /* Radierer: fester Knopf neben «Antippen», gedrückt rosa statt gelb */
 .mbera[aria-pressed="true"]{background:#ffc4cb}
+/* mitlaufendes Prüfen: der Knopf zeigt das Ergebnis */
+#mbCheck[data-auto="good"]{border-color:#2f8f4e;color:#1f6b38}
+#mbCheck[data-auto="bad"]{border-color:#cf2059;color:#a3123f;background:#fde9ef}
+#mbCheck[data-auto="busy"]{opacity:.75}
+/* Verwaltung, Probleme: Bild antippen = gross */
+.vwprob .vwmini img{cursor:zoom-in}
+.vwprob.gross{grid-column:1/-1}
+.vwprob.gross .vwmini img{max-height:80vh;cursor:zoom-out}

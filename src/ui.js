@@ -2,13 +2,20 @@
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
 import { attachMelden } from "./melden.js";
 
-export const $ = (id) => document.getElementById(id);
-export function h(tag, attrs = {}, html) { const e = document.createElement(tag); for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
-export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-export const fmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+export const $ = id => document.getElementById(id);
+export function h(tag, attrs = {}, html) {
+  const e = document.createElement(tag);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const fmt = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 
 /* Startadresse: auf dem Server "/", als Datei dieselbe Datei ohne Spielart */
-export function homeHref() { return location.hash ? "#start" : "/"; }
+export function homeHref() {
+  return location.hash ? "#start" : "/";
+}
 /* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Karte · Knöpfe · Personen */
 /* Die gespielte Welt als Text, für «⚑ Problem» (jede Spielart setzt das) */
 export const MELDE = { text: () => "" };
@@ -39,79 +46,242 @@ export function shell(root, title) {
     <button class="go" id="go" type="button">Los!</button>
     <p class="dnote" id="dnote"></p>
   </div>`;
-  const face = clockSvg(19); $("clockface").appendChild(face);
-  attachMelden($("melden"), () => ({ art: title, seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`, inhalt: MELDE.text() || ($("lvtext") || {}).value || "" }));
+  const face = clockSvg(19);
+  $("clockface").appendChild(face);
+  attachMelden($("melden"), () => ({
+    art: title,
+    seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`,
+    inhalt: MELDE.text() || ($("lvtext") || {}).value || ""
+  }));
   /* Platz unten für die Steuerleiste, damit nichts darunter verschwindet */
-  try { new ResizeObserver(() => { const d = $("dock"); document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : ""; }).observe($("dock")); } catch (e) { /* alt */ }
+  try {
+    new ResizeObserver(() => {
+      const d = $("dock");
+      document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : "";
+    }).observe($("dock"));
+  } catch (e) {
+    /* alt */
+  }
   if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;
-  $("back").addEventListener("click", e => { if (location.hash) { e.preventDefault(); location.hash = "start"; } });
+  $("back").addEventListener("click", e => {
+    if (location.hash) {
+      e.preventDefault();
+      location.hash = "start";
+    }
+  });
   dock();
-  return { face, setTime(m) { face.setTime(m); $("clocktxt").textContent = fmt(m); } };
+  return {
+    face,
+    setTime(m) {
+      face.setTime(m);
+      $("clocktxt").textContent = fmt(m);
+    }
+  };
 }
 /* Steuerleiste unten: immer erreichbar, ohne Scrollen. Spiegelt die Knöpfe der Personenkarten.
    Fahrzeug wählen: Chip antippen oder Fahrzeug auf der Karte antippen. */
 function dock() {
   let sel = 0;
   /* Weggefahrene Fahrzeuge (aus der Karte hinaus) sind weg: keine Karte, kein Chip, nicht mehr steuerbar */
-  const cards = () => [...document.querySelectorAll("#players .card")].filter(c => !c.classList.contains("weg") && (!document.body.classList.contains("net-player") || c.classList.contains("mine")));
-  const idx = (c) => +c.id.replace("card", "");
+  const cards = () =>
+    [...document.querySelectorAll("#players .card")].filter(
+      c => !c.classList.contains("weg") && (!document.body.classList.contains("net-player") || c.classList.contains("mine"))
+    );
+  const idx = c => +c.id.replace("card", "");
   function refresh() {
-    const cs = cards(), box = $("dchips"); if (!box) return;
-    if (!cs.length) { $("dock").hidden = !document.getElementById("go"); box.innerHTML = ""; }
+    const cs = cards(),
+      box = $("dchips");
+    if (!box) return;
+    if (!cs.length) {
+      $("dock").hidden = !document.getElementById("go");
+      box.innerHTML = "";
+    }
     if (cs.length && !cs.some(c => idx(c) === sel)) sel = idx(cs[0]);
     const sig = cs.map(c => c.id + (c.querySelector(".who") || {}).textContent + (c.classList.contains("done") ? "d" : "")).join(",");
-    if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = "";
-      cs.forEach(c => { const i = idx(c), b = h("button", { type: "button", class: "dchip", "data-i": i }); b.style.setProperty("--pc", c.style.getPropertyValue("--pc"));
-        b.innerHTML = `<span class="chip"></span>${esc(c.querySelector(".who").textContent)}`; b.onclick = () => { sel = i; refresh(); }; box.appendChild(b); }); }
-    box.querySelectorAll(".dchip").forEach(b => { const i = +b.dataset.i; b.setAttribute("aria-pressed", i === sel); const c = $("card" + i); b.classList.toggle("done", !!c && c.classList.contains("done"));
-      const k = $("kmh" + i); b.dataset.kmh = k ? k.textContent : ""; b.querySelector(".chip").textContent = k && k.textContent !== "0" ? k.textContent : ""; });
-    const c = $("card" + sel), on = !!c && cs.includes(c);
-    ["dminus", "dplus"].forEach((id, k) => { const o = $((k ? "plus" : "minus") + sel); $(id).disabled = !on || !o || o.disabled; });
+    if (box.dataset.sig !== sig) {
+      box.dataset.sig = sig;
+      box.innerHTML = "";
+      cs.forEach(c => {
+        const i = idx(c),
+          b = h("button", { type: "button", class: "dchip", "data-i": i });
+        b.style.setProperty("--pc", c.style.getPropertyValue("--pc"));
+        b.innerHTML = `<span class="chip"></span>${esc(c.querySelector(".who").textContent)}`;
+        b.onclick = () => {
+          sel = i;
+          refresh();
+        };
+        box.appendChild(b);
+      });
+    }
+    box.querySelectorAll(".dchip").forEach(b => {
+      const i = +b.dataset.i;
+      b.setAttribute("aria-pressed", i === sel);
+      const c = $("card" + i);
+      b.classList.toggle("done", !!c && c.classList.contains("done"));
+      const k = $("kmh" + i);
+      b.dataset.kmh = k ? k.textContent : "";
+      b.querySelector(".chip").textContent = k && k.textContent !== "0" ? k.textContent : "";
+    });
+    const c = $("card" + sel),
+      on = !!c && cs.includes(c);
+    ["dminus", "dplus"].forEach((id, k) => {
+      const o = $((k ? "plus" : "minus") + sel);
+      $(id).disabled = !on || !o || o.disabled;
+    });
     $("dkmh").textContent = on && $("kmh" + sel) ? $("kmh" + sel).textContent : "–";
-    const dl = $("dlanes"); dl.innerHTML = ""; if (on && $("lanes" + sel)) [...$("lanes" + sel).querySelectorAll("button")].forEach(o => { if (o.hidden) return; const b = h("button", { type: "button", class: o.className }); b.textContent = o.textContent; b.disabled = o.disabled; b.onclick = () => o.click(); dl.appendChild(b); });
+    const dl = $("dlanes");
+    dl.innerHTML = "";
+    if (on && $("lanes" + sel))
+      [...$("lanes" + sel).querySelectorAll("button")].forEach(o => {
+        if (o.hidden) return;
+        const b = h("button", { type: "button", class: o.className });
+        b.textContent = o.textContent;
+        b.disabled = o.disabled;
+        b.onclick = () => o.click();
+        dl.appendChild(b);
+      });
     $("dnote").textContent = on && $("note" + sel) ? $("note" + sel).textContent : "";
     document.querySelectorAll(".hit[data-i]").forEach(r => r.classList.toggle("selhit", +r.dataset.i === sel));
   }
-  $("dminus").onclick = () => { const o = $("minus" + sel); if (o) o.click(); };
-  $("dplus").onclick = () => { const o = $("plus" + sel); if (o) o.click(); };
-  document.addEventListener("pointerdown", e => { const r = e.target.closest && e.target.closest(".hit[data-i]"); if (r) { sel = +r.dataset.i; requestAnimationFrame(refresh); } }, true);
-  new MutationObserver(() => { clearTimeout(refresh.t); refresh.t = setTimeout(refresh, 30); }).observe($("players"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "class"] });
+  $("dminus").onclick = () => {
+    const o = $("minus" + sel);
+    if (o) o.click();
+  };
+  $("dplus").onclick = () => {
+    const o = $("plus" + sel);
+    if (o) o.click();
+  };
+  document.addEventListener(
+    "pointerdown",
+    e => {
+      const r = e.target.closest && e.target.closest(".hit[data-i]");
+      if (r) {
+        sel = +r.dataset.i;
+        requestAnimationFrame(refresh);
+      }
+    },
+    true
+  );
+  new MutationObserver(() => {
+    clearTimeout(refresh.t);
+    refresh.t = setTimeout(refresh, 30);
+  }).observe($("players"), {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["disabled", "class"]
+  });
   setTimeout(refresh, 50);
 }
 /* Touch: Ziehen der Fahrzeuge darf die Seite nicht verschieben */
-document.addEventListener("touchstart", e => { if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) e.preventDefault(); }, { passive: false });
-document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) document.body.classList.add("dragging"); }, true);
+document.addEventListener(
+  "touchstart",
+  e => {
+    if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) e.preventDefault();
+  },
+  { passive: false }
+);
+document.addEventListener(
+  "pointerdown",
+  e => {
+    if (e.target.closest && e.target.closest(".hit,.bauhit,.pichit")) document.body.classList.add("dragging");
+  },
+  true
+);
 ["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, () => document.body.classList.remove("dragging"), true));
-document.addEventListener("touchmove", e => { if (document.body.classList.contains("dragging")) e.preventDefault(); }, { passive: false });
+document.addEventListener(
+  "touchmove",
+  e => {
+    if (document.body.classList.contains("dragging")) e.preventDefault();
+  },
+  { passive: false }
+);
 /* Level-Auswahl als Klappmenü, daneben Bauen/Neu/Zufall */
 export function levelSelect(cur, items, onPick, actions) {
-  const nav = $("levels"); nav.innerHTML = "";
+  const nav = $("levels");
+  nav.innerHTML = "";
   const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
-  const ST = ["leicht", "mittel", "schwer", "sehr schwer"], cap = t => t[0].toUpperCase() + t.slice(1);
-  const kaps = [...new Set(items.filter(x => !x.own && x.kap).map(x => x.kap))], base = items.filter(x => !x.own && !x.kap && !x.grp);
-  const groups = (base.some(x => x.stufe) ? ST.map(st => [cap(st), base.filter(x => (x.stufe || "mittel") === st)]).concat([["Weitere", base.filter(x => x.stufe && !ST.includes(x.stufe))]]) : [["Levels", base]]).concat([["Eigene", items.filter(x => x.own)]]);
+  const ST = ["leicht", "mittel", "schwer", "sehr schwer"],
+    cap = t => t[0].toUpperCase() + t.slice(1);
+  const kaps = [...new Set(items.filter(x => !x.own && x.kap).map(x => x.kap))],
+    base = items.filter(x => !x.own && !x.kap && !x.grp);
+  const groups = (
+    base.some(x => x.stufe)
+      ? ST.map(st => [cap(st), base.filter(x => (x.stufe || "mittel") === st)]).concat([
+          ["Weitere", base.filter(x => x.stufe && !ST.includes(x.stufe))]
+        ])
+      : [["Levels", base]]
+  ).concat([["Eigene", items.filter(x => x.own)]]);
   kaps.reverse().forEach(k => groups.unshift([k, items.filter(x => !x.own && x.kap === k), 1]));
   /* zusätzliche Gruppen (z.B. «Hinüber») kommen nach den normalen Levels, vor «Eigene» */
-  [...new Set(items.filter(x => !x.own && x.grp).map(x => x.grp))].forEach(g => groups.splice(groups.length - 1, 0, [g, items.filter(x => !x.own && x.grp === g)]));
-  groups.forEach(([lab, list, kap]) => { if (!list.length) return; const g = h("optgroup", { label: lab }); list.forEach(x => { const o = h("option", { value: x.i }); o.textContent = x.own ? "✎ " + x.name : kap ? x.name.replace(/^(.*?) (\d+): /, "$2 · ") : (x.i + 1) + " · " + x.name; g.appendChild(o); }); s.appendChild(g); });
-  s.value = String(cur); s.onchange = () => onPick(+s.value); nav.appendChild(s);
-  (actions || []).forEach(([t, fn, id]) => { const b = h("button", { type: "button", class: "small", "aria-label": t.replace(/^\S+\s/, ""), title: t.replace(/^\S+\s/, "") }); if (id) b.id = id;
-    const m = t.match(/^(\S+)\s(.+)$/); if (m) { b.append(m[1]); const l = h("span", { class: "lb" }); l.textContent = " " + m[2]; b.appendChild(l); } else b.textContent = t; b.onclick = fn; nav.appendChild(b); });
+  [...new Set(items.filter(x => !x.own && x.grp).map(x => x.grp))].forEach(g =>
+    groups.splice(groups.length - 1, 0, [g, items.filter(x => !x.own && x.grp === g)])
+  );
+  groups.forEach(([lab, list, kap]) => {
+    if (!list.length) return;
+    const g = h("optgroup", { label: lab });
+    list.forEach(x => {
+      const o = h("option", { value: x.i });
+      o.textContent = x.own ? "✎ " + x.name : kap ? x.name.replace(/^(.*?) (\d+): /, "$2 · ") : x.i + 1 + " · " + x.name;
+      g.appendChild(o);
+    });
+    s.appendChild(g);
+  });
+  s.value = String(cur);
+  s.onchange = () => onPick(+s.value);
+  nav.appendChild(s);
+  (actions || []).forEach(([t, fn, id]) => {
+    const b = h("button", { type: "button", class: "small", "aria-label": t.replace(/^\S+\s/, ""), title: t.replace(/^\S+\s/, "") });
+    if (id) b.id = id;
+    const m = t.match(/^(\S+)\s(.+)$/);
+    if (m) {
+      b.append(m[1]);
+      const l = h("span", { class: "lb" });
+      l.textContent = " " + m[2];
+      b.appendChild(l);
+    } else b.textContent = t;
+    b.onclick = fn;
+    nav.appendChild(b);
+  });
 }
 export function say(t, kind, btns) {
-  const m = $("msg"); m.className = "msg box" + (kind ? " " + kind : ""); m.innerHTML = "";
-  const p = document.createElement("span"); p.textContent = t; m.appendChild(p);
-  (btns || []).forEach(([label, fn]) => { const b = h("button", { type: "button", class: "small" }); b.textContent = label; b.onclick = fn; m.appendChild(b); });
+  const m = $("msg");
+  m.className = "msg box" + (kind ? " " + kind : "");
+  m.innerHTML = "";
+  const p = document.createElement("span");
+  p.textContent = t;
+  m.appendChild(p);
+  (btns || []).forEach(([label, fn]) => {
+    const b = h("button", { type: "button", class: "small" });
+    b.textContent = label;
+    b.onclick = fn;
+    m.appendChild(b);
+  });
   m.hidden = !t && !(btns && btns.length);
 }
-export function levelNav(names, cur, onPick) { levelSelect(cur, names.map((name, i) => ({ i, name })), onPick); }
+export function levelNav(names, cur, onPick) {
+  levelSelect(
+    cur,
+    names.map((name, i) => ({ i, name })),
+    onPick
+  );
+}
 /* Mini-Fahrzeug fürs Kärtchen */
 export function miniVehicle(key, Lmm, Wmm, col, line) {
-  const s = sel("svg", { viewBox: `${-Lmm / 2 - 4} ${-Wmm / 2 - 5} ${Lmm + 8} ${Wmm + 10}`, width: Math.min(110, (Lmm + 8) * 1.3), height: (Wmm + 10) * Math.min(110, (Lmm + 8) * 1.3) / (Lmm + 8), "aria-hidden": "true" });
-  pen(s); vehicleTop(s, key, Lmm, Wmm, col, { line }); return s;
+  const s = sel("svg", {
+    viewBox: `${-Lmm / 2 - 4} ${-Wmm / 2 - 5} ${Lmm + 8} ${Wmm + 10}`,
+    width: Math.min(110, (Lmm + 8) * 1.3),
+    height: ((Wmm + 10) * Math.min(110, (Lmm + 8) * 1.3)) / (Lmm + 8),
+    "aria-hidden": "true"
+  });
+  pen(s);
+  vehicleTop(s, key, Lmm, Wmm, col, { line });
+  return s;
 }
 export function playerCard(box, i, v, col, extraBtns) {
-  const c = h("div", { class: "card", id: "card" + i }); c.style.setProperty("--pc", col);
+  const c = h("div", { class: "card", id: "card" + i });
+  c.style.setProperty("--pc", col);
   c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent || "")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
     <p class="route"><span>${esc(rtext(v))}</span><span class="due" id="due${i}"></span></p>
     <div class="srow"><div class="speed"><button class="pm" id="minus${i}" type="button" aria-label="langsamer">−</button>
@@ -119,27 +289,121 @@ export function playerCard(box, i, v, col, extraBtns) {
       <button class="pm" id="plus${i}" type="button" aria-label="schneller">+</button></div>
     <div class="lanes" id="lanes${i}">${extraBtns || ""}</div></div>
     <p class="cnote" id="note${i}"></p>`;
-  box.appendChild(c); return c;
+  box.appendChild(c);
+  return c;
 }
 /* Töne */
-let ac = null; export const sound = { on: true };
-function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return ac; }
-function tone(fs, type, dur, vol) { const a = audio(); if (!a || !sound.on) return; const t = a.currentTime;
-  fs.forEach(([f, f2, d]) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + d); if (f2) o.frequency.linearRampToValueAtTime(f2, t + d + dur);
-    g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(vol, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + dur); o.connect(g).connect(a.destination); o.start(t + d); o.stop(t + d + dur + .05); }); }
-export const honk = () => tone([[392, 0, 0], [494, 0, 0], [392, 0, .28], [494, 0, .28]], "square", .22, .05);
-export const ding = () => tone([[880, 0, 0], [1320, 0, .12]], "sine", .35, .12);
-export const brum = () => tone([[90, 140, 0]], "sawtooth", .35, .025);
-export const fanfare = () => tone([[523, 0, 0], [659, 0, .13], [784, 0, .26], [1047, 0, .42]], "triangle", .34, .1);
-export const tick = () => tone([[1050, 0, 0], [780, 0, .22], [1050, 0, .44]], "square", .07, .035);
-export const pcol = (i) => PCOL[i % PCOL.length];
-export const rtext = v => v.from && v.to ? `${v.from} → ${v.to}` : v.from ? `ab ${v.from}` : v.to ? `nach ${v.to}` : "fährt durch";
+let ac = null;
+export const sound = { on: true };
+export function uiAudio() {
+  if (!ac) {
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {}
+  }
+  return ac;
+}
+function tone(fs, type, dur, vol) {
+  const a = uiAudio();
+  if (!a || !sound.on) return;
+  const t = a.currentTime;
+  fs.forEach(([f, f2, d]) => {
+    const o = a.createOscillator(),
+      g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t + d);
+    if (f2) o.frequency.linearRampToValueAtTime(f2, t + d + dur);
+    g.gain.setValueAtTime(0, t + d);
+    g.gain.linearRampToValueAtTime(vol, t + d + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + d + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t + d);
+    o.stop(t + d + dur + 0.05);
+  });
+}
+export const honk = () =>
+  tone(
+    [
+      [392, 0, 0],
+      [494, 0, 0],
+      [392, 0, 0.28],
+      [494, 0, 0.28]
+    ],
+    "square",
+    0.22,
+    0.05
+  );
+export const ding = () =>
+  tone(
+    [
+      [880, 0, 0],
+      [1320, 0, 0.12]
+    ],
+    "sine",
+    0.35,
+    0.12
+  );
+export const brum = () => tone([[90, 140, 0]], "sawtooth", 0.35, 0.025);
+export const fanfare = () =>
+  tone(
+    [
+      [523, 0, 0],
+      [659, 0, 0.13],
+      [784, 0, 0.26],
+      [1047, 0, 0.42]
+    ],
+    "triangle",
+    0.34,
+    0.1
+  );
+export const bimmel = () =>
+  tone(
+    [
+      [1250, 0, 0],
+      [1250, 0, 0.28],
+      [1250, 0, 0.56]
+    ],
+    "triangle",
+    0.18,
+    0.05
+  );
+export const uff = () =>
+  tone(
+    [
+      [900, 380, 0],
+      [760, 320, 0.16]
+    ],
+    "sine",
+    0.22,
+    0.07
+  );
+export const tick = () =>
+  tone(
+    [
+      [1050, 0, 0],
+      [780, 0, 0.22],
+      [1050, 0, 0.44]
+    ],
+    "square",
+    0.07,
+    0.035
+  );
+export const pcol = i => PCOL[i % PCOL.length];
+export const rtext = v => (v.from && v.to ? `${v.from} → ${v.to}` : v.from ? `ab ${v.from}` : v.to ? `nach ${v.to}` : "fährt durch");
 
 /* Zoomen ohne Springen: Der gedrückte Knopf bleibt an der gleichen Stelle auf dem Bildschirm, die Mitte des Kartenausschnitts bleibt die Mitte. */
 export function zoomKeep(btn, wrap, apply) {
   const t0 = btn ? btn.getBoundingClientRect().top : 0;
-  const w = wrap, cx = w ? (w.scrollLeft + w.clientWidth / 2) / Math.max(1, w.scrollWidth) : 0, cy = w ? (w.scrollTop + w.clientHeight / 2) / Math.max(1, w.scrollHeight) : 0;
+  const w = wrap,
+    cx = w ? (w.scrollLeft + w.clientWidth / 2) / Math.max(1, w.scrollWidth) : 0,
+    cy = w ? (w.scrollTop + w.clientHeight / 2) / Math.max(1, w.scrollHeight) : 0;
   apply();
-  if (w) { w.scrollLeft = cx * w.scrollWidth - w.clientWidth / 2; w.scrollTop = cy * w.scrollHeight - w.clientHeight / 2; }
-  if (btn) { const d = btn.getBoundingClientRect().top - t0; if (Math.abs(d) > 1) window.scrollBy(0, d); }
+  if (w) {
+    w.scrollLeft = cx * w.scrollWidth - w.clientWidth / 2;
+    w.scrollTop = cy * w.scrollHeight - w.clientHeight / 2;
+  }
+  if (btn) {
+    const d = btn.getBoundingClientRect().top - t0;
+    if (Math.abs(d) > 1) window.scrollBy(0, d);
+  }
 }

@@ -1,578 +1,2258 @@
 /* Spielmotor «Kachelwelt» (aus Version 2 und 4, unverändert) */
-const TILE=150, GAP=2, STEP=0.05;
-const STREETS={
-  hauptstrasse:{n:"Hauptstrasse",w:70,v:60,c:1},
-  dorfstrasse:{n:"Dorfstrasse",w:65,v:50,c:1},
-  quartierstrasse:{n:"Quartierstrasse",w:50,v:30,c:0},
-  gasse:{n:"Gasse",w:40,v:30,c:0},
-  kiesweg:{n:"Kiesweg",w:30,v:20,c:0},
-  "brücke":{n:"Brücke",w:40,v:30,c:0,bridge:1}};
-const VT={
-  velo:{n:"Velo",W:7,L:21,max:2,rv:1},
-  "töff":{n:"Töff",W:9,L:24,max:5,rv:2},
-  pizza:{n:"Pizzakurier",W:9,L:26,max:5,rv:2},
-  auto:{n:"Auto",W:21,L:52,max:6,rv:3},
-  polizei:{n:"Polizei",W:21,L:52,max:6,rv:3,bus:1,blau:1},
-  ambulanz:{n:"Ambulanz",W:24,L:62,max:6,rv:2,bus:1,blau:1},
-  feuerwehr:{n:"Feuerwehr",W:29,L:100,max:6,rv:2,bus:1,blau:1},
-  "neunplätzer":{n:"Neunplätzer",W:22,L:58,max:6,rv:3},
-  kleinbus:{n:"Kleinbus",W:24,L:62,max:6,rv:2,bus:1},
-  bus:{n:"Bus",W:29,L:115,max:6,rv:2,bus:1},
-  lastwagen:{n:"Lastwagen",W:29,L:115,max:6,rv:2},
-  gelenkbus:{n:"Gelenkbus",W:29,L:207,max:6,rv:2,bus:1},
-  tram:{n:"Tram",W:27,L:345,max:3,fixed:3,rev:1,bus:1},
-  zug:{n:"Zug",W:34,L:290,max:6,rail:1}};
-const TRAIN_V=6;
-const VALIAS={toeff:"töff",neunplaetzer:"neunplätzer",van:"neunplätzer",minibus:"kleinbus",motorrad:"töff",lkw:"lastwagen",fahrrad:"velo",pizzakurier:"pizza",lieferdienst:"pizza",krankenwagen:"ambulanz",sanität:"ambulanz",feuerwehrauto:"feuerwehr"};
-const BUSW=32,VELOW=14;
+const TILE = 150,
+  GAP = 2,
+  STEP = 0.05;
+const STREETS = {
+  hauptstrasse: { n: "Hauptstrasse", w: 70, v: 60, c: 1 },
+  dorfstrasse: { n: "Dorfstrasse", w: 65, v: 50, c: 1 },
+  quartierstrasse: { n: "Quartierstrasse", w: 50, v: 30, c: 0 },
+  gasse: { n: "Gasse", w: 40, v: 30, c: 0 },
+  kiesweg: { n: "Kiesweg", w: 30, v: 20, c: 0 },
+  brücke: { n: "Brücke", w: 40, v: 30, c: 0, bridge: 1 }
+};
+const VT = {
+  velo: { n: "Velo", W: 7, L: 21, max: 2, rv: 1 },
+  töff: { n: "Töff", W: 9, L: 24, max: 5, rv: 2 },
+  pizza: { n: "Pizzakurier", W: 9, L: 26, max: 5, rv: 2 },
+  auto: { n: "Auto", W: 21, L: 52, max: 6, rv: 3 },
+  polizei: { n: "Polizei", W: 21, L: 52, max: 6, rv: 3, bus: 1, blau: 1 },
+  ambulanz: { n: "Ambulanz", W: 24, L: 62, max: 6, rv: 2, bus: 1, blau: 1 },
+  feuerwehr: { n: "Feuerwehr", W: 29, L: 100, max: 6, rv: 2, bus: 1, blau: 1 },
+  neunplätzer: { n: "Neunplätzer", W: 22, L: 58, max: 6, rv: 3 },
+  kleinbus: { n: "Kleinbus", W: 24, L: 62, max: 6, rv: 2, bus: 1 },
+  bus: { n: "Bus", W: 29, L: 115, max: 6, rv: 2, bus: 1 },
+  lastwagen: { n: "Lastwagen", W: 29, L: 115, max: 6, rv: 2 },
+  gelenkbus: { n: "Gelenkbus", W: 29, L: 207, max: 6, rv: 2, bus: 1 },
+  tram: { n: "Tram", W: 27, L: 345, max: 3, fixed: 3, rev: 1, bus: 1 },
+  zug: { n: "Zug", W: 34, L: 290, max: 6, rail: 1 }
+};
+const TRAIN_V = 6;
+const VALIAS = {
+  toeff: "töff",
+  neunplaetzer: "neunplätzer",
+  van: "neunplätzer",
+  minibus: "kleinbus",
+  motorrad: "töff",
+  lkw: "lastwagen",
+  fahrrad: "velo",
+  pizzakurier: "pizza",
+  lieferdienst: "pizza",
+  krankenwagen: "ambulanz",
+  sanität: "ambulanz",
+  feuerwehrauto: "feuerwehr"
+};
+/* Masse in mm (1 Einheit = 1 mm auf der gedruckten Kachel). Eine Quelle für das Spiel und die Druckvorlagen
+   (tools/masse.mjs gibt sie an tools/leerkachel.py weiter). */
+const MASSE = {
+  KACHEL: TILE,
+  FELD: 30,
+  BUS: 32 /* Busspur neben der Strasse */,
+  VELO: 14 /* Veloweg */,
+  AUSWEICH: 30 /* Ausweichstelle */,
+  INSEL: 12,
+  ENG: 20 /* Einengung */,
+  WASSER: 80,
+  GLEIS: 16.5 /* Spurweite */,
+  WENDE_R: 38
+};
+const BUSW = MASSE.BUS,
+  VELOW = MASSE.VELO;
 /* Seitenspur: Busspur (32 mm, Bus, Tram, Blaulicht) oder Veloweg (14 mm, nur Velos, die ihn von selbst nehmen) */
-const sideW=t=>t.velo?VELOW:BUSW;
-const DIR={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]}, OPP={N:"S",S:"N",E:"W",W:"E"};
-const RIGHTOF={N:"E",E:"S",S:"W",W:"N"}, LEFTOF={N:"W",W:"S",S:"E",E:"N"};
-const SIDE_DE={N:"oben",E:"rechts",S:"unten",W:"links"};
-const moveDir=entry=>OPP[entry];               // kommt von Seite "entry", fährt Richtung OPP
-function parseTime(s){const m=String(s).match(/(\d{1,2})[:.](\d{2})/);return m?(+m[1])*60+(+m[2]):null;}
+const sideW = t => (t.velo ? VELOW : BUSW);
+const DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] },
+  OPP = { N: "S", S: "N", E: "W", W: "E" };
+const RIGHTOF = { N: "E", E: "S", S: "W", W: "N" },
+  LEFTOF = { N: "W", W: "S", S: "E", E: "N" };
+const SIDE_DE = { N: "oben", E: "rechts", S: "unten", W: "links" };
+const moveDir = entry => OPP[entry]; // kommt von Seite "entry", fährt Richtung OPP
+function parseTime(s) {
+  const m = String(s).match(/(\d{1,2})[:.](\d{2})/);
+  return m ? +m[1] * 60 + +m[2] : null;
+}
 /* Kachelname wie in Excel: Spalte als Buchstabe, Zeile als Zahl (A1 = oben links) */
 /* Zufahrt eines Parkplatzes: erste angegebene Richtung mit Strasse, sonst irgendeine Nachbarstrasse */
-function lotRoadW(W,t){const road=dd=>{const u=W.tiles[(t.x+DIR[dd][0])+","+(t.y+DIR[dd][1])];return u&&u.type==="strasse";};const z=t.zuf?t.zuf.split(""):[];return z.find(road)||(z.length?null:["S","N","E","W"].find(road))||null;}
-function kachelName(x,y){let c="",n=x;do{c=String.fromCharCode(65+n%26)+c;n=Math.floor(n/26)-1;}while(n>=0);return c+(y+1);}
-function fmtTime(m){return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");}
-const streetKey=s=>{s=(s||"").toLowerCase().replace("bruecke","brücke");return STREETS[s]?s:null;};
+function lotRoadW(W, t) {
+  const road = dd => {
+    const u = W.tiles[t.x + DIR[dd][0] + "," + (t.y + DIR[dd][1])];
+    return u && u.type === "strasse";
+  };
+  const z = t.zuf ? t.zuf.split("") : [];
+  return z.find(road) || (z.length ? null : ["S", "N", "E", "W"].find(road)) || null;
+}
+function kachelName(x, y) {
+  let c = "",
+    n = x;
+  do {
+    c = String.fromCharCode(65 + (n % 26)) + c;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return c + (y + 1);
+}
+function fmtTime(m) {
+  return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+}
+const streetKey = s => {
+  s = (s || "").toLowerCase().replace("bruecke", "brücke");
+  return STREETS[s] ? s : null;
+};
 
 /* ---------- Text einlesen ---------- */
-function parseWorld(txt){
-  const W={name:"Eigene Welt",start:450,story:"",outro:"",hint:"",cols:6,rows:4,tiles:{},places:{},lines:{},vehicles:[],trains:[],trainsRaw:[],trafficRaw:[],blocks:[],dynRaw:[],dyn:[],wall:null,errors:[]};
-  const err=(i,t)=>W.errors.push(`Zeile ${i+1}: ${t}`);
-  txt.split(/\r?\n/).forEach((raw,i)=>{
-    const line=raw.replace(/#.*$/,"").trim();if(!line)return;
-    const m=line.match(/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/);if(!m){err(i,"nicht verstanden");return;}
-    const key=m[1].toLowerCase(),val=m[2].trim(),p=val.split(/\s+/);
-    if(key==="name")W.name=val;
-    else if(key==="stufe")W.stufe=val;
-    else if(key==="kapitel")W.kapitel=val;
-    else if(key==="geschichte")W.story=val;
-    else if(key==="ende")W.outro=val;
-    else if(key==="hinweis")W.hint=val;
+function parseWorld(txt) {
+  const W = {
+    name: "Eigene Welt",
+    start: 450,
+    story: "",
+    outro: "",
+    hint: "",
+    cols: 6,
+    rows: 4,
+    tiles: {},
+    places: {},
+    lines: {},
+    vehicles: [],
+    trains: [],
+    trainsRaw: [],
+    trafficRaw: [],
+    blocks: [],
+    dynRaw: [],
+    dyn: [],
+    wall: null,
+    errors: []
+  };
+  const err = (i, t) => W.errors.push(`Zeile ${i + 1}: ${t}`);
+  txt.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.replace(/#.*$/, "").trim();
+    if (!line) return;
+    const m = line.match(/^([a-zäöüA-ZÄÖÜ]+)\s*:\s*(.*)$/);
+    if (!m) {
+      err(i, "nicht verstanden");
+      return;
+    }
+    const key = m[1].toLowerCase(),
+      val = m[2].trim(),
+      p = val.split(/\s+/);
+    if (key === "name") W.name = val;
+    else if (key === "stufe") W.stufe = val;
+    else if (key === "kapitel") W.kapitel = val;
+    else if (key === "geschichte") W.story = val;
+    else if (key === "ende") W.outro = val;
+    else if (key === "hinweis") W.hint = val;
     /* Auftrag (Spielmodus Aufträge): auftrag: pizza | 7:40 | Pizzeria → Sternwarte | 8:20 | Text */
-    else if(key==="auftrag"){const q=val.split("|").map(s=>s.trim()),ft=(q[2]||"").split("→").map(s=>s.trim()),typ=({pizza:"pizza",taxi:"taxi",fahrgast:"taxi",paket:"paket"})[(q[0]||"").toLowerCase()];
-      if(!typ||parseTime(q[1])==null||ft.length!==2||!ft[0]||!ft[1]||parseTime(q[3])==null)err(i,"auftrag: pizza | 7:40 | Pizzeria → Kino | 8:20 | Text");
-      else (W.jobs=W.jobs||[]).push([typ,q[1],ft[0],ft[1],q[3],q.slice(4).join(" | ")]);}
-    else if(key==="feierabend"){if(parseTime(val)==null)err(i,"Zeit wie 9:00 schreiben");else W.feierabend=val;}
-    else if(key==="bild"){W.pics=W.pics||[];const x=+p[1],y=+p[2];if(!p[0]||!isFinite(x)||!isFinite(y))err(i,"bild: name x y");else W.pics.push({id:p[0],x,y,s:+p[3]||1,name:(p[4]||"").replace(/_/g," ")});}
+    else if (key === "auftrag") {
+      const q = val.split("|").map(s => s.trim()),
+        ft = (q[2] || "").split("→").map(s => s.trim()),
+        typ = { pizza: "pizza", taxi: "taxi", fahrgast: "taxi", paket: "paket" }[(q[0] || "").toLowerCase()];
+      if (!typ || parseTime(q[1]) == null || ft.length !== 2 || !ft[0] || !ft[1] || parseTime(q[3]) == null)
+        err(i, "auftrag: pizza | 7:40 | Pizzeria → Kino | 8:20 | Text");
+      else (W.jobs = W.jobs || []).push([typ, q[1], ft[0], ft[1], q[3], q.slice(4).join(" | ")]);
+    } else if (key === "feierabend") {
+      if (parseTime(val) == null) err(i, "Zeit wie 9:00 schreiben");
+      else W.feierabend = val;
+    } else if (key === "bild") {
+      W.pics = W.pics || [];
+      const x = +p[1],
+        y = +p[2];
+      if (!p[0] || !isFinite(x) || !isFinite(y)) err(i, "bild: name x y");
+      else W.pics.push({ id: p[0], x, y, s: +p[3] || 1, name: (p[4] || "").replace(/_/g, " ") });
+    }
     /* eingescannte Bilder als Aussehen: aussehen: Person | bild | vorne (Grad im Bild), ortbild: Ort | bild */
-    else if(key==="aussehen"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"aussehen: Person | bild | vorne");else (W.looks=W.looks||{})[q[0]]={id:q[1],deg:+q[2]||0};}
-    else if(key==="ortbild"){const q=val.split("|").map(s=>s.trim());if(!q[0]||!q[1])err(i,"ortbild: Ort | bild");else (W.ortLooks=W.ortLooks||{})[q[0]]=q[1];}
-    else if(key==="bilddaten"){W.bilder=W.bilder||{};if(/^data:image\//.test(p[1]||""))W.bilder[p[0]]=p[1];}
-    else if(key==="start"){const t=parseTime(val);if(t==null)err(i,"Zeit wie 7:30 schreiben");else W.start=t;}
-    else if(key==="karte"){W.cols=Math.max(1,Math.min(20,+p[0]||6));W.rows=Math.max(1,Math.min(14,+p[1]||4));}
-    else if(key==="kachel"){
-      const x=+p[0],y=+p[1],art=(p[2]||"").toLowerCase();
-      if(!(x>=0&&y>=0)){err(i,"Kachel braucht x und y");return;}
-      if(art==="wasser"){const q=(p[3]||"NS").toUpperCase().replace(/[^NESW]/g,"");let axis="NS";
-        if(/^(EW|WE)$/.test(q))axis="EW";else if(q.length===2&&/[NS]/.test(q)&&/[EW]/.test(q))axis=q.match(/[NS]/)[0]+q.match(/[EW]/)[0];
-        W.tiles[x+","+y]={x,y,type:"wasser",axis};return;}
-      if(art==="parkplatz"){const z=[...new Set((p[3]||"").toUpperCase().replace(/[^NESW]/g,""))].join("");W.tiles[x+","+y]={x,y,type:art,zuf:z||null};return;}
-      if(art==="wiese"||art==="park"||art==="wald"||art==="berg"||art==="stadt"){W.tiles[x+","+y]={x,y,type:art};return;}
-      if(art==="gleis"){const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
-        if(arms.length!==2||arms[0]===arms[1]){err(i,"Gleis braucht zwei Richtungen, z.B. NS oder ES");return;}
-        const t={x,y,type:"gleis",arms:arms.split(""),station:null};
-        p.slice(4).forEach(o=>{const [a,b]=o.split("=");if(a==="bahnhof")t.station=(b||"Bahnhof").replace(/_/g," ");if(/^br(ü|ue)cke$/i.test(a))t.bridge=true;});
-        if(t.bridge&&OPP[t.arms[0]]!==t.arms[1]){err(i,"Eine Eisenbahnbrücke braucht ein gerades Gleis");t.bridge=false;}
-        W.tiles[x+","+y]=t;return;}
-      const k=streetKey(art);if(!k){err(i,`Strassenart „${p[2]}“ gibt es nicht`);return;}
-      const arms=(p[3]||"").toUpperCase().replace(/[^NESW]/g,"");
-      if(!arms.length){err(i,"Arme angeben, z.B. WE oder NESW");return;}
-      const t={x,y,type:"strasse",kind:k,arms:[...new Set(arms.split(""))],signs:{},regel:"rechts",prio:null,bay:null,to:null};
-      p.slice(4).forEach(o=>{const [a,b]=o.split("=");const v=(b||"").toUpperCase();
-        if(a==="stop")v.replace(/[^NESW]/g,"").split("").forEach(d=>t.signs[d]="stop");
-        else if(a==="vortritt"){t.prio=v.replace(/[^NESW]/g,"").split("");}
-        else if(a==="regel")t.regel=(b||"").toLowerCase()==="frei"?"frei":"rechts";
-        else if(a==="ausweichstelle")t.bay=v.replace(/[^NESW]/g,"")[0]||"S";
-        else if(a==="insel")t.insel=true;
-        else if(a==="tunnel")t.tunnel=true;
-        else if(a==="busspur")t.bus=v.replace(/[^NESW]/g,"")[0]||"S";
-        else if(a==="veloweg"){t.bus=v.replace(/[^NESW]/g,"")[0]||"S";t.velo=true;}
-        else if(a==="engstelle")t.eng=v.replace(/[^NESW]/g,"")[0]||"S";
-        else if(a==="bis"){const k2=streetKey(b);if(k2)t.to=k2;else err(i,`Strassenart „${b}“ gibt es nicht`);}
-        else if(a==="quer"){const k2=streetKey(b);if(!k2)err(i,`Strassenart „${b}“ gibt es nicht`);else if(t.arms.length<3)err(i,"quer=… gibt es nur bei Einmündungen und Kreuzungen");else if(k2!==t.kind)t.quer=k2;}
-        else if(a==="bahn"){const ax=/NS/.test(v)?"NS":/EW|WE/.test(v)?"EW":null;if(!ax){err(i,"bahn=NS oder bahn=EW");return;}
-          const ok=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]&&!ax.includes(t.arms[0]);
-          if(!ok){err(i,"Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis");return;}t.rail=ax;}
+    else if (key === "aussehen") {
+      const q = val.split("|").map(s => s.trim());
+      if (!q[0] || !q[1]) err(i, "aussehen: Person | bild | vorne");
+      else (W.looks = W.looks || {})[q[0]] = { id: q[1], deg: +q[2] || 0 };
+    } else if (key === "ortbild") {
+      const q = val.split("|").map(s => s.trim());
+      if (!q[0] || !q[1]) err(i, "ortbild: Ort | bild");
+      else (W.ortLooks = W.ortLooks || {})[q[0]] = q[1];
+    } else if (key === "bilddaten") {
+      W.bilder = W.bilder || {};
+      if (/^data:image\//.test(p[1] || "")) W.bilder[p[0]] = p[1];
+    } else if (key === "start") {
+      const t = parseTime(val);
+      if (t == null) err(i, "Zeit wie 7:30 schreiben");
+      else W.start = t;
+    } else if (key === "karte") {
+      W.cols = Math.max(1, Math.min(20, +p[0] || 6));
+      W.rows = Math.max(1, Math.min(14, +p[1] || 4));
+    } else if (key === "kachel") {
+      const x = +p[0],
+        y = +p[1],
+        art = (p[2] || "").toLowerCase();
+      if (!(x >= 0 && y >= 0)) {
+        err(i, "Kachel braucht x und y");
+        return;
+      }
+      if (art === "wasser") {
+        const q = (p[3] || "NS").toUpperCase().replace(/[^NESW]/g, "");
+        let axis = "NS";
+        if (/^(EW|WE)$/.test(q)) axis = "EW";
+        else if (q.length === 2 && /[NS]/.test(q) && /[EW]/.test(q)) axis = q.match(/[NS]/)[0] + q.match(/[EW]/)[0];
+        W.tiles[x + "," + y] = { x, y, type: "wasser", axis };
+        return;
+      }
+      if (art === "parkplatz") {
+        const z = [...new Set((p[3] || "").toUpperCase().replace(/[^NESW]/g, ""))].join("");
+        W.tiles[x + "," + y] = { x, y, type: art, zuf: z || null };
+        return;
+      }
+      if (art === "wiese" || art === "park" || art === "wald" || art === "berg" || art === "stadt") {
+        W.tiles[x + "," + y] = { x, y, type: art };
+        return;
+      }
+      if (art === "gleis") {
+        const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
+        if (arms.length !== 2 || arms[0] === arms[1]) {
+          err(i, "Gleis braucht zwei Richtungen, z.B. NS oder ES");
+          return;
+        }
+        const t = { x, y, type: "gleis", arms: arms.split(""), station: null };
+        p.slice(4).forEach(o => {
+          const [a, b] = o.split("=");
+          if (a === "bahnhof") t.station = (b || "Bahnhof").replace(/_/g, " ");
+          if (/^br(ü|ue)cke$/i.test(a)) t.bridge = true;
+        });
+        if (t.bridge && OPP[t.arms[0]] !== t.arms[1]) {
+          err(i, "Eine Eisenbahnbrücke braucht ein gerades Gleis");
+          t.bridge = false;
+        }
+        W.tiles[x + "," + y] = t;
+        return;
+      }
+      const k = streetKey(art);
+      if (!k) {
+        err(i, `Strassenart „${p[2]}“ gibt es nicht`);
+        return;
+      }
+      const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
+      if (!arms.length) {
+        err(i, "Arme angeben, z.B. WE oder NESW");
+        return;
+      }
+      const t = {
+        x,
+        y,
+        type: "strasse",
+        kind: k,
+        arms: [...new Set(arms.split(""))],
+        signs: {},
+        regel: "rechts",
+        prio: null,
+        bay: null,
+        to: null
+      };
+      p.slice(4).forEach(o => {
+        const [a, b] = o.split("=");
+        const v = (b || "").toUpperCase();
+        if (a === "stop")
+          v.replace(/[^NESW]/g, "")
+            .split("")
+            .forEach(d => (t.signs[d] = "stop"));
+        else if (a === "vortritt") {
+          t.prio = v.replace(/[^NESW]/g, "").split("");
+        } else if (a === "regel") t.regel = (b || "").toLowerCase() === "frei" ? "frei" : "rechts";
+        else if (a === "ausweichstelle") t.bay = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "insel") t.insel = true;
+        else if (a === "tunnel") t.tunnel = true;
+        else if (a === "busspur") t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "veloweg") {
+          t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
+          t.velo = true;
+        } else if (a === "engstelle") t.eng = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "bis") {
+          const k2 = streetKey(b);
+          if (k2) t.to = k2;
+          else err(i, `Strassenart „${b}“ gibt es nicht`);
+        } else if (a === "quer") {
+          const k2 = streetKey(b);
+          if (!k2) err(i, `Strassenart „${b}“ gibt es nicht`);
+          else if (t.arms.length < 3) err(i, "quer=… gibt es nur bei Einmündungen und Kreuzungen");
+          else if (k2 !== t.kind) t.quer = k2;
+        } else if (a === "bahn") {
+          const ax = /NS/.test(v) ? "NS" : /EW|WE/.test(v) ? "EW" : null;
+          if (!ax) {
+            err(i, "bahn=NS oder bahn=EW");
+            return;
+          }
+          const ok = t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !ax.includes(t.arms[0]);
+          if (!ok) {
+            err(i, "Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis");
+            return;
+          }
+          t.rail = ax;
+        }
       });
-      if(t.quer&&!t.prio&&!Object.keys(t.signs).length){const wd=d=>STREETS[armKind(t,d)].w,mx=Math.max(...t.arms.map(wd));if(t.arms.some(d=>wd(d)<mx)){t.prio=t.arms.filter(d=>wd(d)===mx);t.prioAuto=true;}}
-      if(t.prio)t.arms.forEach(d=>{if(!t.prio.includes(d)&&!t.signs[d])t.signs[d]="kein";});
-      W.tiles[x+","+y]=t;}
-    else if(key==="ort"){const name=p.slice(0,p.length-3).join(" ")||p[0],x=+p[p.length-3],y=+p[p.length-2],side=(p[p.length-1]||"S").toUpperCase();
-      if(!(x>=0&&y>=0)){err(i,"ort: Name x y Seite");return;}W.places[name]={name,x,y,side:"NESW".includes(side)?side:"S",kind:"ort"};}
-    else if(key==="haltestelle"){const x=+p[p.length-2],y=+p[p.length-1],line=p[p.length-3],name=p.slice(0,p.length-3).join(" ");
-      if(!(x>=0&&y>=0)||!name){err(i,"haltestelle: Name Linie x y");return;}W.places[name]={name,x,y,line,kind:"halt"};}
-    else if(key==="linie"){const q=val.split("|").map(s=>s.trim());W.lines[q[0]]=(q[1]||"").split(",").map(s=>s.trim()).filter(Boolean);}
-    else if(key==="fahrzeug"){
-      const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0,t=VT[k];
-      if(!t){err(i,`Fahrzeug „${words[0]}“ gibt es nicht`);return;}
-      if(t.rail){err(i,"Züge bitte mit „zug: Name | Abfahrt | x y → x y“ eintragen");return;}
-      const route=(q[2]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean);
-      W.vehicles.push({t,key:k,line:words[1]||null,label:t.n+(words[1]?" "+words[1]:""),person:q[1]||"Person",from:route[0],to:route[route.length-1]||route[0],via:route,
-        deadline:q[3]?parseTime(q[3]):null,intent:q[4]||"",W:t.W,L:t.L});}
-    else if(key==="verkehr"){const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0;
-      if(!VT[k]||!NPC_OK.includes(k)){err(i,`Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Neunplätzer, Kleinbus, Lastwagen, Bus, Pizzakurier`);return;}
-      const pts=(q[1]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean).map(s=>{const m2=s.match(/^(\d+)\s+(\d+)$/);return m2?[+m2[1],+m2[2]]:s;});
-      const from=parseTime(q[2]||"");if(pts.length<2||from==null){err(i,"verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");return;}
-      const am=(q[3]||"").match(/alle\s+(\d+)/i),bm=(q[3]||"").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
-      W.trafficRaw.push({key:k,pts,from,every:am?Math.max(1,+am[1]):0,until:bm?parseTime(bm[1]):(am?from+30:from),line:i,raw:val});}
-    else if(key==="fussgänger"||key==="fussganger"||key==="fels"||key==="schiff"){const art=key==="fels"?"fels":key==="schiff"?"schiff":"fuss",kv={},nums=[];let t0=null;
-      val.replace(/→|->/g," → ").split(/\s+/).forEach(q=>{const m2=q.match(/^(\w+)=(.*)$/);if(m2)kv[m2[1].toLowerCase()]=m2[2];else if(/^\d+:\d\d$/.test(q))t0=parseTime(q);else if(q!=="→"&&q!==""&&isFinite(+q))nums.push(+q);});
-      if(t0==null||nums.length<(art==="schiff"?4:2)){err(i,art==="schiff"?"schiff: x y → x y 7:34 [pause=5] (Anfang und Ende auf dem Wasser)":`${key}: x y 7:32${art==="fuss"?" [schritte=5] [pause=5]":" [alle=12] [von=N]"}`);return;}
-      W.dynRaw.push(art==="fuss"?{art,x:nums[0],y:nums[1],t0,n:Math.max(2,+kv.schritte||5),p:Math.max(1,+kv.pause||5)}:art==="fels"?{art,x:nums[0],y:nums[1],t0,every:Math.max(5,+kv.alle||12),von:(kv.von||"").toUpperCase()[0]||null}:{art,a:[nums[0],nums[1]],b:[nums[2],nums[3]],t0,p:Math.max(1,+kv.pause||5)});}
-    else if(key==="sperrung"){const x=+p[0],y=+p[1],a=parseTime(p[2]||""),open=/^(-|–|offen)$/i.test(p[3]||""),b=open?null:parseTime(p[3]||"");
-      if(!(x>=0&&y>=0)||a==null||(b==null&&!open)){err(i,"sperrung: x y 7:32 7:36 [seite=S] [unfall] [räumt=polizei]");return;}
-      const o={x,y,from:a,to:b,side:null,art:"baustelle",need:null};p.slice(4).forEach(q=>{const [k2,v2]=q.split("=");if(k2==="seite")o.side=(v2||"").toUpperCase()[0];else if(/unfall/i.test(k2))o.art="unfall";else if(/brand/i.test(k2))o.art="brand";else if(k2==="bild")o.bild=v2||null;else if(/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)){const nk=VALIAS[(v2||"").toLowerCase()]||(v2||"").toLowerCase();if(VT[nk]&&VT[nk].blau)o.need=nk;else err(i,"räumt=polizei, feuerwehr oder ambulanz");}});
-      if(o.to==null&&!o.need){err(i,"Eine Sperrung ohne Ende braucht räumt=polizei, feuerwehr oder ambulanz");return;}
-      W.blocks.push(o);}
-    else if(key==="sichtwand"){const ax=(p[0]||"x").toLowerCase()==="y"?"y":"x",at=+p[1];if(!(at>0)){err(i,"sichtwand: x 3 (senkrecht) oder y 2 (waagrecht)");return;}W.wall={axis:ax,at};}
-    else if(key==="zug"){const q=val.split("|").map(s=>s.trim()),dep=parseTime(q[1]||""),ends=(q[2]||"").split(/→|->/).map(s=>s.trim().split(/[\s,]+/).map(Number));
-      if(dep==null||ends.length!==2||ends.some(e=>e.length<2||!(e[0]>=0&&e[1]>=0))){err(i,"zug: Name | 7:36 | x y → x y [| alle 40]");return;}
-      const tk=(q[3]||"").match(/(\d+)/),takt=tk?+tk[1]:0;if(tk&&takt<10){err(i,"Takt: mindestens alle 10 Minuten");return;}
-      W.trainsRaw.push({name:q[0]||"Zug",dep,a:ends[0],b:ends[1],takt,line:i});}
-    else err(i,`„${m[1]}“ kenne ich nicht`);
+      if (t.quer && !t.prio && !Object.keys(t.signs).length) {
+        const wd = d => STREETS[armKind(t, d)].w,
+          mx = Math.max(...t.arms.map(wd));
+        if (t.arms.some(d => wd(d) < mx)) {
+          t.prio = t.arms.filter(d => wd(d) === mx);
+          t.prioAuto = true;
+        }
+      }
+      if (t.prio)
+        t.arms.forEach(d => {
+          if (!t.prio.includes(d) && !t.signs[d]) t.signs[d] = "kein";
+        });
+      W.tiles[x + "," + y] = t;
+    } else if (key === "ort") {
+      const name = p.slice(0, p.length - 3).join(" ") || p[0],
+        x = +p[p.length - 3],
+        y = +p[p.length - 2],
+        side = (p[p.length - 1] || "S").toUpperCase();
+      if (!(x >= 0 && y >= 0)) {
+        err(i, "ort: Name x y Seite");
+        return;
+      }
+      W.places[name] = { name, x, y, side: "NESW".includes(side) ? side : "S", kind: "ort" };
+    } else if (key === "haltestelle") {
+      const x = +p[p.length - 2],
+        y = +p[p.length - 1],
+        line = p[p.length - 3],
+        name = p.slice(0, p.length - 3).join(" ");
+      if (!(x >= 0 && y >= 0) || !name) {
+        err(i, "haltestelle: Name Linie x y");
+        return;
+      }
+      W.places[name] = { name, x, y, line, kind: "halt" };
+    } else if (key === "linie") {
+      const q = val.split("|").map(s => s.trim());
+      W.lines[q[0]] = (q[1] || "")
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+    } else if (key === "fahrzeug") {
+      const q = val.split("|").map(s => s.trim()),
+        words = (q[0] || "").split(/\s+/),
+        k0 = (words[0] || "").toLowerCase(),
+        k = VALIAS[k0] || k0,
+        t = VT[k];
+      if (!t) {
+        err(i, `Fahrzeug „${words[0]}“ gibt es nicht`);
+        return;
+      }
+      if (t.rail) {
+        err(i, "Züge bitte mit „zug: Name | Abfahrt | x y → x y“ eintragen");
+        return;
+      }
+      const route = (q[2] || "")
+        .split(/→|->/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      W.vehicles.push({
+        t,
+        key: k,
+        line: words[1] || null,
+        label: t.n + (words[1] ? " " + words[1] : ""),
+        person: q[1] || "Person",
+        from: route[0],
+        to: route[route.length - 1] || route[0],
+        via: route,
+        deadline: q[3] ? parseTime(q[3]) : null,
+        intent: q[4] || "",
+        W: t.W,
+        L: t.L
+      });
+    } else if (key === "verkehr") {
+      const q = val.split("|").map(s => s.trim()),
+        words = (q[0] || "").split(/\s+/),
+        k0 = (words[0] || "").toLowerCase(),
+        k = VALIAS[k0] || k0;
+      if (!VT[k] || !NPC_OK.includes(k)) {
+        err(i, `Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Neunplätzer, Kleinbus, Lastwagen, Bus, Pizzakurier`);
+        return;
+      }
+      const pts = (q[1] || "")
+        .split(/→|->/)
+        .map(s => s.trim())
+        .filter(Boolean)
+        .map(s => {
+          const m2 = s.match(/^(\d+)\s+(\d+)$/);
+          return m2 ? [+m2[1], +m2[2]] : s;
+        });
+      const from = parseTime(q[2] || "");
+      if (pts.length < 2 || from == null) {
+        err(i, "verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");
+        return;
+      }
+      const am = (q[3] || "").match(/alle\s+(\d+)/i),
+        bm = (q[3] || "").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
+      W.trafficRaw.push({
+        key: k,
+        pts,
+        from,
+        every: am ? Math.max(1, +am[1]) : 0,
+        until: bm ? parseTime(bm[1]) : am ? from + 30 : from,
+        line: i,
+        raw: val
+      });
+    } else if (key === "fussgänger" || key === "fussganger" || key === "fels" || key === "schiff") {
+      const art = key === "fels" ? "fels" : key === "schiff" ? "schiff" : "fuss",
+        kv = {},
+        nums = [];
+      let t0 = null;
+      val
+        .replace(/→|->/g, " → ")
+        .split(/\s+/)
+        .forEach(q => {
+          const m2 = q.match(/^(\w+)=(.*)$/);
+          if (m2) kv[m2[1].toLowerCase()] = m2[2];
+          else if (/^\d+:\d\d$/.test(q)) t0 = parseTime(q);
+          else if (q !== "→" && q !== "" && isFinite(+q)) nums.push(+q);
+        });
+      if (t0 == null || nums.length < (art === "schiff" ? 4 : 2)) {
+        err(
+          i,
+          art === "schiff"
+            ? "schiff: x y → x y 7:34 [pause=5] (Anfang und Ende auf dem Wasser)"
+            : `${key}: x y 7:32${art === "fuss" ? " [schritte=5] [pause=5]" : " [alle=12] [von=N]"}`
+        );
+        return;
+      }
+      W.dynRaw.push(
+        art === "fuss"
+          ? { art, x: nums[0], y: nums[1], t0, n: Math.max(2, +kv.schritte || 5), p: Math.max(1, +kv.pause || 5) }
+          : art === "fels"
+            ? { art, x: nums[0], y: nums[1], t0, every: Math.max(5, +kv.alle || 12), von: (kv.von || "").toUpperCase()[0] || null }
+            : { art, a: [nums[0], nums[1]], b: [nums[2], nums[3]], t0, p: Math.max(1, +kv.pause || 5) }
+      );
+    } else if (key === "sperrung") {
+      const x = +p[0],
+        y = +p[1],
+        a = parseTime(p[2] || ""),
+        open = /^(-|–|offen)$/i.test(p[3] || ""),
+        b = open ? null : parseTime(p[3] || "");
+      if (!(x >= 0 && y >= 0) || a == null || (b == null && !open)) {
+        err(i, "sperrung: x y 7:32 7:36 [seite=S] [unfall] [räumt=polizei]");
+        return;
+      }
+      const o = { x, y, from: a, to: b, side: null, art: "baustelle", need: null };
+      p.slice(4).forEach(q => {
+        const [k2, v2] = q.split("=");
+        if (k2 === "seite") o.side = (v2 || "").toUpperCase()[0];
+        else if (/unfall/i.test(k2)) o.art = "unfall";
+        else if (/brand/i.test(k2)) o.art = "brand";
+        else if (k2 === "bild") o.bild = v2 || null;
+        else if (/r(ä|ae)umt|r(ä|ae)umen/i.test(k2)) {
+          const nk = VALIAS[(v2 || "").toLowerCase()] || (v2 || "").toLowerCase();
+          if (VT[nk] && VT[nk].blau) o.need = nk;
+          else err(i, "räumt=polizei, feuerwehr oder ambulanz");
+        }
+      });
+      if (o.to == null && !o.need) {
+        err(i, "Eine Sperrung ohne Ende braucht räumt=polizei, feuerwehr oder ambulanz");
+        return;
+      }
+      W.blocks.push(o);
+    } else if (key === "sichtwand") {
+      const ax = (p[0] || "x").toLowerCase() === "y" ? "y" : "x",
+        at = +p[1];
+      if (!(at > 0)) {
+        err(i, "sichtwand: x 3 (senkrecht) oder y 2 (waagrecht)");
+        return;
+      }
+      W.wall = { axis: ax, at };
+    } else if (key === "zug") {
+      const q = val.split("|").map(s => s.trim()),
+        dep = parseTime(q[1] || ""),
+        ends = (q[2] || "").split(/→|->/).map(s =>
+          s
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number)
+        );
+      if (dep == null || ends.length !== 2 || ends.some(e => e.length < 2 || !(e[0] >= 0 && e[1] >= 0))) {
+        err(i, "zug: Name | 7:36 | x y → x y [| alle 40]");
+        return;
+      }
+      const tk = (q[3] || "").match(/(\d+)/),
+        takt = tk ? +tk[1] : 0;
+      if (tk && takt < 10) {
+        err(i, "Takt: mindestens alle 10 Minuten");
+        return;
+      }
+      W.trainsRaw.push({ name: q[0] || "Zug", dep, a: ends[0], b: ends[1], takt, line: i });
+    } else err(i, `„${m[1]}“ kenne ich nicht`);
   });
-  Object.values(W.tiles).forEach(t=>{if(!t.bus)return;if(!t.velo&&!STREETS[t.kind].c)W.errors.push(`Kachel ${kachelName(t.x,t.y)}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
-    t.busNb={};t.arms.forEach(d=>{const n=W.tiles[(t.x+DIR[d][0])+","+(t.y+DIR[d][1])];t.busNb[d]=!!(n&&n.bus===t.bus&&!!n.velo===!!t.velo);});});
+  Object.values(W.tiles).forEach(t => {
+    if (!t.bus) return;
+    if (!t.velo && !STREETS[t.kind].c)
+      W.errors.push(`Kachel ${kachelName(t.x, t.y)}: Eine Busspur gibt es nur auf Strassen mit Mittellinie.`);
+    t.busNb = {};
+    t.arms.forEach(d => {
+      const n = W.tiles[t.x + DIR[d][0] + "," + (t.y + DIR[d][1])];
+      t.busNb[d] = !!(n && n.bus === t.bus && !!n.velo === !!t.velo);
+    });
+  });
   // Verschiedene Breiten dürfen direkt aneinanderstossen: Der Übergang ist die Kachelkante.
-  W.trainsRaw.forEach(r=>{const tr=buildTrain(W,r);if(tr.error)W.errors.push(`Zug ${r.name}: ${tr.error}`);else W.trains.push(tr);});
-  W.blocks.forEach(b=>{const t=tileAt(W,b.x,b.y);if(!t||t.type!=="strasse"){W.errors.push(`Sperrung ${b.x},${b.y}: dort ist keine Strasse.`);return;}
-    const cx=b.x*TILE+TILE/2,cy=b.y*TILE+TILE/2,h=STREETS[t.kind].w/2,ew=t.arms.includes("E")||t.arms.includes("W")&&!t.arms.includes("N");let x0=cx-20,x1=cx+20,y0=cy-h,y1=cy+h;
-    const ax=t.arms.length===2&&OPP[t.arms[0]]===t.arms[1]?(t.arms.includes("E")?"EW":"NS"):null;
-    if(ax==="NS"){x0=cx-h;x1=cx+h;y0=cy-20;y1=cy+20;}
-    if(b.side==="N")y1=cy;if(b.side==="S")y0=cy;if(b.side==="W")x1=cx;if(b.side==="E")x0=cx;
-    b.zone={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};});
-  W.dynRaw.forEach(d=>{const t=tileAt(W,d.x!=null?d.x:d.a[0],d.y!=null?d.y:d.a[1]);
-    if(d.art!=="schiff"){if(!t||t.type!=="strasse"||t.arms.length!==2||OPP[t.arms[0]]!==t.arms[1]){W.errors.push(`${d.art==="fuss"?"Fussgänger":"Felsbrocken"} ${d.x},${d.y}: braucht eine gerade Strasse.`);return;}
-      const ns=t.arms.includes("N"),A=ns?["W","E"]:["N","S"];let from=d.art==="fels"&&d.von&&A.includes(d.von)?d.von:A[0];W.dyn.push({...d,ns,from,to:OPP[from],isl:!!t.insel,kind:t.kind});return;}
-    const isW=q=>{const u=tileAt(W,q[0],q[1]);return u&&(u.type==="wasser"||(u.type==="strasse"&&u.kind==="brücke")||(u.type==="gleis"&&u.bridge));};
-    if(!isW(d.a)||!isW(d.b)){W.errors.push("Schiff: Anfang und Ende müssen auf dem Wasser sein.");return;}
-    const key=q=>q[0]+","+q[1],prev={[key(d.a)]:null},Q=[d.a];while(Q.length){const q=Q.shift();if(key(q)===key(d.b))break;for(const dd of Object.values(DIR)){const n=[q[0]+dd[0],q[1]+dd[1]];if(isW(n)&&!(key(n) in prev)){prev[key(n)]=q;Q.push(n);}}}
-    if(!(key(d.b) in prev)){W.errors.push("Schiff: kein Weg auf dem Wasser von Anfang bis Ende.");return;}
-    const path=[];for(let q=d.b;q;q=prev[key(q)])path.unshift(q);W.dyn.push({...d,path});});
-  W.blocks.forEach((b,k)=>{b.id=k;if(b.need&&!W.vehicles.some(v=>v.key===b.need))W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);});
+  W.trainsRaw.forEach(r => {
+    const tr = buildTrain(W, r);
+    if (tr.error) W.errors.push(`Zug ${r.name}: ${tr.error}`);
+    else W.trains.push(tr);
+  });
+  W.blocks.forEach(b => {
+    const t = tileAt(W, b.x, b.y);
+    if (!t || t.type !== "strasse") {
+      W.errors.push(`Sperrung ${b.x},${b.y}: dort ist keine Strasse.`);
+      return;
+    }
+    const cx = b.x * TILE + TILE / 2,
+      cy = b.y * TILE + TILE / 2,
+      h = STREETS[t.kind].w / 2,
+      ew = t.arms.includes("E") || (t.arms.includes("W") && !t.arms.includes("N"));
+    let x0 = cx - 20,
+      x1 = cx + 20,
+      y0 = cy - h,
+      y1 = cy + h;
+    const ax = t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] ? (t.arms.includes("E") ? "EW" : "NS") : null;
+    if (ax === "NS") {
+      x0 = cx - h;
+      x1 = cx + h;
+      y0 = cy - 20;
+      y1 = cy + 20;
+    }
+    if (b.side === "N") y1 = cy;
+    if (b.side === "S") y0 = cy;
+    if (b.side === "W") x1 = cx;
+    if (b.side === "E") x0 = cx;
+    b.zone = {
+      cx: (x0 + x1) / 2,
+      cy: (y0 + y1) / 2,
+      ax: 1,
+      ay: 0,
+      poly: [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1]
+      ]
+    };
+  });
+  W.dynRaw.forEach(d => {
+    const t = tileAt(W, d.x != null ? d.x : d.a[0], d.y != null ? d.y : d.a[1]);
+    if (d.art !== "schiff") {
+      if (!t || t.type !== "strasse" || t.arms.length !== 2 || OPP[t.arms[0]] !== t.arms[1]) {
+        W.errors.push(`${d.art === "fuss" ? "Fussgänger" : "Felsbrocken"} ${d.x},${d.y}: braucht eine gerade Strasse.`);
+        return;
+      }
+      const ns = t.arms.includes("N"),
+        A = ns ? ["W", "E"] : ["N", "S"];
+      let from = d.art === "fels" && d.von && A.includes(d.von) ? d.von : A[0];
+      W.dyn.push({ ...d, ns, from, to: OPP[from], isl: !!t.insel, kind: t.kind });
+      return;
+    }
+    const isW = q => {
+      const u = tileAt(W, q[0], q[1]);
+      return u && (u.type === "wasser" || (u.type === "strasse" && u.kind === "brücke") || (u.type === "gleis" && u.bridge));
+    };
+    if (!isW(d.a) || !isW(d.b)) {
+      W.errors.push("Schiff: Anfang und Ende müssen auf dem Wasser sein.");
+      return;
+    }
+    const key = q => q[0] + "," + q[1],
+      prev = { [key(d.a)]: null },
+      Q = [d.a];
+    while (Q.length) {
+      const q = Q.shift();
+      if (key(q) === key(d.b)) break;
+      for (const dd of Object.values(DIR)) {
+        const n = [q[0] + dd[0], q[1] + dd[1]];
+        if (isW(n) && !(key(n) in prev)) {
+          prev[key(n)] = q;
+          Q.push(n);
+        }
+      }
+    }
+    if (!(key(d.b) in prev)) {
+      W.errors.push("Schiff: kein Weg auf dem Wasser von Anfang bis Ende.");
+      return;
+    }
+    const path = [];
+    for (let q = d.b; q; q = prev[key(q)]) path.unshift(q);
+    W.dyn.push({ ...d, path });
+  });
+  W.blocks.forEach((b, k) => {
+    b.id = k;
+    if (b.need && !W.vehicles.some(v => v.key === b.need))
+      W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);
+  });
   /* Jeder Parkplatz ist auch ein Ort: «Parkplatz» (bei mehreren mit Nummer), an der Strasse vor der Einfahrt. */
-  {const lots=Object.values(W.tiles).filter(t=>t.type==="parkplatz");let n=0;
-    lots.forEach(t=>{const d=lotRoadW(W,t);if(!d)return;
-      const rx=t.x+DIR[d][0],ry=t.y+DIR[d][1];if(Object.values(W.places).some(p=>p.kind==="ort"&&p.x===rx&&p.y===ry&&p.side===OPP[d]))return;
-      n++;const name=lots.length>1?`Parkplatz ${n}`:"Parkplatz";if(!W.places[name])W.places[name]={name,x:rx,y:ry,side:OPP[d],kind:"ort",auto:true};});}
-  const persons=[];
-  W.vehicles.forEach((v,i)=>{v.id=i;if(!persons.includes(v.person))persons.push(v.person);v.pi=persons.indexOf(v.person);
-    const wps=v.line&&W.lines[v.line]?W.lines[v.line].slice():(v.via&&v.via.length>=2?v.via.slice():[v.from,v.to]);
-    if(v.line&&W.lines[v.line]){v.from=wps[0];v.to=wps[wps.length-1];}
-    const missing=wps.filter(n=>!W.places[n]);if(missing.length){W.errors.push(`${v.person}: Ort „${missing[0]}“ fehlt.`);return;}
-    const r=buildRoute(W,wps.map(n=>W.places[n]),v);
-    if(r.error){W.errors.push(`${v.person}: ${r.error}`);return;}
-    {const P=W.places[wps[wps.length-1]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.park=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);}
-    {const P=W.places[wps[0]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.lotStart=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);if(v.lotStart)v.lotTile=nb.x+","+nb.y;}
-    v.route=r;v.stops=v.key==="pizza"?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
-  W.persons=persons;buildTraffic(W);
-  if(!W.errors.length){const V=W.vehicles;
+  {
+    const lots = Object.values(W.tiles).filter(t => t.type === "parkplatz");
+    let n = 0;
+    lots.forEach(t => {
+      const d = lotRoadW(W, t);
+      if (!d) return;
+      const rx = t.x + DIR[d][0],
+        ry = t.y + DIR[d][1];
+      if (Object.values(W.places).some(p => p.kind === "ort" && p.x === rx && p.y === ry && p.side === OPP[d])) return;
+      n++;
+      const name = lots.length > 1 ? `Parkplatz ${n}` : "Parkplatz";
+      if (!W.places[name]) W.places[name] = { name, x: rx, y: ry, side: OPP[d], kind: "ort", auto: true };
+    });
+  }
+  const persons = [];
+  W.vehicles.forEach((v, i) => {
+    v.id = i;
+    if (!persons.includes(v.person)) persons.push(v.person);
+    v.pi = persons.indexOf(v.person);
+    const wps = v.line && W.lines[v.line] ? W.lines[v.line].slice() : v.via && v.via.length >= 2 ? v.via.slice() : [v.from, v.to];
+    if (v.line && W.lines[v.line]) {
+      v.from = wps[0];
+      v.to = wps[wps.length - 1];
+    }
+    const missing = wps.filter(n => !W.places[n]);
+    if (missing.length) {
+      W.errors.push(`${v.person}: Ort „${missing[0]}“ fehlt.`);
+      return;
+    }
+    const r = buildRoute(
+      W,
+      wps.map(n => W.places[n]),
+      v
+    );
+    if (r.error) {
+      W.errors.push(`${v.person}: ${r.error}`);
+      return;
+    }
+    {
+      const P = W.places[wps[wps.length - 1]],
+        nb = P && P.kind === "ort" && W.tiles[P.x + DIR[P.side][0] + "," + (P.y + DIR[P.side][1])];
+      v.park = !!(nb && nb.type === "parkplatz" && !v.t.fixed && !v.line);
+    }
+    {
+      const P = W.places[wps[0]],
+        nb = P && P.kind === "ort" && W.tiles[P.x + DIR[P.side][0] + "," + (P.y + DIR[P.side][1])];
+      v.lotStart = !!(nb && nb.type === "parkplatz" && !v.t.fixed && !v.line);
+      if (v.lotStart) v.lotTile = nb.x + "," + nb.y;
+    }
+    v.route = r;
+    v.stops =
+      v.key === "pizza"
+        ? r.marks
+            .slice(0, -1)
+            .filter(m => m.kind !== "halt")
+            .map(m => ({ name: m.name, s0: m.s0 + 2, s1: m.s0 + 3, tile: m.tile, deliver: 1 }))
+        : r.stops;
+    v.s0 = 0;
+    v.goal = r.goalS;
+    v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
+  });
+  W.persons = persons;
+  buildTraffic(W);
+  if (!W.errors.length) {
+    const V = W.vehicles;
     /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
-    V.forEach((v,i)=>{if(v.lotStart)return;for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>w.lotStart||!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
-    V.forEach((v,i)=>{const p=bodyAt(v,v.s0||0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
-    for(let j=i+1;j<V.length;j++)if(!v.lotStart&&!V[j].lotStart&&touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
-  return W;}
+    V.forEach((v, i) => {
+      if (v.lotStart) return;
+      for (let k = 0; k <= 8; k++) {
+        const s = k * 0.5;
+        if (s > Math.max(0, (v.goal || 0) - 1) && k) break;
+        const p = bodyAt(v, s);
+        if (V.slice(0, i).every(w => w.lotStart || !touch(p, bodyAt(w, w.s0 || 0)))) {
+          v.s0 = s;
+          break;
+        }
+      }
+    });
+    V.forEach((v, i) => {
+      const p = bodyAt(v, v.s0 || 0);
+      if (!p.ok) W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
+      for (let j = i + 1; j < V.length; j++)
+        if (!v.lotStart && !V[j].lotStart && touch(p, bodyAt(V[j], V[j].s0 || 0)))
+          W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);
+    });
+  }
+  return W;
+}
 /* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
-function querArm(t,d){if(!t.quer)return false;const ew=t.arms.includes("W")&&t.arms.includes("E");return ew?(d==="N"||d==="S"):(d==="E"||d==="W");}
-function armKind(t,d){return querArm(t,d)?t.quer:edgeKind(t,d);}
-function edgeKind(t,d){if(querArm(t,d))return t.quer;if(!t.to)return t.kind;const first=(t.arms.includes("W")&&t.arms.includes("E"))?"W":"N";return d===first?t.kind:t.to;}
-const tileAt=(W,x,y)=>W.tiles[x+","+y];
+function querArm(t, d) {
+  if (!t.quer) return false;
+  const ew = t.arms.includes("W") && t.arms.includes("E");
+  return ew ? d === "N" || d === "S" : d === "E" || d === "W";
+}
+function armKind(t, d) {
+  return querArm(t, d) ? t.quer : edgeKind(t, d);
+}
+function edgeKind(t, d) {
+  if (querArm(t, d)) return t.quer;
+  if (!t.to) return t.kind;
+  const first = t.arms.includes("W") && t.arms.includes("E") ? "W" : "N";
+  return d === first ? t.kind : t.to;
+}
+const tileAt = (W, x, y) => W.tiles[x + "," + y];
 
 /* ---------- Wege durch die Kacheln ---------- */
-function roadTile(W,x,y){const t=tileAt(W,x,y);return t&&t.type==="strasse"?t:null;}
+function roadTile(W, x, y) {
+  const t = tileAt(W, x, y);
+  return t && t.type === "strasse" ? t : null;
+}
 /* Wendeplatz: Am Ende einer Sackgasse darf man umkehren (Ausfahrt = Einfahrt). Nur kurze Fahrzeuge. */
-const WENDE_R=38,WENDE_L=70;
-function neighbors(W,t,entry){const out=[];const wende=t.arms.length===1&&entry===t.arms[0];t.arms.forEach(d=>{if(d===entry&&!wende)return;const n=roadTile(W,t.x+DIR[d][0],t.y+DIR[d][1]);if(n&&n.arms.includes(OPP[d]))out.push([n,d]);});return out;}
+const WENDE_R = MASSE.WENDE_R,
+  WENDE_L = 70;
+function neighbors(W, t, entry) {
+  const out = [];
+  const wende = t.arms.length === 1 && entry === t.arms[0];
+  t.arms.forEach(d => {
+    if (d === entry && !wende) return;
+    const n = roadTile(W, t.x + DIR[d][0], t.y + DIR[d][1]);
+    if (n && n.arms.includes(OPP[d])) out.push([n, d]);
+  });
+  return out;
+}
 /* Breitensuche ohne Wenden: Zustand = Kachel + Eingangsseite */
-function legPath(W,a,b,entry,nb=neighbors){
-  const key=(t,e)=>t.x+","+t.y+","+e,prev={},q=[[a,entry]];prev[key(a,entry)]=null;
-  while(q.length){const [t,e]=q.shift();if(t===b&&t!==a)return unwind(key(t,e));
-    for(const [n,d] of nb(W,t,e)){const k=key(n,OPP[d]);if(k in prev)continue;prev[k]=[key(t,e),t,e,d];q.push([n,OPP[d]]);}}
+function legPath(W, a, b, entry, nb = neighbors) {
+  const key = (t, e) => t.x + "," + t.y + "," + e,
+    prev = {},
+    q = [[a, entry]];
+  prev[key(a, entry)] = null;
+  while (q.length) {
+    const [t, e] = q.shift();
+    if (t === b && t !== a) return unwind(key(t, e));
+    for (const [n, d] of nb(W, t, e)) {
+      const k = key(n, OPP[d]);
+      if (k in prev) continue;
+      prev[k] = [key(t, e), t, e, d];
+      q.push([n, OPP[d]]);
+    }
+  }
   return null;
-  function unwind(k){const steps=[];let cur=k;while(prev[cur]){const [pk,t,e,d]=prev[cur];steps.unshift({tile:t,entry:e,exit:d});cur=pk;}return steps;}}
-function buildRoute(W,stops,veh){
-  if(stops.length<2)return{error:"Für einen Weg braucht es mindestens zwei Orte (bei Linien zwei Halte)."};
-  const tiles=stops.map(p=>roadTile(W,p.x,p.y));
-  if(tiles.some(t=>!t))return{error:"Ein Ort liegt nicht auf einer Strassenkachel."};
-  let segs=[],entry=null;
-  for(let i=0;i<tiles.length-1;i++){const leg=legPath(W,tiles[i],tiles[i+1],entry);
-    if(!leg||!leg.length)return{error:`Kein Weg von ${stops[i].name} nach ${stops[i+1].name}.`};
-    if(i===0)segs.push(...leg.map(x=>({...x})));
-    else{const last=segs.pop();segs.push({...leg[0],mark:last.mark});segs.push(...leg.slice(1).map(x=>({...x})));}
-    entry=OPP[leg[leg.length-1].exit];
-    segs.push({tile:tiles[i+1],entry,exit:null,mark:stops[i+1]});}
-  const g=segs[segs.length-1];g.goal=true;
-  const vl=veh?(veh.L||(veh.t&&veh.t.L)||0):0,lang=vl>WENDE_L;
-  let ext=exitPath(W,g.tile,g.entry,veh);if(ext&&lang&&ext[0].exit===g.entry)ext=null; // zu lang zum Wenden: bleibt am Ziel stehen
-  if(lang&&segs.some(sg=>sg.exit&&sg.exit===sg.entry))return{error:"Zu lang für den Wendeplatz in der Sackgasse."};
-  if(ext){g.exit=ext[0].exit;segs.push(...ext.slice(1));segs[segs.length-1].off=true;if(ext.length===1)g.off=true;}
-  return geometry(W,segs,stops);}
+  function unwind(k) {
+    const steps = [];
+    let cur = k;
+    while (prev[cur]) {
+      const [pk, t, e, d] = prev[cur];
+      steps.unshift({ tile: t, entry: e, exit: d });
+      cur = pk;
+    }
+    return steps;
+  }
+}
+function buildRoute(W, stops, veh) {
+  if (stops.length < 2) return { error: "Für einen Weg braucht es mindestens zwei Orte (bei Linien zwei Halte)." };
+  const tiles = stops.map(p => roadTile(W, p.x, p.y));
+  if (tiles.some(t => !t)) return { error: "Ein Ort liegt nicht auf einer Strassenkachel." };
+  let segs = [],
+    entry = null;
+  for (let i = 0; i < tiles.length - 1; i++) {
+    const leg = legPath(W, tiles[i], tiles[i + 1], entry);
+    if (!leg || !leg.length) return { error: `Kein Weg von ${stops[i].name} nach ${stops[i + 1].name}.` };
+    if (i === 0) segs.push(...leg.map(x => ({ ...x })));
+    else {
+      const last = segs.pop();
+      segs.push({ ...leg[0], mark: last.mark });
+      segs.push(...leg.slice(1).map(x => ({ ...x })));
+    }
+    entry = OPP[leg[leg.length - 1].exit];
+    segs.push({ tile: tiles[i + 1], entry, exit: null, mark: stops[i + 1] });
+  }
+  const g = segs[segs.length - 1];
+  g.goal = true;
+  const vl = veh ? veh.L || (veh.t && veh.t.L) || 0 : 0,
+    lang = vl > WENDE_L;
+  let ext = exitPath(W, g.tile, g.entry, veh);
+  if (ext && lang && ext[0].exit === g.entry) ext = null; // zu lang zum Wenden: bleibt am Ziel stehen
+  if (lang && segs.some(sg => sg.exit && sg.exit === sg.entry)) return { error: "Zu lang für den Wendeplatz in der Sackgasse." };
+  if (ext) {
+    g.exit = ext[0].exit;
+    segs.push(...ext.slice(1));
+    segs[segs.length - 1].off = true;
+    if (ext.length === 1) g.off = true;
+  }
+  return geometry(W, segs, stops);
+}
 /* Wegwahl: an der nächsten Kreuzung auf dem Weg einen anderen Arm nehmen. Der Weg bis dorthin bleibt gleich (die Position s auch).
    Gibt [{d, route, extra}] zurück (extra = Umweg in Feldern). */
-function routeAlternatives(W,v,st){
-  if(!v.route||v.line||v.t.rail||v.t.fixed||v.key==="pizza"||(v.via&&v.via.length>2)||st.arrived||st.gone)return[];
-  const P=W.places[v.to];if(!P)return[];return altCore(W,v,st.s,P,[W.places[v.from],P]);}
-function altCore(W,v,s0,goalPlace,stopsList){
-  const st={s:s0},segs=v.route.segs,goalTile=roadTile(W,goalPlace.x,goalPlace.y);if(!goalTile)return[];
-  let ci=0;segs.forEach((sg,k)=>{if(sg.s0!=null&&st.s>=sg.s0-1e-6)ci=k;});
-  const gi=segs.findIndex(sg=>sg.goal);let j=-1;
-  for(let k=ci+1;k<(gi<0?segs.length:gi);k++){const sg=segs[k];if(sg.exit&&sg.tile.arms.length>=3){j=k;break;}}
-  if(j<0)return[];
-  const J=segs[j],out=[],copy=sg=>({tile:sg.tile,entry:sg.entry,exit:sg.exit,mark:sg.mark});
-  J.tile.arms.forEach(d=>{if(d===J.entry||d===J.exit)return;if(!fitsTile(J.tile,J.entry,d,v))return;
-    const nb=roadTile(W,J.tile.x+DIR[d][0],J.tile.y+DIR[d][1]);if(!nb||!nb.arms.includes(OPP[d]))return;
-    let tail;if(nb===goalTile)tail=[];else{const leg=legPath(W,nb,goalTile,OPP[d]);if(!leg||!leg.length)return;if(leg.some(q=>q.tile===J.tile))return;tail=leg.map(q=>({tile:q.tile,entry:q.entry,exit:q.exit}));}
-    const pre=segs.slice(0,j).map(copy),last=tail.length?OPP[tail[tail.length-1].exit]:OPP[d];
-    const segs2=pre.concat([{tile:J.tile,entry:J.entry,exit:d}],tail,[{tile:goalTile,entry:last,exit:null,mark:goalPlace,goal:true}]);
-    const g=segs2[segs2.length-1],vl=v.L||0,lang=vl>WENDE_L;let ext=exitPath(W,g.tile,g.entry,v);if(ext&&lang&&ext[0].exit===g.entry)ext=null;
-    if(ext){g.exit=ext[0].exit;segs2.push(...ext.slice(1));segs2[segs2.length-1].off=true;if(ext.length===1)g.off=true;}
-    let r;try{r=geometry(W,segs2,stopsList);}catch(e){return;}
-    if(!r||r.error)return;const extra=Math.round(r.goalS-v.route.goalS);if(extra>Math.max(15,(v.route.goalS-st.s)*.6))return;/* kein riesiger Umweg */out.push({d,route:r,extra,at:J.tile});});
-  return out;}
+function routeAlternatives(W, v, st) {
+  if (!v.route || v.line || v.t.rail || v.t.fixed || v.key === "pizza" || (v.via && v.via.length > 2) || st.arrived || st.gone) return [];
+  const P = W.places[v.to];
+  if (!P) return [];
+  return altCore(W, v, st.s, P, [W.places[v.from], P]);
+}
+function altCore(W, v, s0, goalPlace, stopsList) {
+  const st = { s: s0 },
+    segs = v.route.segs,
+    goalTile = roadTile(W, goalPlace.x, goalPlace.y);
+  if (!goalTile) return [];
+  let ci = 0;
+  segs.forEach((sg, k) => {
+    if (sg.s0 != null && st.s >= sg.s0 - 1e-6) ci = k;
+  });
+  const gi = segs.findIndex(sg => sg.goal);
+  let j = -1;
+  for (let k = ci + 1; k < (gi < 0 ? segs.length : gi); k++) {
+    const sg = segs[k];
+    if (sg.exit && sg.tile.arms.length >= 3) {
+      j = k;
+      break;
+    }
+  }
+  if (j < 0) return [];
+  const J = segs[j],
+    out = [],
+    copy = sg => ({ tile: sg.tile, entry: sg.entry, exit: sg.exit, mark: sg.mark });
+  J.tile.arms.forEach(d => {
+    if (d === J.entry || d === J.exit) return;
+    if (!fitsTile(J.tile, J.entry, d, v)) return;
+    const nb = roadTile(W, J.tile.x + DIR[d][0], J.tile.y + DIR[d][1]);
+    if (!nb || !nb.arms.includes(OPP[d])) return;
+    let tail;
+    if (nb === goalTile) tail = [];
+    else {
+      const leg = legPath(W, nb, goalTile, OPP[d]);
+      if (!leg || !leg.length) return;
+      if (leg.some(q => q.tile === J.tile)) return;
+      tail = leg.map(q => ({ tile: q.tile, entry: q.entry, exit: q.exit }));
+    }
+    const pre = segs.slice(0, j).map(copy),
+      last = tail.length ? OPP[tail[tail.length - 1].exit] : OPP[d];
+    const segs2 = pre.concat([{ tile: J.tile, entry: J.entry, exit: d }], tail, [
+      { tile: goalTile, entry: last, exit: null, mark: goalPlace, goal: true }
+    ]);
+    const g = segs2[segs2.length - 1],
+      vl = v.L || 0,
+      lang = vl > WENDE_L;
+    let ext = exitPath(W, g.tile, g.entry, v);
+    if (ext && lang && ext[0].exit === g.entry) ext = null;
+    if (ext) {
+      g.exit = ext[0].exit;
+      segs2.push(...ext.slice(1));
+      segs2[segs2.length - 1].off = true;
+      if (ext.length === 1) g.off = true;
+    }
+    let r;
+    try {
+      r = geometry(W, segs2, stopsList);
+    } catch (e) {
+      return;
+    }
+    if (!r || r.error) return;
+    const extra = Math.round(r.goalS - v.route.goalS);
+    if (extra > Math.max(15, (v.route.goalS - st.s) * 0.6)) return;
+    /* kein riesiger Umweg */ out.push({ d, route: r, extra, at: J.tile });
+  });
+  return out;
+}
 /* Orte dürfen nicht auf Sonderflächen stehen: Wendeplatz (Sackgasse), Haltestelle, Busbucht/Ausweichstelle. Liefert [{p, why}] */
-function haltSides(W,t,line){const sides=new Set();(W.vehicles||[]).filter(v=>v.line===line&&v.route).forEach(v=>v.route.segs.forEach(sg=>{if(sg.tile===t&&sg.entry)sides.add(RIGHTOF[moveDir(sg.entry)]);}));
-  if(!sides.size)sides.add(t.arms.includes("N")&&t.arms.includes("S")&&!(t.arms.includes("E")||t.arms.includes("W"))?"E":"S");return sides;}
-function ortKonflikte(W){const out=[],P=Object.values(W.places||{});
-  P.forEach(p=>{if(p.kind!=="ort"||p.auto)return;const t=W.tiles[p.x+","+p.y];if(!t||t.type!=="strasse")return;
-    if(t.arms.length===1&&!t.rail){out.push({p,why:"steht auf dem Wendeplatz"});return;}
-    if(t.bay&&t.bay===p.side){out.push({p,why:"steht in der Ausweichstelle"});return;}
-    const h=P.find(q=>q.kind==="halt"&&q.x===p.x&&q.y===p.y&&haltSides(W,t,q.line).has(p.side));if(h)out.push({p,why:`steht auf der Haltestelle «${h.name}»`});});
-  return out;}
+function haltSides(W, t, line) {
+  const sides = new Set();
+  (W.vehicles || [])
+    .filter(v => v.line === line && v.route)
+    .forEach(v =>
+      v.route.segs.forEach(sg => {
+        if (sg.tile === t && sg.entry) sides.add(RIGHTOF[moveDir(sg.entry)]);
+      })
+    );
+  if (!sides.size) sides.add(t.arms.includes("N") && t.arms.includes("S") && !(t.arms.includes("E") || t.arms.includes("W")) ? "E" : "S");
+  return sides;
+}
+function ortKonflikte(W) {
+  const out = [],
+    P = Object.values(W.places || {});
+  P.forEach(p => {
+    if (p.kind !== "ort" || p.auto) return;
+    const t = W.tiles[p.x + "," + p.y];
+    if (!t || t.type !== "strasse") return;
+    if (t.arms.length === 1 && !t.rail) {
+      out.push({ p, why: "steht auf dem Wendeplatz" });
+      return;
+    }
+    if (t.bay && t.bay === p.side) {
+      out.push({ p, why: "steht in der Ausweichstelle" });
+      return;
+    }
+    const h = P.find(q => q.kind === "halt" && q.x === p.x && q.y === p.y && haltSides(W, t, q.line).has(p.side));
+    if (h) out.push({ p, why: `steht auf der Haltestelle «${h.name}»` });
+  });
+  return out;
+}
 /* Blinker: biegt das Fahrzeug in den nächsten «ahead» Feldern ab? "L" oder "R" oder null */
-function turnAhead(v,s,ahead=6){const segs=v.route.segs;for(const sg of segs){if(sg.s0==null||!sg.entry||!sg.exit)continue;if(sg.s0+sg.n<s)continue;if(sg.s0>s+ahead)break;
-    const head=OPP[sg.entry];if(sg.exit===head)continue;if(sg.tile.arms.length<3&&!sg.goal)continue;return sg.exit===RIGHTOF[head]?"R":sg.exit===LEFTOF[head]?"L":null;}return null;}
+function turnAhead(v, s, ahead = 6) {
+  const segs = v.route.segs;
+  for (const sg of segs) {
+    if (sg.s0 == null || !sg.entry || !sg.exit) continue;
+    if (sg.s0 + sg.n < s) continue;
+    if (sg.s0 > s + ahead) break;
+    const head = OPP[sg.entry];
+    if (sg.exit === head) continue;
+    if (sg.tile.arms.length < 3 && !sg.goal) continue;
+    return sg.exit === RIGHTOF[head] ? "R" : sg.exit === LEFTOF[head] ? "L" : null;
+  }
+  return null;
+}
 /* Verkehr: an einer der ersten Kreuzungen abbiegen und dort die Karte verlassen */
-function npcTurns(W,R,proto,pts){const segs=R.segs,out=[],copy=sg=>({tile:sg.tile,entry:sg.entry,exit:sg.exit,mark:sg.mark});let seen=0;
-  for(let j=1;j<segs.length&&seen<3;j++){const J=segs[j];if(!J.entry||!J.exit||J.goal||J.tile.arms.length<3)continue;seen++;
-    J.tile.arms.forEach(d=>{if(d===J.entry||d===J.exit||!fitsTile(J.tile,J.entry,d,proto))return;const nb=roadTile(W,J.tile.x+DIR[d][0],J.tile.y+DIR[d][1]);if(!nb||!nb.arms.includes(OPP[d]))return;
-      const ext=exitPath(W,nb,OPP[d],proto);if(!ext||!ext.length||ext.some(q=>q.tile===J.tile))return;
-      const segs2=segs.slice(0,j).map(copy).concat([{tile:J.tile,entry:J.entry,exit:d}],ext.map(q=>({tile:q.tile,entry:q.entry,exit:q.exit})));
-      const g=segs2[segs2.length-1];g.goal=true;g.off=true;let r;try{r=geometry(W,segs2,pts);}catch(e){return;}if(r&&!r.error)out.push({route:r,at:J.tile,d});});}
-  return out;}
-function useRoute(v,r){v.route=r;v.goal=r.goalS;v.stops=r.stops||[];v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;}
+function npcTurns(W, R, proto, pts) {
+  const segs = R.segs,
+    out = [],
+    copy = sg => ({ tile: sg.tile, entry: sg.entry, exit: sg.exit, mark: sg.mark });
+  let seen = 0;
+  for (let j = 1; j < segs.length && seen < 3; j++) {
+    const J = segs[j];
+    if (!J.entry || !J.exit || J.goal || J.tile.arms.length < 3) continue;
+    seen++;
+    J.tile.arms.forEach(d => {
+      if (d === J.entry || d === J.exit || !fitsTile(J.tile, J.entry, d, proto)) return;
+      const nb = roadTile(W, J.tile.x + DIR[d][0], J.tile.y + DIR[d][1]);
+      if (!nb || !nb.arms.includes(OPP[d])) return;
+      const ext = exitPath(W, nb, OPP[d], proto);
+      if (!ext || !ext.length || ext.some(q => q.tile === J.tile)) return;
+      const segs2 = segs
+        .slice(0, j)
+        .map(copy)
+        .concat(
+          [{ tile: J.tile, entry: J.entry, exit: d }],
+          ext.map(q => ({ tile: q.tile, entry: q.entry, exit: q.exit }))
+        );
+      const g = segs2[segs2.length - 1];
+      g.goal = true;
+      g.off = true;
+      let r;
+      try {
+        r = geometry(W, segs2, pts);
+      } catch (e) {
+        return;
+      }
+      if (r && !r.error) out.push({ route: r, at: J.tile, d });
+    });
+  }
+  return out;
+}
+function useRoute(v, r) {
+  v.route = r;
+  v.goal = r.goalS;
+  v.stops = r.stops || [];
+  v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
+}
 /* Aufträge: neuer Weg ab der Kachel, auf der ein Fahrzeug steht. Ohne Wenden, wenn es geht. Kein Weg zum Kartenrand: am Ziel bleibt es stehen. */
-function routeFrom(W,tile,entry,stops){
-  const tiles=[tile,...stops.map(p=>roadTile(W,p.x,p.y))];
-  if(tiles.some(t=>!t))return{error:"Ein Ort liegt nicht auf einer Strassenkachel."};
-  let segs=[],e=entry,turned=false;
-  for(let i=0;i<tiles.length-1;i++){let leg=tiles[i]===tiles[i+1]?null:legPath(W,tiles[i],tiles[i+1],e);
-    if((!leg||!leg.length)&&i===0&&tiles[i]!==tiles[i+1]){leg=legPath(W,tiles[i],tiles[i+1],null);turned=true;}
-    if(!leg||!leg.length)return{error:`Kein Weg nach ${stops[i].name}.`};
-    if(i===0)segs.push(...leg.map(x=>({...x})));
-    else{const last=segs.pop();segs.push({...leg[0],mark:last.mark});segs.push(...leg.slice(1).map(x=>({...x})));}
-    e=OPP[leg[leg.length-1].exit];
-    segs.push({tile:tiles[i+1],entry:e,exit:null,mark:stops[i]});}
-  segs[segs.length-1].goal=true;
-  const r=geometry(W,segs,stops);r.turned=turned;r.entry0=segs[0].entry;r.exit0=segs[0].exit;return r;}
+function routeFrom(W, tile, entry, stops) {
+  const tiles = [tile, ...stops.map(p => roadTile(W, p.x, p.y))];
+  if (tiles.some(t => !t)) return { error: "Ein Ort liegt nicht auf einer Strassenkachel." };
+  let segs = [],
+    e = entry,
+    turned = false;
+  for (let i = 0; i < tiles.length - 1; i++) {
+    let leg = tiles[i] === tiles[i + 1] ? null : legPath(W, tiles[i], tiles[i + 1], e);
+    if ((!leg || !leg.length) && i === 0 && tiles[i] !== tiles[i + 1]) {
+      leg = legPath(W, tiles[i], tiles[i + 1], null);
+      turned = true;
+    }
+    if (!leg || !leg.length) return { error: `Kein Weg nach ${stops[i].name}.` };
+    if (i === 0) segs.push(...leg.map(x => ({ ...x })));
+    else {
+      const last = segs.pop();
+      segs.push({ ...leg[0], mark: last.mark });
+      segs.push(...leg.slice(1).map(x => ({ ...x })));
+    }
+    e = OPP[leg[leg.length - 1].exit];
+    segs.push({ tile: tiles[i + 1], entry: e, exit: null, mark: stops[i] });
+  }
+  segs[segs.length - 1].goal = true;
+  const r = geometry(W, segs, stops);
+  r.turned = turned;
+  r.entry0 = segs[0].entry;
+  r.exit0 = segs[0].exit;
+  return r;
+}
 /* Weg vom Ziel zum Kartenrand (ohne Wenden). null, wenn keiner da ist. */
-function fitsTile(t,e,x,veh){if(!veh)return true;
-  if(OPP[e]===x){for(let u=0;u<=1;u+=.05){const w=widthAt(t,e,x,u);if(w.hl+w.hr<veh.W)return false;}return true;}
-  const w=Math.min(STREETS[armKind(t,e)].w,STREETS[armKind(t,x)].w);if(w<veh.W)return false;return partsOf(veh).every(L=>L<LONG||curveFit(L,veh.W,w/2).fits);}
-function exitPath(W,a,entry,veh){
-  const outside=(x,y)=>x<0||y<0||x>=W.cols||y>=W.rows;
-  const key=(t,e)=>t.x+","+t.y+","+e,prev={},q=[[a,entry]];prev[key(a,entry)]=null;
-  while(q.length){const [t,e]=q.shift();
-    for(const d of t.arms){if(d===e&&!(t.arms.length===1))continue;if(t!==a&&d!==e&&!fitsTile(t,e,d,veh))continue;const nx=t.x+DIR[d][0],ny=t.y+DIR[d][1];
-      if(outside(nx,ny)){const steps=[{tile:t,entry:e,exit:d}];let cur=key(t,e);while(prev[cur]){const [pk,pt,pe,pd]=prev[cur];steps.unshift({tile:pt,entry:pe,exit:pd});cur=pk;}return steps;}
-      const n=roadTile(W,nx,ny);if(!n||!n.arms.includes(OPP[d]))continue;const k=key(n,OPP[d]);if(k in prev)continue;prev[k]=[key(t,e),t,e,d];q.push([n,OPP[d]]);}}
-  return null;}
+function fitsTile(t, e, x, veh) {
+  if (!veh) return true;
+  if (OPP[e] === x) {
+    for (let u = 0; u <= 1; u += 0.05) {
+      const w = widthAt(t, e, x, u);
+      if (w.hl + w.hr < veh.W) return false;
+    }
+    return true;
+  }
+  const w = Math.min(STREETS[armKind(t, e)].w, STREETS[armKind(t, x)].w);
+  if (w < veh.W) return false;
+  return partsOf(veh).every(L => L < LONG || curveFit(L, veh.W, w / 2).fits);
+}
+function exitPath(W, a, entry, veh) {
+  const outside = (x, y) => x < 0 || y < 0 || x >= W.cols || y >= W.rows;
+  const key = (t, e) => t.x + "," + t.y + "," + e,
+    prev = {},
+    q = [[a, entry]];
+  prev[key(a, entry)] = null;
+  while (q.length) {
+    const [t, e] = q.shift();
+    for (const d of t.arms) {
+      if (d === e && !(t.arms.length === 1)) continue;
+      if (t !== a && d !== e && !fitsTile(t, e, d, veh)) continue;
+      const nx = t.x + DIR[d][0],
+        ny = t.y + DIR[d][1];
+      if (outside(nx, ny)) {
+        const steps = [{ tile: t, entry: e, exit: d }];
+        let cur = key(t, e);
+        while (prev[cur]) {
+          const [pk, pt, pe, pd] = prev[cur];
+          steps.unshift({ tile: pt, entry: pe, exit: pd });
+          cur = pk;
+        }
+        return steps;
+      }
+      const n = roadTile(W, nx, ny);
+      if (!n || !n.arms.includes(OPP[d])) continue;
+      const k = key(n, OPP[d]);
+      if (k in prev) continue;
+      prev[k] = [key(t, e), t, e, d];
+      q.push([n, OPP[d]]);
+    }
+  }
+  return null;
+}
 /* ---------- Gleise und Züge ---------- */
-function railArms(t){if(!t)return null;if(t.type==="gleis")return t.arms;if(t.type==="strasse"&&t.rail)return t.rail.split("");return null;}
-function railNeighbors(W,t,entry){const out=[];(railArms(t)||[]).forEach(d=>{if(d===entry)return;const n=tileAt(W,t.x+DIR[d][0],t.y+DIR[d][1]),ra=railArms(n);if(ra&&ra.includes(OPP[d]))out.push([n,d]);});return out;}
-function buildTrain(W,r){
-  const a=tileAt(W,r.a[0],r.a[1]),b=tileAt(W,r.b[0],r.b[1]);
-  if(!railArms(a)||!railArms(b))return{error:"Start und Ziel müssen auf einem Gleis liegen."};
-  const leg=legPath(W,a,b,null,railNeighbors);if(!leg||!leg.length)return{error:"Die Gleise sind nicht verbunden."};
-  const segs=leg.map(x=>({...x}));segs.push({tile:b,entry:OPP[leg[leg.length-1].exit],exit:null});
-  const R=geometry(W,segs,[],true),t=VT.zug;
-  const tr={name:r.name,key:"zug",t,W:t.W,L:t.L,pi:-1,line:null,dep:r.dep,takt:r.takt||0,route:R,sIn:-5,sOut:R.total,station:null,ref:-5,cross:[]};
-  segs.forEach((sg,i)=>{const s0=i===0?-5:sg.s0,tl=sg.tile;
-    if(tl.type==="gleis"&&tl.station&&i>0&&tr.station==null){tr.station=tl.station;tr.ref=s0+5;tr.stTile=tl;}
-    if(tl.type==="strasse"){const cx=tl.x*TILE+TILE/2,cy=tl.y*TILE+TILE/2,ns=tl.rail==="NS";
-      const hw=ns?30:TILE/2-2,hh=ns?TILE/2-2:30;
-      tr.cross.push({tile:tl,s:s0,zone:{cx,cy,ax:ns?0:1,ay:ns?1:0,poly:[[cx-hw,cy-hh],[cx+hw,cy-hh],[cx+hw,cy+hh],[cx-hw,cy+hh]]}});}});
-  return tr;}
+function railArms(t) {
+  if (!t) return null;
+  if (t.type === "gleis") return t.arms;
+  if (t.type === "strasse" && t.rail) return t.rail.split("");
+  return null;
+}
+function railNeighbors(W, t, entry) {
+  const out = [];
+  (railArms(t) || []).forEach(d => {
+    if (d === entry) return;
+    const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
+      ra = railArms(n);
+    if (ra && ra.includes(OPP[d])) out.push([n, d]);
+  });
+  return out;
+}
+function buildTrain(W, r) {
+  const a = tileAt(W, r.a[0], r.a[1]),
+    b = tileAt(W, r.b[0], r.b[1]);
+  if (!railArms(a) || !railArms(b)) return { error: "Start und Ziel müssen auf einem Gleis liegen." };
+  const leg = legPath(W, a, b, null, railNeighbors);
+  if (!leg || !leg.length) return { error: "Die Gleise sind nicht verbunden." };
+  const segs = leg.map(x => ({ ...x }));
+  segs.push({ tile: b, entry: OPP[leg[leg.length - 1].exit], exit: null });
+  const R = geometry(W, segs, [], true),
+    t = VT.zug;
+  const tr = {
+    name: r.name,
+    key: "zug",
+    t,
+    W: t.W,
+    L: t.L,
+    pi: -1,
+    line: null,
+    dep: r.dep,
+    takt: r.takt || 0,
+    route: R,
+    sIn: -5,
+    sOut: R.total,
+    station: null,
+    ref: -5,
+    cross: []
+  };
+  segs.forEach((sg, i) => {
+    const s0 = i === 0 ? -5 : sg.s0,
+      tl = sg.tile;
+    if (tl.type === "gleis" && tl.station && i > 0 && tr.station == null) {
+      tr.station = tl.station;
+      tr.ref = s0 + 5;
+      tr.stTile = tl;
+    }
+    if (tl.type === "strasse") {
+      const cx = tl.x * TILE + TILE / 2,
+        cy = tl.y * TILE + TILE / 2,
+        ns = tl.rail === "NS";
+      const hw = ns ? 30 : TILE / 2 - 2,
+        hh = ns ? TILE / 2 - 2 : 30;
+      tr.cross.push({
+        tile: tl,
+        s: s0,
+        zone: {
+          cx,
+          cy,
+          ax: ns ? 0 : 1,
+          ay: ns ? 1 : 0,
+          poly: [
+            [cx - hw, cy - hh],
+            [cx + hw, cy - hh],
+            [cx + hw, cy + hh],
+            [cx - hw, cy + hh]
+          ]
+        }
+      });
+    }
+  });
+  return tr;
+}
 /* Spitze des Zuges zur Uhrzeit c (ganze Minuten) */
 /* Takt: Mit «alle 40» fährt der Zug immer wieder, im Abstand von 40 Minuten. trainRun sagt, welche Fahrt zur Uhrzeit c unterwegs ist. */
-function trainRun(tr,c){if(!tr.takt)return 0;const lead=Math.ceil((tr.ref-tr.sIn+12)/TRAIN_V)+2;return Math.max(0,Math.floor((c-tr.dep+lead)/tr.takt));}
-const trainDep=(tr,n)=>tr.dep+(n||0)*(tr.takt||0);
-function trainS(tr,c,n){if(n==null)n=trainRun(tr,c);const k=c-trainDep(tr,n),V=TRAIN_V;let s;
-  if(tr.station!=null)s=k<0?tr.ref+V*(k+1):k===0?tr.ref:tr.ref+V*k;else s=tr.ref+V*k;
-  return Math.max(tr.sIn-12,Math.min(tr.sOut+tr.L/30+12,s));}
-const trainOn=(tr,a,b)=>Math.max(a,b)>tr.sIn&&Math.min(a,b)-tr.L/30<tr.sOut;
-function trainSp(W,tr,r){const c=W.start+r,n=trainRun(tr,c),a=trainS(tr,c,n),b=trainS(tr,c+1,n);return{a,sp:b-a,on:trainOn(tr,a,b)};}
-function trainTicks(W,r){let T=0;(W.trains||[]).forEach(tr=>{const q=trainSp(W,tr,r);if(q.on)T=Math.max(T,Math.ceil(q.sp));});return T;}
-function trainsAt(W,r,t,T){return(W.trains||[]).map(tr=>{const q=trainSp(W,tr,r);return q.a+Math.min(q.sp,t*T);});}
-function crossClosed(tr,c,s){return s>=c.s-4&&s<=c.s+5+tr.L/30+.3;}
-/* Welche Bahnübergänge sind zu? Liefert Set "x,y" */
-function closedCrossings(W,ts){const out=new Set();(W.trains||[]).forEach((tr,j)=>tr.cross.forEach(c=>{if(crossClosed(tr,c,ts[j]))out.add(c.tile.x+","+c.tile.y);}));return out;}
-const center=t=>[t.x*TILE+TILE/2,t.y*TILE+TILE/2];
-const edgeMid=(t,d)=>{const c=center(t);return[c[0]+DIR[d][0]*TILE/2,c[1]+DIR[d][1]*TILE/2];};
-/* Punkt auf einer Kachel bei Anteil u von Einfahrt e nach Ausfahrt x */
-function segPoint(t,e,x,u){
-  if(OPP[e]===x){const a=edgeMid(t,e),b=edgeMid(t,x);return{x:a[0]+(b[0]-a[0])*u,y:a[1]+(b[1]-a[1])*u,tx:DIR[x][0],ty:DIR[x][1]};}
-  const cx=t.x*TILE+(e==="E"||x==="E"?TILE:0),cy=t.y*TILE+(e==="S"||x==="S"?TILE:0),a=edgeMid(t,e),b=edgeMid(t,x);
-  const a0=Math.atan2(a[1]-cy,a[0]-cx),a1=Math.atan2(b[1]-cy,b[0]-cx);let da=a1-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
-  const ang=a0+da*u,sg=Math.sign(da);return{x:cx+Math.cos(ang)*TILE/2,y:cy+Math.sin(ang)*TILE/2,tx:-Math.sin(ang)*sg,ty:Math.cos(ang)*sg};}
-/* Strassenstück hinter dem Start (in Fahrtrichtung geordnet, endet mit der Startkachel). Folgt der Strasse: geradeaus wenn möglich, sonst der Kurve. */
-function backSegs(W,t0,d0){const out=[];let t=t0,x=d0,len=0;
-  for(let g=0;g<6&&t&&len<15;g++){const ar=t.arms||[];if(!ar.includes(x))break;
-    const e=ar.includes(OPP[x])?OPP[x]:ar.filter(a=>a!==x)[0];if(!e)break;
-    const n=OPP[e]===x?5:4;out.unshift({tile:t,entry:e,exit:x,n});len+=n;
-    const nt=roadTile(W,t.x+DIR[e][0],t.y+DIR[e][1]);if(!nt||!(nt.arms||[]).includes(OPP[e]))break;t=nt;x=OPP[e];}
-  return out;}
-/* Weg als kleine Daten (fürs Netz) und zurück */
-function routeJSON(r){return r&&r.segs?{segs:r.segs.map(s=>({x:s.tile.x,y:s.tile.y,entry:s.entry||null,exit:s.exit||null,mark:s.mark?s.mark.name:null,goal:!!s.goal,off:!!s.off})),turned:!!r.turned,entry0:r.entry0||null,exit0:r.exit0||null}:null;}
-function routeRestore(W,j){if(!j)return null;const segs=j.segs.map(s=>{const o={tile:W.tiles[s.x+","+s.y],entry:s.entry,exit:s.exit};if(s.mark&&W.places[s.mark])o.mark=W.places[s.mark];if(s.goal)o.goal=true;if(s.off)o.off=true;return o;});
-  if(segs.some(s=>!s.tile))return null;const r=geometry(W,segs,[]);r.turned=j.turned;r.entry0=j.entry0;r.exit0=j.exit0;return r;}
-function geometry(W,segs,stops,rail){
-  const wAt=(t,e,x,u)=>rail?{hl:20,hr:20}:widthAt(t,e,x,u),lim=t=>rail?60:limit(t);
-  const S=[];let s=0,m=0;
-  const push=(x,y,tx,ty,hl,hr,t,v,isl,bR,bL,vel)=>{if(S.length){const p=S[S.length-1];m+=Math.hypot(x-p.x,y-p.y);}S.push({x,y,tx,ty,s,m,hl,hr,t,v,isl:!!isl,bR:bR||0,bL:bL||0,vel:!!vel});};
-  const first=segs[0],d0=first.exit,c0=edgeMid(first.tile,d0),[dx,dy]=DIR[d0];
-  const w0=wAt(first.tile,null,d0,1);
-  const NB=Math.round(15/STEP);
-  /* Hinter dem Start: der Strasse rückwärts folgen (auch durch Kurven). Wo die Strasse aufhört, geht es gerade weiter, aber mit Tempo 0: dort darf niemand rückwärts hin. */
-  const back=rail?[]:backSegs(W,first.tile,d0);let tot=0;back.forEach(b=>tot+=b.n);
-  const BP=[];{let s1=-tot;back.forEach(b=>{const K=Math.round(b.n/STEP);for(let k=1;k<=K;k++){const u=k/K,q=segPoint(b.tile,b.entry,b.exit,u),w=wAt(b.tile,b.entry,b.exit,u);BP.push({s:s1+u*b.n,x:q.x,y:q.y,tx:q.tx,ty:q.ty,hl:w.hl,hr:w.hr,t:b.tile,v:lim(b.tile)});}s1+=b.n;});}
-  const bp=BP.length?BP[0]:null,bx=bp?bp.x:c0[0],by=bp?bp.y:c0[1],btx=bp?bp.tx:dx,bty=bp?bp.ty:dy,bs=bp?bp.s:0;
-  for(let k=-NB;k<0;k++){const sk=k*STEP;s=sk;
-    if(sk>bs-1e-6&&BP.length){const q=BP[Math.max(0,Math.min(BP.length-1,Math.round((sk-BP[0].s)/STEP)))];push(q.x,q.y,q.tx,q.ty,q.hl,q.hr,q.t,q.v);}
-    else{const d=(bs-sk)*30;push(bx-btx*d,by-bty*d,btx,bty,w0.hl,w0.hr,first.tile,rail||!back.length&&k>=-Math.round(5/STEP)?lim(first.tile):0);}}
-  {const L0=S[S.length-1];let acc=-STEP*30;L0.m=acc;for(let i=S.length-2;i>=0;i--){acc-=Math.hypot(S[i+1].x-S[i].x,S[i+1].y-S[i].y);S[i].m=acc;}}
-  m=S[S.length-1].m;
-  const marks=[];let goalS=0,edgeS=null;
-  segs.slice(1).forEach((seg,i)=>{
-    const t=seg.tile,e=seg.entry,x=seg.exit||OPP[e],straight=OPP[e]===x,n=straight?5:4,startS=Math.round(s);
-    if(seg.mark)marks.push({name:seg.mark.name,line:seg.mark.line,kind:seg.mark.kind,s0:startS,tile:t,entry:e,exit:seg.exit});
-    if(!rail&&seg.exit&&seg.exit===e){/* Sackgasse mit Wendeplatz: hinein, einmal um den Kreisel, wieder hinaus */
-      const c=center(t),a=[-DIR[e][0],-DIR[e][1]],R=WENDE_R,E=edgeMid(t,e),Pi=[c[0]-a[0]*R,c[1]-a[1]*R],L1=Math.hypot(Pi[0]-E[0],Pi[1]-E[1]),L2=2*Math.PI*R,tot=2*L1+L2,n2=Math.max(1,Math.round(tot/30)),th0=Math.atan2(-a[1],-a[0]),hw=STREETS[t.kind].w/2;
-      seg.s0=startS;seg.n=n2;seg.uturn=true;const K=Math.round(n2/STEP);
-      for(let k=1;k<=K;k++){const u=k/K,d=u*tot;s=startS+u*n2;let px,py,tx,ty;
-        if(d<L1){px=E[0]+a[0]*d;py=E[1]+a[1]*d;tx=a[0];ty=a[1];}
-        else if(d<L1+L2){const th=th0-(d-L1)/R;px=c[0]+Math.cos(th)*R;py=c[1]+Math.sin(th)*R;tx=Math.sin(th);ty=-Math.cos(th);}
-        else{const d3=d-L1-L2;px=Pi[0]-a[0]*d3;py=Pi[1]-a[1]*d3;tx=-a[0];ty=-a[1];}
-        push(px,py,tx,ty,hw,hw,t,20);}
-      if(seg.goal){if(!goalS)goalS=startS+2;}if(seg.off)edgeS=startS+n2;return;}
-    seg.s0=startS;seg.n=n;
-    for(let k=1;k<=Math.round(n/STEP);k++){const u=k/Math.round(n/STEP);s=startS+u*n;
-      let px,py,tx,ty,sgTurn=0;
-      if(straight){const a=edgeMid(t,e),b=edgeMid(t,x);px=a[0]+(b[0]-a[0])*u;py=a[1]+(b[1]-a[1])*u;tx=DIR[x][0];ty=DIR[x][1];}
-      else{const cx=t.x*TILE+(e==="E"||x==="E"?TILE:0),cy=t.y*TILE+(e==="S"||x==="S"?TILE:0),a=edgeMid(t,e),b=edgeMid(t,x);
-        const a0=Math.atan2(a[1]-cy,a[0]-cx),a1=Math.atan2(b[1]-cy,b[0]-cx);let da=a1-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
-        const ang=a0+da*u;px=cx+Math.cos(ang)*TILE/2;py=cy+Math.sin(ang)*TILE/2;const sg=Math.sign(da);sgTurn=sg;tx=-Math.sin(ang)*sg;ty=Math.cos(ang)*sg;}
-      const w=wAt(t,e,x,u);push(px,py,tx,ty,w.hl,w.hr,t,lim(t),w.isl,w.bR,w.bL,w.vel);if(!straight&&!rail){const P=S[S.length-1];P.turn=sgTurn;P.cu=u;}}
-    if(seg.goal||!seg.exit){if(!goalS)goalS=startS+2;}
-    if(seg.off)edgeS=startS+n;
+function trainRun(tr, c) {
+  if (!tr.takt) return 0;
+  const lead = Math.ceil((tr.ref - tr.sIn + 12) / TRAIN_V) + 2;
+  return Math.max(0, Math.floor((c - tr.dep + lead) / tr.takt));
+}
+const trainDep = (tr, n) => tr.dep + (n || 0) * (tr.takt || 0);
+function trainS(tr, c, n) {
+  if (n == null) n = trainRun(tr, c);
+  const k = c - trainDep(tr, n),
+    V = TRAIN_V;
+  let s;
+  if (tr.station != null) s = k < 0 ? tr.ref + V * (k + 1) : k === 0 ? tr.ref : tr.ref + V * k;
+  else s = tr.ref + V * k;
+  return Math.max(tr.sIn - 12, Math.min(tr.sOut + tr.L / 30 + 12, s));
+}
+const trainOn = (tr, a, b) => Math.max(a, b) > tr.sIn && Math.min(a, b) - tr.L / 30 < tr.sOut;
+function trainSp(W, tr, r) {
+  const c = W.start + r,
+    n = trainRun(tr, c),
+    a = trainS(tr, c, n),
+    b = trainS(tr, c + 1, n);
+  return { a, sp: b - a, on: trainOn(tr, a, b) };
+}
+function trainTicks(W, r) {
+  let T = 0;
+  (W.trains || []).forEach(tr => {
+    const q = trainSp(W, tr, r);
+    if (q.on) T = Math.max(T, Math.ceil(q.sp));
   });
-  if(rail){const p=S[S.length-1],s1=s;for(let k=1;k<=NB;k++){s=s1+k*STEP;push(p.x+p.tx*k*STEP*30,p.y+p.ty*k*STEP*30,p.tx,p.ty,20,20,p.t,60);}s=s1;}
-  if(!rail&&edgeS!=null){const p=S[S.length-1],s1=s;for(let k=1;k<=NB;k++){s=s1+k*STEP;push(p.x+p.tx*k*STEP*30,p.y+p.ty*k*STEP*30,p.tx,p.ty,p.hl,p.hr,p.t,p.v);}s=s1;}
-  const stopsOut=marks.filter(k=>k.kind==="halt").map(k=>({name:k.name,line:k.line,s0:k.s0+2,s1:k.s0+3,tile:k.tile}));
-  return{S,segs,goalS,edgeS,stops:stopsOut,marks,total:s};}
-function limit(t){const v=STREETS[t.kind].v;return(t.arms.length===2&&OPP[t.arms[0]]===t.arms[1])&&!STREETS[t.kind].bridge?v:Math.min(v,30);}
+  return T;
+}
+function trainsAt(W, r, t, T) {
+  return (W.trains || []).map(tr => {
+    const q = trainSp(W, tr, r);
+    return q.a + Math.min(q.sp, t * T);
+  });
+}
+function crossClosed(tr, c, s) {
+  return s >= c.s - 4 && s <= c.s + 5 + tr.L / 30 + 0.3;
+}
+/* Welche Bahnübergänge sind zu? Liefert Set "x,y" */
+function closedCrossings(W, ts) {
+  const out = new Set();
+  (W.trains || []).forEach((tr, j) =>
+    tr.cross.forEach(c => {
+      if (crossClosed(tr, c, ts[j])) out.add(c.tile.x + "," + c.tile.y);
+    })
+  );
+  return out;
+}
+const center = t => [t.x * TILE + TILE / 2, t.y * TILE + TILE / 2];
+const edgeMid = (t, d) => {
+  const c = center(t);
+  return [c[0] + (DIR[d][0] * TILE) / 2, c[1] + (DIR[d][1] * TILE) / 2];
+};
+/* Punkt auf einer Kachel bei Anteil u von Einfahrt e nach Ausfahrt x */
+function segPoint(t, e, x, u) {
+  if (OPP[e] === x) {
+    const a = edgeMid(t, e),
+      b = edgeMid(t, x);
+    return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, tx: DIR[x][0], ty: DIR[x][1] };
+  }
+  const cx = t.x * TILE + (e === "E" || x === "E" ? TILE : 0),
+    cy = t.y * TILE + (e === "S" || x === "S" ? TILE : 0),
+    a = edgeMid(t, e),
+    b = edgeMid(t, x);
+  const a0 = Math.atan2(a[1] - cy, a[0] - cx),
+    a1 = Math.atan2(b[1] - cy, b[0] - cx);
+  let da = a1 - a0;
+  if (da > Math.PI) da -= 2 * Math.PI;
+  if (da < -Math.PI) da += 2 * Math.PI;
+  const ang = a0 + da * u,
+    sg = Math.sign(da);
+  return { x: cx + (Math.cos(ang) * TILE) / 2, y: cy + (Math.sin(ang) * TILE) / 2, tx: -Math.sin(ang) * sg, ty: Math.cos(ang) * sg };
+}
+/* Strassenstück hinter dem Start (in Fahrtrichtung geordnet, endet mit der Startkachel). Folgt der Strasse: geradeaus wenn möglich, sonst der Kurve. */
+function backSegs(W, t0, d0) {
+  const out = [];
+  let t = t0,
+    x = d0,
+    len = 0;
+  for (let g = 0; g < 6 && t && len < 15; g++) {
+    const ar = t.arms || [];
+    if (!ar.includes(x)) break;
+    const e = ar.includes(OPP[x]) ? OPP[x] : ar.filter(a => a !== x)[0];
+    if (!e) break;
+    const n = OPP[e] === x ? 5 : 4;
+    out.unshift({ tile: t, entry: e, exit: x, n });
+    len += n;
+    const nt = roadTile(W, t.x + DIR[e][0], t.y + DIR[e][1]);
+    if (!nt || !(nt.arms || []).includes(OPP[e])) break;
+    t = nt;
+    x = OPP[e];
+  }
+  return out;
+}
+/* Weg als kleine Daten (fürs Netz) und zurück */
+function routeJSON(r) {
+  return r && r.segs
+    ? {
+        segs: r.segs.map(s => ({
+          x: s.tile.x,
+          y: s.tile.y,
+          entry: s.entry || null,
+          exit: s.exit || null,
+          mark: s.mark ? s.mark.name : null,
+          goal: !!s.goal,
+          off: !!s.off
+        })),
+        turned: !!r.turned,
+        entry0: r.entry0 || null,
+        exit0: r.exit0 || null
+      }
+    : null;
+}
+function routeRestore(W, j) {
+  if (!j) return null;
+  const segs = j.segs.map(s => {
+    const o = { tile: W.tiles[s.x + "," + s.y], entry: s.entry, exit: s.exit };
+    if (s.mark && W.places[s.mark]) o.mark = W.places[s.mark];
+    if (s.goal) o.goal = true;
+    if (s.off) o.off = true;
+    return o;
+  });
+  if (segs.some(s => !s.tile)) return null;
+  const r = geometry(W, segs, []);
+  r.turned = j.turned;
+  r.entry0 = j.entry0;
+  r.exit0 = j.exit0;
+  return r;
+}
+function geometry(W, segs, stops, rail) {
+  const wAt = (t, e, x, u) => (rail ? { hl: 20, hr: 20 } : widthAt(t, e, x, u)),
+    lim = t => (rail ? 60 : limit(t));
+  const S = [];
+  let s = 0,
+    m = 0;
+  const push = (x, y, tx, ty, hl, hr, t, v, isl, bR, bL, vel) => {
+    if (S.length) {
+      const p = S[S.length - 1];
+      m += Math.hypot(x - p.x, y - p.y);
+    }
+    S.push({ x, y, tx, ty, s, m, hl, hr, t, v, isl: !!isl, bR: bR || 0, bL: bL || 0, vel: !!vel });
+  };
+  const first = segs[0],
+    d0 = first.exit,
+    c0 = edgeMid(first.tile, d0),
+    [dx, dy] = DIR[d0];
+  const w0 = wAt(first.tile, null, d0, 1);
+  const NB = Math.round(15 / STEP);
+  /* Hinter dem Start: der Strasse rückwärts folgen (auch durch Kurven). Wo die Strasse aufhört, geht es gerade weiter, aber mit Tempo 0: dort darf niemand rückwärts hin. */
+  const back = rail ? [] : backSegs(W, first.tile, d0);
+  let tot = 0;
+  back.forEach(b => (tot += b.n));
+  const BP = [];
+  {
+    let s1 = -tot;
+    back.forEach(b => {
+      const K = Math.round(b.n / STEP);
+      for (let k = 1; k <= K; k++) {
+        const u = k / K,
+          q = segPoint(b.tile, b.entry, b.exit, u),
+          w = wAt(b.tile, b.entry, b.exit, u);
+        BP.push({ s: s1 + u * b.n, x: q.x, y: q.y, tx: q.tx, ty: q.ty, hl: w.hl, hr: w.hr, t: b.tile, v: lim(b.tile) });
+      }
+      s1 += b.n;
+    });
+  }
+  const bp = BP.length ? BP[0] : null,
+    bx = bp ? bp.x : c0[0],
+    by = bp ? bp.y : c0[1],
+    btx = bp ? bp.tx : dx,
+    bty = bp ? bp.ty : dy,
+    bs = bp ? bp.s : 0;
+  for (let k = -NB; k < 0; k++) {
+    const sk = k * STEP;
+    s = sk;
+    if (sk > bs - 1e-6 && BP.length) {
+      const q = BP[Math.max(0, Math.min(BP.length - 1, Math.round((sk - BP[0].s) / STEP)))];
+      push(q.x, q.y, q.tx, q.ty, q.hl, q.hr, q.t, q.v);
+    } else {
+      const d = (bs - sk) * 30;
+      push(
+        bx - btx * d,
+        by - bty * d,
+        btx,
+        bty,
+        w0.hl,
+        w0.hr,
+        first.tile,
+        rail || (!back.length && k >= -Math.round(5 / STEP)) ? lim(first.tile) : 0
+      );
+    }
+  }
+  {
+    const L0 = S[S.length - 1];
+    let acc = -STEP * 30;
+    L0.m = acc;
+    for (let i = S.length - 2; i >= 0; i--) {
+      acc -= Math.hypot(S[i + 1].x - S[i].x, S[i + 1].y - S[i].y);
+      S[i].m = acc;
+    }
+  }
+  m = S[S.length - 1].m;
+  const marks = [];
+  let goalS = 0,
+    edgeS = null;
+  segs.slice(1).forEach((seg, i) => {
+    const t = seg.tile,
+      e = seg.entry,
+      x = seg.exit || OPP[e],
+      straight = OPP[e] === x,
+      n = straight ? 5 : 4,
+      startS = Math.round(s);
+    if (seg.mark)
+      marks.push({ name: seg.mark.name, line: seg.mark.line, kind: seg.mark.kind, s0: startS, tile: t, entry: e, exit: seg.exit });
+    if (!rail && seg.exit && seg.exit === e) {
+      /* Sackgasse mit Wendeplatz: hinein, einmal um den Kreisel, wieder hinaus */
+      const c = center(t),
+        a = [-DIR[e][0], -DIR[e][1]],
+        R = WENDE_R,
+        E = edgeMid(t, e),
+        Pi = [c[0] - a[0] * R, c[1] - a[1] * R],
+        L1 = Math.hypot(Pi[0] - E[0], Pi[1] - E[1]),
+        L2 = 2 * Math.PI * R,
+        tot = 2 * L1 + L2,
+        n2 = Math.max(1, Math.round(tot / 30)),
+        th0 = Math.atan2(-a[1], -a[0]),
+        hw = STREETS[t.kind].w / 2;
+      seg.s0 = startS;
+      seg.n = n2;
+      seg.uturn = true;
+      const K = Math.round(n2 / STEP);
+      for (let k = 1; k <= K; k++) {
+        const u = k / K,
+          d = u * tot;
+        s = startS + u * n2;
+        let px, py, tx, ty;
+        if (d < L1) {
+          px = E[0] + a[0] * d;
+          py = E[1] + a[1] * d;
+          tx = a[0];
+          ty = a[1];
+        } else if (d < L1 + L2) {
+          const th = th0 - (d - L1) / R;
+          px = c[0] + Math.cos(th) * R;
+          py = c[1] + Math.sin(th) * R;
+          tx = Math.sin(th);
+          ty = -Math.cos(th);
+        } else {
+          const d3 = d - L1 - L2;
+          px = Pi[0] - a[0] * d3;
+          py = Pi[1] - a[1] * d3;
+          tx = -a[0];
+          ty = -a[1];
+        }
+        push(px, py, tx, ty, hw, hw, t, 20);
+      }
+      if (seg.goal) {
+        if (!goalS) goalS = startS + 2;
+      }
+      if (seg.off) edgeS = startS + n2;
+      return;
+    }
+    seg.s0 = startS;
+    seg.n = n;
+    for (let k = 1; k <= Math.round(n / STEP); k++) {
+      const u = k / Math.round(n / STEP);
+      s = startS + u * n;
+      let px,
+        py,
+        tx,
+        ty,
+        sgTurn = 0;
+      if (straight) {
+        const a = edgeMid(t, e),
+          b = edgeMid(t, x);
+        px = a[0] + (b[0] - a[0]) * u;
+        py = a[1] + (b[1] - a[1]) * u;
+        tx = DIR[x][0];
+        ty = DIR[x][1];
+      } else {
+        const cx = t.x * TILE + (e === "E" || x === "E" ? TILE : 0),
+          cy = t.y * TILE + (e === "S" || x === "S" ? TILE : 0),
+          a = edgeMid(t, e),
+          b = edgeMid(t, x);
+        const a0 = Math.atan2(a[1] - cy, a[0] - cx),
+          a1 = Math.atan2(b[1] - cy, b[0] - cx);
+        let da = a1 - a0;
+        if (da > Math.PI) da -= 2 * Math.PI;
+        if (da < -Math.PI) da += 2 * Math.PI;
+        const ang = a0 + da * u;
+        px = cx + (Math.cos(ang) * TILE) / 2;
+        py = cy + (Math.sin(ang) * TILE) / 2;
+        const sg = Math.sign(da);
+        sgTurn = sg;
+        tx = -Math.sin(ang) * sg;
+        ty = Math.cos(ang) * sg;
+      }
+      const w = wAt(t, e, x, u);
+      push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel);
+      if (!straight && !rail) {
+        const P = S[S.length - 1];
+        P.turn = sgTurn;
+        P.cu = u;
+      }
+    }
+    if (seg.goal || !seg.exit) {
+      if (!goalS) goalS = startS + 2;
+    }
+    if (seg.off) edgeS = startS + n;
+  });
+  if (rail) {
+    const p = S[S.length - 1],
+      s1 = s;
+    for (let k = 1; k <= NB; k++) {
+      s = s1 + k * STEP;
+      push(p.x + p.tx * k * STEP * 30, p.y + p.ty * k * STEP * 30, p.tx, p.ty, 20, 20, p.t, 60);
+    }
+    s = s1;
+  }
+  if (!rail && edgeS != null) {
+    const p = S[S.length - 1],
+      s1 = s;
+    for (let k = 1; k <= NB; k++) {
+      s = s1 + k * STEP;
+      push(p.x + p.tx * k * STEP * 30, p.y + p.ty * k * STEP * 30, p.tx, p.ty, p.hl, p.hr, p.t, p.v);
+    }
+    s = s1;
+  }
+  const stopsOut = marks
+    .filter(k => k.kind === "halt")
+    .map(k => ({ name: k.name, line: k.line, s0: k.s0 + 2, s1: k.s0 + 3, tile: k.tile }));
+  return { S, segs, goalS, edgeS, stops: stopsOut, marks, total: s };
+}
+function limit(t) {
+  const v = STREETS[t.kind].v;
+  return t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !STREETS[t.kind].bridge ? v : Math.min(v, 30);
+}
 /* halbe Breiten links und rechts der Fahrtrichtung */
-function widthAt(t,e,x,u){
-  let w=STREETS[t.kind].w;
-  if(t.quer&&x){const wx=STREETS[armKind(t,x)].w,we=e?STREETS[armKind(t,e)].w:wx,q=Math.max(0,Math.min(1,(u-.3)/.4));w=we+(wx-we)*(q*q*(3-2*q));}
-  if(t.to&&e){const first=edgeKind(t,e)===t.kind&&(e==="W"||e==="N");const wa=STREETS[t.kind].w,wb=STREETS[t.to].w,q=Math.max(0,Math.min(1,(u*TILE-65)/20));
-    w=(e==="W"||e==="N")?wa+(wb-wa)*q:wb+(wa-wb)*q;}
-  let hl=w/2,hr=w/2;
-  if(t.bay&&e&&OPP[e]===x){const pos=u*TILE;let f=0;if(pos>=25&&pos<45)f=(pos-25)/20;else if(pos>=45&&pos<=105)f=1;else if(pos>105&&pos<=125)f=1-(pos-105)/20;
-    const travel=x;if(RIGHTOF[travel]===t.bay)hr+=30*f;else if(LEFTOF[travel]===t.bay)hl+=30*f;}
-  let bR=0,bL=0;
-  if(t.bus&&e&&OPP[e]===x){const pos=u*TILE,nb=t.busNb||{};const fa=nb[e]?1:Math.max(0,Math.min(1,(pos-10)/30)),fb=nb[x]?1:Math.max(0,Math.min(1,(TILE-10-pos)/30)),f=Math.min(fa,fb);
-    if(RIGHTOF[x]===t.bus){bR=sideW(t)*f;hr+=bR;}else if(LEFTOF[x]===t.bus){bL=sideW(t)*f;hl+=bL;}}
-  let isl=false;
-  if((t.insel||t.eng)&&e&&OPP[e]===x){const f=obstF(u*TILE);
-    if(t.insel){hr=hr+INSEL/2*f;hl=hl*(1-f)-INSEL/2*f;isl=f>0;}
-    else{if(RIGHTOF[x]===t.eng)hr-=ENG*f;else if(LEFTOF[x]===t.eng)hl-=ENG*f;}}
-  return{hl,hr,isl,bR,bL,vel:!!t.velo};}
+function widthAt(t, e, x, u) {
+  let w = STREETS[t.kind].w;
+  if (t.quer && x) {
+    const wx = STREETS[armKind(t, x)].w,
+      we = e ? STREETS[armKind(t, e)].w : wx,
+      q = Math.max(0, Math.min(1, (u - 0.3) / 0.4));
+    w = we + (wx - we) * (q * q * (3 - 2 * q));
+  }
+  if (t.to && e) {
+    const first = edgeKind(t, e) === t.kind && (e === "W" || e === "N");
+    const wa = STREETS[t.kind].w,
+      wb = STREETS[t.to].w,
+      q = Math.max(0, Math.min(1, (u * TILE - 65) / 20));
+    w = e === "W" || e === "N" ? wa + (wb - wa) * q : wb + (wa - wb) * q;
+  }
+  let hl = w / 2,
+    hr = w / 2;
+  if (t.bay && e && OPP[e] === x) {
+    const pos = u * TILE;
+    let f = 0;
+    if (pos >= 25 && pos < 45) f = (pos - 25) / 20;
+    else if (pos >= 45 && pos <= 105) f = 1;
+    else if (pos > 105 && pos <= 125) f = 1 - (pos - 105) / 20;
+    const travel = x;
+    if (RIGHTOF[travel] === t.bay) hr += MASSE.AUSWEICH * f;
+    else if (LEFTOF[travel] === t.bay) hl += MASSE.AUSWEICH * f;
+  }
+  let bR = 0,
+    bL = 0;
+  if (t.bus && e && OPP[e] === x) {
+    const pos = u * TILE,
+      nb = t.busNb || {};
+    const fa = nb[e] ? 1 : Math.max(0, Math.min(1, (pos - 10) / 30)),
+      fb = nb[x] ? 1 : Math.max(0, Math.min(1, (TILE - 10 - pos) / 30)),
+      f = Math.min(fa, fb);
+    if (RIGHTOF[x] === t.bus) {
+      bR = sideW(t) * f;
+      hr += bR;
+    } else if (LEFTOF[x] === t.bus) {
+      bL = sideW(t) * f;
+      hl += bL;
+    }
+  }
+  let isl = false;
+  if ((t.insel || t.eng) && e && OPP[e] === x) {
+    const f = obstF(u * TILE);
+    if (t.insel) {
+      hr = hr + (INSEL / 2) * f;
+      hl = hl * (1 - f) - (INSEL / 2) * f;
+      isl = f > 0;
+    } else {
+      if (RIGHTOF[x] === t.eng) hr -= ENG * f;
+      else if (LEFTOF[x] === t.eng) hl -= ENG * f;
+    }
+  }
+  return { hl, hr, isl, bR, bL, vel: !!t.velo };
+}
 /* Verkehrsinsel (Mitte) und Einengung (Seite): ein Feld lang, mit Anlauf */
-const INSEL=12,ENG=20;
-function obstF(pos){if(pos>=35&&pos<55)return(pos-35)/20;if(pos>=55&&pos<=95)return 1;if(pos>95&&pos<=115)return 1-(pos-95)/20;return 0;}
+const INSEL = MASSE.INSEL,
+  ENG = MASSE.ENG;
+function obstF(pos) {
+  if (pos >= 35 && pos < 55) return (pos - 35) / 20;
+  if (pos >= 55 && pos <= 95) return 1;
+  if (pos > 95 && pos <= 115) return 1 - (pos - 95) / 20;
+  return 0;
+}
 
 /* ---------- Fahrzeug auf der Route ---------- */
-function sample(R,s){const S=R.S,i0=Math.round((s-S[0].s)/STEP);const i=Math.max(0,Math.min(S.length-1,i0));return S[i];}
-function sampleByM(R,mm){const S=R.S;let lo=0,hi=S.length-1;if(mm<=S[0].m)return S[0];if(mm>=S[hi].m)return S[hi];
-  while(hi-lo>1){const mid=(lo+hi)>>1;if(S[mid].m<mm)lo=mid;else hi=mid;}return S[hi];}
+function sample(R, s) {
+  const S = R.S,
+    i0 = Math.round((s - S[0].s) / STEP);
+  const i = Math.max(0, Math.min(S.length - 1, i0));
+  return S[i];
+}
+function sampleByM(R, mm) {
+  const S = R.S;
+  let lo = 0,
+    hi = S.length - 1;
+  if (mm <= S[0].m) return S[0];
+  if (mm >= S[hi].m) return S[hi];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (S[mid].m < mm) lo = mid;
+    else hi = mid;
+  }
+  return S[hi];
+}
 /* Gelenkfahrzeuge: Anteile der Teile an der Länge. Alle anderen sind starr.
    Gelenkbus: zwei sichtbare Teile (vorne 56 %, hinten 44 %) mit einem Gelenk. Jeder Teil besteht innen aus zwei Stücken,
    damit er sich in der Kurve mit der Spur biegt und nicht auf die andere Strassenseite ausholt (Meldung 20.11.2026). */
-const PARTS={gelenkbus:[.28,.28,.22,.22],tram:[.2,.2,.2,.2,.2],zug:[.25,.25,.25,.25]};
-const INNER={gelenkbus:[true,false,true]};/* true: Übergang innerhalb eines sichtbaren Teils (kein Gelenk) */
-const isInner=(v,k)=>!!(INNER[v.key]&&INNER[v.key][k]);
+const PARTS = { gelenkbus: [0.28, 0.28, 0.22, 0.22], tram: [0.2, 0.2, 0.2, 0.2, 0.2], zug: [0.25, 0.25, 0.25, 0.25] };
+const INNER = { gelenkbus: [true, false, true] }; /* true: Übergang innerhalb eines sichtbaren Teils (kein Gelenk) */
+const isInner = (v, k) => !!(INNER[v.key] && INNER[v.key][k]);
 /* Zeichnen: Stücke mit Länge, Lage und Rolle. Am Gelenk und an den Enden 1,5 Lücke, innen 1 Überlappung. */
-function partDraw(v,parts){const n=parts.length;if(n<2)return[{cx:parts[0].cx,cy:parts[0].cy,ang:parts[0].ang,len:v.L,first:true,last:true,joint:false}];
-  return parts.map((P,k)=>{const gF=k>0&&isInner(v,k-1)?-.5:1.5,gB=k<n-1&&isInner(v,k)?-.5:1.5,sh=(gB-gF)/2;
-    return{cx:P.cx+Math.cos(P.ang)*sh,cy:P.cy+Math.sin(P.ang)*sh,ang:P.ang,len:P.Lp-gF-gB,first:k===0,last:k===n-1,joint:k>0&&!isInner(v,k-1),inner:[k>0&&isInner(v,k-1),k<n-1&&isInner(v,k)]};});}
-const partsOf=v=>(PARTS[v.key]||[1]).map(f=>f*v.L);
+function partDraw(v, parts) {
+  const n = parts.length;
+  if (n < 2) return [{ cx: parts[0].cx, cy: parts[0].cy, ang: parts[0].ang, len: v.L, first: true, last: true, joint: false }];
+  return parts.map((P, k) => {
+    const gF = k > 0 && isInner(v, k - 1) ? -0.5 : 1.5,
+      gB = k < n - 1 && isInner(v, k) ? -0.5 : 1.5,
+      sh = (gB - gF) / 2;
+    return {
+      cx: P.cx + Math.cos(P.ang) * sh,
+      cy: P.cy + Math.sin(P.ang) * sh,
+      ang: P.ang,
+      len: P.Lp - gF - gB,
+      first: k === 0,
+      last: k === n - 1,
+      joint: k > 0 && !isInner(v, k - 1),
+      inner: [k > 0 && isInner(v, k - 1), k < n - 1 && isInner(v, k)]
+    };
+  });
+}
+const partsOf = v => (PARTS[v.key] || [1]).map(f => f * v.L);
 /* Lange starre Teile (ab 80 mm) holen in der Kurve aus: Abstand vom Kurvenmittelpunkt so, dass der Teil möglichst mittig in der Strasse liegt. */
-const LONG=80,RC=TILE/2,_cr={};
-function curveFit(L,W,hw){const k=L+"|"+W+"|"+hw;if(_cr[k])return _cr[k];
-  const Ri=RC-hw,Ro=RC+hw,h=L/2,inn=R=>Math.sqrt(Math.max(0,R*R-h*h))-W/2,out=R=>Math.hypot(h,Math.sqrt(Math.max(0,R*R-h*h))+W/2);
-  const bis=(f,a,b)=>{for(let i=0;i<40;i++){const m=(a+b)/2;if(f(m))b=m;else a=m;}return(a+b)/2;};
-  const hi=RC+hw+L,Rlo=bis(R=>inn(R)>=Ri+1,h,hi),Rhi=bis(R=>out(R)>Ro-1,h,hi),Rmid=bis(R=>(inn(R)-Ri)-(Ro-out(R))>=0,h,hi);
-  return _cr[k]={Rlo,Rhi,R:Rmid,fits:Rlo<=Rhi+.5};}
-function curveBlend(p){return p.turn?Math.max(0,Math.min(1,Math.min(p.cu,1-p.cu)/.25)):0;}
-function lane(v,p,ov,Lp,cv){const room=p.hl+p.hr;let o;if(p.isl&&ov>0)ov=0;if(Lp==null)Lp=partsOf(v)[0];
-  const onVelo=p.vel&&v.key==="velo",hrN=onVelo?p.hr:p.hr-(p.bR||0),hlN=p.hl-(p.bL||0);
-  if(hrN+hlN>=v.W+1){o=hrN-v.W/2-.5;if(ov>0){const ol=v.W/2+.5-hlN;o=o+(ol-o)*ov;}else if(ov<0&&p.bR>0&&!p.vel){const ob=p.hr-v.W/2-.5;o=o+(ob-o)*(-ov);}}else o=(hrN-hlN)/2;
-  const b=cv?cv.b:Lp>=LONG?curveBlend(p):0,turn=cv?cv.turn:p.turn,hw=cv?cv.hw:(p.hl+p.hr)/2;
-  if(b>0){const cf=curveFit(Lp,v.W,hw),Rn=RC-turn*o,R=cf.fits?Math.max(cf.Rlo,Math.min(cf.Rhi,Rn)):cf.R,oc=-turn*(R-RC);o=o+(oc-o)*b;}
-  return{x:p.x-p.ty*o,y:p.y+p.tx*o,ok:room>=v.W-0.01};}
-function rect(f,r,W){let ax=f.x-r.x,ay=f.y-r.y;const len=Math.hypot(ax,ay)||1;ax/=len;ay/=len;const nx=-ay,ny=ax,h=W/2;
-  return{f,r,ax,ay,cx:(f.x+r.x)/2,cy:(f.y+r.y)/2,ang:Math.atan2(ay,ax),len,poly:[[f.x+nx*h,f.y+ny*h],[f.x-nx*h,f.y-ny*h],[r.x-nx*h,r.y-ny*h],[r.x+nx*h,r.y+ny*h]]};}
-function bodyAt(v,s,ov){const R=v.route,F=sample(R,s),Ls=partsOf(v);
-  let ok=true,m=F.m;const parts=[];
-  for(const Lp of Ls){const A=sampleByM(R,m),Bq=sampleByM(R,m-Lp);let cv=null;
-    if(Lp>=LONG&&!v.t.rail){let n=0,best=null;for(let mm=m-Lp;mm<=m;mm+=5){const q=sampleByM(R,mm);if(q.turn){n++;if(!best||Math.abs(q.cu-.5)<Math.abs(best.cu-.5))best=q;}}
-      if(best)cv={b:Math.min(1,n*5/40),turn:best.turn,hw:(best.hl+best.hr)/2};}
-    let f=lane(v,A,ov,Lp,cv),r=lane(v,Bq,ov,Lp,cv);
+const LONG = 80,
+  RC = TILE / 2,
+  _cr = {};
+function curveFit(L, W, hw) {
+  const k = L + "|" + W + "|" + hw;
+  if (_cr[k]) return _cr[k];
+  const Ri = RC - hw,
+    Ro = RC + hw,
+    h = L / 2,
+    inn = R => Math.sqrt(Math.max(0, R * R - h * h)) - W / 2,
+    out = R => Math.hypot(h, Math.sqrt(Math.max(0, R * R - h * h)) + W / 2);
+  const bis = (f, a, b) => {
+    for (let i = 0; i < 40; i++) {
+      const m = (a + b) / 2;
+      if (f(m)) b = m;
+      else a = m;
+    }
+    return (a + b) / 2;
+  };
+  const hi = RC + hw + L,
+    Rlo = bis(R => inn(R) >= Ri + 1, h, hi),
+    Rhi = bis(R => out(R) > Ro - 1, h, hi),
+    Rmid = bis(R => inn(R) - Ri - (Ro - out(R)) >= 0, h, hi);
+  return (_cr[k] = { Rlo, Rhi, R: Rmid, fits: Rlo <= Rhi + 0.5 });
+}
+function curveBlend(p) {
+  return p.turn ? Math.max(0, Math.min(1, Math.min(p.cu, 1 - p.cu) / 0.25)) : 0;
+}
+function lane(v, p, ov, Lp, cv) {
+  const room = p.hl + p.hr;
+  let o;
+  if (p.isl && ov > 0) ov = 0;
+  if (Lp == null) Lp = partsOf(v)[0];
+  const onVelo = p.vel && v.key === "velo",
+    hrN = onVelo ? p.hr : p.hr - (p.bR || 0),
+    hlN = p.hl - (p.bL || 0);
+  if (hrN + hlN >= v.W + 1) {
+    o = hrN - v.W / 2 - 0.5;
+    if (ov > 0) {
+      const ol = v.W / 2 + 0.5 - hlN;
+      o = o + (ol - o) * ov;
+    } else if (ov < 0 && p.bR > 0 && !p.vel) {
+      const ob = p.hr - v.W / 2 - 0.5;
+      o = o + (ob - o) * -ov;
+    }
+  } else o = (hrN - hlN) / 2;
+  const b = cv ? cv.b : Lp >= LONG ? curveBlend(p) : 0,
+    turn = cv ? cv.turn : p.turn,
+    hw = cv ? cv.hw : (p.hl + p.hr) / 2;
+  if (b > 0) {
+    const cf = curveFit(Lp, v.W, hw),
+      Rn = RC - turn * o,
+      R = cf.fits ? Math.max(cf.Rlo, Math.min(cf.Rhi, Rn)) : cf.R,
+      oc = -turn * (R - RC);
+    o = o + (oc - o) * b;
+  }
+  return { x: p.x - p.ty * o, y: p.y + p.tx * o, ok: room >= v.W - 0.01 };
+}
+function rect(f, r, W) {
+  let ax = f.x - r.x,
+    ay = f.y - r.y;
+  const len = Math.hypot(ax, ay) || 1;
+  ax /= len;
+  ay /= len;
+  const nx = -ay,
+    ny = ax,
+    h = W / 2;
+  return {
+    f,
+    r,
+    ax,
+    ay,
+    cx: (f.x + r.x) / 2,
+    cy: (f.y + r.y) / 2,
+    ang: Math.atan2(ay, ax),
+    len,
+    rad: Math.hypot(len / 2, h) /* Umkreis: für den schnellen Test, ob sich zwei überhaupt nahe sind */,
+    poly: [
+      [f.x + nx * h, f.y + ny * h],
+      [f.x - nx * h, f.y - ny * h],
+      [r.x - nx * h, r.y - ny * h],
+      [r.x + nx * h, r.y + ny * h]
+    ]
+  };
+}
+function bodyAt(v, s, ov) {
+  const R = v.route,
+    F = sample(R, s),
+    Ls = partsOf(v);
+  let ok = true,
+    m = F.m;
+  const parts = [];
+  for (const Lp of Ls) {
+    const A = sampleByM(R, m),
+      Bq = sampleByM(R, m - Lp);
+    let cv = null;
+    if (Lp >= LONG && !v.t.rail) {
+      let n = 0,
+        best = null;
+      for (let mm = m - Lp; mm <= m; mm += 5) {
+        const q = sampleByM(R, mm);
+        if (q.turn) {
+          n++;
+          if (!best || Math.abs(q.cu - 0.5) < Math.abs(best.cu - 0.5)) best = q;
+        }
+      }
+      if (best) cv = { b: Math.min(1, (n * 5) / 40), turn: best.turn, hw: (best.hl + best.hr) / 2 };
+    }
+    let f = lane(v, A, ov, Lp, cv),
+      r = lane(v, Bq, ov, Lp, cv);
     /* Gelenkbus: jeder Teil liegt mit seiner Mitte auf der eigenen Spur, nicht nur mit den Enden (so schneidet er die Kurve kaum) */
-    if(!cv&&Ls.length>1&&!v.t.rail){const M=lane(v,sampleByM(R,m-Lp/2),ov,Lp),dx=(M.x-(f.x+r.x)/2)/2,dy=(M.y-(f.y+r.y)/2)/2;f={...f,x:f.x+dx,y:f.y+dy};r={...r,x:r.x+dx,y:r.y+dy};}
-    if(!f.ok||!r.ok)ok=false;
-    if(cv&&cv.b>.5&&!curveFit(Lp,v.W,cv.hw).fits)ok=false;
-    const P=rect(f,r,v.W);P.Lp=Lp;parts.push(P);m-=Lp;}
-  for(let mm=F.m-v.L+10;mm<F.m;mm+=12){if(!lane(v,sampleByM(R,mm)).ok){ok=false;break;}}
-  const P0=parts[0],PL=parts[parts.length-1],mid=parts[Math.floor(parts.length/2)];
-  const B={...P0,r:PL.r,ok,tile:F.t,parts,polys:parts.map(q=>q.poly)};
-  if(parts.length>1){B.cx=parts.length%2?mid.cx:(P0.cx+PL.cx)/2;B.cy=parts.length%2?mid.cy:(P0.cy+PL.cy)/2;}
-  return B;}
-function touch(A,B){const PA=A.parts||[A],PB=B.parts||[B];for(const a of PA)for(const b of PB)if(touch1(a,b))return true;return false;}
-function touch1(A,B){
-  const grow=(P,a)=>{const g=GAP/2,cx=a.cx,cy=a.cy;return P.map(([x,y])=>{const dx=x-cx,dy=y-cy,ax=a.ax,ay=a.ay;const along=dx*ax+dy*ay,across=dx*-ay+dy*ax;
-    const a2=along+Math.sign(along)*g,c2=across+Math.sign(across)*g;return[cx+a2*ax-c2*ay,cy+a2*ay+c2*ax];});};
-  const P=grow(A.poly,A),Q=grow(B.poly,B);
-  for(const poly of[P,Q])for(let i=0;i<4;i++){const [x1,y1]=poly[i],[x2,y2]=poly[(i+1)%4],nx=y2-y1,ny=x1-x2;
-    let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;P.forEach(([x,y])=>{const d=x*nx+y*ny;a0=Math.min(a0,d);a1=Math.max(a1,d);});
-    Q.forEach(([x,y])=>{const d=x*nx+y*ny;b0=Math.min(b0,d);b1=Math.max(b1,d);});if(a1<=b0||b1<=a0)return false;}
-  return true;}
+    if (!cv && Ls.length > 1 && !v.t.rail) {
+      const M = lane(v, sampleByM(R, m - Lp / 2), ov, Lp),
+        dx = (M.x - (f.x + r.x) / 2) / 2,
+        dy = (M.y - (f.y + r.y) / 2) / 2;
+      f = { ...f, x: f.x + dx, y: f.y + dy };
+      r = { ...r, x: r.x + dx, y: r.y + dy };
+    }
+    if (!f.ok || !r.ok) ok = false;
+    if (cv && cv.b > 0.5 && !curveFit(Lp, v.W, cv.hw).fits) ok = false;
+    const P = rect(f, r, v.W);
+    P.Lp = Lp;
+    parts.push(P);
+    m -= Lp;
+  }
+  for (let mm = F.m - v.L + 10; mm < F.m; mm += 12) {
+    if (!lane(v, sampleByM(R, mm)).ok) {
+      ok = false;
+      break;
+    }
+  }
+  const P0 = parts[0],
+    PL = parts[parts.length - 1],
+    mid = parts[Math.floor(parts.length / 2)];
+  const B = { ...P0, r: PL.r, ok, tile: F.t, parts, polys: parts.map(q => q.poly) };
+  if (parts.length > 1) {
+    B.cx = parts.length % 2 ? mid.cx : (P0.cx + PL.cx) / 2;
+    B.cy = parts.length % 2 ? mid.cy : (P0.cy + PL.cy) / 2;
+  }
+  return B;
+}
+/* Für die Simulation: dieselbe Stelle kommt beim Ausprobieren sehr oft vor, darum merken.
+   Pro Fahrzeug und Weg; ändert sich der Weg (neuer Auftrag), gilt der Speicher nicht mehr. */
+const BC = new WeakMap();
+function bodyAtC(v, s, ov) {
+  let c = BC.get(v);
+  if (!c || c.route !== v.route || c.W !== v.W || c.L !== v.L) BC.set(v, (c = { route: v.route, W: v.W, L: v.L, m: new Map() }));
+  const k = s + "|" + (ov || 0);
+  let b = c.m.get(k);
+  if (!b) {
+    if (c.m.size > 6000) c.m.clear();
+    b = bodyAt(v, s, ov);
+    c.m.set(k, b);
+  }
+  return b;
+}
+function touch(A, B) {
+  const PA = A.parts || [A],
+    PB = B.parts || [B];
+  for (const a of PA) for (const b of PB) if (touch1(a, b)) return true;
+  return false;
+}
+function touch1(A, B) {
+  if (A.rad != null && B.rad != null) {
+    const dx = A.cx - B.cx,
+      dy = A.cy - B.cy,
+      d = A.rad + B.rad + 2 * GAP; /* Wachsen um GAP/2 je Richtung: höchstens GAP·√2/2 pro Fahrzeug */
+    if (dx * dx + dy * dy > d * d) return false; /* weit auseinander: sicher keine Berührung */
+  }
+  const grow = (P, a) => {
+    const g = GAP / 2,
+      cx = a.cx,
+      cy = a.cy;
+    return P.map(([x, y]) => {
+      const dx = x - cx,
+        dy = y - cy,
+        ax = a.ax,
+        ay = a.ay;
+      const along = dx * ax + dy * ay,
+        across = dx * -ay + dy * ax;
+      const a2 = along + Math.sign(along) * g,
+        c2 = across + Math.sign(across) * g;
+      return [cx + a2 * ax - c2 * ay, cy + a2 * ay + c2 * ax];
+    });
+  };
+  const P = grow(A.poly, A),
+    Q = grow(B.poly, B);
+  for (const poly of [P, Q])
+    for (let i = 0; i < 4; i++) {
+      const [x1, y1] = poly[i],
+        [x2, y2] = poly[(i + 1) % 4],
+        nx = y2 - y1,
+        ny = x1 - x2;
+      let a0 = 1e9,
+        a1 = -1e9,
+        b0 = 1e9,
+        b1 = -1e9;
+      P.forEach(([x, y]) => {
+        const d = x * nx + y * ny;
+        a0 = Math.min(a0, d);
+        a1 = Math.max(a1, d);
+      });
+      Q.forEach(([x, y]) => {
+        const d = x * nx + y * ny;
+        b0 = Math.min(b0, d);
+        b1 = Math.max(b1, d);
+      });
+      if (a1 <= b0 || b1 <= a0) return false;
+    }
+  return true;
+}
 
 /* ---------- Runden ---------- */
-function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0,...(v.lotStart?{lot:true}:{})}));}
-function allowed(W,v,st,warned){
-  if(st.gone||(st.arrived&&v.offS==null))return{min:0,max:0,list:[0],why:null};
+function newStates(W) {
+  return W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }));
+}
+function allowed(W, v, st, warned) {
+  if (st.gone || (st.arrived && v.offS == null)) return { min: 0, max: 0, list: [0], why: null };
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
-  let max=v.t.max,why=null;
-  for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){const p=sample(v.route,st.s+j-.02);if(p.v<k*10){ok=false;break;}}
-    if(ok){max=k;break;}if(k===1)max=0;}
-  const here=Math.floor(sample(v.route,st.s+.02).v/10);if(max<Math.min(v.t.max,here))why="langsamer";
-  const stop=v.stops[st.stopIdx];if(stop)max=Math.min(max,Math.max(0,Math.floor(stop.s1-st.s+1e-6)));
-  let list=[];for(let s=0;s<=max;s++)list.push(s);
-  if(v.t.fixed){const f=Math.min(v.t.fixed,max);list=f>0?[0,f]:[0];}
-  if(v.t.rev&&!st.arrived&&st.s>=v.t.fixed-1e-6)list.unshift(-v.t.fixed);
-  let back=0;
-  if(v.t.rv&&!v.t.fixed){const F=sample(v.route,st.s);for(let k=v.t.rv;k>=1;k--){if(st.s-k<-4)continue;let ok=true;for(let j=1;j<=k;j++){if(sampleByM(v.route,F.m-v.L-j*30+1).v<k*10){ok=false;break;}}if(ok){back=k;break;}}
-    for(let k=1;k<=back;k++)list.unshift(-k);}
-  if(st.lot)return{min:0,max,list:list.filter(x=>x>=0),why,back:0};
-  return{min:back?-back:0,max,list,why,back};}
-function ticksOf(states,sp,W,r){let T=W&&W._npcT||0;states.forEach((s,i)=>{if(!s.gone)T=Math.max(T,Math.abs(sp[i]));});if(W&&r!=null)T=Math.max(T,trainTicks(W,r));return Math.max(T,1);}
-function posAt(W,states,sp,t,r){const T=ticksOf(states,sp,W,r);return states.map((s,i)=>s.gone?s.s:s.s+Math.sign(sp[i])*Math.min(Math.abs(sp[i]),t*T));}
+  let max = v.t.max,
+    why = null;
+  for (let k = v.t.max; k >= 1; k--) {
+    let ok = true;
+    for (let j = 1; j <= k; j++) {
+      const p = sample(v.route, st.s + j - 0.02);
+      if (p.v < k * 10) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      max = k;
+      break;
+    }
+    if (k === 1) max = 0;
+  }
+  const here = Math.floor(sample(v.route, st.s + 0.02).v / 10);
+  if (max < Math.min(v.t.max, here)) why = "langsamer";
+  const stop = v.stops[st.stopIdx];
+  if (stop) max = Math.min(max, Math.max(0, Math.floor(stop.s1 - st.s + 1e-6)));
+  let list = [];
+  for (let s = 0; s <= max; s++) list.push(s);
+  if (v.t.fixed) {
+    const f = Math.min(v.t.fixed, max);
+    list = f > 0 ? [0, f] : [0];
+  }
+  if (v.t.rev && !st.arrived && st.s >= v.t.fixed - 1e-6) list.unshift(-v.t.fixed);
+  let back = 0;
+  if (v.t.rv && !v.t.fixed) {
+    const F = sample(v.route, st.s);
+    for (let k = v.t.rv; k >= 1; k--) {
+      if (st.s - k < -4) continue;
+      let ok = true;
+      for (let j = 1; j <= k; j++) {
+        if (sampleByM(v.route, F.m - v.L - j * 30 + 1).v < k * 10) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        back = k;
+        break;
+      }
+    }
+    for (let k = 1; k <= back; k++) list.unshift(-k);
+  }
+  if (st.lot) return { min: 0, max, list: list.filter(x => x >= 0), why, back: 0 };
+  return { min: back ? -back : 0, max, list, why, back };
+}
+function ticksOf(states, sp, W, r) {
+  let T = (W && W._npcT) || 0;
+  states.forEach((s, i) => {
+    if (!s.gone) T = Math.max(T, Math.abs(sp[i]));
+  });
+  if (W && r != null) T = Math.max(T, trainTicks(W, r));
+  return Math.max(T, 1);
+}
+function posAt(W, states, sp, t, r) {
+  const T = ticksOf(states, sp, W, r);
+  return states.map((s, i) => (s.gone ? s.s : s.s + Math.sign(sp[i]) * Math.min(Math.abs(sp[i]), t * T)));
+}
 /* Sperrungen, die in Runde r (Uhr start+r bis start+r+1) gelten */
-function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
-function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id))).concat(dynBlocks(W,c));}
+function clearedMask(states) {
+  let m = 0;
+  (states || []).forEach(s => {
+    m |= s.clr || 0;
+  });
+  return m;
+}
+function activeBlocks(W, r, states) {
+  const c = W.start + r,
+    m = clearedMask(states);
+  return (W.blocks || []).filter(b => b.zone && b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id))).concat(dynBlocks(W, c));
+}
 /* Hindernisse im Takt: Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff (Klappbrücke offen, wenn es 1 Kachel davor, darunter oder danach ist) */
-function dynZone(W,x,y,ns,half,kind,len=16){const cx=x*TILE+TILE/2,cy=y*TILE+TILE/2,h=STREETS[kind].w/2;let x0,x1,y0,y1;
-  if(ns){x0=cx-h;x1=cx+h;y0=cy-len;y1=cy+len;if(half==="W")x1=cx;if(half==="E")x0=cx;}else{x0=cx-len;x1=cx+len;y0=cy-h;y1=cy+h;if(half==="N")y1=cy;if(half==="S")y0=cy;}
-  return{cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};}
-function dynState(W,c){const out=[];(W.dyn||[]).forEach((d,k)=>{
-  if(d.art==="fuss"){if(c<d.t0)return;const n=d.n,C=2*(n+d.p),ph=(c-d.t0)%C,there=ph<n+d.p,q=there?ph:ph-(n+d.p);if(q>=n)return;const idx=there?q:n-1-q,mid=(n-1)/2,f=(idx+.5)/n;
-    const half=d.isl?(idx<mid-.01?d.from:idx>mid+.01?d.to:null):"";out.push({k,art:"fuss",x:d.x,y:d.y,ns:d.ns,from:d.from,f,block:half==null?null:half});}
-  else if(d.art==="fels"){if(c<d.t0)return;const ph=(c-d.t0)%d.every;if(ph>3)return;out.push({k,art:"fels",x:d.x,y:d.y,ns:d.ns,from:d.from,f:[-.25,.25,.75,1.25][ph],block:ph===1?d.from:ph===2?d.to:null});}
-  else{if(c<d.t0)return;const P=d.path,n=P.length,pz=d.p||5,per=2*(n+pz),ph=(c-d.t0)%per,fw=ph<n+pz,q=fw?ph:ph-(n+pz);if(q>=n)return;const idx=fw?q:n-1-q;
-    out.push({k,art:"schiff",x:P[idx][0],y:P[idx][1],idx,path:P,dir:fw?1:-1});
-    P.forEach((q,j)=>{const t=tileAt(W,q[0],q[1]);if(t&&t.type==="strasse"&&t.kind==="brücke"&&Math.abs(j-idx)<=1)out.push({k,art:"brücke",x:q[0],y:q[1],ns:t.arms.includes("N"),block:"",kind:t.kind});});}});return out;}
-function dynBlocks(W,c){return dynState(W,c).filter(o=>o.block!=null&&o.art!=="schiff").map(o=>{const t=tileAt(W,o.x,o.y);return{art:o.art,dyn:1,x:o.x,y:o.y,zone:dynZone(W,o.x,o.y,o.ns,o.block,t.kind,o.art==="brücke"?TILE/2:o.art==="fels"?20:16)};});}
-function dynSoon(W,c,w){const now=new Set(dynBlocks(W,c).map(b=>b.art+b.x+","+b.y)),res=[];for(let m=1;m<=w;m++)dynBlocks(W,c+m).forEach(b=>{const key=b.art+b.x+","+b.y;if(now.has(key)||res.some(r=>r.key===key))return;res.push({key,art:b.art,at:c+m,x:b.x,y:b.y,zone:b.zone});});return res;}
+function dynZone(W, x, y, ns, half, kind, len = 16) {
+  const cx = x * TILE + TILE / 2,
+    cy = y * TILE + TILE / 2,
+    h = STREETS[kind].w / 2;
+  let x0, x1, y0, y1;
+  if (ns) {
+    x0 = cx - h;
+    x1 = cx + h;
+    y0 = cy - len;
+    y1 = cy + len;
+    if (half === "W") x1 = cx;
+    if (half === "E") x0 = cx;
+  } else {
+    x0 = cx - len;
+    x1 = cx + len;
+    y0 = cy - h;
+    y1 = cy + h;
+    if (half === "N") y1 = cy;
+    if (half === "S") y0 = cy;
+  }
+  return {
+    cx: (x0 + x1) / 2,
+    cy: (y0 + y1) / 2,
+    ax: 1,
+    ay: 0,
+    poly: [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1]
+    ]
+  };
+}
+function dynState(W, c) {
+  const out = [];
+  (W.dyn || []).forEach((d, k) => {
+    if (d.art === "fuss") {
+      if (c < d.t0) return;
+      const n = d.n,
+        C = 2 * (n + d.p),
+        ph = (c - d.t0) % C,
+        there = ph < n + d.p,
+        q = there ? ph : ph - (n + d.p);
+      if (q >= n) return;
+      const idx = there ? q : n - 1 - q,
+        mid = (n - 1) / 2,
+        f = (idx + 0.5) / n;
+      const half = d.isl ? (idx < mid - 0.01 ? d.from : idx > mid + 0.01 ? d.to : null) : "";
+      out.push({ k, art: "fuss", x: d.x, y: d.y, ns: d.ns, from: d.from, f, block: half == null ? null : half });
+    } else if (d.art === "fels") {
+      if (c < d.t0) return;
+      const ph = (c - d.t0) % d.every;
+      if (ph > 3) return;
+      out.push({
+        k,
+        art: "fels",
+        x: d.x,
+        y: d.y,
+        ns: d.ns,
+        from: d.from,
+        f: [-0.25, 0.25, 0.75, 1.25][ph],
+        block: ph === 1 ? d.from : ph === 2 ? d.to : null
+      });
+    } else {
+      if (c < d.t0) return;
+      const P = d.path,
+        n = P.length,
+        pz = d.p || 5,
+        per = 2 * (n + pz),
+        ph = (c - d.t0) % per,
+        fw = ph < n + pz,
+        q = fw ? ph : ph - (n + pz);
+      if (q >= n) return;
+      const idx = fw ? q : n - 1 - q;
+      out.push({ k, art: "schiff", x: P[idx][0], y: P[idx][1], idx, path: P, dir: fw ? 1 : -1 });
+      P.forEach((q, j) => {
+        const t = tileAt(W, q[0], q[1]);
+        if (t && t.type === "strasse" && t.kind === "brücke" && Math.abs(j - idx) <= 1)
+          out.push({ k, art: "brücke", x: q[0], y: q[1], ns: t.arms.includes("N"), block: "", kind: t.kind });
+      });
+    }
+  });
+  return out;
+}
+function dynBlocks(W, c) {
+  return dynState(W, c)
+    .filter(o => o.block != null && o.art !== "schiff")
+    .map(o => {
+      const t = tileAt(W, o.x, o.y);
+      return {
+        art: o.art,
+        dyn: 1,
+        x: o.x,
+        y: o.y,
+        zone: dynZone(W, o.x, o.y, o.ns, o.block, t.kind, o.art === "brücke" ? TILE / 2 : o.art === "fels" ? 20 : 16)
+      };
+    });
+}
+function dynSoon(W, c, w) {
+  const now = new Set(dynBlocks(W, c).map(b => b.art + b.x + "," + b.y)),
+    res = [];
+  for (let m = 1; m <= w; m++)
+    dynBlocks(W, c + m).forEach(b => {
+      const key = b.art + b.x + "," + b.y;
+      if (now.has(key) || res.some(r => r.key === key)) return;
+      res.push({ key, art: b.art, at: c + m, x: b.x, y: b.y, zone: b.zone });
+    });
+  return res;
+}
 /* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
-function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const P=b.zone.poly,x0=P[0][0]-30,y0=P[0][1]-30,x1=P[2][0]+30,y1=P[2][1]+30;
-  const Z={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};return touch(body,Z);}
+function clearsBlock(W, v, body, b) {
+  if (!b.need || v.key !== b.need) return false;
+  const P = b.zone.poly,
+    x0 = P[0][0] - 30,
+    y0 = P[0][1] - 30,
+    x1 = P[2][0] + 30,
+    y1 = P[2][1] + 30;
+  const Z = {
+    cx: (x0 + x1) / 2,
+    cy: (y0 + y1) / 2,
+    ax: 1,
+    ay: 0,
+    poly: [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1]
+    ]
+  };
+  return touch(body, Z);
+}
 /* Blaulicht-Bereich: Sperrung plus ein Feld (30 mm) rundherum. Wie viele Felder entlang der eigenen Route bis dorthin? */
-function blauZone(b){const P=b.zone.poly;return{x0:P[0][0]-30,y0:P[0][1]-30,x1:P[2][0]+30,y1:P[2][1]+30};}
-function blauFelder(W,v,st,b){const ln=st.ln||0;if(clearsBlock(W,v,bodyAt(v,st.s,ln),b))return 0;
-  for(let k=1;k<=40;k++){if(st.s+k<=v.route.total+2&&clearsBlock(W,v,bodyAt(v,st.s+k,ln),b))return k;if(st.s-k>=-4&&clearsBlock(W,v,bodyAt(v,st.s-k,ln),b))return -k;}return null;}
+function blauZone(b) {
+  const P = b.zone.poly;
+  return { x0: P[0][0] - 30, y0: P[0][1] - 30, x1: P[2][0] + 30, y1: P[2][1] + 30 };
+}
+function blauFelder(W, v, st, b) {
+  const ln = st.ln || 0;
+  if (clearsBlock(W, v, bodyAt(v, st.s, ln), b)) return 0;
+  for (let k = 1; k <= 40; k++) {
+    if (st.s + k <= v.route.total + 2 && clearsBlock(W, v, bodyAt(v, st.s + k, ln), b)) return k;
+    if (st.s - k >= -4 && clearsBlock(W, v, bodyAt(v, st.s - k, ln), b)) return -k;
+  }
+  return null;
+}
 /* Spur: 0 rechts, 1 links (überholen), -1 Busspur. Nur wer fährt, wechselt. Der Wechsel dauert einen Schritt;
    wann er beginnt (lt, in Schritten), sucht simulate selbst: am Anfang, am Ende oder dazwischen, so dass niemand zusammenstösst. */
-function laneTarget(states,sp,lp,i,W){const st=states[i],from=st.ln||0;let t=lp&&sp[i]>0&&lp[i]!=null?lp[i]:from;if(t<0&&W&&!W.vehicles[i].t.bus)t=0;return t;}
-const easeL=u=>u*u*(3-2*u);
-function lanesAt(W,states,sp,t,r,lp,lt){const T=ticksOf(states,sp,W,r);return states.map((st,i)=>{const a=st.ln||0,b=laneTarget(states,sp,lp,i,W);if(a===b)return a;
-  const u=Math.max(0,Math.min(1,t*T-(lt&&lt[i]!=null?lt[i]:0)));return a+(b-a)*easeL(u);});}
-function laneChoices(states,sp,lp,W){return states.map((st,i)=>{if(st.gone||(st.ln||0)===laneTarget(states,sp,lp,i,W))return null;const n=Math.abs(sp[i]),c=[];for(let s=0;s<=n-1+1e-9;s+=.5)c.push(s);return c.length?c:[0];});}
-function laneCombos(ch){const idx=[];ch.forEach((c,i)=>{if(c)idx.push(i);});if(!idx.length)return null;
-  let per=idx.map(i=>ch[i]);const n=per.reduce((a,c)=>a*c.length,1);
-  if(n>96)per=per.map(c=>c.length>3?[c[0],c[Math.floor(c.length/2)],c[c.length-1]]:c);
-  let out=[ch.map(()=>null)];idx.forEach((i,k)=>{out=out.flatMap(o=>per[k].map(s=>{const q=o.slice();q[i]=s;return q;}));});return out;}
-function simulate(W,states,sp,N=8,r=0,lp=null,npc=null,lt=null){
-  if(lt||!lp)return simulate1(W,states,sp,N,r,lp,npc,lt);
-  const C=laneCombos(laneChoices(states,sp,lp,W));if(!C)return simulate1(W,states,sp,N,r,lp,npc,null);
-  let best=null;for(const c of C){const res=simulate1(W,states,sp,N,r,lp,npc,c);if(!res.fail)return res;if(!best||res.t>best.t+1e-9)best=res;}
-  return best;}
-function simulate1(W,states,sp,N,r,lp,npc,lt){
-  const V=W.vehicles,act=states.map((s,i)=>!s.gone&&!(s.lot&&!sp[i])),T=ticksOf(states,sp,W,r),steps=T*N,s1=posAt(W,states,sp,1,r),TR=W.trains||[],BL=activeBlocks(W,r,states);
-  const S0=posAt(W,states,sp,0,r),O0=lanesAt(W,states,sp,0,r,lp,lt),EX=BL.map(b=>b.dyn&&b.art!=="brücke"?V.map((v,i)=>act[i]&&touch(bodyAt(v,S0[i],O0[i]),b.zone)):null);
-  const TV=npc?W.traffic:[],nact=npc?npc.N.map(npcActive):[];
-  for(let k=0;k<=steps;k++){const t=k/steps,ss=posAt(W,states,sp,t,r),ov=lanesAt(W,states,sp,t,r,lp,lt),B=V.map((v,i)=>act[i]?bodyAt(v,ss[i],ov[i]):null);
-    if(TV.length){const ns=npcPos(npc.N,npc.sp,t,T);for(let j=0;j<TV.length;j++){if(!nact[j])continue;const BN=bodyAt(TV[j],ns[j]);
-      for(let i=0;i<V.length;i++)if(act[i]&&touch(BN,B[i]))return{fail:{type:"verkehr",ids:[i],npc:j,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};}}
-    if(TR.length){const ts=trainsAt(W,r,t,T),tick=Math.max(1,Math.ceil(t*T-1e-9)),back=k?(k-1)/steps:0;
-      for(let j=0;j<TR.length;j++){const tr=TR[j];if(!trainOn(tr,ts[j],ts[j]))continue;const BT=bodyAt(tr,ts[j]);
-        for(let i=0;i<V.length;i++)if(act[i]&&touch(BT,B[i]))return{fail:{type:"train",ids:[i],train:j,tick},t:back,s1,lt};
-        for(const c of tr.cross)if(crossClosed(tr,c,ts[j]))for(let i=0;i<V.length;i++)if(act[i]&&touch(B[i],c.zone))return{fail:{type:"barrier",ids:[i],train:j,tile:c.tile,tick},t:back,s1,lt};}}
-    if(BL.length)for(let bi=0;bi<BL.length;bi++){const b=BL[bi];for(let i=0;i<V.length;i++)if(act[i]&&!(EX[bi]&&EX[bi][i])&&touch(B[i],b.zone))return{fail:{type:"block",ids:[i],block:b,tick:Math.max(1,Math.ceil(t*T-1e-9))},t:k?(k-1)/steps:0,s1,lt};}
-    for(let i=0;i<V.length;i++)if(act[i]&&!B[i].ok)return{fail:{type:"road",ids:[i],tick:Math.ceil(t*T)},t:k?(k-1)/steps:0,s1,lt};
-    for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)
-      if(act[i]&&act[j]&&touch(B[i],B[j]))return{fail:{type:"touch",ids:[i,j],tick:Math.ceil(t*T),where:B[i].tile,s:[ss[i],ss[j]]},t:k?(k-1)/steps:0,s1,lt};}
+function laneTarget(states, sp, lp, i, W) {
+  const st = states[i],
+    from = st.ln || 0;
+  let t = lp && sp[i] > 0 && lp[i] != null ? lp[i] : from;
+  if (t < 0 && W && !W.vehicles[i].t.bus) t = 0;
+  return t;
+}
+const easeL = u => u * u * (3 - 2 * u);
+function lanesAt(W, states, sp, t, r, lp, lt) {
+  const T = ticksOf(states, sp, W, r);
+  return states.map((st, i) => {
+    const a = st.ln || 0,
+      b = laneTarget(states, sp, lp, i, W);
+    if (a === b) return a;
+    const u = Math.max(0, Math.min(1, t * T - (lt && lt[i] != null ? lt[i] : 0)));
+    return a + (b - a) * easeL(u);
+  });
+}
+function laneChoices(states, sp, lp, W) {
+  return states.map((st, i) => {
+    if (st.gone || (st.ln || 0) === laneTarget(states, sp, lp, i, W)) return null;
+    const n = Math.abs(sp[i]),
+      c = [];
+    for (let s = 0; s <= n - 1 + 1e-9; s += 0.5) c.push(s);
+    return c.length ? c : [0];
+  });
+}
+function laneCombos(ch) {
+  const idx = [];
+  ch.forEach((c, i) => {
+    if (c) idx.push(i);
+  });
+  if (!idx.length) return null;
+  let per = idx.map(i => ch[i]);
+  const n = per.reduce((a, c) => a * c.length, 1);
+  if (n > 96) per = per.map(c => (c.length > 3 ? [c[0], c[Math.floor(c.length / 2)], c[c.length - 1]] : c));
+  let out = [ch.map(() => null)];
+  idx.forEach((i, k) => {
+    out = out.flatMap(o =>
+      per[k].map(s => {
+        const q = o.slice();
+        q[i] = s;
+        return q;
+      })
+    );
+  });
+  return out;
+}
+function simulate(W, states, sp, N = 8, r = 0, lp = null, npc = null, lt = null) {
+  if (lt || !lp) return simulate1(W, states, sp, N, r, lp, npc, lt);
+  const C = laneCombos(laneChoices(states, sp, lp, W));
+  if (!C) return simulate1(W, states, sp, N, r, lp, npc, null);
+  let best = null;
+  for (const c of C) {
+    const res = simulate1(W, states, sp, N, r, lp, npc, c);
+    if (!res.fail) return res;
+    if (!best || res.t > best.t + 1e-9) best = res;
+  }
+  return best;
+}
+function simulate1(W, states, sp, N, r, lp, npc, lt) {
+  const V = W.vehicles,
+    act = states.map((s, i) => !s.gone && !(s.lot && !sp[i])),
+    T = ticksOf(states, sp, W, r),
+    steps = T * N,
+    s1 = posAt(W, states, sp, 1, r),
+    TR = W.trains || [],
+    BL = activeBlocks(W, r, states);
+  const S0 = posAt(W, states, sp, 0, r),
+    O0 = lanesAt(W, states, sp, 0, r, lp, lt),
+    EX = BL.map(b => (b.dyn && b.art !== "brücke" ? V.map((v, i) => act[i] && touch(bodyAtC(v, S0[i], O0[i]), b.zone)) : null));
+  const TV = npc ? W.traffic : [],
+    nact = npc ? npc.N.map(npcActive) : [];
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps,
+      ss = posAt(W, states, sp, t, r),
+      ov = lanesAt(W, states, sp, t, r, lp, lt),
+      B = V.map((v, i) => (act[i] ? bodyAtC(v, ss[i], ov[i]) : null));
+    if (TV.length) {
+      const ns = npcPos(npc.N, npc.sp, t, T);
+      for (let j = 0; j < TV.length; j++) {
+        if (!nact[j]) continue;
+        const BN = bodyAtC(TV[j], ns[j]);
+        for (let i = 0; i < V.length; i++)
+          if (act[i] && touch(BN, B[i]))
+            return {
+              fail: { type: "verkehr", ids: [i], npc: j, tick: Math.max(1, Math.ceil(t * T - 1e-9)) },
+              t: k ? (k - 1) / steps : 0,
+              s1,
+              lt
+            };
+      }
+    }
+    if (TR.length) {
+      const ts = trainsAt(W, r, t, T),
+        tick = Math.max(1, Math.ceil(t * T - 1e-9)),
+        back = k ? (k - 1) / steps : 0;
+      for (let j = 0; j < TR.length; j++) {
+        const tr = TR[j];
+        if (!trainOn(tr, ts[j], ts[j])) continue;
+        const BT = bodyAtC(tr, ts[j]);
+        for (let i = 0; i < V.length; i++)
+          if (act[i] && touch(BT, B[i])) return { fail: { type: "train", ids: [i], train: j, tick }, t: back, s1, lt };
+        for (const c of tr.cross)
+          if (crossClosed(tr, c, ts[j]))
+            for (let i = 0; i < V.length; i++)
+              if (act[i] && touch(B[i], c.zone))
+                return { fail: { type: "barrier", ids: [i], train: j, tile: c.tile, tick }, t: back, s1, lt };
+      }
+    }
+    if (BL.length)
+      for (let bi = 0; bi < BL.length; bi++) {
+        const b = BL[bi];
+        for (let i = 0; i < V.length; i++)
+          if (act[i] && !(EX[bi] && EX[bi][i]) && touch(B[i], b.zone))
+            return {
+              fail: { type: "block", ids: [i], block: b, tick: Math.max(1, Math.ceil(t * T - 1e-9)) },
+              t: k ? (k - 1) / steps : 0,
+              s1,
+              lt
+            };
+      }
+    for (let i = 0; i < V.length; i++)
+      if (act[i] && !B[i].ok) return { fail: { type: "road", ids: [i], tick: Math.ceil(t * T) }, t: k ? (k - 1) / steps : 0, s1, lt };
+    for (let i = 0; i < V.length; i++)
+      for (let j = i + 1; j < V.length; j++)
+        if (act[i] && act[j] && touch(B[i], B[j]))
+          return {
+            fail: { type: "touch", ids: [i, j], tick: Math.ceil(t * T), where: B[i].tile, s: [ss[i], ss[j]] },
+            t: k ? (k - 1) / steps : 0,
+            s1,
+            lt
+          };
+  }
   /* Klappbrücke: Wer am Ende der Runde noch darauf steht, wenn sie in der nächsten Minute aufgeht, fällt ins Wasser. */
-  const nb=dynBlocks(W,W.start+r+1).filter(b=>b.art==="brücke");
-  if(nb.length){const se=posAt(W,states,sp,1,r),oe=lanesAt(W,states,sp,1,r,lp,lt);
-    for(const b of nb)for(let i=0;i<V.length;i++)if(act[i]&&!states[i].arrived&&touch(bodyAt(V[i],se[i],oe[i]),b.zone))return{fail:{type:"brücke",ids:[i],block:b,tick:T},t:Math.max(0,(steps-1)/steps),s1,lt};}
-  return{fail:null,t:1,s1,lt};}
-function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
-  return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;
-  if(st.arrived){n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}
-  else{n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(n.lot&&sp[i]>0)delete n.lot;
-    const stop=v.stops[st.stopIdx];if(stop&&sp[i]===0&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n.stopIdx++;
-    if(n.s>=v.goal-1e-6&&n.stopIdx>=v.stops.length){n.arrived=true;if((v.offS!=null&&n.s>=v.offS-1e-6)||v.park)n.gone=true;}}
-  if(sp[i]===0&&v.t.blau&&!n.gone)for(const b of BL){if(mask&(1<<b.id))continue;if(r!=null&&b.from>W.start+r)continue;if(clearsBlock(W,v,bodyAt(v,n.s,n.ln||0),b))n.clr=(n.clr||0)|(1<<b.id);}
-  return n;});}
+  const nb = dynBlocks(W, W.start + r + 1).filter(b => b.art === "brücke");
+  if (nb.length) {
+    const se = posAt(W, states, sp, 1, r),
+      oe = lanesAt(W, states, sp, 1, r, lp, lt);
+    for (const b of nb)
+      for (let i = 0; i < V.length; i++)
+        if (act[i] && !states[i].arrived && touch(bodyAtC(V[i], se[i], oe[i]), b.zone))
+          return { fail: { type: "brücke", ids: [i], block: b, tick: T }, t: Math.max(0, (steps - 1) / steps), s1, lt };
+  }
+  return { fail: null, t: 1, s1, lt };
+}
+function applyMove(W, states, sp, s1, lp, r) {
+  const BL = (W.blocks || []).filter(b => b.need && b.zone),
+    mask = clearedMask(states);
+  return states.map((st, i) => {
+    const v = W.vehicles[i];
+    if (st.gone) return { ...st };
+    let n;
+    if (st.arrived) {
+      n = { ...st, s: s1[i], ln: laneTarget(states, sp, lp, i, W) };
+      if (v.offS != null && n.s >= v.offS - 1e-6) n.gone = true;
+    } else {
+      n = { ...st, s: s1[i], ln: laneTarget(states, sp, lp, i, W) };
+      if (n.lot && sp[i] > 0) delete n.lot;
+      const stop = v.stops[st.stopIdx];
+      if (stop && sp[i] === 0 && st.s >= stop.s0 - 1e-6 && st.s <= stop.s1 + 1e-6) n.stopIdx++;
+      if (n.s >= v.goal - 1e-6 && n.stopIdx >= v.stops.length) {
+        n.arrived = true;
+        if ((v.offS != null && n.s >= v.offS - 1e-6) || v.park) n.gone = true;
+      }
+    }
+    if (sp[i] === 0 && v.t.blau && !n.gone)
+      for (const b of BL) {
+        if (mask & (1 << b.id)) continue;
+        if (r != null && b.from > W.start + r) continue;
+        if (clearsBlock(W, v, bodyAt(v, n.s, n.ln || 0), b)) n.clr = (n.clr || 0) | (1 << b.id);
+      }
+    return n;
+  });
+}
 /* Wer hätte an dieser Kreuzung warten müssen? */
-function segIn(v,tile){return v.route.segs.find(sg=>sg.tile===tile&&sg.entry);}
-function rightOfWay(W,a,b,tile){
-  const A=W.vehicles[a],B=W.vehicles[b];if(!tile||tile.arms.length<3)return null;
-  const sa=segIn(A,tile),sb=segIn(B,tile);if(!sa||!sb)return null;
-  if(tile.regel==="frei")return{text:"Diese Kreuzung hat keine feste Regel. Hier müsst ihr euch absprechen.",open:true};
-  const ea=sa.entry,eb=sb.entry,sgA=tile.signs[ea],sgB=tile.signs[eb];
-  const wait=(w,o,why)=>({waiter:w,other:o,text:`${W.vehicles[w].person} hätte warten müssen: ${why}`});
-  if(sgA&&!sgB)return wait(a,b,sgA==="stop"?"Stopp-Tafel.":"Kein Vortritt.");
-  if(sgB&&!sgA)return wait(b,a,sgB==="stop"?"Stopp-Tafel.":"Kein Vortritt.");
-  const da=moveDir(ea),db=moveDir(eb);
-  if(RIGHTOF[da]===eb)return wait(a,b,`${B.person} kam von rechts (Rechtsvortritt).`);
-  if(RIGHTOF[db]===ea)return wait(b,a,`${A.person} kam von rechts (Rechtsvortritt).`);
-  if(OPP[ea]===eb){const la=sa.exit===LEFTOF[da],lb=sb.exit===LEFTOF[db];
-    if(la&&!lb)return wait(a,b,"Wer links abbiegt, lässt den Gegenverkehr zuerst.");
-    if(lb&&!la)return wait(b,a,"Wer links abbiegt, lässt den Gegenverkehr zuerst.");}
-  return null;}
+function segIn(v, tile) {
+  return v.route.segs.find(sg => sg.tile === tile && sg.entry);
+}
+function rightOfWay(W, a, b, tile) {
+  const A = W.vehicles[a],
+    B = W.vehicles[b];
+  if (!tile || tile.arms.length < 3) return null;
+  const sa = segIn(A, tile),
+    sb = segIn(B, tile);
+  if (!sa || !sb) return null;
+  if (tile.regel === "frei") return { text: "Diese Kreuzung hat keine feste Regel. Hier müsst ihr euch absprechen.", open: true };
+  const ea = sa.entry,
+    eb = sb.entry,
+    sgA = tile.signs[ea],
+    sgB = tile.signs[eb];
+  const wait = (w, o, why) => ({ waiter: w, other: o, text: `${W.vehicles[w].person} hätte warten müssen: ${why}` });
+  if (sgA && !sgB) return wait(a, b, sgA === "stop" ? "Stopp-Tafel." : "Kein Vortritt.");
+  if (sgB && !sgA) return wait(b, a, sgB === "stop" ? "Stopp-Tafel." : "Kein Vortritt.");
+  const da = moveDir(ea),
+    db = moveDir(eb);
+  if (RIGHTOF[da] === eb) return wait(a, b, `${B.person} kam von rechts (Rechtsvortritt).`);
+  if (RIGHTOF[db] === ea) return wait(b, a, `${A.person} kam von rechts (Rechtsvortritt).`);
+  if (OPP[ea] === eb) {
+    const la = sa.exit === LEFTOF[da],
+      lb = sb.exit === LEFTOF[db];
+    if (la && !lb) return wait(a, b, "Wer links abbiegt, lässt den Gegenverkehr zuerst.");
+    if (lb && !la) return wait(b, a, "Wer links abbiegt, lässt den Gegenverkehr zuerst.");
+  }
+  return null;
+}
 /* kleinster Rest an Runden, wenn die Person allein und immer so schnell wie möglich fährt */
-function lowerBound(v,st){if(st.arrived)return 0;if(v.vmax==null){let m=0;v.route.S.forEach(p=>{m=Math.max(m,Math.floor(p.v/10));});v.vmax=Math.max(1,Math.min(v.t.max,m));}
-  return Math.max(1,Math.ceil((v.goal-st.s-1e-6)/v.vmax)+(v.stops.length-st.stopIdx));}
+function lowerBound(v, st) {
+  if (st.arrived) return 0;
+  if (v.vmax == null) {
+    let m = 0;
+    v.route.S.forEach(p => {
+      m = Math.max(m, Math.floor(p.v / 10));
+    });
+    v.vmax = Math.max(1, Math.min(v.t.max, m));
+  }
+  return Math.max(1, Math.ceil((v.goal - st.s - 1e-6) / v.vmax) + (v.stops.length - st.stopIdx));
+}
 /* Breitensuche über Runden. budget = höchstens so viele Probefahrten, sonst null */
-function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Set(),calls=0;const TR=W.trains&&W.trains.length;const OV=ovIdx||[],REV=(opt&&opt.rev)||[],BUS=(opt&&opt.bus)||[];
-  const dl=W.vehicles.filter(v=>v.deadline!=null).map(v=>v.deadline-W.start);if(dl.length&&W.vehicles.every(v=>v.deadline!=null))maxR=Math.min(maxR,Math.max(...dl));
-  for(let r=1;r<=maxR;r++){const nx=[];
-    for(const st of fr){const opts=W.vehicles.map((v,i)=>{let al=allowed(W,v,st[i],true).list;if(!REV.includes(i))al=al.filter(s=>s>=0||v.t.fixed);const l=(st[i].arrived&&al.length>1?[al[al.length-1],0]:al.slice().reverse()).map(s=>[s,st[i].ln||0]);
-        let out=OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;
-        if(BUS.includes(i))out=out.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===-1?0:-1]));return out;});
-      const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
-      for(const cmb of combos){if(++calls>budget||(opt&&opt.until&&!(calls&63)&&performance.now()>opt.until))return undefined;/* abgebrochen: unbekannt */const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);const r0=simulate(W,st,sp,3,r-1,lp);if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
-        if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
-        if(n.every(s=>s.arrived))return r;
-        const k=(TR||(W.blocks&&W.blocks.length)||(W.dyn&&W.dyn.length)?r+"|":"")+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":s.lot?"p":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";");if(seen.has(k))continue;seen.add(k);nx.push(n);}}
-    fr=nx;if(!fr.length)return null;}return null;}
+function solve(W, maxR = 40, budget = 4e4, ovIdx, opt) {
+  let fr = [newStates(W)],
+    seen = new Set(),
+    calls = 0;
+  const TR = W.trains && W.trains.length;
+  const OV = ovIdx || [],
+    REV = (opt && opt.rev) || [],
+    BUS = (opt && opt.bus) || [];
+  const dl = W.vehicles.filter(v => v.deadline != null).map(v => v.deadline - W.start);
+  if (dl.length && W.vehicles.every(v => v.deadline != null)) maxR = Math.min(maxR, Math.max(...dl));
+  for (let r = 1; r <= maxR; r++) {
+    const nx = [];
+    for (const st of fr) {
+      const opts = W.vehicles.map((v, i) => {
+        let al = allowed(W, v, st[i], true).list;
+        if (!REV.includes(i)) al = al.filter(s => s >= 0 || v.t.fixed);
+        const l = (st[i].arrived && al.length > 1 ? [al[al.length - 1], 0] : al.slice().reverse()).map(s => [s, st[i].ln || 0]);
+        let out = OV.includes(i) ? l.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === 1 ? 0 : 1])) : l;
+        if (BUS.includes(i)) out = out.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === -1 ? 0 : -1]));
+        return out;
+      });
+      const combos = opts.reduce((a, l) => a.flatMap(c => l.map(s => c.concat([s]))), [[]]);
+      for (const cmb of combos) {
+        if (++calls > budget || (opt && opt.until && !(calls & 63) && performance.now() > opt.until)) return undefined;
+        /* abgebrochen: unbekannt */ const sp = cmb.map(c => c[0]),
+          lp = cmb.map(c => c[1]);
+        const r0 = simulate(W, st, sp, 3, r - 1, lp);
+        if (r0.fail) continue;
+        const n = applyMove(W, st, sp, r0.s1, lp, r - 1);
+        if (W.vehicles.some((v, i) => !n[i].arrived && v.deadline != null && W.start + r + lowerBound(v, n[i]) > v.deadline)) continue;
+        if (n.every(s => s.arrived)) return r;
+        const k =
+          (TR || (W.blocks && W.blocks.length) || (W.dyn && W.dyn.length) ? r + "|" : "") +
+          n
+            .map(
+              s =>
+                s.s.toFixed(2) +
+                "/" +
+                s.stopIdx +
+                "/" +
+                (s.arrived ? 1 : 0) +
+                (s.gone ? "g" : s.lot ? "p" : "") +
+                "/" +
+                (s.ln || 0) +
+                "/" +
+                (s.clr || 0)
+            )
+            .join(";");
+        if (seen.has(k)) continue;
+        seen.add(k);
+        nx.push(n);
+      }
+    }
+    fr = nx;
+    if (!fr.length) return null;
+  }
+  return null;
+}
 /* ===== V4: Verkehr – Fahrzeuge, die selbst fahren =====
    Regeln (immer gleich, damit man sie vorausplanen kann):
    1. Fährt so schnell, wie die Strasse erlaubt.
@@ -580,104 +2260,392 @@ function solve(W,maxR=40,budget=4e4,ovIdx,opt){let fr=[newStates(W)],seen=new Se
    3. Hält bei Stopp eine Runde an der Linie.
    4. Lässt Vortritt: Rechtsvortritt, Tafeln, und wer schon auf der Kreuzung ist.
    Die Absicht für die nächste Runde wird vorher grau angezeigt. */
-const NPC_OK=["velo","töff","auto","lastwagen","bus","pizza","neunplätzer","kleinbus"];
-function buildTraffic(W){
-  W.traffic=[];
-  const inMap=(x,y)=>x>=0&&y>=0&&x<=W.cols*TILE&&y<=W.rows*TILE;
-  (W.trafficRaw||[]).forEach(r=>{
-    const pts=r.pts.map(p=>typeof p==="string"?W.places[p]:{name:p[0]+","+p[1],x:p[0],y:p[1]});
-    if(pts.some(p=>!p)){W.errors.push(`Verkehr (Zeile ${r.line+1}): Ort „${r.pts.find(p=>typeof p==="string"&&!W.places[p])}“ fehlt.`);return;}
-    const t=VT[r.key],proto={t,key:r.key,W:t.W,L:t.L};
-    const R=buildRoute(W,pts,proto);if(R.error){W.errors.push(`Verkehr (Zeile ${r.line+1}): ${R.error}`);return;}
-    const q=sample(R,-5.6),s0=inMap(q.x,q.y)?0:-5;
+const NPC_OK = ["velo", "töff", "auto", "lastwagen", "bus", "pizza", "neunplätzer", "kleinbus"];
+function buildTraffic(W) {
+  W.traffic = [];
+  const inMap = (x, y) => x >= 0 && y >= 0 && x <= W.cols * TILE && y <= W.rows * TILE;
+  (W.trafficRaw || []).forEach(r => {
+    const pts = r.pts.map(p => (typeof p === "string" ? W.places[p] : { name: p[0] + "," + p[1], x: p[0], y: p[1] }));
+    if (pts.some(p => !p)) {
+      W.errors.push(`Verkehr (Zeile ${r.line + 1}): Ort „${r.pts.find(p => typeof p === "string" && !W.places[p])}“ fehlt.`);
+      return;
+    }
+    const t = VT[r.key],
+      proto = { t, key: r.key, W: t.W, L: t.L };
+    const R = buildRoute(W, pts, proto);
+    if (R.error) {
+      W.errors.push(`Verkehr (Zeile ${r.line + 1}): ${R.error}`);
+      return;
+    }
+    const q = sample(R, -5.6),
+      s0 = inMap(q.x, q.y) ? 0 : -5;
     /* Der Verkehr wählt ab und zu einen anderen Weg (fest ausgewürfelt, damit alle Geräte das Gleiche sehen) */
-    let alts=[];if(W.npcWege!==false&&pts.length===2){try{alts=npcTurns(W,R,proto,pts);}catch(e){alts=[];}}
-    let k=0;
-    for(let c=r.from;c<=r.until&&W.traffic.length<40;c+=r.every||1e9){const hsh=((c*7919+r.line*104729+k*31)%97)/97,R2=alts.length&&hsh<.4?alts[k%alts.length].route:R;k++;
-      W.traffic.push({...proto,npc:true,label:t.n,person:"Verkehr",pi:-1,line:null,id:W.traffic.length,from:c,route:R2,s0,stops:[],
-        goal:R2.goalS,offS:R2.edgeS!=null?R2.edgeS+t.L/30+.5:null,dir:pts[0].name+" → "+pts[pts.length-1].name});
-      if(!r.every)break;}});
-  W.traffic.sort((a,b)=>a.from-b.from);W.traffic.forEach((v,i)=>v.id=i);}
-function newNpc(W){return(W.traffic||[]).map(v=>({s:v.s0,on:false,gone:false,stopAt:null,wait:0}));}
-const npcActive=st=>st.on&&!st.gone;
-function playerBodies(W,S){return W.vehicles.map((v,i)=>S[i].gone||S[i].lot?null:bodyAt(v,S[i].s,S[i].ln||0));}
+    let alts = [];
+    if (W.npcWege !== false && pts.length === 2) {
+      try {
+        alts = npcTurns(W, R, proto, pts);
+      } catch (e) {
+        alts = [];
+      }
+    }
+    let k = 0;
+    for (let c = r.from; c <= r.until && W.traffic.length < 40; c += r.every || 1e9) {
+      const hsh = ((c * 7919 + r.line * 104729 + k * 31) % 97) / 97,
+        R2 = alts.length && hsh < 0.4 ? alts[k % alts.length].route : R;
+      k++;
+      W.traffic.push({
+        ...proto,
+        npc: true,
+        label: t.n,
+        person: "Verkehr",
+        pi: -1,
+        line: null,
+        id: W.traffic.length,
+        from: c,
+        route: R2,
+        s0,
+        stops: [],
+        goal: R2.goalS,
+        offS: R2.edgeS != null ? R2.edgeS + t.L / 30 + 0.5 : null,
+        dir: pts[0].name + " → " + pts[pts.length - 1].name
+      });
+      if (!r.every) break;
+    }
+  });
+  W.traffic.sort((a, b) => a.from - b.from);
+  W.traffic.forEach((v, i) => (v.id = i));
+}
+function newNpc(W) {
+  return (W.traffic || []).map(v => ({ s: v.s0, on: false, gone: false, stopAt: null, wait: 0 }));
+}
+const npcActive = st => st.on && !st.gone;
+function playerBodies(W, S) {
+  return W.vehicles.map((v, i) => (S[i].gone || S[i].lot ? null : bodyAt(v, S[i].s, S[i].ln || 0)));
+}
 /* Wer neu dran ist, kommt auf die Strasse, sobald am Rand Platz ist. c = Uhrzeit */
-function npcSpawn(W,S,N,c){const TV=W.traffic||[];if(!TV.length)return N;N=N.map(s=>({...s}));const PB=playerBodies(W,S);
-  TV.forEach((v,i)=>{const st=N[i];if(st.on||st.gone||v.from>c)return;const B=bodyAt(v,st.s);
-    if(PB.some(b=>b&&touch(b,B)))return;
-    if(TV.some((w,j)=>j!==i&&npcActive(N[j])&&touch(bodyAt(w,N[j].s),B)))return;st.on=true;});
-  return N;}
+function npcSpawn(W, S, N, c) {
+  const TV = W.traffic || [];
+  if (!TV.length) return N;
+  N = N.map(s => ({ ...s }));
+  const PB = playerBodies(W, S);
+  TV.forEach((v, i) => {
+    const st = N[i];
+    if (st.on || st.gone || v.from > c) return;
+    const B = bodyAt(v, st.s);
+    if (PB.some(b => b && touch(b, B))) return;
+    if (TV.some((w, j) => j !== i && npcActive(N[j]) && touch(bodyAt(w, N[j].s), B))) return;
+    st.on = true;
+  });
+  return N;
+}
 /* Muss das Verkehrsfahrzeug vor der nächsten Kreuzung warten? */
-function npcYield(W,S,N,i){const v=W.traffic[i],st=N[i];
-  for(const seg of v.route.segs){if(!seg.entry||seg.s0==null)continue;if(seg.s0<st.s-.01)continue;if(seg.s0-st.s>7)break;
-    const tile=seg.tile;if(tile.arms.length<3&&!tile.rail)continue;
-    const cap=Math.max(0,Math.floor(seg.s0-st.s+1e-6)),key=tile.x+","+tile.y,sign=tile.signs?tile.signs[seg.entry]:null;
+function npcYield(W, S, N, i) {
+  const v = W.traffic[i],
+    st = N[i];
+  for (const seg of v.route.segs) {
+    if (!seg.entry || seg.s0 == null) continue;
+    if (seg.s0 < st.s - 0.01) continue;
+    if (seg.s0 - st.s > 7) break;
+    const tile = seg.tile;
+    if (tile.arms.length < 3 && !tile.rail) continue;
+    const cap = Math.max(0, Math.floor(seg.s0 - st.s + 1e-6)),
+      key = tile.x + "," + tile.y,
+      sign = tile.signs ? tile.signs[seg.entry] : null;
     /* Verkehrsdienst: hält den grauen Verkehr aus einer Richtung an */
-    if(W.lotse&&W.lotse.x===tile.x&&W.lotse.y===tile.y&&(W.lotse.ax==="NS"?"NS":"EW").includes(seg.entry))return{cap,why:"Verkehrsdienst"};
-    if(tile.rail){/* Bahnübergang: nicht anhalten, die Schranke prüft die Probefahrt */continue;}
-    if(sign==="stop"&&st.stopAt!==key)return{cap,why:"Stopp"};
-    const md=moveDir(seg.entry);
-    const check=(o,os,isNpc,j)=>{if(!os||os.gone)return null;if(isNpc&&!npcActive(os))return null;
-      const sg=o.route.segs.find(g=>g.tile===tile&&g.entry);if(!sg||sg.entry===seg.entry)return null;
-      const s=os.s;if(s<sg.s0-3||s>sg.s0+sg.n+o.L/30)return null;
-      const inside=s>sg.s0+.05;
-      if(!isNpc&&os.arrived&&o.offS==null&&!inside)return null;
-      if(inside)return"frei";
-      if(isNpc&&st.wait>=3)return null;
-      const osg=tile.signs?tile.signs[sg.entry]:null;
-      if(tile.regel==="frei")return isNpc?(RIGHTOF[md]===sg.entry?"Vortritt":null):"Vortritt";
-      if(sign&&!osg)return"Vortritt";
-      if(!sign&&osg)return null;
-      return RIGHTOF[md]===sg.entry?"Vortritt":null;};
-    for(let p=0;p<W.vehicles.length;p++){const r=check(W.vehicles[p],S[p],false);if(r)return{cap,why:r==="frei"?"Kreuzung besetzt":"Vortritt",who:W.vehicles[p].person};}
-    for(let j=0;j<W.traffic.length;j++){if(j===i)continue;const r=check(W.traffic[j],N[j],true,j);if(r)return{cap,why:r==="frei"?"Kreuzung besetzt":"Vortritt",who:"Verkehr"};}
-    return null;}
-  return null;}
-function npcRoadMax(v,s){let max=0;for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){if(sample(v.route,s+j-.02).v<k*10){ok=false;break;}}if(ok){max=k;break;}}return max;}
+    if (W.lotse && W.lotse.x === tile.x && W.lotse.y === tile.y && (W.lotse.ax === "NS" ? "NS" : "EW").includes(seg.entry))
+      return { cap, why: "Verkehrsdienst" };
+    if (tile.rail) {
+      /* Bahnübergang: nicht anhalten, die Schranke prüft die Probefahrt */ continue;
+    }
+    if (sign === "stop" && st.stopAt !== key) return { cap, why: "Stopp" };
+    const md = moveDir(seg.entry);
+    const check = (o, os, isNpc, j) => {
+      if (!os || os.gone) return null;
+      if (isNpc && !npcActive(os)) return null;
+      const sg = o.route.segs.find(g => g.tile === tile && g.entry);
+      if (!sg || sg.entry === seg.entry) return null;
+      const s = os.s;
+      if (s < sg.s0 - 3 || s > sg.s0 + sg.n + o.L / 30) return null;
+      const inside = s > sg.s0 + 0.05;
+      if (!isNpc && os.arrived && o.offS == null && !inside) return null;
+      if (inside) return "frei";
+      if (isNpc && st.wait >= 3) return null;
+      const osg = tile.signs ? tile.signs[sg.entry] : null;
+      if (tile.regel === "frei") return isNpc ? (RIGHTOF[md] === sg.entry ? "Vortritt" : null) : "Vortritt";
+      if (sign && !osg) return "Vortritt";
+      if (!sign && osg) return null;
+      return RIGHTOF[md] === sg.entry ? "Vortritt" : null;
+    };
+    for (let p = 0; p < W.vehicles.length; p++) {
+      const r = check(W.vehicles[p], S[p], false);
+      if (r) return { cap, why: r === "frei" ? "Kreuzung besetzt" : "Vortritt", who: W.vehicles[p].person };
+    }
+    for (let j = 0; j < W.traffic.length; j++) {
+      if (j === i) continue;
+      const r = check(W.traffic[j], N[j], true, j);
+      if (r) return { cap, why: r === "frei" ? "Kreuzung besetzt" : "Vortritt", who: "Verkehr" };
+    }
+    return null;
+  }
+  return null;
+}
+function npcRoadMax(v, s) {
+  let max = 0;
+  for (let k = v.t.max; k >= 1; k--) {
+    let ok = true;
+    for (let j = 1; j <= k; j++) {
+      if (sample(v.route, s + j - 0.02).v < k * 10) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      max = k;
+      break;
+    }
+  }
+  return max;
+}
 /* Plan des Verkehrs für Runde r: so, als ob alle Spielenden stehen bleiben. */
-function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=>"");if(!TV.length)return{sp,why,T:0};
-  const PB=playerBodies(W,S),TR=W.trains||[],BL=activeBlocks(W,r,S),trT=trainTicks(W,r),decided=TV.map(()=>false);
-  const statB=TV.map((v,j)=>npcActive(N[j])?bodyAt(v,N[j].s):null);
-  const posJ=(j,tau)=>N[j].s+(decided[j]?Math.min(sp[j],tau):0);
-  const hitAny=(B,i,tau)=>{
-    for(const pb of PB)if(pb&&touch(B,pb))return"Abstand";
-    for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;const Bj=decided[j]&&sp[j]>0?bodyAt(TV[j],posJ(j,tau)):statB[j];if(touch(B,Bj))return"Abstand";}
-    if(TR.length){const ts=trainsAt(W,r,tau,1);for(let k=0;k<TR.length;k++){const tr=TR[k];if(trainOn(tr,ts[k],ts[k])&&touch(bodyAt(tr,ts[k]),B))return"Zug";
-      for(const c of tr.cross)if(crossClosed(tr,c,ts[k])&&touch(B,c.zone))return"Schranke";}}
-    for(const b of BL)if(touch(B,b.zone))return b.art==="baustelle"?"Baustelle":b.art==="fuss"?"Fussgänger":b.art==="fels"?"Felsbrocken":b.art==="brücke"?"Klappbrücke offen":"Unfall";
-    if(!B.ok)return"zu eng";
-    return null;};
-  const feasible=(i,k)=>{const v=TV[i],s=N[i].s;let Tm=k;for(let j=0;j<TV.length;j++)if(decided[j])Tm=Math.max(Tm,sp[j]);Tm=Math.max(Tm,trT);
-    for(let q=1;q<=Tm*4;q++){const tau=q/4,B=bodyAt(v,s+Math.min(k,tau));const h=hitAny(B,i,tau);if(h)return h;}
-    if(k>0){const Bf=bodyAt(v,s+k+.5);for(const pb of PB)if(pb&&touch(Bf,pb))return"Abstand";
-      for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;if(touch(Bf,bodyAt(TV[j],decided[j]?N[j].s+sp[j]:N[j].s)))return"Abstand";}}
-    return null;};
-  TV.forEach((v,i)=>{const st=N[i];if(!npcActive(st)){decided[i]=true;return;}
-    let max=npcRoadMax(v,st.s);const y=npcYield(W,S,N,i);if(y&&y.cap<max){max=y.cap;why[i]=y.why;}
-    let k=max,last=null;for(;k>=1;k--){last=feasible(i,k);if(!last)break;}
-    sp[i]=Math.max(0,k);if(sp[i]===0&&!why[i])why[i]=last||"wartet";if(sp[i]>0&&sp[i]<max&&last)why[i]="";
-    decided[i]=true;});
-  return{sp,why,T:Math.max(0,...sp)};}
-function npcApply(W,N,sp){return N.map((st,i)=>{const v=W.traffic[i];if(!npcActive(st))return{...st};const n={...st,s:st.s+sp[i],wait:sp[i]===0?st.wait+1:0};
-  if(sp[i]===0)for(const seg of v.route.segs){if(!seg.entry||seg.s0==null||seg.s0<st.s-.01)continue;if(seg.s0-st.s>=1)break;
-    if(seg.tile.signs&&seg.tile.signs[seg.entry]==="stop")n.stopAt=seg.tile.x+","+seg.tile.y;break;}
-  if(v.offS!=null?n.s>=v.offS-1e-6:n.s>=v.goal-1e-6)n.gone=true;return n;});}
-const npcPos=(N,sp,t,T)=>N.map((st,i)=>st.s+Math.min(sp[i]||0,t*T));
+function npcPlan(W, S, N, r) {
+  const TV = W.traffic || [],
+    sp = TV.map(() => 0),
+    why = TV.map(() => "");
+  if (!TV.length) return { sp, why, T: 0 };
+  const PB = playerBodies(W, S),
+    TR = W.trains || [],
+    BL = activeBlocks(W, r, S),
+    trT = trainTicks(W, r),
+    decided = TV.map(() => false);
+  const statB = TV.map((v, j) => (npcActive(N[j]) ? bodyAt(v, N[j].s) : null));
+  const posJ = (j, tau) => N[j].s + (decided[j] ? Math.min(sp[j], tau) : 0);
+  const hitAny = (B, i, tau) => {
+    for (const pb of PB) if (pb && touch(B, pb)) return "Abstand";
+    for (let j = 0; j < TV.length; j++) {
+      if (j === i || !statB[j]) continue;
+      const Bj = decided[j] && sp[j] > 0 ? bodyAt(TV[j], posJ(j, tau)) : statB[j];
+      if (touch(B, Bj)) return "Abstand";
+    }
+    if (TR.length) {
+      const ts = trainsAt(W, r, tau, 1);
+      for (let k = 0; k < TR.length; k++) {
+        const tr = TR[k];
+        if (trainOn(tr, ts[k], ts[k]) && touch(bodyAt(tr, ts[k]), B)) return "Zug";
+        for (const c of tr.cross) if (crossClosed(tr, c, ts[k]) && touch(B, c.zone)) return "Schranke";
+      }
+    }
+    for (const b of BL)
+      if (touch(B, b.zone))
+        return b.art === "baustelle"
+          ? "Baustelle"
+          : b.art === "fuss"
+            ? "Fussgänger"
+            : b.art === "fels"
+              ? "Felsbrocken"
+              : b.art === "brücke"
+                ? "Klappbrücke offen"
+                : "Unfall";
+    if (!B.ok) return "zu eng";
+    return null;
+  };
+  const feasible = (i, k) => {
+    const v = TV[i],
+      s = N[i].s;
+    let Tm = k;
+    for (let j = 0; j < TV.length; j++) if (decided[j]) Tm = Math.max(Tm, sp[j]);
+    Tm = Math.max(Tm, trT);
+    for (let q = 1; q <= Tm * 4; q++) {
+      const tau = q / 4,
+        B = bodyAt(v, s + Math.min(k, tau));
+      const h = hitAny(B, i, tau);
+      if (h) return h;
+    }
+    if (k > 0) {
+      const Bf = bodyAt(v, s + k + 0.5);
+      for (const pb of PB) if (pb && touch(Bf, pb)) return "Abstand";
+      for (let j = 0; j < TV.length; j++) {
+        if (j === i || !statB[j]) continue;
+        if (touch(Bf, bodyAt(TV[j], decided[j] ? N[j].s + sp[j] : N[j].s))) return "Abstand";
+      }
+    }
+    return null;
+  };
+  TV.forEach((v, i) => {
+    const st = N[i];
+    if (!npcActive(st)) {
+      decided[i] = true;
+      return;
+    }
+    let max = npcRoadMax(v, st.s);
+    const y = npcYield(W, S, N, i);
+    if (y && y.cap < max) {
+      max = y.cap;
+      why[i] = y.why;
+    }
+    let k = max,
+      last = null;
+    for (; k >= 1; k--) {
+      last = feasible(i, k);
+      if (!last) break;
+    }
+    sp[i] = Math.max(0, k);
+    if (sp[i] === 0 && !why[i]) why[i] = last || "wartet";
+    if (sp[i] > 0 && sp[i] < max && last) why[i] = "";
+    decided[i] = true;
+  });
+  return { sp, why, T: Math.max(0, ...sp) };
+}
+function npcApply(W, N, sp) {
+  return N.map((st, i) => {
+    const v = W.traffic[i];
+    if (!npcActive(st)) return { ...st };
+    const n = { ...st, s: st.s + sp[i], wait: sp[i] === 0 ? st.wait + 1 : 0 };
+    if (sp[i] === 0)
+      for (const seg of v.route.segs) {
+        if (!seg.entry || seg.s0 == null || seg.s0 < st.s - 0.01) continue;
+        if (seg.s0 - st.s >= 1) break;
+        if (seg.tile.signs && seg.tile.signs[seg.entry] === "stop") n.stopAt = seg.tile.x + "," + seg.tile.y;
+        break;
+      }
+    if (v.offS != null ? n.s >= v.offS - 1e-6 : n.s >= v.goal - 1e-6) n.gone = true;
+    return n;
+  });
+}
+const npcPos = (N, sp, t, T) => N.map((st, i) => st.s + Math.min(sp[i] || 0, t * T));
 /* Breitensuche mit Verkehr: Zustand = Spielende + Verkehr. */
-function solveN(W,maxR=40,budget=4e4,opt){const TV=W.traffic||[];if(!TV.length)return solve(W,maxR,budget,opt&&opt.ov,opt);
-  let fr=[{S:newStates(W),N:npcSpawn(W,newStates(W),newNpc(W),W.start)}],seen=new Set(),calls=0;const OV=(opt&&opt.ov)||[];
-  const dl=W.vehicles.filter(v=>v.deadline!=null).map(v=>v.deadline-W.start);if(dl.length&&W.vehicles.every(v=>v.deadline!=null))maxR=Math.min(maxR,Math.max(...dl));
-  for(let r=1;r<=maxR;r++){const nx=[];
-    for(const {S:st,N}of fr){const NP=npcPlan(W,st,N,r-1);W._npcT=NP.T;
-      const opts=W.vehicles.map((v,i)=>{let al=allowed(W,v,st[i],true).list.filter(s=>s>=0||v.t.fixed||(opt&&opt.rev));const l=(st[i].arrived&&al.length>1?[al[al.length-1],0]:al.slice().reverse()).map(s=>[s,st[i].ln||0]);
-        return OV.includes(i)?l.concat(l.filter(o=>o[0]>0).map(o=>[o[0],(st[i].ln||0)===1?0:1])):l;});
-      const combos=opts.reduce((a,l)=>a.flatMap(c=>l.map(s=>c.concat([s]))),[[]]);
-      for(const cmb of combos){if(++calls>budget){W._npcT=0;return null;}const sp=cmb.map(c=>c[0]),lp=cmb.map(c=>c[1]);W._npcT=NP.T;
-        const r0=simulate(W,st,sp,3,r-1,lp,{N,sp:NP.sp});if(r0.fail)continue;const n=applyMove(W,st,sp,r0.s1,lp,r-1);
-        if(W.vehicles.some((v,i)=>!n[i].arrived&&v.deadline!=null&&W.start+r+lowerBound(v,n[i])>v.deadline))continue;
-        if(n.every(s=>s.arrived)){W._npcT=0;return r;}
-        const N2=npcSpawn(W,n,npcApply(W,N,NP.sp),W.start+r);
-        const k=r+"|"+n.map(s=>s.s.toFixed(2)+"/"+s.stopIdx+"/"+(s.arrived?1:0)+(s.gone?"g":"")+"/"+(s.ln||0)+"/"+(s.clr||0)).join(";")+"#"+N2.map(s=>s.on?(s.gone?"g":s.s.toFixed(2)+(s.stopAt||"")):"-").join(";");
-        if(seen.has(k))continue;seen.add(k);nx.push({S:n,N:N2});}}
-    fr=nx;if(!fr.length){W._npcT=0;return null;}}W._npcT=0;return null;}
-export {partDraw,isInner,routeJSON,routeRestore,ortKonflikte,routeAlternatives,useRoute,turnAhead,lotRoadW,kachelName,dynState,dynBlocks,dynSoon,trainRun,trainDep,blauZone,blauFelder,routeFrom,moveDir,buildTraffic,newNpc,npcSpawn,npcPlan,npcApply,npcPos,npcActive,solveN,TILE,STREETS,VT,DIR,OPP,RIGHTOF,LEFTOF,parseWorld,bodyAt,touch,newStates,allowed,simulate,applyMove,solve,rightOfWay,sample,lane,edgeKind,armKind,fmtTime,parseTime,ticksOf,posAt,tileAt,widthAt,lanesAt,activeBlocks,obstF,INSEL,ENG,trainS,trainsAt,trainTicks,closedCrossings,railArms,TRAIN_V,partsOf,curveFit,PARTS,clearedMask,clearsBlock,laneTarget,BUSW};
+function solveN(W, maxR = 40, budget = 4e4, opt) {
+  const TV = W.traffic || [];
+  if (!TV.length) return solve(W, maxR, budget, opt && opt.ov, opt);
+  let fr = [{ S: newStates(W), N: npcSpawn(W, newStates(W), newNpc(W), W.start) }],
+    seen = new Set(),
+    calls = 0;
+  const OV = (opt && opt.ov) || [];
+  const dl = W.vehicles.filter(v => v.deadline != null).map(v => v.deadline - W.start);
+  if (dl.length && W.vehicles.every(v => v.deadline != null)) maxR = Math.min(maxR, Math.max(...dl));
+  for (let r = 1; r <= maxR; r++) {
+    const nx = [];
+    for (const { S: st, N } of fr) {
+      const NP = npcPlan(W, st, N, r - 1);
+      W._npcT = NP.T;
+      const opts = W.vehicles.map((v, i) => {
+        let al = allowed(W, v, st[i], true).list.filter(s => s >= 0 || v.t.fixed || (opt && opt.rev));
+        const l = (st[i].arrived && al.length > 1 ? [al[al.length - 1], 0] : al.slice().reverse()).map(s => [s, st[i].ln || 0]);
+        return OV.includes(i) ? l.concat(l.filter(o => o[0] > 0).map(o => [o[0], (st[i].ln || 0) === 1 ? 0 : 1])) : l;
+      });
+      const combos = opts.reduce((a, l) => a.flatMap(c => l.map(s => c.concat([s]))), [[]]);
+      for (const cmb of combos) {
+        if (++calls > budget) {
+          W._npcT = 0;
+          return null;
+        }
+        const sp = cmb.map(c => c[0]),
+          lp = cmb.map(c => c[1]);
+        W._npcT = NP.T;
+        const r0 = simulate(W, st, sp, 3, r - 1, lp, { N, sp: NP.sp });
+        if (r0.fail) continue;
+        const n = applyMove(W, st, sp, r0.s1, lp, r - 1);
+        if (W.vehicles.some((v, i) => !n[i].arrived && v.deadline != null && W.start + r + lowerBound(v, n[i]) > v.deadline)) continue;
+        if (n.every(s => s.arrived)) {
+          W._npcT = 0;
+          return r;
+        }
+        const N2 = npcSpawn(W, n, npcApply(W, N, NP.sp), W.start + r);
+        const k =
+          r +
+          "|" +
+          n
+            .map(
+              s =>
+                s.s.toFixed(2) + "/" + s.stopIdx + "/" + (s.arrived ? 1 : 0) + (s.gone ? "g" : "") + "/" + (s.ln || 0) + "/" + (s.clr || 0)
+            )
+            .join(";") +
+          "#" +
+          N2.map(s => (s.on ? (s.gone ? "g" : s.s.toFixed(2) + (s.stopAt || "")) : "-")).join(";");
+        if (seen.has(k)) continue;
+        seen.add(k);
+        nx.push({ S: n, N: N2 });
+      }
+    }
+    fr = nx;
+    if (!fr.length) {
+      W._npcT = 0;
+      return null;
+    }
+  }
+  W._npcT = 0;
+  return null;
+}
+export {
+  MASSE,
+  partDraw,
+  isInner,
+  routeJSON,
+  routeRestore,
+  ortKonflikte,
+  routeAlternatives,
+  useRoute,
+  turnAhead,
+  lotRoadW,
+  kachelName,
+  dynState,
+  dynBlocks,
+  dynSoon,
+  trainRun,
+  trainDep,
+  blauZone,
+  blauFelder,
+  routeFrom,
+  moveDir,
+  buildTraffic,
+  newNpc,
+  npcSpawn,
+  npcPlan,
+  npcApply,
+  npcPos,
+  npcActive,
+  solveN,
+  TILE,
+  STREETS,
+  VT,
+  DIR,
+  OPP,
+  RIGHTOF,
+  LEFTOF,
+  parseWorld,
+  bodyAt,
+  touch,
+  newStates,
+  allowed,
+  simulate,
+  applyMove,
+  solve,
+  rightOfWay,
+  sample,
+  lane,
+  edgeKind,
+  armKind,
+  fmtTime,
+  parseTime,
+  ticksOf,
+  posAt,
+  tileAt,
+  widthAt,
+  lanesAt,
+  activeBlocks,
+  obstF,
+  INSEL,
+  ENG,
+  trainS,
+  trainsAt,
+  trainTicks,
+  closedCrossings,
+  railArms,
+  TRAIN_V,
+  partsOf,
+  curveFit,
+  PARTS,
+  clearedMask,
+  clearsBlock,
+  laneTarget,
+  BUSW
+};

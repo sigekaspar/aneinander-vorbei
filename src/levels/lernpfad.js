@@ -1,6 +1,6 @@
 /* Lernpfad: kurze Einführungslevels, jedes zeigt genau eine Regel. Fristen grosszügig. */
 export const LERN_STRASSE = [
-`name: Lernpfad 1: Los geht's
+  `name: Lernpfad 1: Los geht's
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -8,7 +8,7 @@ geschichte: Mira fährt zur Bäckerei. Stell mit + ein, wie schnell sie fährt, 
 ende: Angekommen! So einfach geht es, wenn niemand sonst unterwegs ist.
 strasse: Dorfstrasse 600
 fahrzeug: Auto | Mira | Zuhause → Bäckerei | rechts | 70 | 7:40 | Will frische Brötchen.`,
-`name: Lernpfad 2: Gegenverkehr
+  `name: Lernpfad 2: Gegenverkehr
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -17,7 +17,7 @@ ende: Aneinander vorbei, ohne zu bremsen. Auf einer breiten Strasse ist das leic
 strasse: Dorfstrasse 600
 fahrzeug: Auto | Mira | Zuhause → Bäckerei | rechts | 70 | 7:40 | Will frische Brötchen.
 fahrzeug: Auto | Jonas | Bahnhof → Schule | links | 540 | 7:40 | Muss in die Schule.`,
-`name: Lernpfad 3: Überholen
+  `name: Lernpfad 3: Überholen
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -26,7 +26,7 @@ ende: Gut überholt. Erst schauen, dann hinüber, dann zurück auf die eigene Sp
 strasse: Dorfstrasse 840
 fahrzeug: Velo | Opa Fritz | Zuhause → Markt | rechts | 200 | 7:50 | Hat es nicht eilig.
 fahrzeug: Auto | Lea | Zuhause → Tierarzt | rechts | 80 | 7:40 | Der Hamster wartet.`,
-`name: Lernpfad 4: Die enge Gasse
+  `name: Lernpfad 4: Die enge Gasse
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -37,10 +37,11 @@ strasse: Gasse 330
 strasse: Dorfstrasse 210
 ausweichstelle: 330 420 unten
 fahrzeug: Auto | Mira | Zuhause → Bäckerei | rechts | 70 | 7:44 | Will frische Brötchen.
-fahrzeug: Auto | Jonas | Bahnhof → Schule | links | 690 | 7:44 | Muss in die Schule.`];
+fahrzeug: Auto | Jonas | Bahnhof → Schule | links | 690 | 7:44 | Muss in die Schule.`
+];
 
 export const LERN_WELT = [
-`name: Lernpfad 1: Um die Kurve
+  `name: Lernpfad 1: Um die Kurve
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -53,7 +54,7 @@ kachel: 1 2 Dorfstrasse NS
 ort: Zuhause 0 1 N
 ort: Schule 1 2 E
 fahrzeug: Auto | Mira | Zuhause → Schule | 7:45 | Will pünktlich in der Schule sein.`,
-`name: Lernpfad 2: Rechts vor links
+  `name: Lernpfad 2: Rechts vor links
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -71,7 +72,7 @@ ort: Kiosk 1 0 E
 ort: Schule 1 2 W
 fahrzeug: Auto | Mira | Bäckerei → Post | 7:45 | Bringt einen Brief.
 fahrzeug: Auto | Jonas | Kiosk → Schule | 7:45 | Hat die Zeitung geholt.`,
-`name: Lernpfad 3: Stopp!
+  `name: Lernpfad 3: Stopp!
 stufe: leicht
 kapitel: Lernpfad
 start: 7:30
@@ -86,4 +87,5 @@ ort: Bäckerei 0 1 N
 ort: Post 2 1 N
 ort: Schule 1 2 W
 fahrzeug: Auto | Mira | Bäckerei → Post | 7:45 | Bringt einen Brief.
-fahrzeug: Auto | Jonas | Schule → Bäckerei | 7:45 | Will ein Gipfeli.`];
+fahrzeug: Auto | Jonas | Schule → Bäckerei | 7:45 | Will ein Gipfeli.`
+];

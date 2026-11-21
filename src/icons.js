@@ -2,7 +2,7 @@
    Ein Wächter ersetzt bekannte Emoji in Knöpfen, Menüs und Hinweisen durch kleine Strichzeichnungen
    (24 × 24, Stiftstrich in der Textfarbe, leicht zittrig wie mit Bleistift). In der Karte (SVG) bleibt alles, wie es ist. */
 const S = 'stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
-const F = (c) => `fill="${c}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"`;
+const F = c => `fill="${c}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"`;
 const P = {
   "🗂": `<path ${F("#ffe39a")} d="M3 7.5l.2 11.3 17.6-.2-.3-9.8-8.4.1-1.9-2.2H3.3z"/><path ${S} d="M3.4 10.6l17-.2"/>`,
   "📁": `<path ${F("#ffe39a")} d="M2.8 6.6h6.4l2 2.3h9.9l-.3 10.4H3z"/>`,
@@ -44,36 +44,96 @@ const P = {
   "⛴": `<path ${F("#fff")} d="M2.8 14.4h18.4l-2.8 4.8H5.6z"/><path ${F("#ef6b5a")} d="M6.4 14.4V10h11.2v4.4"/><path ${S} d="M10.4 10V6.6h3.4V10"/>`,
   "⬇": `<path ${S} d="M12 3.6v14M6.2 12.2l5.8 6.4 5.8-6.4M4.6 21h14.8"/>`,
   "⚄": `<rect ${F("#fff")} x="3.6" y="3.6" width="16.8" height="16.8" rx="3.4" transform="rotate(-6 12 12)"/><circle cx="8.2" cy="8.4" r="1.4" fill="currentColor"/><circle cx="15.8" cy="7.6" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="8.2" cy="16.4" r="1.4" fill="currentColor"/><circle cx="15.8" cy="15.6" r="1.4" fill="currentColor"/>`,
-  "⚠": `<path ${F("#ffd23f")} d="M12 3l9.6 17H2.4z"/><path ${S} d="M12 9.4v5.2"/><circle cx="12" cy="17.4" r="1.1" fill="currentColor"/>`,
+  "⚠": `<path ${F("#ffd23f")} d="M12 3l9.6 17H2.4z"/><path ${S} d="M12 9.4v5.2"/><circle cx="12" cy="17.4" r="1.1" fill="currentColor"/>`
 };
 /* Zwei Varianten-Selektoren (Emoji-Darstellung) gleich mit ersetzen */
 const KEYS = Object.keys(P).sort((a, b) => b.length - a.length);
 const RE = new RegExp("(" + KEYS.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\uFE0F?", "g");
 const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "TITLE"]);
-export function icon(e, cls = "hico") { const p = P[e]; return p ? `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" filter="url(#handzitter)">${p}</svg>` : e; }
-function inSvg(n) { for (let p = n.parentNode; p; p = p.parentNode) { if (p.namespaceURI === "http://www.w3.org/2000/svg") return true; if (p.nodeType !== 1) break; if (SKIP.has(p.nodeName) || (p.classList && (p.classList.contains("noico") || p.classList.contains("hicx")))) return true; } return false; }
+export function icon(e, cls = "hico") {
+  const p = P[e];
+  return p ? `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" filter="url(#handzitter)">${p}</svg>` : e;
+}
+function inSvg(n) {
+  for (let p = n.parentNode; p; p = p.parentNode) {
+    if (p.namespaceURI === "http://www.w3.org/2000/svg") return true;
+    if (p.nodeType !== 1) break;
+    if (SKIP.has(p.nodeName) || (p.classList && (p.classList.contains("noico") || p.classList.contains("hicx")))) return true;
+  }
+  return false;
+}
 function swapText(t) {
-  const s = t.nodeValue; RE.lastIndex = 0; if (!RE.test(s) || inSvg(t)) return; RE.lastIndex = 0;
-  const frag = document.createDocumentFragment(); let last = 0, m;
-  while ((m = RE.exec(s))) { if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
-    const sp = document.createElement("span"); sp.className = "hicw"; sp.innerHTML = icon(m[1]) + `<span class="hicx">${m[1]}</span>`; frag.appendChild(sp); /* das Emoji bleibt als unsichtbarer Text da (Vorlesen, Suchen) */ last = m.index + m[0].length; }
+  const s = t.nodeValue;
+  RE.lastIndex = 0;
+  if (!RE.test(s) || inSvg(t)) return;
+  RE.lastIndex = 0;
+  const frag = document.createDocumentFragment();
+  let last = 0,
+    m;
+  while ((m = RE.exec(s))) {
+    if (m.index > last) frag.appendChild(document.createTextNode(s.slice(last, m.index)));
+    const sp = document.createElement("span");
+    sp.className = "hicw";
+    sp.innerHTML = icon(m[1]) + `<span class="hicx">${m[1]}</span>`;
+    frag.appendChild(sp);
+    /* das Emoji bleibt als unsichtbarer Text da (Vorlesen, Suchen) */ last = m.index + m[0].length;
+  }
   if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
   t.parentNode.replaceChild(frag, t);
 }
-export function iconize(root) { if (!root) return; if (root.nodeType === 3) { swapText(root); return; }
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = []; while (w.nextNode()) list.push(w.currentNode); list.forEach(swapText); }
+export function iconize(root) {
+  if (!root) return;
+  if (root.nodeType === 3) {
+    swapText(root);
+    return;
+  }
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT),
+    list = [];
+  while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(swapText);
+}
 /* Wächter: neue Knöpfe und Texte werden gleich umgestellt */
 export function startIcons() {
   if (typeof document === "undefined" || document.getElementById("handzitterdefs")) return;
-  const d = document.createElementNS("http://www.w3.org/2000/svg", "svg"); d.id = "handzitterdefs"; d.setAttribute("width", "0"); d.setAttribute("height", "0"); d.style.position = "absolute";
-  d.innerHTML = '<filter id="handzitter" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale=".9"/></filter>';
+  const d = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  d.id = "handzitterdefs";
+  d.setAttribute("width", "0");
+  d.setAttribute("height", "0");
+  d.style.position = "absolute";
+  d.innerHTML =
+    '<filter id="handzitter" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale=".9"/></filter>';
   document.body.appendChild(d);
-  const st = document.createElement("style"); st.textContent = ".hicw{display:inline-flex;vertical-align:-.18em;line-height:1}.hico{width:1.25em;height:1.25em;overflow:visible}.hicx{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"; document.head.appendChild(st);
+  const st = document.createElement("style");
+  st.textContent =
+    ".hicw{display:inline-flex;vertical-align:-.18em;line-height:1}.hico{width:1.25em;height:1.25em;overflow:visible}.hicx{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}";
+  document.head.appendChild(st);
   iconize(document.body);
-  let q = []; let pend = false;
-  const mo = new MutationObserver(ms => { ms.forEach(m => { const t = m.type === "characterData" ? m.target.parentNode : m.target; if (!t || (t.namespaceURI === "http://www.w3.org/2000/svg") || (t.closest && t.closest("svg,textarea,select"))) return;
-      if (m.type === "characterData") q.push(m.target); else m.addedNodes.forEach(n => { if (n.namespaceURI !== "http://www.w3.org/2000/svg") q.push(n); }); });
-    if (q.length && !pend) { pend = true; requestAnimationFrame(flush); } });
-  const flush = () => { pend = false; const l = q; q = []; mo.disconnect(); l.forEach(n => { if (n.isConnected) iconize(n); }); mo.observe(document.body, { childList: true, subtree: true, characterData: true }); };
+  let q = [];
+  let pend = false;
+  const mo = new MutationObserver(ms => {
+    ms.forEach(m => {
+      const t = m.type === "characterData" ? m.target.parentNode : m.target;
+      if (!t || t.namespaceURI === "http://www.w3.org/2000/svg" || (t.closest && t.closest("svg,textarea,select"))) return;
+      if (m.type === "characterData") q.push(m.target);
+      else
+        m.addedNodes.forEach(n => {
+          if (n.namespaceURI !== "http://www.w3.org/2000/svg") q.push(n);
+        });
+    });
+    if (q.length && !pend) {
+      pend = true;
+      requestAnimationFrame(flush);
+    }
+  });
+  const flush = () => {
+    pend = false;
+    const l = q;
+    q = [];
+    mo.disconnect();
+    l.forEach(n => {
+      if (n.isConnected) iconize(n);
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  };
   mo.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
