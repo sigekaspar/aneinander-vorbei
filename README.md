@@ -20,7 +20,7 @@
 - **Scanner:** zeigt, wie lange die Bilderkennung gebraucht hat (mit oder ohne Grafikkarte). «⚑ Problem» schickt die letzte Messung mit.
 
 ## Programme: Spiel und Server mit einem Doppelklick
-Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.
+Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Das Spiel ist eingebaut; die Druckvorlagen holt die Startseite online (immer die neuste Version). Die Dateien liegen im Ordner `Programme`.
 - **Windows:** «Aneinander-vorbei-Windows.exe» doppelklicken. Beim ersten Mal warnt Windows: «Weitere Informationen» → «Trotzdem ausführen».
 - **Mac:** ZIP öffnen («Apple Silicon» für neuere Macs ab 2020, sonst «Intel»), «Aneinander vorbei» doppelklicken. Beim ersten Mal: Systemeinstellungen → Datenschutz & Sicherheit → «Trotzdem öffnen».
 - **Linux:** entpacken, «Aneinander vorbei» doppelklicken oder im Terminal starten.
@@ -33,7 +33,7 @@ Alle Dateien baut GitHub automatisch bei jeder Änderung: Repository «aneinande
 Notlösung ohne App: Android mit Termux, siehe `spiel-starten-android.sh`.
 
 ## Analog spielen (Druckvorlagen)
-Im Ordner `Druckvorlagen` neben dem Spiel liegen sieben PDFs (A4). Sie sind auch einzeln bei «Neuste Version» zum Herunterladen. Die Startseite verlinkt sie im Feld «Analog spielen», auch über den Server. Die Hefte lesen die Kinder selbst; es gibt keine Spielleitung.
+Im Ordner `Druckvorlagen` liegen acht PDFs (A4). Der Bau stellt sie auf die Download-Seite als `Druckvorlage-<Name mit - statt Leerzeichen>.pdf`; die Startseite verlinkt im Feld «Analog spielen» immer `…/releases/latest/download/…`, also die neuste Version (braucht Internet). In den Installationsdateien sind sie nicht mehr. Die Hefte lesen die Kinder selbst; es gibt keine Spielleitung.
 1. **Spielheft Strasse** (4 Seiten): Das braucht ihr, der wichtigste Satz, Strasse zeichnen (Strassen-Tabelle in Häuschen und Feldern), Spielanleitung mit allen Regeln als Bilder (1 Feld = 3 cm = 10 km/h), Fahrzeug-Tabelle mit Taxi und Paketdienst, QR-Code zum Download.
 1b. **Level-Anleitungen Strasse** (5 Seiten, A4 quer): die 20 Levels als Beispiele zum Nachbauen, vier Karten pro Blatt. Strassenstücke über dem Bild, Hindernisse darunter, Orte als gedrehte Schrift.
 2. **Spielheft Kachelwelt** (8 Seiten): Kacheln zeichnen (Strassenbreiten, Bauskizzen mit Feldern für Gerade, Kurve, Einmündung, Kreuzung, Gleis …), Spielanleitung mit «Wer darf zuerst?» (Rechtsvortritt, Stopp, Links abbiegen, vier Viertel, Engstelle), Züge, Busse und Kurven, Fahrzeuge, Spielmodus Aufträge (Idee), die Stadt Seebach auf A4 quer mit Kachelraster.

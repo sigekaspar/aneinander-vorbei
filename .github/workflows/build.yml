@@ -131,10 +131,10 @@ jobs:
       - name: Spiel in die App legen
         run: |
           P=app/android/app/src/main/assets/nodejs-project
-          mkdir -p $P/Druckvorlagen
+          mkdir -p $P
           cp server/server.js $P/
           cp dist/index.html "$P/Aneinander vorbei.html"
-          cp Druckvorlagen/*.pdf $P/Druckvorlagen/
+          # Druckvorlagen nicht in die App: das Spiel verlinkt immer die neuste Version auf der Download-Seite
           echo '{"name":"aneinander-vorbei-server","main":"server.js"}' > $P/package.json
       - name: Signatur
         env:
@@ -208,7 +208,8 @@ jobs:
           mkdir -p files
           gh release download bau-${{ github.run_number }} -D files
           rm -f files/Emulator-Test-*.apk
-          for f in Druckvorlagen/*.pdf; do cp "$f" "files/Druckvorlage $(basename "$f")"; done
+          # feste Namen ohne Leerzeichen: das Spiel verlinkt .../releases/latest/download/Druckvorlage-<Name mit - statt Leerzeichen>
+          for f in Druckvorlagen/*.pdf; do b=$(basename "$f"); cp "$f" "files/Druckvorlage-${b// /-}"; done
           ls -la files
           gh release delete neuste --yes --cleanup-tag || true
           gh release create neuste files/* --prerelease --title "Neuste Version (Bau ${{ github.run_number }})" \

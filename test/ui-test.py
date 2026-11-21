@@ -116,12 +116,21 @@ def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selected
 def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
     check(dev, A, "Einzelspiel und Mehrspiel sichtbar", pg.is_visible("text=Einzelspiel") and pg.is_visible("text=Mehrspiel"))
-    links = pg.eval_on_selector_all("a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
+    pg.wait_for_timeout(600); links = []
+    # Auswahl in drei Schritten: Einzel/Mehrspiel → Spielen/Bauen → Spielart (alle Möglichkeiten sichtbar)
+    for wie in ("einzel", "mehr"):
+        tap_el(pg, f'[data-wie="{wie}"]', touch)
+        for was in ("spielen", "bauen"):
+            tap_el(pg, f'[data-was="{was}"]', touch); pg.wait_for_timeout(100)
+            links += pg.eval_on_selector_all("#wahl a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
+            check(dev, A, f"{wie}/{was}: alle vier Spielarten sichtbar", pg.eval_on_selector_all("#wahl .modi > *", "e=>e.filter(x=>x.offsetWidth>0).length") == 4)
     check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung"]), links)
+    check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
-    pg.wait_for_timeout(600); check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
-    b = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch); b2 = pg.text_content("#optVerkehr"); tap_el(pg, "#optVerkehr", touch)
-    check(dev, A, "Verkehr-Schalter", b != b2, f"{b} → {b2}")
+    check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
+    check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
+    dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
+    check(dev, A, "Druckvorlagen: immer die neuste Version online", len(dl) == 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-start.png"), full_page=True)
 
@@ -746,7 +755,7 @@ def t_hub(b):
     try:
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
-        check("Server", A, "Startschirm zeigt die drei Bereiche", all(t in pg.text_content("body") for t in ["Jetzt läuft", "Allein spielen", "Downloads"]))
+        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzelspiel", "Analog spielen", "Spiel als Datei"]))
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
@@ -758,6 +767,8 @@ def t_hub(b):
                 r = op.open(base + "/events?id=leitung&role=host&g=strasse&name=L", timeout=8)
                 for _ in r: pass
             except Exception: pass
+        ger = json.loads(op.open(base + "/laufend", timeout=5).read()).get("geraete", [])
+        check("Server", A, "Spielleitung sieht das Gerät auf der Startseite", any(g.get("wo") == "start" for g in ger), ger)
         threading.Thread(target=host, daemon=True).start(); time.sleep(.5)
         op.open(urllib.request.Request(base + "/send?g=strasse", data=b'{"from":"leitung","type":"state","game":{"name":"Gipfeli-Alarm"}}'), timeout=5).read()
         pg.wait_for_timeout(3600)
@@ -829,7 +840,7 @@ def main():
                 for mode in ["strasse", "welt"]:
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)
-                        except Exception as e: check("Server", fn.__name__ + " " + mode, "Ablauf", False, repr(e)[:300])
+                        except Exception as e: check("Server", fn.__name__ + " " + mode, "Ablauf", False, repr(e)[:1500])
             b.close()
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)

@@ -1,5 +1,5 @@
 // Baut eine Programmdatei für das aktuelle System (Windows, Mac oder Linux):
-// Node.js + server.js + Spiel + Druckvorlagen in einer Datei (Node «Single Executable Application»).
+// Node.js + server.js + Spiel in einer Datei (Node «Single Executable Application»).
 // Aufruf: npm run build && node tools/build-desktop.mjs [Ausgabename]
 import fs from "node:fs";
 import path from "node:path";
@@ -15,8 +15,7 @@ const run = (cmd, args) => { console.log(">", cmd, args.join(" ")); execFileSync
 const game = path.join(root, "dist", "index.html");
 if (!fs.existsSync(game)) throw new Error("dist/index.html fehlt: zuerst npm run build");
 const assets = { "game.html": game };
-const dv = path.join(root, "Druckvorlagen");
-if (fs.existsSync(dv)) for (const f of fs.readdirSync(dv)) if (f.endsWith(".pdf")) assets["Druckvorlagen/" + f] = path.join(dv, f);
+/* Druckvorlagen sind nicht mehr eingebaut: das Spiel verlinkt immer die neuste Version auf der Download-Seite */
 
 const cfg = { main: path.join(root, "server", "server.js"), output: path.join(B, "sea-prep.blob"), disableExperimentalSEAWarning: true, useCodeCache: false, assets };
 fs.writeFileSync(path.join(B, "sea-config.json"), JSON.stringify(cfg, null, 1));

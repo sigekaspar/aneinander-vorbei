@@ -253,3 +253,24 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .meldpop textarea{font:inherit;width:100%;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:8px;padding:5px 8px;resize:vertical}
 .meldpop .frow{display:flex;gap:6px}
 .meldtoast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:66;background:var(--ink,#222);color:#fff;padding:7px 14px;border-radius:999px;font-size:15px;pointer-events:none;max-width:90vw}
+/* Startseite: Auswahl in drei Schritten, kleinere Knöpfe, wenig Text */
+.doors.start{grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start}
+.doors.start .door.main{grid-column:1/-1}
+.doors.start .seite{display:contents}
+#wahl{display:grid;gap:12px}
+.wahlseg{display:inline-flex;flex-wrap:wrap;gap:0;border:2px solid var(--ink);border-radius:12px;overflow:hidden;width:max-content;max-width:100%}
+.wahlseg button{border:0;border-radius:0;margin:0;box-shadow:none;background:#fff;font-size:17px;padding:8px 16px;min-height:40px}
+.wahlseg button+button{border-left:2px solid var(--ink)}
+.wahlseg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.start .opts.modi{gap:8px}
+.start .btnlink{font-size:17px;padding:6px 13px}
+.start .btnlink.aus{opacity:.4;background:#eee;cursor:not-allowed}
+.start .btnlink.big{font-size:18px}
+.start .door h2{font-size:24px}
+.start .druckcols{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 16px;margin-top:2px}
+.start .druckcols h3{font-size:19px;margin:2px 0 4px}
+.start .druckcols a.druck{display:block;margin:0 0 5px;color:var(--ink);font-size:15px}
+.start .qrdoor .qrbig{width:160px}
+.start .qrdoor .addr{font-size:16px}
+ul.geraete{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+ul.geraete li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #ccc;padding:3px 0}

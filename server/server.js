@@ -128,6 +128,7 @@ function put(c, d) {
 }
 /* Der letzte Spielstand jeder Gruppe wird aufbewahrt: Wer (wieder) verbindet, bekommt ihn sofort, auch wenn die Spielleitung gerade im Hintergrund ist. */
 const LAST = {};
+const SEEN = new Map(); /* Geräte auf der Startseite: id → {name, t} */
 function broadcast(g, msg) {
   const d = "data: " + JSON.stringify(msg) + "\n\n";
   if (msg.type === "state" || msg.type === "bau-state") LAST[g] = d;
@@ -201,9 +202,26 @@ const server = http.createServer((req, res) => {
   if (p === "/leitcode") return isLeader(req) ? json(res, 200, { code: CODE }) : json(res, 403, { ok: 0 });
   if (/\/leitung\/?$/.test(p) && !isLeader(req)) return lockPage(res, p, "");
   /* Für die Startseite der Mitspielenden: welche Spiele laufen gerade (mit Spielleitung)? */
-  if (p === "/laufend")
+  if (p === "/laufend") {
+    /* Geräte auf der Startseite fragen alle paar Sekunden: so weiss die Spielleitung, wer da ist */
+    const lead = isLeader(req),
+      sid = (u.searchParams.get("id") || "").slice(0, 40);
+    if (sid && !lead) SEEN.set(sid, { name: (u.searchParams.get("name") || "").slice(0, 30), t: Date.now() });
+    for (const [k, v] of SEEN) if (Date.now() - v.t > 12000) SEEN.delete(k);
+    const inGame = new Set();
+    const geraete = [];
+    if (lead) {
+      for (const [g, m] of Object.entries(groups))
+        for (const [id, c] of m)
+          if (c.role !== "host") {
+            inGame.add(id);
+            geraete.push({ name: c.name || "Gerät", wo: g });
+          }
+      for (const [id, v] of SEEN) if (!inGame.has(id)) geraete.push({ name: v.name || "", wo: "start" });
+    }
     return json(res, 200, {
-      leader: isLeader(req),
+      leader: lead,
+      ...(lead ? { geraete } : {}),
       spiele: Object.entries(groups).map(([g, m]) => {
         const l = [...m.values()];
         let titel = "";
@@ -216,6 +234,7 @@ const server = http.createServer((req, res) => {
         return { g, host: l.some(c => c.role === "host"), n: l.filter(c => c.role !== "host").length, titel: String(titel).slice(0, 60) };
       })
     });
+  }
   if (p === "/ping")
     return json(res, 200, {
       ok: 1,

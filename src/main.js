@@ -34,64 +34,111 @@ const MODI = [
   ["welt", "Die Kachelwelt"],
   ["auftrag", "Aufträge"]
 ];
-/* Druckvorlagen in zwei Spalten: Eine Strasse | Kachelwelt, darunter was für beide gilt */
+/* Druckvorlagen: immer online, immer die neuste Version (Download-Seite, Release «neuste» ist «latest») */
+const DL = "https://github.com/sigekaspar/aneinander-vorbei-download/releases/latest/download/";
+export const druckUrl = f => DL + "Druckvorlage-" + f.replace(/ /g, "-");
 const DRUCK_COLS = [
   [
     "Eine Strasse",
     [
-      ["1 Spielheft Strasse.pdf", "Spielheft", "Zeichnen, Regeln, Fahrzeuge"],
-      ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen", "20 Levels als Karten"],
-      ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1", "Strassenstücke zum Auslegen"]
+      ["1 Spielheft Strasse.pdf", "Spielheft"],
+      ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen"],
+      ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1"]
     ]
   ],
   [
     "Kachelwelt",
     [
-      ["2 Spielheft Kachelwelt.pdf", "Spielheft", "Kacheln zeichnen, Regeln, Seebach"],
-      ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1", "alle Kacheln, 15 × 15 cm"],
-      ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Kachel-Unterlage 1:1", "Papier auflegen, selber zeichnen"]
+      ["2 Spielheft Kachelwelt.pdf", "Spielheft"],
+      ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1"],
+      ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Kachel-Unterlage 1:1"]
     ]
   ],
   [
     "Für beide",
     [
-      ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten", "flach zum Ausschneiden"],
-      ["4 Bastelbogen zum Falten.pdf", "Bastelbogen", "Fahrzeuge zum Falten"]
+      ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"],
+      ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"]
     ]
   ]
 ];
-const druckCols = href =>
-  `<div class="druckcols">${DRUCK_COLS.map(([h, l]) => `<div><h3>${h}</h3>${l.map(([f, t, d]) => `<a class="btnlink druck" target="_blank" rel="noopener" href="${href(f)}"><b>${t}</b><small>${d}</small></a>`).join("")}</div>`).join("")}</div>`;
+const druckBox = extra =>
+  `<section class="door box wide"><h2>Analog spielen</h2>
+    <div class="druckcols">${DRUCK_COLS.map(([h, l]) => `<div><h3>${h}</h3>${l.map(([f, t]) => `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>`).join("")}</div>`).join("")}</div>
+    <p class="meta">PDF, A4 · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
+
+/* Auswahl in drei Schritten, alle Möglichkeiten sichtbar: Einzel- oder Mehrspiel → Spielen oder Bauen → Spielart.
+   multi: "leitung" (Server-Gerät), "mitspielen" (andere Geräte: laufende Spiele), "aus" (Spiel als Datei, ohne Server) */
+function wahl(el, multi, server) {
+  let wie = store.get("start-wie", multi === "aus" ? "einzel" : "mehr"),
+    was = store.get("start-was", "spielen");
+  const seg = (k, v, list) =>
+    `<div class="wahlseg" role="group" aria-label="${k}">${list.map(([x, t]) => `<button type="button" class="small" data-${k}="${x}" aria-pressed="${v === x}">${t}</button>`).join("")}</div>`;
+  const ziel = k => {
+    if (wie === "einzel") {
+      const r = was === "bauen" ? k + "-bauen" : k;
+      return server ? `/${r}/allein` : `#${r}`;
+    }
+    if (multi !== "leitung") return null;
+    if (was === "spielen") return `/${k}/leitung`;
+    return { strasse: "/bauen-strasse/leitung", welt: "/bauen/leitung" }[k] || null;
+  };
+  const draw = () => {
+    let unten;
+    if (wie === "mehr" && multi === "mitspielen") unten = `<div id="laufend"><p class="meta">Ich schaue nach …</p></div>`;
+    else if (wie === "mehr" && multi === "aus") unten = `<p class="meta">Auf dem Gerät der Spielleitung «Spiel starten» öffnen.</p>`;
+    else
+      unten =
+        seg("was", was, [
+          ["spielen", "Spielen"],
+          ["bauen", "Bauen"]
+        ]) +
+        `<div class="opts modi">${MODI.map(([k, n]) => {
+          const z = ziel(k);
+          return z
+            ? `<a class="btnlink" href="${z}">${n}</a>`
+            : `<span class="btnlink aus" title="Gemeinsam bauen geht nur bei Strasse und Kachelwelt">${n}</span>`;
+        }).join("")}</div>`;
+    el.innerHTML =
+      seg("wie", wie, [
+        ["einzel", "Einzelspiel"],
+        ["mehr", multi === "mitspielen" ? "Mitspielen" : "Mehrspiel"]
+      ]) + unten;
+    el.querySelectorAll("[data-wie]").forEach(
+      b =>
+        (b.onclick = () => {
+          wie = b.dataset.wie;
+          store.set("start-wie", wie);
+          draw();
+        })
+    );
+    el.querySelectorAll("[data-was]").forEach(
+      b =>
+        (b.onclick = () => {
+          was = b.dataset.was;
+          store.set("start-was", was);
+          draw();
+        })
+    );
+    if (el.onDraw) el.onDraw();
+  };
+  draw();
+  return { draw };
+}
+
 function startPage() {
   document.title = "Aneinander vorbei";
-  const go = k => `#${k}`;
-  const DRUCK = [
-    ["1 Spielheft Strasse.pdf", "Spielheft Strasse"],
-    ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen Strasse"],
-    ["2 Spielheft Kachelwelt.pdf", "Spielheft Kachelwelt"],
-    ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"],
-    ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"],
-    ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment"],
-    ["6 Strassenvarianten.pdf", "Strassenvarianten"],
-    ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Kachel-Unterlage"]
-  ];
   root.innerHTML = `
-  <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Alle Pläne gemeinsam durchbringen.</span></header>
+  <header class="bar"><h1>Aneinander vorbei</h1></header>
   <div id="update" class="box update" role="status" hidden></div>
-  <div class="doors">
-    <section class="door box"><h2>Einzelspiel</h2><p class="meta">Ein Gerät für alle. Ihr sprecht euch ab und gebt das Gerät weiter.</p>
-      <div class="opts">${MODI.map(([k, n]) => `<a class="btnlink" href="${go(k)}">${n}</a>`).join("")}</div>
-      <p class="meta" style="margin-top:12px">Selber bauen (Editor):</p>
-      <div class="opts">${MODI.map(([k, n]) => `<a class="btnlink" href="${go(k + "-bauen")}">✎ ${n}</a>`).join("")}</div></section>
-    <section class="door box"><h2>Mehrspiel</h2>
-      <div id="multi"><p class="meta">Jedes Kind mit eigenem Gerät, im gleichen WLAN. Dafür auf dem Gerät der Spielleitung «Spiel starten» doppelklicken. Dann öffnet sich diese Seite mit dem Mehrspiel.</p></div></section>
-    <section class="door box wide"><h2>Analog spielen</h2><p class="meta">Ohne Gerät, auf Papier: Spielhefte, Fahrzeuge und Bastelbogen zum Ausdrucken (A4, doppelseitig). Die Karten sind die gleichen wie im Spiel.</p>
-      ${druckCols(f => "Druckvorlagen/" + encodeURIComponent(f))}
-      <p class="meta" style="margin-top:8px">Die PDFs liegen im Ordner «Druckvorlagen» neben dem Spiel.</p></section>
+  <div class="doors start">
+    <section class="door box main"><div id="wahl"></div></section>
+    <div id="seite" class="seite"></div>
+    ${druckBox()}
   </div>
-  <div class="opts"><button type="button" id="optVerkehr" class="small" aria-pressed="${options.verkehr}">Verkehr in der Kachelwelt: ${options.verkehr ? "an" : "aus"}</button></div>
-  <p class="meta hubfoot">Version: Bau ${VERSION}</p>`;
+  <p class="meta hubfoot">Bau ${VERSION}</p>`;
   checkUpdate(document.getElementById("update"));
+  wahl(document.getElementById("wahl"), "aus", false);
   if (location.protocol.startsWith("http"))
     Promise.all([
       fetch("/ping", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)),
@@ -101,41 +148,50 @@ function startPage() {
     ])
       .then(([p, lf]) => {
         if (!p || !p.ok) return;
-        if (!lf || !lf.leader) return hub(p, DRUCK);
-        const pp = p.port === 80 ? "" : ":" + p.port,
-          ad = (p.addresses || [])[0];
-        document
-          .querySelectorAll('a.btnlink[href^="#"]')
-          .forEach(a => a.setAttribute("href", "/" + a.getAttribute("href").slice(1) + "/allein"));
-        document.getElementById("multi").innerHTML =
-          `<p class="meta">Dieses Gerät leitet das Spiel. Nach dem Start erscheint ein QR-Code für die anderen Geräte.</p>
-      <div class="opts">${MODI.map(([k, n]) => `<a class="btnlink" href="/${k}/leitung">${n}</a>`).join("")}</div>
-      <p class="meta" style="margin-top:12px">Gemeinsam eine Welt bauen, alle zusammen oder in Teilen:</p>
-      <div class="opts"><a class="btnlink" href="/bauen-strasse/leitung">Strasse bauen</a><a class="btnlink" href="/bauen/leitung">Kachelwelt bauen</a></div>`;
-        /* QR-Code in einem eigenen Rahmen */
-        const md = document.getElementById("multi").closest(".door"),
-          qd = document.createElement("section");
-        qd.className = "door box qrdoor";
-        qd.innerHTML = `<h2>Mitspielen</h2><p class="meta">Für alle anderen Geräte im gleichen WLAN: QR-Code scannen oder die Adresse eintippen.</p>
-      <div id="hubqr" class="qrbig" role="img" aria-label="QR-Code für alle anderen Geräte"></div><p class="addr">${esc(hubUrl(p).replace("http://", ""))}</p>
-      <p class="meta">Diese eine Adresse genügt: Dort sehen die Kinder die laufenden Spiele, die Einzelspiele und die Downloads.</p>`;
-        if (md) md.after(qd);
-        /* Nur auf dem Server-Gerät: Verwaltung der Online-Karten */
-        const vd = document.createElement("section");
-        vd.className = "door box vwdoor";
-        vd.innerHTML = `<h2>Verwaltung</h2><p class="meta">Für die Erwachsenen, die das Spiel betreuen: die selbst gebauten Online-Karten der Kinder ansehen, prüfen, umbenennen, empfehlen, ins Archiv schieben oder löschen. Gemeldete Karten stehen zuoberst.</p>
-      <div class="opts"><a class="btnlink" href="/verwaltung" id="vwlink">Online-Karten verwalten</a></div><p class="meta">Nur mit dem Verwaltungs-Code. Diese Kachel sehen nur Sie auf diesem Gerät, nicht die Kinder.</p>`;
-        qd.after(vd);
-        qrInto("hubqr", hubUrl(p));
+        if (!lf || !lf.leader) return hub(p);
+        leitung(p);
       })
       .catch(() => {});
-  const b = document.getElementById("optVerkehr");
-  b.onclick = () => {
-    options.verkehr = !options.verkehr;
-    store.set("verkehr", options.verkehr ? "1" : "0");
-    b.textContent = "Verkehr in der Kachelwelt: " + (options.verkehr ? "an" : "aus");
-    b.setAttribute("aria-pressed", options.verkehr);
+}
+/* Server-Gerät (Spielleitung): Auswahl, QR-Code, verbundene Geräte, Verwaltung */
+function leitung(p) {
+  wahl(document.getElementById("wahl"), "leitung", true);
+  document.getElementById("seite").innerHTML = `
+    <section class="door box qrdoor"><h2>Mitspielen</h2>
+      <div id="hubqr" class="qrbig" role="img" aria-label="QR-Code für alle anderen Geräte"></div><p class="addr">${esc(hubUrl(p).replace("http://", ""))}</p></section>
+    <section class="door box"><h2>Geräte</h2><div id="geraete"><p class="meta">…</p></div></section>
+    <section class="door box vwdoor"><h2>Verwaltung</h2><div class="opts"><a class="btnlink" href="/verwaltung" id="vwlink">Online-Karten und Meldungen</a></div></section>`;
+  qrInto("hubqr", hubUrl(p));
+  const WO = {
+    start: "Startseite",
+    strasse: "Eine Strasse",
+    hinueber: "Hinüber",
+    welt: "Kachelwelt",
+    auftrag: "Aufträge",
+    bauen: "Kachelwelt bauen",
+    bauens: "Strasse bauen"
   };
+  let last = "";
+  const poll = () =>
+    fetch("/laufend", { cache: "no-store" })
+      .then(r => r.json())
+      .then(d => {
+        const L = (d && d.geraete) || [],
+          key = JSON.stringify(L);
+        if (key === last) return;
+        last = key;
+        const g = document.getElementById("geraete");
+        if (g)
+          g.innerHTML = L.length
+            ? `<p class="meta">${L.length === 1 ? "1 Gerät verbunden" : L.length + " Geräte verbunden"}</p><ul class="geraete">${L.map(x => `<li><b>${esc(x.name || "ohne Namen")}</b> <span class="meta">${esc(WO[x.wo] || x.wo)}</span></li>`).join("")}</ul>`
+            : `<p class="meta">Noch kein Gerät verbunden.</p>`;
+      })
+      .catch(() => {});
+  poll();
+  const t = setInterval(() => {
+    if (!document.getElementById("geraete")) return clearInterval(t);
+    poll();
+  }, 3000);
 }
 const esc = s =>
   String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -163,44 +219,57 @@ const SPIEL = {
   bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"],
   bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"]
 };
-function hub(p, DRUCK) {
+/* Andere Geräte (Kinder): mitspielen (laufende Spiele) oder allein; Druckvorlagen und Spiel als Datei */
+function hub() {
   document.title = "Aneinander vorbei · Mitspielen";
   root.innerHTML = `
-  <header class="bar"><h1>Aneinander vorbei</h1><span class="meta">Hier geht es los.</span></header>
+  <header class="bar"><h1>Aneinander vorbei</h1></header>
   <div id="update" class="box update" role="status" hidden></div>
-  <div class="doors hub">
-    <section class="door box live"><h2>Jetzt läuft</h2><div id="laufend"><p class="meta">Ich schaue nach …</p></div></section>
-    <section class="door box"><h2>Allein spielen</h2><p class="meta">Auf diesem Gerät, ohne die anderen.</p>
-      <div class="opts">${MODI.map(([k, n]) => `<a class="btnlink" href="/${k}/allein">${n}</a>`).join("")}</div>
-      <div class="opts">${MODI.map(([k, n]) => `<a class="btnlink" href="/${k}-bauen/allein">✎ ${n}</a>`).join("")}</div></section>
-    <section class="door box wide"><h2>Downloads</h2><p class="meta">Zum Ausdrucken (A4) und das Spiel als eine Datei für unterwegs.</p>
-      ${druckCols(f => "/Druckvorlagen/" + encodeURIComponent(f))}<div class="opts"><a class="btnlink" href="/" download="Aneinander-vorbei.html">Spiel als Datei</a></div></section>
+  <div class="doors start hub">
+    <section class="door box main"><div id="wahl"></div></section>
+    ${druckBox(` · <a href="/" download="Aneinander-vorbei.html">Spiel als Datei</a>`)}
   </div>
-  <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a> · Version: Bau ${VERSION}</p>`;
+  <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a> · Bau ${VERSION}</p>`;
   checkUpdate(document.getElementById("update"));
-  let last = "";
-  const show = d => {
-    const on = ((d && d.spiele) || []).filter(s => s.host && SPIEL[s.g]),
+  const el = document.getElementById("wahl");
+  let last = "",
+    data = null;
+  /* Kennung dieses Geräts (wie im Mehrspiel), damit die Spielleitung es in der Geräteliste sieht */
+  let id = store.get("net-id", "");
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 10);
+    store.set("net-id", id);
+  }
+  const show = () => {
+    const box = document.getElementById("laufend");
+    if (!box || !data) return;
+    const on = (data.spiele || []).filter(s => s.host && SPIEL[s.g]),
       key = JSON.stringify(on);
-    if (key === last) return;
+    if (key === last && box.dataset.ok) return;
     last = key;
-    document.getElementById("laufend").innerHTML = on.length
+    box.dataset.ok = "1";
+    box.innerHTML = on.length
       ? on
           .map(
             s =>
               `<a class="btnlink big" href="${SPIEL[s.g][1]}">${SPIEL[s.g][0]} ${SPIEL[s.g][2]}${s.titel ? `<span class="meta">«${esc(s.titel)}»</span>` : ""}<span class="meta">${s.n ? s.n + (s.n === 1 ? " Gerät dabei" : " Geräte dabei") : "noch niemand dabei"}</span></a>`
           )
           .join("")
-      : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Sobald die Spielleitung eins startet, erscheint es hier von selbst.</p>`;
+      : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Es erscheint hier von selbst.</p>`;
   };
+  el.onDraw = show;
+  wahl(el, "mitspielen", true);
   const poll = () =>
-    fetch("/laufend", { cache: "no-store" })
+    fetch(`/laufend?id=${encodeURIComponent(id)}&name=${encodeURIComponent(store.get("net-name", ""))}`, { cache: "no-store" })
       .then(r => r.json())
-      .then(show)
+      .then(d => {
+        data = d;
+        show();
+      })
       .catch(() => {});
   poll();
   const t = setInterval(() => {
-    if (!document.getElementById("laufend")) return clearInterval(t);
+    if (!document.getElementById("wahl")) return clearInterval(t);
     poll();
   }, 3000);
 }
