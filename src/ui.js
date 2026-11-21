@@ -1,6 +1,7 @@
 /* Gemeinsame Bedienung für alle Spielarten: Kopf mit Uhr, Levels, Geschichte, Meldung, Karte, Personenkarten, Knöpfe. */
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
 import { attachMelden } from "./melden.js";
+import { vollbildKnopf } from "./vollbild.js";
 
 export const $ = id => document.getElementById(id);
 export function h(tag, attrs = {}, html) {
@@ -48,6 +49,7 @@ export function shell(root, title) {
   </div>`;
   const face = clockSvg(19);
   $("clockface").appendChild(face);
+  vollbildKnopf($("snd") && $("snd").parentNode, $("snd")); /* nur auf Handy und Tablet */
   attachMelden($("melden"), () => ({
     art: title,
     seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`,

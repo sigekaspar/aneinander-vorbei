@@ -11,7 +11,7 @@ import { createNet } from "../net.js";
 import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
 import { meine } from "../meine.js";
-import { sammlung, autor } from "../sammlung.js";
+import { sammlung, autor, ohneKennung } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import {
@@ -677,7 +677,7 @@ export function baukasten(X) {
     $("bau").open = true;
   }
   $("newLvl").onclick = () => newLevel((X.TPL || CUSTOM_TEMPLATE).replace("Mein Level", "Mein Level " + (X.customs.length + 1)));
-  const copyCur = () => newLevel(X.getText(X.lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (Kopie)`));
+  const copyCur = () => newLevel(ohneKennung(X.getText(X.lvl)).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (Kopie)`));
   $("copyLvl").onclick = copyCur;
   $("copyLvl2").onclick = copyCur;
   $("delLvl").onclick = e => {
@@ -699,7 +699,7 @@ export function baukasten(X) {
     X.load(Math.min(X.lvl, X.NB + X.customs.length - 1));
   };
   X.SAM = sammlung({
-    kind: "strasse",
+    kind: X.KIND /* «hinueber» hat eigene Karten (vorher teilten sich beide einen Abgleich) */,
     template: CUSTOM_TEMPLATE,
     customs: () => X.customs,
     add: t => {
@@ -709,6 +709,27 @@ export function baukasten(X) {
       return X.customs.length - 1;
     },
     load: k => X.load(X.NB + k),
+    /* Kennung eingesetzt oder neuer Stand vom Original: nur speichern */
+    fix: (k, t) => {
+      X.customs[k] = t;
+      X.saveRaw();
+      if (X.lvl === X.NB + k) {
+        X.curText = t;
+        if (X.M) X.M.kid = (t.match(/^kennung:\s*(\S+)/m) || [])[1]; /* Baukasten schreibt die Kennung weiter */
+        const ta = document.getElementById("lvtext");
+        if (ta && document.activeElement !== ta) ta.value = t;
+      }
+      X.nav();
+      if (X.MEINE) X.MEINE.render();
+    },
+    /* Original wurde gelöscht (unveränderte fremde Karte) */
+    remove: k => {
+      X.customs.splice(k, 1);
+      X.saveRaw();
+      X.nav();
+      if (X.lvl >= X.NB + k) X.load(Math.max(0, Math.min(X.lvl - (X.lvl > X.NB + k ? 1 : 0), X.NB + X.customs.length - 1)));
+      if (X.MEINE) X.MEINE.render();
+    },
     changed: () => {
       if (X.MEINE) X.MEINE.render();
     }

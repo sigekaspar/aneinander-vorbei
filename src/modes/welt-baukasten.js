@@ -186,6 +186,7 @@ export function baukasten(X) {
     );
     return {
       name: P.name,
+      kid: P.kid,
       start: P.start,
       story: P.story,
       outro: P.outro,
@@ -225,7 +226,9 @@ export function baukasten(X) {
     };
   }
   function toTextW(M) {
-    const o = [`name: ${M.name}`, `start: ${fmtTime(M.start)}`];
+    const o = [`name: ${M.name}`];
+    if (M.kid) o.push(`kennung: ${M.kid}`);
+    o.push(`start: ${fmtTime(M.start)}`);
     if (M.story) o.push(`geschichte: ${M.story}`);
     if (M.outro) o.push(`ende: ${M.outro}`);
     if (M.hint) o.push(`hinweis: ${M.hint}`);

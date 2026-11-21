@@ -118,6 +118,7 @@ function parseLevel(txt) {
       val = m[2].trim(),
       parts = val.split(/\s+/);
     if (key === "name") L.name = val;
+    else if (key === "kennung") L.kid = val; /* feste Kennung einer eigenen Karte (Abgleich zwischen Geräten) */
     else if (key === "stufe") L.stufe = val;
     else if (key === "kapitel") L.kapitel = val;
     else if (key === "art") L.art = /hin(ü|ue)ber/i.test(val) ? "hinueber" : "orte";
@@ -999,6 +1000,7 @@ function solve(L, maxR = 40, budget = 1e6, ovIdx, opt) {
 function toModel(L) {
   return {
     art: L.art,
+    kid: L.kid,
     pics: (L.pics || []).map(q => ({ ...q })),
     bilder: { ...(L.bilder || {}) },
     looks: JSON.parse(JSON.stringify(L.looks || {})),
@@ -1034,7 +1036,9 @@ function toModel(L) {
   };
 }
 function toText(M) {
-  const o = [`name: ${M.name}`, `start: ${fmtTime(M.start)}`];
+  const o = [`name: ${M.name}`];
+  if (M.kid) o.push(`kennung: ${M.kid}`);
+  o.push(`start: ${fmtTime(M.start)}`);
   if (M.art === "hinueber") o.push("art: hinüber");
   if (M.story) o.push(`geschichte: ${M.story}`);
   if (M.outro) o.push(`ende: ${M.outro}`);

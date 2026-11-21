@@ -36,7 +36,7 @@ const day = d => {
     return "";
   }
 };
-const ART = { strasse: "Eine Strasse", welt: "Kachelwelt" };
+const ART = { strasse: "Eine Strasse", hinueber: "Hinüber", welt: "Kachelwelt" };
 
 export function startVerwaltung(root) {
   document.title = "Aneinander vorbei · Verwaltung";
@@ -265,7 +265,9 @@ export function startVerwaltung(root) {
       );
     main.innerHTML = `<section class="box vwbar">
         <div class="chips">${chipsHTML()}</div>
-        <div class="chips"><select id="vwart" aria-label="Spielart"><option value="">beide Spielarten</option><option value="strasse"${art === "strasse" ? " selected" : ""}>Eine Strasse</option><option value="welt"${art === "welt" ? " selected" : ""}>Kachelwelt</option></select>
+        <div class="chips"><select id="vwart" aria-label="Spielart"><option value="">alle Spielarten</option>${Object.entries(ART)
+          .map(([k, n]) => `<option value="${k}"${art === k ? " selected" : ""}>${n}</option>`)
+          .join("")}</select>
           <input type="search" id="vwsuch" placeholder="Name oder Autor" value="${esc(such)}" aria-label="Suchen"></div>
         <div class="chips"><button type="button" class="small${modus ? " on" : ""}" id="vwmodus" aria-pressed="${modus}" title="Neue und geänderte Karten erscheinen erst nach der Freigabe">Freigabe-Modus: ${modus ? "an" : "aus"}</button>
           <button type="button" class="small" id="vwsave">⤓ Sicherung</button><button type="button" class="small" id="vwload">⤒ Einspielen</button><input type="file" id="vwfile" accept=".json,application/json" hidden>

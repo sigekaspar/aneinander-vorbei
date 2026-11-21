@@ -48,7 +48,8 @@ def fake_cloud(target):
         rq = route.request; u = up.urlparse(rq.url); q = dict(up.parse_qsl(u.query)); key = rq.headers.get("x-schluessel", "")
         ident = q.get("id", "").replace("eq.", "")
         if rq.method == "GET":
-            rows = [r for r in CLOUD if (not ident or r["id"] == ident) and ("art" not in q or r["art"] == q["art"][3:])]
+            ids = ident[4:-1].split(",") if ident.startswith("in.(") else None
+            rows = [r for r in CLOUD if (not ident or (r["id"] in ids if ids is not None else r["id"] == ident)) and ("art" not in q or r["art"] == q["art"][3:])]
             cols = q.get("select", "*").split(","); out = [{k: r.get(k) for k in cols} if cols != ["*"] else r for r in rows]
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(out))
         if "/rpc/" in u.path:
@@ -131,6 +132,15 @@ def t_start(dev, pg, base, touch):
     check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
     dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
     check(dev, A, "Druckvorlagen: immer die neuste Version online", len(dl) == 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
+    # Vollbild: nur auf Handy und Tablet, an und wieder aus
+    if touch:
+        vis = pg.is_visible("#vollbild"); check(dev, A, "Vollbild-Knopf da (Handy, Tablet)", vis)
+        if vis:
+            tap_el(pg, "#vollbild", touch); pg.wait_for_timeout(400)
+            on = pg.evaluate("!!document.fullscreenElement"); check(dev, A, "Vollbild geht an", on and pg.get_attribute("#vollbild", "aria-pressed") == "true")
+            tap_el(pg, "#vollbild", touch); pg.wait_for_timeout(400)
+            check(dev, A, "Vollbild geht wieder aus", not pg.evaluate("!!document.fullscreenElement"))
+    else: check(dev, A, "kein Vollbild-Knopf am Computer", not pg.query_selector("#vollbild"))
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-start.png"), full_page=True)
 
@@ -664,6 +674,16 @@ def t_modi(b, base):
     pg.goto(base + "/hinueber/allein"); pg.wait_for_timeout(1500)
     names = pg.eval_on_selector("#lvsel", "e=>[...e.options].map(o=>o.textContent)")
     check(dev, A, "Hinüber: nur Hinüber-Levels", bool(names) and pg.is_visible("#queue"), names[:3])
+    # vor dem Start einstellen: dazunehmen, wegnehmen, zufällig
+    nv = lambda: pg.eval_on_selector_all("#queue li", "e=>e.length")
+    n0 = nv(); pg.select_option('#queue .hinadd[data-dir="1"]', "lastwagen"); pg.wait_for_timeout(300)
+    check(dev, A, "Hinüber: Fahrzeug dazunehmen", nv() == n0 + 1 and "Lastwagen" in pg.text_content("#queue"), (n0, nv()))
+    pg.click("#queue [data-weg]"); pg.wait_for_timeout(300)
+    check(dev, A, "Hinüber: Fahrzeug wegnehmen", nv() == n0, (n0, nv()))
+    pg.click("#hinZufall"); pg.wait_for_timeout(400); n1 = nv()
+    check(dev, A, "Hinüber: zufällig verteilen (2–5 pro Seite), spielbar", 4 <= n1 <= 10 and "Neu verteilt" in pg.text_content("#msg") and not pg.is_visible("#ederr"), (n1, pg.text_content("#msg")[:80]))
+    pg.click("#go"); pg.wait_for_timeout(1500)
+    check(dev, A, "Hinüber: nach «Los!» keine Einstellungen mehr", not pg.is_visible("#queue"))
     pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1200)
     n2 = pg.eval_on_selector("#lvsel", "e=>[...e.options].map(o=>o.textContent)")
     check(dev, A, "Eine Strasse: keine Hinüber-Levels mehr", not set(names) & set(n2), [x for x in names if x in n2][:3])

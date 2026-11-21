@@ -46,7 +46,22 @@ const schluessel = () => {
   return s;
 };
 export const nameOf = t => ((t || "").match(/^name:\s*(.*)$/m) || [, "Karte"])[1].trim() || "Karte";
-const body = t => (t || "").replace(/^name:.*$/m, "").trim();
+/* Feste Kennung einer eigenen Karte im Text («kennung: …»): bleibt bei Umbenennen und Ändern gleich, so findet der Abgleich die Karte sicher wieder */
+const KID = /^kennung:\s*(\S+)\s*$/m;
+export const kidOf = t => ((t || "").match(KID) || [])[1] || null;
+export const mitKennung = (t, id) =>
+  KID.test(t)
+    ? t.replace(KID, "kennung: " + id)
+    : /^name:.*$/m.test(t)
+      ? t.replace(/^(name:.*)$/m, "$1\nkennung: " + id)
+      : "kennung: " + id + "\n" + t;
+/* Kopie einer Karte: ohne Kennung (bekommt eine eigene) */
+export const ohneKennung = t => String(t || "").replace(/^kennung:.*(\r?\n|$)/m, "");
+const body = t =>
+  (t || "")
+    .replace(/^name:.*$/m, "")
+    .replace(/^kennung:.*$/m, "")
+    .trim();
 export const autor = { get: () => ls.get("av-autor", ""), set: v => ls.set("av-autor", String(v || "").slice(0, 40)) };
 let OFF = false; /* für Tests: ?offline */
 try {
@@ -115,12 +130,23 @@ export function sammlung(api) {
     ls.set(IDX, idx);
     ls.set(IDX + "-weg", gone);
   };
-  /* Liste der eigenen Karten mit der Liste im Spiel abgleichen (es ändert sich immer nur eine Sache auf einmal) */
-  function match() {
+  /* Liste der eigenen Karten mit der Liste im Spiel abgleichen.
+     Zuerst über die Kennung im Text (sicher), sonst wie früher über gleichen Text, gleichen Namen oder die Stelle.
+     gone: nur bei einer Änderung durch das Kind (nicht beim Start), und nie alles auf einmal (leere Liste = Speicher nicht gelesen) */
+  function match(allowGone) {
     const cur = api.customs(),
       used = new Set(),
       out = new Array(cur.length);
     cur.forEach((t, i) => {
+      const k = kidOf(t),
+        j = k ? idx.findIndex((e, n) => !used.has(n) && e.id === k) : -1;
+      if (j >= 0) {
+        used.add(j);
+        out[i] = idx[j];
+      }
+    });
+    cur.forEach((t, i) => {
+      if (out[i] || kidOf(t)) return;
       const j = idx.findIndex((e, k) => !used.has(k) && e.text === t);
       if (j >= 0) {
         used.add(j);
@@ -128,7 +154,7 @@ export function sammlung(api) {
       }
     });
     cur.forEach((t, i) => {
-      if (out[i]) return;
+      if (out[i] || kidOf(t)) return;
       const j = idx.findIndex((e, k) => !used.has(k) && nameOf(e.text) === nameOf(t));
       if (j >= 0) {
         used.add(j);
@@ -136,20 +162,38 @@ export function sammlung(api) {
       }
     });
     const rest = idx.map((e, k) => k).filter(k => !used.has(k)),
-      free = cur.map((t, i) => i).filter(i => !out[i]);
-    if (rest.length === free.length)
+      free = cur.map((t, i) => i).filter(i => !out[i] && !kidOf(cur[i]));
+    if (rest.length && rest.length === free.length)
       free.forEach((i, n) => {
         used.add(rest[n]);
         out[i] = idx[rest[n]];
       });
-    idx.forEach((e, k) => {
-      if (!used.has(k) && e.own && e.sent) gone.push(e.id);
-    });
+    const lost = idx.filter((e, k) => !used.has(k) && e.own && e.sent);
+    if (allowGone && !(cur.length === 0 && lost.length > 1)) lost.forEach(e => gone.push(e.id));
+    const ids = new Set(),
+      fixes = [];
     idx = cur.map((t, i) => {
       let e = out[i];
-      if (!e) e = { id: uuid(), own: true };
-      if (e.text !== t && !e.own) e = { id: uuid(), own: true, from: e.id }; /* fremde Karte verändert: wird zur eigenen Kopie */
-      return Object.assign({}, e, { text: t });
+      if (!e) {
+        const k = kidOf(t);
+        e = { id: k && !ids.has(k) && !idx.some(x => x.id === k) ? k : uuid(), own: true };
+      }
+      if (e.text !== t && !e.own && e.text != null)
+        e = { id: uuid(), own: true, from: e.id }; /* fremde Karte verändert: wird zur eigenen Kopie */
+      if (ids.has(e.id)) e = { id: uuid(), own: true }; /* doppelte Kennung (Kopie): eigene Kennung */
+      ids.add(e.id);
+      const n = Object.assign({}, e, { text: t });
+      if (kidOf(t) !== n.id) fixes.push([i, n]);
+      return n;
+    });
+    /* Kennung in den Text schreiben (einmal pro Karte) */
+    fixes.forEach(([i, e]) => {
+      const t2 = mitKennung(e.text, e.id);
+      if (api.fix) {
+        api.fix(i, t2);
+        if (e.sent === e.text) e.sent = t2; /* nur die Kennung kam dazu: nicht «verändert» */
+        e.text = t2;
+      }
     });
     save();
   }
@@ -216,11 +260,58 @@ export function sammlung(api) {
       all = r.map(a => Object.assign(a, { mine: mine.has(a.id) }));
       ls.set(ALL, all);
       state = state === "offline" ? "ok" : state || "ok";
+      await follow(r);
     } catch (er) {
       state = "offline";
     }
     api.changed();
     flush();
+  }
+  /* Heruntergeladene fremde Karten, die das Kind nicht verändert hat, folgen dem Original:
+     umbenannt oder geändert → neuer Text, gelöscht → auch hier weg. */
+  async function follow(rows) {
+    if (!api.fix) return;
+    const foreign = idx.filter(e => !e.own && e.sent === e.text);
+    if (!foreign.length) return;
+    const by = new Map(rows.map(a => [a.id, a])),
+      missing = foreign.filter(e => !by.has(e.id)).map(e => e.id);
+    let weg = new Set();
+    if (missing.length) {
+      /* nicht in der Liste (nur die neusten 300): nachfragen, ob es sie noch gibt */
+      const da = await rest("GET", `?id=in.(${missing.join(",")})&select=id,geaendert`).catch(() => null);
+      if (da) {
+        const set = new Set(da.map(x => x.id));
+        da.forEach(x => by.set(x.id, x));
+        weg = new Set(missing.filter(id => !set.has(id)));
+      }
+    }
+    for (const e of foreign) {
+      const i = idx.indexOf(e);
+      if (weg.has(e.id)) {
+        if (api.remove) {
+          idx.splice(i, 1);
+          save();
+          api.remove(i);
+        }
+        continue;
+      }
+      const a = by.get(e.id);
+      if (!a || !a.geaendert || (e.at && a.geaendert <= e.at)) continue;
+      if (!e.at) {
+        e.at = a.geaendert; /* zum ersten Mal gesehen: Stand merken */
+        save();
+        continue;
+      }
+      const r = await rest("GET", `?id=eq.${e.id}&select=inhalt,geaendert`).catch(() => null);
+      if (!r || !r[0]) continue;
+      const t = mitKennung(r[0].inhalt, e.id),
+        k = idx.indexOf(e);
+      if (k < 0 || e.text !== e.sent) continue; /* inzwischen selber verändert */
+      e.text = e.sent = t;
+      e.at = r[0].geaendert;
+      save();
+      api.fix(k, t);
+    }
   }
   async function play(id) {
     const have = idx.findIndex(e => e.id === id || e.from === id);
@@ -229,12 +320,13 @@ export function sammlung(api) {
       return true;
     }
     try {
-      const r = await rest("GET", `?id=eq.${id}&select=inhalt,autor`);
+      const r = await rest("GET", `?id=eq.${id}&select=inhalt,autor,geaendert`);
       if (!r || !r[0]) return false;
-      idx.push({ id, own: false, text: r[0].inhalt, sent: r[0].inhalt });
+      const t = mitKennung(r[0].inhalt, id);
+      idx.push({ id, own: false, text: t, sent: t, at: r[0].geaendert });
       save();
-      const i = api.add(r[0].inhalt);
-      match();
+      const i = api.add(t);
+      match(false);
       api.load(i);
       return true;
     } catch (er) {
@@ -244,13 +336,13 @@ export function sammlung(api) {
     }
   }
   function changed() {
-    match();
+    match(true);
     clearTimeout(tmr);
     tmr = setTimeout(flush, 1200);
   }
   /* Kopie beim gemeinsamen Bauen (Mitbau-Gerät): nicht hochladen, das macht das Server-Gerät. War sie schon oben, wieder entfernen. */
   function markCopy(i) {
-    match();
+    match(false);
     const e = idx[i];
     if (!e || e.copy) return;
     e.copy = true;
@@ -262,10 +354,21 @@ export function sammlung(api) {
     clearTimeout(tmr);
     tmr = setTimeout(flush, 1200);
   }
-  match();
+  match(false);
   setTimeout(refresh, 400);
   try {
     window.addEventListener("online", () => refresh());
+    /* andere Fenster auf diesem Gerät: deren Stand übernehmen */
+    window.addEventListener("storage", ev => {
+      if (ev.key === IDX) idx = ls.get(IDX, idx) || idx;
+      if (ev.key === IDX + "-weg") gone = ls.get(IDX + "-weg", gone) || gone;
+    });
+    /* regelmässig nachsehen (Umbenennen und Löschen auf anderen Geräten), nur wenn die Seite sichtbar ist */
+    const tick = () => {
+      if (document.visibilityState === "visible" && !OFF) refresh();
+    };
+    setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", tick);
   } catch (e) {
     /* */
   }

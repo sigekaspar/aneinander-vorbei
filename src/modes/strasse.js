@@ -54,7 +54,7 @@ import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics, PIC } from "../strassebau.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
-import { sammlung, autor } from "../sammlung.js";
+import { sammlung, autor, ohneKennung } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import { makePlan, pruneTrees, makePlatz } from "./platzplan.js";
@@ -175,10 +175,24 @@ export function start(root, OPTS) {
     const s = einlagernListe(JSON.parse(localStorage.getItem(CKEY[KIND]) || "null"));
     if (Array.isArray(s)) customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim() && t.trim() !== TPL.trim());
   } catch (e) {}
-  const saveCustoms = () => {
+  const saveRaw = () => {
     try {
       localStorage.setItem(CKEY[KIND], JSON.stringify(auslagernListe(customs)));
     } catch (e) {}
+  };
+  /* anderes Fenster auf diesem Gerät hat die eigenen Karten geändert: Liste übernehmen */
+  window.addEventListener("storage", ev => {
+    if (ev.key !== CKEY[KIND] || document.body.classList.contains("bauen")) return;
+    try {
+      const s = einlagernListe(JSON.parse(ev.newValue || "[]"));
+      if (!Array.isArray(s)) return;
+      customs.splice(0, customs.length, ...s.filter(t => typeof t === "string"));
+      nav();
+      if (MEINE) MEINE.render();
+    } catch (e) {}
+  });
+  const saveCustoms = () => {
+    saveRaw();
     if (SAM) SAM.changed();
   };
   const NB = LEVELS.length,
@@ -345,6 +359,98 @@ export function start(root, OPTS) {
     load(lvl, true);
     renderQueue();
   }
+  /* «Hinüber» vor dem Start einstellen: wer auf welcher Seite steht (dazunehmen, wegnehmen, zufällig).
+     So reicht eine Strecke für viele Spiele. Allein spielt das Kind, im Mehrspiel die Spielleitung. */
+  const HIN_ARTEN = ["velo", "töff", "pizza", "auto", "kleinbus", "lastwagen", "bus", "feuerwehr"],
+    /* beim Zufall öfter Alltägliches */
+    HIN_ZUFALL = ["auto", "auto", "auto", "velo", "velo", "töff", "pizza", "kleinbus", "kleinbus", "lastwagen", "bus", "feuerwehr"],
+    HIN_NAMEN = [
+      "Mira",
+      "Jonas",
+      "Lea",
+      "Tim",
+      "Noah",
+      "Sara",
+      "Elia",
+      "Nina",
+      "Luca",
+      "Mia",
+      "Ben",
+      "Lina",
+      "Ali",
+      "Emma",
+      "Leon",
+      "Zoe",
+      "Finn",
+      "Aylin",
+      "Nico",
+      "Lara"
+    ];
+  const mayEdit = () => NET.mode !== "player" && !round && !history.length && !anim;
+  function setPlay(t) {
+    /* Geschichte und Schluss nennen oft feste Zahlen («Alle zehn sind drüben»): nach dem Umstellen allgemein */
+    if (!isCustom(lvl))
+      t = t
+        .replace(/^geschichte:.*$/m, "geschichte: Links und rechts wollen alle hinüber. Jede Seite bestimmt, wer zuerst losfährt.")
+        .replace(/^ende:.*$/m, "ende: Alle sind drüben. Gut abgesprochen!");
+    if (isCustom(lvl)) setText(lvl, t);
+    else ORDER[lvl] = t;
+    load(lvl, true);
+    renderQueue();
+  }
+  /* neuen Text nur übernehmen, wenn er sich spielen lässt (alle stehen ganz auf der Strasse usw.) */
+  function tryPlay(t) {
+    const P = E.parseLevel(t);
+    if (P.errors.length) {
+      say("So viele haben auf dieser Seite keinen Platz. Zuerst jemanden wegnehmen.", "bad");
+      return false;
+    }
+    setPlay(t);
+    return true;
+  }
+  const vehLines = t => t.split("\n").filter(l => /^fahrzeug:/.test(l));
+  function hinRemove(i) {
+    if (!mayEdit()) return;
+    let k = -1;
+    const t = playText(lvl)
+      .split("\n")
+      .filter(l => !(/^fahrzeug:/.test(l) && ++k === i))
+      .join("\n");
+    tryPlay(t);
+  }
+  const freeName = t => {
+    const used = new Set(vehLines(t).map(l => (l.split("|")[1] || "").trim()));
+    return HIN_NAMEN.find(n => !used.has(n)) || "Kind " + (used.size + 1);
+  };
+  const hinLine = (key, name, d) => `fahrzeug: ${E.VT[key].n} | ${name} | → | ${d > 0 ? "rechts" : "links"} | 0 | |`;
+  function hinAdd(d, key) {
+    if (!mayEdit()) return;
+    const t = playText(lvl);
+    tryPlay(t.replace(/\s*$/, "") + "\n" + hinLine(key, freeName(t), d));
+  }
+  function hinRandom() {
+    if (!mayEdit()) return;
+    const base = playText(lvl)
+      .split("\n")
+      .filter(l => !/^fahrzeug:/.test(l))
+      .join("\n")
+      .replace(/\s*$/, "");
+    for (let tries = 0; tries < 30; tries++) {
+      const names = HIN_NAMEN.slice().sort(() => Math.random() - 0.5),
+        lines = [];
+      [1, -1].forEach(d => {
+        const n = 2 + Math.floor(Math.random() * (tries < 15 ? 4 : 2));
+        for (let k = 0; k < n; k++) lines.push(hinLine(HIN_ZUFALL[Math.floor(Math.random() * HIN_ZUFALL.length)], names.pop(), d));
+      });
+      const t = base + "\n" + lines.join("\n");
+      if (!E.parseLevel(t).errors.length) {
+        setPlay(t);
+        say("Neu verteilt. Passt die Reihenfolge? Dann «Los!».", "good");
+        return;
+      }
+    }
+    say("Ich habe keine passende Verteilung gefunden. Versuch es nochmals.", "bad");
+  }
   function renderQueue() {
     let box = $("queue");
     const show = L && L.art === "hinueber" && !round && !history.length && !document.body.classList.contains("bauen");
@@ -367,12 +473,19 @@ export function start(root, OPTS) {
             [v, i],
             k
           ) => `<li><span class="qn" style="--c:var(${pvar(v.pi)})">${esc(v.label)}</span> <span class="meta">${esc(v.person)}</span>
-        <button type="button" class="small" data-q="${i}" data-d="-1" aria-label="${esc(v.label)} nach vorne"${k === 0 || !NET.canCtl(i) ? " disabled" : ""}>▲</button><button type="button" class="small" data-q="${i}" data-d="1" aria-label="${esc(v.label)} nach hinten"${k === q.length - 1 || !NET.canCtl(i) ? " disabled" : ""}>▼</button></li>`
+        <button type="button" class="small" data-q="${i}" data-d="-1" aria-label="${esc(v.label)} nach vorne"${k === 0 || !NET.canCtl(i) ? " disabled" : ""}>▲</button><button type="button" class="small" data-q="${i}" data-d="1" aria-label="${esc(v.label)} nach hinten"${k === q.length - 1 || !NET.canCtl(i) ? " disabled" : ""}>▼</button>${ed ? `<button type="button" class="small" data-weg="${i}" aria-label="${esc(v.label)} von ${esc(v.person)} wegnehmen"${q.length < 2 ? " disabled" : ""}>✕</button>` : ""}</li>`
         )
-        .join("")}</ol></div>`;
+        .join(
+          ""
+        )}</ol>${ed ? `<select class="hinadd" data-dir="${d}" aria-label="Fahrzeug dazunehmen (${d > 0 ? "links" : "rechts"})"><option value="">+ dazunehmen …</option>${HIN_ARTEN.map(k => `<option value="${k}">${E.VT[k].n}</option>`).join("")}</select>` : ""}</div>`;
     };
-    box.innerHTML = `<b>Reihenfolge wählen</b> <span class="meta">Oben in der Liste = fährt zuerst los (steht vorne). Nach dem ersten «Los!» bleibt die Reihenfolge.</span><div class="qcols">${col(1)}${col(-1)}</div>`;
+    const ed = NET.mode !== "player";
+    box.innerHTML = `<b>Vor dem Start</b> <span class="meta">Oben in der Liste = fährt zuerst los (steht vorne).${ed ? " Fahrzeuge dazunehmen, wegnehmen oder zufällig verteilen." : ""} Nach dem ersten «Los!» bleibt alles so.</span>${ed ? ` <button type="button" class="small" id="hinZufall">⚄ Zufällig</button>` : ""}<div class="qcols">${col(1)}${col(-1)}</div>`;
     box.querySelectorAll("[data-q]").forEach(b => (b.onclick = () => moveQ(+b.dataset.q, +b.dataset.d)));
+    box.querySelectorAll("[data-weg]").forEach(b => (b.onclick = () => hinRemove(+b.dataset.weg)));
+    box.querySelectorAll(".hinadd").forEach(sl => (sl.onchange = () => sl.value && hinAdd(+sl.dataset.dir, sl.value)));
+    const z = $("hinZufall");
+    if (z) z.onclick = hinRandom;
   }
   const knappW = new Set();
   function load(i, keep) {
@@ -1459,6 +1572,18 @@ export function start(root, OPTS) {
     get saveCustoms() {
       return saveCustoms;
     },
+    get saveRaw() {
+      return saveRaw;
+    },
+    get KIND() {
+      return KIND;
+    },
+    get curText() {
+      return curText;
+    },
+    set curText(q) {
+      curText = q;
+    },
     get NB() {
       return NB;
     },
@@ -1715,7 +1840,7 @@ export function start(root, OPTS) {
         if (SAM && isCustom(i)) SAM.markCopy(i - NB);
       },
       copy: () => {
-        customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`));
+        customs.push(ohneKennung(getText(lvl)).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`));
         saveCustoms();
         nav();
         load(NB + customs.length - 1);

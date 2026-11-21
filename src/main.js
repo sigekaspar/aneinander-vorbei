@@ -8,6 +8,7 @@ import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
+import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
 
 const root = document.getElementById("app");
 const store = {
@@ -138,6 +139,7 @@ function startPage() {
   </div>
   <p class="meta hubfoot">Bau ${VERSION}</p>`;
   checkUpdate(document.getElementById("update"));
+  vollbildKnopf(document.querySelector("header.bar"));
   wahl(document.getElementById("wahl"), "aus", false);
   if (location.protocol.startsWith("http"))
     Promise.all([
@@ -231,6 +233,7 @@ function hub() {
   </div>
   <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a> · Bau ${VERSION}</p>`;
   checkUpdate(document.getElementById("update"));
+  vollbildKnopf(document.querySelector("header.bar"));
   const el = document.getElementById("wahl");
   let last = "",
     data = null;
@@ -314,6 +317,7 @@ function route() {
 }
 addEventListener("hashchange", () => location.reload());
 route();
+vollbildMerken();
 try {
   startIcons();
 } catch (e) {

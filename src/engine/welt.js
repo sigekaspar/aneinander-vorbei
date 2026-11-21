@@ -145,6 +145,7 @@ function parseWorld(txt) {
       val = m[2].trim(),
       p = val.split(/\s+/);
     if (key === "name") W.name = val;
+    else if (key === "kennung") W.kid = val; /* feste Kennung einer eigenen Karte (Abgleich zwischen Geräten) */
     else if (key === "stufe") W.stufe = val;
     else if (key === "kapitel") W.kapitel = val;
     else if (key === "geschichte") W.story = val;

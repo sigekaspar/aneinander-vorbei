@@ -12,7 +12,7 @@ import * as E from "../engine/welt.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
-import { sammlung, autor } from "../sammlung.js";
+import { sammlung, autor, ohneKennung } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import { drawStadt } from "../draw/stadt.js";
@@ -380,6 +380,22 @@ export function start(root, OPTS) {
     if (Array.isArray(s))
       customs = s.filter(t => typeof t === "string" && t.trim() !== CUSTOM_TEMPLATE.trim() && t.trim() !== TPL_W.trim());
   } catch (e) {}
+  const saveRaw = () => {
+    try {
+      localStorage.setItem(CK_KEY, JSON.stringify(auslagernListe(customs)));
+    } catch (e) {}
+  };
+  /* anderes Fenster auf diesem Gerät hat die eigenen Karten geändert: Liste übernehmen */
+  window.addEventListener("storage", ev => {
+    if (ev.key !== CK_KEY || document.body.classList.contains("bauen")) return;
+    try {
+      const s = einlagernListe(JSON.parse(ev.newValue || "[]"));
+      if (!Array.isArray(s)) return;
+      customs.splice(0, customs.length, ...s.filter(t => typeof t === "string"));
+      if (typeof buildNav === "function") buildNav();
+      if (MEINE) MEINE.render();
+    } catch (e) {}
+  });
   const saveCustoms = () => {
     if (SAM) SAM.changed();
     try {
@@ -2207,7 +2223,7 @@ export function start(root, OPTS) {
     openMenu("ed");
   }
   $("newLvl").onclick = () => newLevel(TPL_W.replace(/^name: (.*)$/m, (m, n) => "name: " + n + " " + (customs.length + 1)));
-  $("copyLvl").onclick = () => newLevel(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (Kopie)`));
+  $("copyLvl").onclick = () => newLevel(ohneKennung(getText(lvl)).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (Kopie)`));
   $("delLvl").onclick = e => {
     const b = e.currentTarget;
     if (b.dataset.sure !== "1") {
@@ -2286,6 +2302,29 @@ export function start(root, OPTS) {
           return customs.length - 1;
         },
         load: k => loadLevel(NB + k),
+        /* Kennung eingesetzt oder neuer Stand vom Original: nur speichern */
+        fix: (k, t) => {
+          customs[k] = t;
+          saveRaw();
+          if (lvl === NB + k) {
+            curText = t;
+            try {
+              if (baukasten.M) baukasten.M.kid = (t.match(/^kennung:\s*(\S+)/m) || [])[1]; /* Baukasten schreibt die Kennung weiter */
+            } catch (e) {}
+            const ta = $("lvtext");
+            if (ta && document.activeElement !== ta) ta.value = t;
+          }
+          buildNav();
+          if (MEINE) MEINE.render();
+        },
+        /* Original wurde gelöscht (unveränderte fremde Karte) */
+        remove: k => {
+          customs.splice(k, 1);
+          saveRaw();
+          buildNav();
+          if (lvl >= NB + k) loadLevel(Math.max(0, Math.min(lvl - (lvl > NB + k ? 1 : 0), NB + customs.length - 1)));
+          if (MEINE) MEINE.render();
+        },
         changed: () => {
           if (MEINE) MEINE.render();
         }
@@ -3043,7 +3082,7 @@ export function start(root, OPTS) {
         if (SAM && isCustom(i)) SAM.markCopy(i - NB);
       },
       copy: () => {
-        customs.push(getText(lvl).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigene)`));
+        customs.push(ohneKennung(getText(lvl)).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigene)`));
         saveCustoms();
         buildNav();
         loadLevel(NB + customs.length - 1);
