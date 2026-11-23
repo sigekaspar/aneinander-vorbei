@@ -836,6 +836,18 @@ export function start(root, OPTS) {
     PLAN_R = null;
   const inOrt = (x, y) => platz.near(x, y, 12, ["ort"]);
   let { buildMap } = makeKarte({
+    get AUF() {
+      return AUF;
+    },
+    get JB() {
+      return JB;
+    },
+    get SX() {
+      return S;
+    },
+    get AU() {
+      return AU;
+    },
     get MASSE() {
       return E.MASSE;
     },
@@ -1297,6 +1309,10 @@ export function start(root, OPTS) {
     const sgR = bahnSicht.sight(ss),
       hvR = sgR ? sgR.hidVeh : null;
     Wd.vehicles.forEach((v, i) => {
+      if (hvR && hvR.has(i)) {
+        hits[i].style.display = "none";
+        return;
+      }
       const lv = lotLeave(i, ss[i]);
       if (lv && lv.f < 0.4) {
         const P0 = lotPose(i, lv.f);
@@ -1398,6 +1414,12 @@ export function start(root, OPTS) {
         const g = el("g", { transform: `translate(${f.x},${f.y}) scale(${s})` }, gFx);
         put(rc.ellipse(0, 0, 44, 22, { stroke: C.alert, fill: C.paper, fillStyle: "solid", strokeWidth: 1.1, roughness: 1.3, seed }), g);
         el("text", { x: 0, y: 4, "text-anchor": "middle", class: "hand", "font-size": 12, fill: C.alert }, g).textContent = "HUP!";
+      }
+      if (f.type === "ring") {
+        for (let k = 0; k < 3; k++) {
+          const q = (p * 1.6 + k * 0.33) % 1;
+          el("circle", { cx: f.x, cy: f.y, r: 14 + q * 70, fill: "none", stroke: f.c, "stroke-width": 3.5, opacity: (1 - q) * (1 - p * 0.5) }, gFx);
+        }
       }
       if (f.type === "stars") {
         for (let k = 0; k < 7; k++) {
@@ -1512,14 +1534,45 @@ export function start(root, OPTS) {
   }
 
   /* ---------- Karten der Personen ---------- */
+  /* «Wo?»: Karte zum Fahrzeug schieben und es mit Ringen markieren */
+  function zeigeFahrzeug(i) {
+    const v = Wd.vehicles[i];
+    let x, y;
+    if (S[i].lot || (S[i].gone && v.park)) {
+      const q = bahnSicht.parkSlot(i);
+      if (q) (x = q.cx), (y = q.cy);
+    }
+    if (x == null) {
+      const B = bodyAt(v, S[i].s, S[i].ln || 0);
+      x = B.cx;
+      y = B.cy;
+    }
+    const w = $("mapwrap");
+    if (w) {
+      const r = w.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > window.innerHeight) w.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      w.scrollTo({
+        left: Math.max(0, (x - VB.x) * zoom - w.clientWidth / 2),
+        top: Math.max(0, (y - VB.y) * zoom - w.clientHeight / 2),
+        behavior: reduce ? "auto" : "smooth"
+      });
+    }
+    fx.push({ type: "ring", x, y, c: pcol(v.pi), t0: performance.now(), life: 1800 });
+    const tk = sample(v.route, S[i].s).t;
+    say(
+      `${v.person} (${v.label}) ist ${S[i].gone || S[i].arrived ? "angekommen " + atPlace(v.to) : "hier: " + (tk && STREETS[tk.kind] ? STREETS[tk.kind].n + " bei " + E.kachelName(tk.x, tk.y) : "auf der Karte")}${!S[i].arrived && v.to ? ", unterwegs " + (kindOf(v.to) === "bahnhof" ? "zum " : "nach ") + v.to : ""}.`,
+      ""
+    );
+    dirty = true;
+  }
   function buildCards() {
     const box = $("players");
     box.innerHTML = "";
     Wd.vehicles.forEach((v, i) => {
       const c = h("div", { class: "card sk", id: "card" + i });
       c.style.setProperty("--pc", `var(${pvar(v.pi)})`);
-      c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent || "")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
-      <p class="route"><span>${esc(v.from && v.to ? v.from + " → " + v.to : v.from ? "ab " + v.from : v.to ? "nach " + v.to : "fährt durch")}${v.stops.length > 1 ? ` · ${v.stops.length} Halte` : ""}</span><span class="due" id="due${i}"></span></p>
+      c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent || "")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="wobtn small" id="wo${i}" title="Wo ist ${esc(v.person)}? Auf der Karte zeigen">📍 Wo?</button><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
+      ${AUF ? `<p class="aufgabe" id="auf${i}"></p>` : ""}<p class="route"><span>${esc(v.from && v.to ? v.from + " → " + v.to : v.from ? "ab " + v.from : v.to ? "nach " + v.to : "fährt durch")}${v.stops.length > 1 ? ` · ${v.stops.length} Halte` : ""}</span><span class="due" id="due${i}"></span></p>
       <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
@@ -1529,6 +1582,7 @@ export function start(root, OPTS) {
       box.appendChild(c);
       $("mini" + i).appendChild(miniVehicle(v.key, v.pi, 70));
       $("chat" + i).onclick = e => CHAT.chatBox(e.currentTarget, t => sendChat(i, t));
+      $("wo" + i).onclick = () => zeigeFahrzeug(i);
       const step = d => {
         const list = allowed(Wd, v, S[i], warned).list;
         let k = list.indexOf(plan[i]);
@@ -1668,6 +1722,19 @@ export function start(root, OPTS) {
         if (bn) n = bn;
       }
       $("note" + i).textContent = n;
+      if (AUF && $("auf" + i)) {
+        const j = v.job != null && JB ? JB[v.job] : null,
+          T_ = j ? AU.TYP[j.typ] : null,
+          a = $("auf" + i);
+        if (j && j.state !== "fertig") {
+          const left = j.until - now;
+          a.innerHTML = `<b>${j.picked ? T_.drop : T_.pick}: ${esc(j.picked ? j.to : j.from)}</b><span>${j.picked ? "" : `danach nach ${esc(j.to)} · `}bis ${fmtTime(j.until)}${left >= 0 ? ` · noch ${left} Min.` : " · zu spät"}</span>`;
+          a.className = "aufgabe" + (left < 0 ? " late" : "");
+        } else {
+          a.innerHTML = finished ? "<b>Feierabend</b>" : "<b>Frei</b><span>Unten bei «Aufträge» den nächsten Auftrag wählen.</span>";
+          a.className = "aufgabe frei";
+        }
+      }
     });
     bahnSicht.renderFahrplan();
     if (AUF) auftraege.renderJobs();
@@ -1776,6 +1843,8 @@ export function start(root, OPTS) {
     else if (res.fail.type === "train")
       txt = `Achtung, Zug! ${V[ids[0]].person} ist dem Zug ${Wd.trains[res.fail.train].name} in die Quere gekommen.`;
     else if (res.fail.type === "road") txt = `${V[ids[0]].person}: ${V[ids[0]].label} passt hier nicht durch.`;
+    else if (res.fail.type === "tunnel")
+      txt = `Ups! ${V[ids[0]].person} und ${V[ids[1]].person} treffen sich im Tunnel. Der Tunnel hat nur eine Spur: Wer zuerst drin ist, fährt durch, die andere Seite wartet davor. Abmachen!`;
     else {
       txt = `Ups! Bei Schritt ${res.fail.tick} kommen ${V[ids[0]].person} und ${V[ids[1]].person} nicht aneinander vorbei.`;
       const cand = [Bs[0].tile, Bs[1].tile, sample(V[ids[0]].route, fp[ids[0]] - 1.5).t, sample(V[ids[1]].route, fp[ids[1]] - 1.5).t].find(

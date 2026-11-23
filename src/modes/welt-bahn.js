@@ -493,7 +493,7 @@ export function bahnSicht(X) {
     X.say(`${v.person} (${v.t.n}) ${X.S[j].lot ? "steht jetzt" : "parkiert"} im Feld ${k + 1}.`);
     X.update();
   }
-  /* Berg: drei Hügel wie von Hand gezeichnet. Berg, Wald und Tunnel verdecken die Sicht. */
+  /* Berg: drei Hügel wie von Hand gezeichnet. Berg und Tunnel verdecken die Sicht. */
   /* ---------- Tunnel, Sperrungen, Sichtwand ---------- */
   function drawTunnels(g) {
     Object.values(X.Wd.tiles).forEach(t => {
@@ -873,10 +873,11 @@ export function bahnSicht(X) {
       ? `Blaulicht! Noch ${k} ${k === 1 ? "Feld" : "Felder"} bis zum blauen Bereich ${wo}. Dort eine Runde mit 0 km/h stehen bleiben.`
       : `Zu weit gefahren: ${-k} ${k === -1 ? "Feld" : "Felder"} zurück in den blauen Bereich.`;
   }
-  /* ---------- Sicht: Berg, Wald und Tunnel verdecken ----------
+  /* ---------- Sicht: Berg und Tunnel verdecken ----------
    Gilt in Welten mit Tunnel, Berg oder Sichtwand, für Mitspielende auf ihrem eigenen Gerät (auch schon beim Einrichten).
-   Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut. Liegt dazwischen ein Berg, ein Wald oder ein Tunnel
-   (ausser dem, in dem das Fahrzeug gerade ist), bleibt die Kachel weiss. Die Sichtwand verdeckt alles auf ihrer anderen Seite. */
+   Von Front und Heck jedes eigenen Fahrzeugs aus wird zu jeder Kachel geschaut. Liegt dazwischen ein Berg oder ein Tunnel
+   (ausser dem, in dem das Fahrzeug gerade ist), ist die Kachel verdeckt: Fahrzeuge, Sperrungen und Züge dort sieht man nicht,
+   die Strassen bleiben hellgrau sichtbar. Die Sichtwand verdeckt alles auf ihrer anderen Seite. */
   const hasSight = () =>
     !!X.Wd && (!!X.Wd.wall || Object.values(X.Wd.tiles).some(t => t.type === "berg" || (t.type === "strasse" && t.tunnel)));
   function rayFree(ox, oy, tx, ty, skip) {
@@ -993,6 +994,35 @@ export function bahnSicht(X) {
     const sg = sight(ss);
     if (sg && sg.hidden.length) {
       sg.hidden.forEach(([x, y]) => el("rect", { x: x * T - 0.5, y: y * T - 0.5, width: T + 1, height: T + 1, fill: C.paper }, X.gFog));
+      /* Strassen bleiben hellgrau sichtbar: man weiss, wohin es geht, aber nicht, wer dort fährt */
+      sg.hidden.forEach(([x, y]) => {
+        const t = X.Wd.tiles[x + "," + y];
+        if (!t || (t.type !== "strasse" && t.type !== "gleis")) return;
+        const cx = x * T + HT,
+          cy = y * T + HT,
+          w = t.type === "gleis" ? 6 : STREETS[t.kind] ? STREETS[t.kind].w : 40;
+        (t.arms || []).forEach(d => {
+          const ex = d === "E" ? T / 2 : d === "W" ? -T / 2 : 0,
+            ey = d === "S" ? T / 2 : d === "N" ? -T / 2 : 0;
+          el(
+            "line",
+            { x1: cx, y1: cy, x2: cx + ex, y2: cy + ey, stroke: "#d6d3cc", "stroke-width": w, "stroke-linecap": "butt" },
+            X.gFog
+          );
+        });
+        if ((t.arms || []).length !== 2 || !((t.arms.includes("N") && t.arms.includes("S")) || (t.arms.includes("E") && t.arms.includes("W"))))
+          el("rect", { x: cx - w / 2, y: cy - w / 2, width: w, height: w, fill: "#d6d3cc" }, X.gFog);
+        if (t.type === "strasse")
+          (t.arms || []).forEach(d => {
+            const ex = d === "E" ? T / 2 : d === "W" ? -T / 2 : 0,
+              ey = d === "S" ? T / 2 : d === "N" ? -T / 2 : 0;
+            el(
+              "line",
+              { x1: cx, y1: cy, x2: cx + ex, y2: cy + ey, stroke: C.paper, "stroke-width": 1, "stroke-dasharray": "6 6", opacity: 0.9 },
+              X.gFog
+            );
+          });
+      });
       const e = sg.eye,
         [lx, ly] = e
           ? sg.hidden.reduce((b, c) =>

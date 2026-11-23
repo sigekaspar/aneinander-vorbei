@@ -192,10 +192,45 @@ export function auftraege(X) {
         st = Math.round((sc.stars / sc.all) * 3);
       const msg = `${"★".repeat(st)}${"☆".repeat(3 - st)}  Feierabend um ${fmtTime(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`;
       X.endWith(extra => X.say(msg, "good", [["Nochmals spielen", () => X.loadLevel(X.lvl)]].concat(extra)));
+      setTimeout(() => feierabend(c, sc, st), 900);
     } else {
       const w = X.bahnSicht.soonWarn();
       X.say(msgs.concat(w ? [w] : []).join(" ") || "Wie geht es weiter? Plane die nächste Runde.", w ? "warn" : msgs.length ? "good" : "");
     }
+  }
+  /* Schlussfenster: deutlich zeigen, dass der Arbeitstag vorbei ist */
+  function feierabend(c, sc, st) {
+    const old = document.getElementById("feierabend");
+    if (old) old.remove();
+    const d = document.createElement("dialog");
+    d.id = "feierabend";
+    d.className = "box feierabend";
+    const offen = sc.all - sc.done,
+      gut =
+        sc.done === sc.all && sc.stars === sc.all
+          ? "Alles erledigt und alles rechtzeitig. Seebach ist stolz auf euch!"
+          : sc.done === sc.all
+            ? "Alles erledigt! Ein paar Aufträge waren etwas spät."
+            : `${offen === 1 ? "Ein Auftrag ist" : offen + " Aufträge sind"} liegen geblieben. Morgen ist ein neuer Tag.`;
+    d.innerHTML = `<h2 class="hand">Feierabend!</h2>
+      <p class="sterne" aria-label="${st} von 3 Sternen">${"★".repeat(st)}${"☆".repeat(3 - st)}</p>
+      <p>Es ist ${fmtTime(c)}. Der Arbeitstag in Seebach ist vorbei.</p>
+      <p><b>${sc.done} von ${sc.all}</b> Aufträgen erledigt, <b>${sc.stars}</b> davon rechtzeitig.</p>
+      <p class="meta">${gut}</p>
+      <div class="opts"><button type="button" id="faNochmal">Nochmals spielen</button><button type="button" class="small" id="faZu">Karte anschauen</button></div>`;
+    document.body.appendChild(d);
+    const zu = () => {
+      d.close && d.close();
+      d.remove();
+    };
+    d.querySelector("#faNochmal").onclick = () => {
+      zu();
+      X.loadLevel(X.lvl);
+    };
+    d.querySelector("#faZu").onclick = zu;
+    d.addEventListener("cancel", zu);
+    if (d.showModal) d.showModal();
+    else d.setAttribute("open", "");
   }
   /* Mehrspiel: Aufträge und Wege als kleine Daten für die anderen Geräte */
   function auNet() {

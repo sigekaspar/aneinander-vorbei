@@ -43,8 +43,9 @@ export function shell(root, title) {
   <div id="bauslot"></div>
   <div class="dock" id="dock" role="toolbar" aria-label="Fahrzeug steuern">
     <div class="dchips" id="dchips"></div>
-    <div class="dctl"><button type="button" class="pm" id="dminus" aria-label="langsamer">−</button><div class="dkmh"><b id="dkmh">0</b><span>km/h</span></div><button type="button" class="pm" id="dplus" aria-label="schneller">+</button><span id="dlanes" class="dlanes"></span></div>
+    <div class="dctl"><button type="button" class="pm" id="dminus" aria-label="langsamer">−</button><div class="dkmh"><b id="dkmh">0</b><span>km/h</span></div><button type="button" class="pm" id="dplus" aria-label="schneller">+</button><span id="dlanes" class="dlanes"></span><button type="button" class="small wobtn" id="dwo" hidden>📍 Wo?</button></div>
     <button class="go" id="go" type="button">Los!</button>
+    <div class="aufgabe" id="daufg" hidden></div>
     <p class="dnote" id="dnote"></p>
   </div>`;
   const face = clockSvg(19);
@@ -143,8 +144,24 @@ function dock() {
         dl.appendChild(b);
       });
     $("dnote").textContent = on && $("note" + sel) ? $("note" + sel).textContent : "";
+    const wo = $("wo" + sel),
+      au = $("auf" + sel),
+      da = $("daufg");
+    $("dwo").hidden = !(on && wo);
+    if (da) {
+      da.hidden = !(on && au);
+      if (on && au && da.innerHTML !== au.innerHTML) da.innerHTML = au.innerHTML;
+      if (on && au) {
+        da.className = au.className;
+        da.style.setProperty("--pc", c.style.getPropertyValue("--pc"));
+      }
+    }
     document.querySelectorAll(".hit[data-i]").forEach(r => r.classList.toggle("selhit", +r.dataset.i === sel));
   }
+  $("dwo").onclick = () => {
+    const o = $("wo" + sel);
+    if (o) o.click();
+  };
   $("dminus").onclick = () => {
     const o = $("minus" + sel);
     if (o) o.click();

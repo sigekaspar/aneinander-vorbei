@@ -115,4 +115,9 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const r=await P.pruefen("welt","name: Eng\nstart: 7:30\nkarte: 5 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Gasse EW bis=Dorfstrasse\nkachel: 2 0 Gasse EW\nkachel: 3 0 Gasse EW bis=Dorfstrasse\nkachel: 4 0 Dorfstrasse W\nort: A 1 0 N\nort: B 3 0 N\nfahrzeug: Lastwagen | Sara | A → B | 7:40 |\nfahrzeug: Lastwagen | Tim | B → A | 7:40 |",{ms:20000});
   const m=r.find(q=>q.kind==="bad"),ok=!!m&&/klemmt es bei Kachel/.test(m.t)&&m.at&&m.at.tile;
   console.log("Prüfen zeigt, wo es klemmt",ok?"ok":"FEHLER",m&&m.t.slice(-70));if(!ok)bad++;}
+{ /* Tunnel einspurig: auf breiter Strasse kreuzen ok, im Tunnel nicht; hintereinander geht */
+  const W=Wd,mk=(tun,b)=>`name: T\nstart: 7:30\nkarte: 5 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse EW${tun}\nkachel: 3 0 Dorfstrasse EW\nkachel: 4 0 Dorfstrasse W\nort: A 0 0 N\nort: B 4 0 S\nfahrzeug: Auto | Mira | A → B | 7:45 |\nfahrzeug: Auto | Tom | ${b} | 7:45 |`;
+  const run=t=>{const P=W.parseWorld(t);let st=W.newStates(P);for(let r=0;r<12;r++){const res=W.simulate(P,st,[3,3],8,r);if(res.fail)return res.fail.type;const m=W.applyMove(P,st,[3,3],res.s1,null,r);st=m.S||m;if(st.every(s=>s.arrived))break;}return "ok";};
+  const a=run(mk("","B → A")),b2=run(mk(" tunnel","B → A")),c=run(mk(" tunnel","A → B"));
+  const ok=a==="ok"&&b2==="tunnel"&&c!=="tunnel";console.log("Tunnel einspurig",ok?"ok":"FEHLER",a,b2,c);if(!ok)bad++;}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

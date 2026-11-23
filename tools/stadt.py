@@ -13,7 +13,7 @@ KARTE = [  # x 0 … 17
     "sQ.QsD..w#ss~..Q.P",  # 5  (3,5): Wendeplatz am Ende von Grosis Sackgässli
     "HHHHHHHHH=HHBHHHHH",  # 6
     "..QsssGss#ss~.Q.p.",  # 7
-    "~~B~~~B~~I~~~.Q.w.",  # 8
+    "~~B~~~B~~I~~~^Q^^^",  # 8  (14,8): Tunnel durch den Hügel im Osten
     "..QsssGss#....Q...",  # 9
     "QQQQQQQQQ=QQQQQQQQ",  # 10
     ".p..P..w.#.P...p.w",  # 11
@@ -26,7 +26,7 @@ RAIL = set("#I=")
 WATER = set("~BI")
 EDGE = {(0, 1): "W", (0, 3): "W", (17, 3): "E", (0, 6): "W", (17, 6): "E", (0, 10): "W", (17, 10): "E", (9, 0): "N", (9, 12): "S", (12, 0): "N", (0, 8): "W"}
 OPT = {  # Zusätze pro Kachel
-    (0, 1): "tunnel", (1, 1): "tunnel", (5, 2): "ausweichstelle=E", (5, 6): "stop=N", (1, 6): "stop=N",
+    (0, 1): "tunnel", (1, 1): "tunnel", (14, 8): "tunnel", (5, 2): "ausweichstelle=E", (5, 6): "stop=N", (1, 6): "stop=N",
     (3, 6): "busspur=S", (4, 6): "busspur=S", (7, 6): "busspur=S", (8, 6): "busspur=S",
     (2, 10): "veloweg=N", (3, 10): "veloweg=N", (4, 10): "veloweg=N", (5, 10): "veloweg=N", (6, 10): "veloweg=N", (7, 10): "veloweg=N", (8, 10): "veloweg=N",
 }
@@ -169,7 +169,7 @@ LEVELS = [
   e="Das Schiff ist durch, alle sind angekommen. Der Kapitän hat jedem gewinkt.", h="Das Schiff fährt unter mehreren Brücken durch. Jede klappt hoch, wenn es kommt. Schaut, wann welche Brücke offen ist.",
   f=["Auto | Papa Keller | Hotel Krone → Freibad | Ist Bademeister und hat verschlafen.", "Lastwagen | Sara | Fabrik → Zoo | Bringt Futter für die Pinguine.", "Bus 8 | Nico | | Fährt die Linie 8.", "Velo | Lina | Wasserwerk → Café Seeblick | Trifft ihre Freundin.", "Auto | Mama Huber | Café Seeblick → Wasserwerk | Prüft, ob das Wasser nass ist."]),
  dict(n="Pizza Express", st="schwer", r=(0, 0, 18, 11), zug=True, v=["Auto | 0 10 → 17 10 | 7:31 | alle 5 bis 7:44"],
-  g="Luca bringt Pizzas: eine in den Kindergarten und eine ins Hallenbad. Die Kinder wollen Pizza mit Smileys aus Oliven, der Bademeister ohne alles. Die Pizzas sollen noch warm sein, und im Süden gibt es einen neuen Veloweg.",
+  g="Luca bringt Pizzas: eine in den Kindergarten und eine ins Hallenbad. Die Kinder wollen Pizza mit Smileys aus Oliven, der Bademeister ohne alles. Die Pizzas sollen noch warm sein, und im Süden gibt es einen neuen Veloweg. Im Osten führt die Quartierstrasse durch den Hügel: Im Tunnel kann man nicht kreuzen.",
   e="Die Pizzas waren noch heiss. Der Bademeister hat seine am Beckenrand gegessen.", h="Der Pizzakurier hält bei jeder Lieferung eine Runde. Auf dem grünen Veloweg fahren nur Velos.",
   f=["Pizzakurier | Luca | Pizzeria → Kindergarten → Hallenbad | Eine Pizza für den Kindergarten, eine für den Bademeister.", "Auto | Mama Keller | Zuhause Keller → Einkaufszentrum | Kauft Zahnpasta. Nur Zahnpasta.", "Velo | Tim | Kindergarten → Spielplatz | Hat seinen kleinen Bruder abgegeben.", "Lastwagen | Sara | Einkaufszentrum → Pizzeria | Bringt 100 Kilo Mehl. Luca braucht viel.", "Kleinbus | Herr Meier | Altersheim → Einkaufszentrum | Fährt die Grosis zum Einkaufen."], res=4),
  dict(n="Blaulicht", st="schwer", r=(0, 0, 18, 11), zug=True, s=["6 6 7:30 - seite=N unfall räumt=ambulanz"], v=["Auto | 17 6 → 0 6 | 7:32 | alle 5 bis 7:44"],

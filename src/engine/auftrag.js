@@ -56,18 +56,27 @@ kachel: 14 3 Dorfstrasse EW
 kachel: 15 3 Dorfstrasse NESW quer=Quartierstrasse
 kachel: 16 3 Dorfstrasse EW
 kachel: 17 3 Dorfstrasse EW
+kachel: 0 4 Stadt
 kachel: 1 4 Quartierstrasse NS
+kachel: 2 4 Stadt
 kachel: 3 4 Quartierstrasse NS
+kachel: 4 4 Stadt
 kachel: 5 4 Dorfstrasse NS
 kachel: 8 4 Parkplatz
 kachel: 9 4 Gleis NS
+kachel: 10 4 Stadt
+kachel: 11 4 Stadt
 kachel: 12 4 Wasser NS
 kachel: 15 4 Quartierstrasse NS
+kachel: 0 5 Stadt
 kachel: 1 5 Quartierstrasse NS bis=Hauptstrasse
 kachel: 3 5 Quartierstrasse N
+kachel: 4 5 Stadt
 kachel: 5 5 Dorfstrasse NS bis=Hauptstrasse
 kachel: 8 5 Wald
 kachel: 9 5 Gleis NS bahnhof=Seebach
+kachel: 10 5 Stadt
+kachel: 11 5 Stadt
 kachel: 12 5 Wasser NS
 kachel: 15 5 Quartierstrasse NS bis=Hauptstrasse
 kachel: 17 5 Parkplatz
@@ -90,8 +99,15 @@ kachel: 15 6 Hauptstrasse NEW quer=Quartierstrasse
 kachel: 16 6 Hauptstrasse EW
 kachel: 17 6 Hauptstrasse EW
 kachel: 2 7 Quartierstrasse NS
+kachel: 3 7 Stadt
+kachel: 4 7 Stadt
+kachel: 5 7 Stadt
 kachel: 6 7 Gasse NS
+kachel: 7 7 Stadt
+kachel: 8 7 Stadt
 kachel: 9 7 Gleis NS
+kachel: 10 7 Stadt
+kachel: 11 7 Stadt
 kachel: 12 7 Wasser NS
 kachel: 14 7 Quartierstrasse NS
 kachel: 16 7 Park
@@ -108,10 +124,18 @@ kachel: 9 8 Gleis NS brücke
 kachel: 10 8 Wasser EW
 kachel: 11 8 Wasser EW
 kachel: 12 8 Wasser NW
-kachel: 14 8 Quartierstrasse NS
-kachel: 16 8 Wald
+kachel: 13 8 Berg
+kachel: 14 8 Quartierstrasse NS tunnel
+kachel: 15 8 Berg
+kachel: 16 8 Berg
+kachel: 17 8 Berg
 kachel: 2 9 Quartierstrasse NS
+kachel: 3 9 Stadt
+kachel: 4 9 Stadt
+kachel: 5 9 Stadt
 kachel: 6 9 Gasse NS bis=Quartierstrasse
+kachel: 7 9 Stadt
+kachel: 8 9 Stadt
 kachel: 9 9 Gleis NS
 kachel: 14 9 Quartierstrasse NS
 kachel: 0 10 Quartierstrasse EW
@@ -143,27 +167,6 @@ kachel: 3 12 Wald
 kachel: 9 12 Gleis NS
 kachel: 14 12 Wald
 kachel: 15 12 Wald
-kachel: 0 4 Stadt
-kachel: 2 4 Stadt
-kachel: 4 4 Stadt
-kachel: 10 4 Stadt
-kachel: 11 4 Stadt
-kachel: 0 5 Stadt
-kachel: 4 5 Stadt
-kachel: 10 5 Stadt
-kachel: 11 5 Stadt
-kachel: 3 7 Stadt
-kachel: 4 7 Stadt
-kachel: 5 7 Stadt
-kachel: 7 7 Stadt
-kachel: 8 7 Stadt
-kachel: 10 7 Stadt
-kachel: 11 7 Stadt
-kachel: 3 9 Stadt
-kachel: 4 9 Stadt
-kachel: 5 9 Stadt
-kachel: 7 9 Stadt
-kachel: 8 9 Stadt
 ort: Bauer Moser 0 3 N
 ort: Bäckerei Krümel 2 3 N
 ort: Lädeli 2 3 S

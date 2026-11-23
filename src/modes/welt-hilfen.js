@@ -647,8 +647,8 @@ export function blockOn(b, c, m) {
 }
 export const ARTN = { unfall: "Unfall", brand: "Brand", baustelle: "Baustelle" };
 export const WARN = 5;
-export const sightBlock = t =>
-  !!t && (t.type === "berg" || t.type === "wald" || t.type === "stadt" || (t.type === "strasse" && !!t.tunnel));
+/* Sicht verdecken nur Berg und Tunnel (Häuser und Wald nicht mehr, sonst war in Seebach die halbe Stadt weiss). */
+export const sightBlock = t => !!t && (t.type === "berg" || (t.type === "strasse" && !!t.tunnel));
 export function shuffle(a) {
   a = a.slice();
   for (let i = a.length - 1; i > 0; i--) {

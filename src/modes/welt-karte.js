@@ -554,6 +554,30 @@ export function makeKarte(S_) {
         gS
       );
     });
+    /* Aufträge: das nächste Ziel jedes Fahrzeugs gross anschreiben (abholen oder abgeben) */
+    if (S_.AUF && S_.JB)
+      S_.Wd.vehicles.forEach((v, i) => {
+        const j = v.job != null ? S_.JB[v.job] : null,
+          st = S_.SX && S_.SX[i];
+        if (!j || j.state === "fertig" || !st || st.gone) return;
+        const T_ = S_.AU.TYP[j.typ],
+          p = S_.sample(v.route, v.goal),
+          q = S_.lane(v, p),
+          c = S_.pcol(v.pi),
+          t = `${j.picked ? T_.drop : T_.pick} (${v.person})`,
+          w = t.length * 6.2 + 26,
+          x = q.x,
+          y = q.y - 34;
+        const g = S_.el("g", { class: "zielmarke" }, gS);
+        S_.el("circle", { cx: q.x, cy: q.y, r: 13, fill: "none", stroke: c, "stroke-width": 3 }, g);
+        S_.el("line", { x1: q.x, y1: q.y - 13, x2: x, y2: y + 9, stroke: c, "stroke-width": 2 }, g);
+        S_.el("rect", { x: x - w / 2, y: y - 11, width: w, height: 20, rx: 10, fill: S_.C.paper, stroke: c, "stroke-width": 2 }, g);
+        S_.el(
+          "text",
+          { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink },
+          g
+        ).textContent = "🏁 " + t;
+      });
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
     S_.gPlan = S_.el("g", {}, S_.svg);

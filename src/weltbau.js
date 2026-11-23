@@ -155,7 +155,7 @@ export function attachWeltBau(B, OPTS) {
     wasser: "Über die Kacheln streichen.",
     park: "Über die Kacheln streichen.",
     wald: "Über die Kacheln streichen.",
-    berg: "Über die Kacheln streichen. Berg, Wald und Tunnel verdecken im Mehrspiel die Sicht.",
+    berg: "Über die Kacheln streichen. Berg und Tunnel verdecken im Mehrspiel die Sicht.",
     stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.",
     parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.",

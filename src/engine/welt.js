@@ -2038,6 +2038,60 @@ function laneCombos(ch) {
   });
   return out;
 }
+/* Tunnel sind einspurig: Wer drin ist, hat den Tunnel für sich. Hintereinander in dieselbe Richtung geht, entgegen nicht.
+   Zusammenhängende Tunnelkacheln bilden einen Tunnel. */
+const TG = new WeakMap();
+function tunnelGroups(W) {
+  let g = TG.get(W);
+  if (g && g.tiles === W.tiles) return g.m;
+  const m = new Map();
+  let n = 0;
+  Object.values(W.tiles).forEach(t => {
+    if (t.type !== "strasse" || !t.tunnel || m.has(t.x + "," + t.y)) return;
+    const st = [t];
+    m.set(t.x + "," + t.y, n);
+    while (st.length) {
+      const q = st.pop();
+      (q.arms || []).forEach(d => {
+        const k = q.x + DIR[d][0] + "," + (q.y + DIR[d][1]),
+          u = W.tiles[k];
+        if (u && u.type === "strasse" && u.tunnel && !m.has(k)) {
+          m.set(k, n);
+          st.push(u);
+        }
+      });
+    }
+    n++;
+  });
+  TG.set(W, { tiles: W.tiles, m });
+  return m;
+}
+/* In welchem Tunnel steckt der Körper B, und in welche Richtung schaut er? null = in keinem */
+function tunnelIn(W, B) {
+  const m = tunnelGroups(W);
+  if (!m.size || !B) return null;
+  for (const p of [B.f, { x: B.cx, y: B.cy }, B.r]) {
+    if (!p) continue;
+    const tx = Math.floor(p.x / TILE),
+      ty = Math.floor(p.y / TILE),
+      k = tx + "," + ty;
+    if (!m.has(k)) continue;
+    const t = W.tiles[k],
+      ns = t.arms.includes("N"),
+      u = ns ? p.y - ty * TILE : p.x - tx * TILE;
+    /* Wer erst knapp (weniger als 20 mm) im Portal ist, steht noch davor */
+    if (u < 20 && !m.has(ns ? tx + "," + (ty - 1) : tx - 1 + "," + ty)) continue;
+    if (u > TILE - 20 && !m.has(ns ? tx + "," + (ty + 1) : tx + 1 + "," + ty)) continue;
+    return { g: m.get(k), d: Math.sign(ns ? B.f.y - B.r.y : B.f.x - B.r.x) };
+  }
+  return null;
+}
+function tunnelClash(W, A, B) {
+  const a = tunnelIn(W, A);
+  if (!a) return false;
+  const b = tunnelIn(W, B);
+  return !!b && a.g === b.g && a.d && b.d && a.d !== b.d;
+}
 function simulate(W, states, sp, N = 8, r = 0, lp = null, npc = null, lt = null) {
   if (lt || !lp) return simulate1(W, states, sp, N, r, lp, npc, lt);
   const C = laneCombos(laneChoices(states, sp, lp, W));
@@ -2074,7 +2128,7 @@ function simulate1(W, states, sp, N, r, lp, npc, lt) {
         if (!nact[j]) continue;
         const BN = bodyAtC(TV[j], ns[j]);
         for (let i = 0; i < V.length; i++)
-          if (act[i] && touch(BN, B[i]))
+          if (act[i] && (touch(BN, B[i]) || tunnelClash(W, BN, B[i])))
             return {
               fail: { type: "verkehr", ids: [i], npc: j, tick: Math.max(1, Math.ceil(t * T - 1e-9)) },
               t: k ? (k - 1) / steps : 0,
@@ -2114,6 +2168,15 @@ function simulate1(W, states, sp, N, r, lp, npc, lt) {
       }
     for (let i = 0; i < V.length; i++)
       if (act[i] && !B[i].ok) return { fail: { type: "road", ids: [i], tick: Math.ceil(t * T) }, t: k ? (k - 1) / steps : 0, s1, lt };
+    for (let i = 0; i < V.length; i++)
+      for (let j = i + 1; j < V.length; j++)
+        if (act[i] && act[j] && tunnelClash(W, B[i], B[j]))
+          return {
+            fail: { type: "tunnel", ids: [i, j], tick: Math.ceil(t * T), where: B[i].tile, s: [ss[i], ss[j]] },
+            t: k ? (k - 1) / steps : 0,
+            s1,
+            lt
+          };
     for (let i = 0; i < V.length; i++)
       for (let j = i + 1; j < V.length; j++)
         if (act[i] && act[j] && touch(B[i], B[j]))
@@ -2589,6 +2652,8 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
 }
 export {
   MASSE,
+  tunnelIn,
+  tunnelClash,
   partDraw,
   isInner,
   routeJSON,

@@ -244,3 +244,8 @@ svg.dienst{cursor:crosshair}
 .vwprob .vwmini img{cursor:zoom-in}
 .vwprob.gross{grid-column:1/-1}
 .vwprob.gross .vwmini img{max-height:80vh;cursor:zoom-out}
+/* Aufträge: was das gewählte Fahrzeug gerade tun soll, auch in der Steuerleiste */
+.dock .dctl button.wobtn{font-size:14px;width:auto;min-width:0;padding:0 9px;white-space:nowrap}
+.dock .aufgabe{margin:0;max-width:19em;padding:3px 8px;font-size:12px;line-height:1.2}
+.dock .aufgabe b{font-size:14px}
+@media (max-width:600px){.dock .aufgabe{order:3;max-width:none;width:100%}}

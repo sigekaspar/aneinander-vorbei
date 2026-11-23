@@ -194,6 +194,18 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
 .lanes{gap:6px} .lanes button{min-height:34px;padding:0 10px}
 .cnote{font-size:12px;min-height:0} .cnote:empty{display:none}
 .chatbtn{min-height:30px;padding:0 8px;font-size:16px;flex:none}
+.wobtn{min-height:30px;padding:0 8px;font-size:12.5px;flex:none;white-space:nowrap}
+/* Aufträge: was das Fahrzeug gerade tun soll, gross auf der Karte */
+.aufgabe{margin:4px 0 2px;padding:6px 9px;border:2px solid var(--pc,#888);border-radius:10px;background:#fffdf6;display:grid;gap:1px;font-size:12.5px}
+.aufgabe b{font-size:15px}
+.aufgabe[hidden],.wobtn[hidden]{display:none!important}
+.aufgabe.late{border-color:var(--alert,#c0392b)}
+.aufgabe.frei{border-style:dashed;background:transparent}
+dialog.feierabend{max-width:min(420px,92vw);text-align:center;padding:18px 20px}
+dialog.feierabend h2{margin:0 0 4px;font-size:30px}
+dialog.feierabend .sterne{font-size:38px;margin:2px 0 6px;color:#e2a400;letter-spacing:4px}
+dialog.feierabend .opts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+dialog.feierabend::backdrop{background:rgba(40,30,20,.35)}
 .mini svg{max-height:26px;width:auto}
 /* Sprechblasen-Fenster */
 .chatbox{position:absolute;z-index:60;padding:8px;display:grid;gap:6px;background:#fff}
