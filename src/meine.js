@@ -100,7 +100,7 @@ export function meine(api) {
             ? "lädt hoch …"
             : "online ✓"
           : "verbinde …";
-    return `<div class="mrow mt"><b>Alle Karten</b><span class="meta">${stat}</span><button type="button" class="small" data-m="aload" aria-label="Neu laden">⟳</button></div>
+    return `<div class="mrow mt"><b>Von allen Geräten</b><span class="meta">${stat}</span><button type="button" class="small" data-m="aload" aria-label="Neu laden">⟳</button></div>
       <div class="mrow"><label class="meta">Dein Name <input type="text" id="mautor" maxlength="40" value="${esc(autorName())}" placeholder="freiwillig"></label><input type="search" id="mfilt" value="${esc(filt)}" placeholder="suchen" aria-label="Karten suchen"></div>
       ${
         list.length
@@ -134,7 +134,7 @@ export function meine(api) {
     const own = api.customs(),
       saves = read();
     b.innerHTML = `<div class="mhead"><b>Meine</b><span class="meta">${SA ? "eigene Karten gehen in die Sammlung für alle" : "bleibt auf diesem Gerät"}</span>${$("solosave") ? `<button type="button" class="small" data-m="file" title="Spielstand als Datei sichern">⤓ Datei</button><button type="button" class="small" data-m="fload" title="Spielstand aus Datei laden">⤒ Laden</button>` : ""}<button type="button" class="small" data-m="close" aria-label="Schliessen">✕</button></div>
-      <div class="mrow mt"><b>Eigene ${api.kind === "welt" ? "Welten" : "Levels"}</b><button type="button" class="small" data-m="add">+ Neu</button></div>
+      <div class="mrow mt"><b>Auf diesem Gerät gemacht</b><button type="button" class="small" data-m="add">+ Neu</button></div>
       ${own.length ? own.map(o => `<div class="mrow" data-i="${o.i}"><span class="mn">✎ ${esc(o.name)}</span><button type="button" class="small" data-m="play">▶ Spielen</button>${api.edit ? `<button type="button" class="small" data-m="edit">✎ Bauen</button>` : ""}${api.share ? `<button type="button" class="small" data-m="qr" title="Per QR-Code auf ein anderes Gerät">QR teilen</button>` : ""}<button type="button" class="small" data-m="ren" aria-label="Umbenennen">Name</button><button type="button" class="small" data-m="del" aria-label="Löschen">${sure === "o" + o.i ? "Wirklich?" : "🗑"}</button></div>`).join("") : `<div class="meta">Noch keine. Mit «✎ Bauen» anfangen.</div>`}
       ${alle()}
       <div class="mrow mt"><b>Angefangene Spiele</b></div>

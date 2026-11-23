@@ -36,7 +36,7 @@ const day = d => {
     return "";
   }
 };
-const ART = { strasse: "Eine Strasse", hinueber: "Hinüber", welt: "Kachelwelt" };
+const ART = { strasse: "Eine Strasse", hinueber: "Hinüber", welt: "Kachelwelt", auftrag: "Aufträge" };
 
 export function startVerwaltung(root) {
   document.title = "Aneinander vorbei · Verwaltung";

@@ -229,7 +229,7 @@ export function start(root, OPTS) {
               kind: "strasse",
               title: (HIN ? "Hinüber" : "Eine Strasse") + ": Level wählen",
               cur: lvl,
-              items: LEVELS.concat(customs).map((t, i) => ({ i, text: t, own: isCustom(i) })),
+              items: LEVELS.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
               onPick: i => load(i)
             }),
           "cardsBtn"
@@ -1821,6 +1821,7 @@ export function start(root, OPTS) {
   BAU = attachStrasseBau(
     {
       E,
+      HIN,
       M: () => M,
       L: () => L,
       svg: () => svg,

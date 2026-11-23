@@ -38,34 +38,40 @@ const MODI = [
 /* Druckvorlagen: immer online, immer die neuste Version (Download-Seite, Release «neuste» ist «latest») */
 const DL = "https://github.com/sigekaspar/aneinander-vorbei-download/releases/latest/download/";
 export const druckUrl = f => DL + "Druckvorlage-" + f.replace(/ /g, "-");
+/* Analog: drei Gruppen. Ohne Datei = gibt es noch nicht (grau, «kommt noch») */
 const DRUCK_COLS = [
   [
-    "Eine Strasse",
+    "Strasse",
     [
-      ["1 Spielheft Strasse.pdf", "Spielheft"],
-      ["1b Level-Anleitungen Strasse.pdf", "Level-Anleitungen"],
-      ["6 Strassenvarianten.pdf", "Strassenvarianten 1:1"]
+      ["1 Spielheft Strasse.pdf", "Spielanleitung"],
+      [null, "Zeichnungsvorlage"],
+      ["6 Strassenvarianten.pdf", "Druckvorlagen"],
+      ["1b Level-Anleitungen Strasse.pdf", "Levelanleitungen"]
     ]
   ],
   [
     "Kachelwelt",
     [
-      ["2 Spielheft Kachelwelt.pdf", "Spielheft"],
-      ["5 Kachel-Sortiment.pdf", "Kachel-Sortiment 1:1"],
-      ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Kachel-Unterlage 1:1"]
+      ["2 Spielheft Kachelwelt.pdf", "Spielanleitung"],
+      ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Zeichnungsvorlage"],
+      ["5 Kachel-Sortiment.pdf", "Druckvorlage"],
+      [null, "Spielwelt Seebach"]
     ]
   ],
   [
-    "Für beide",
+    "Fahrzeuge",
     [
-      ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Fahrzeuge und Karten"],
-      ["4 Bastelbogen zum Falten.pdf", "Bastelbogen"]
+      ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Flach"],
+      ["4 Bastelbogen zum Falten.pdf", "3D-Fahrzeuge"]
     ]
   ]
 ];
 const druckBox = extra =>
-  `<section class="door box wide"><h2>Analog spielen</h2>
-    <div class="druckcols">${DRUCK_COLS.map(([h, l]) => `<div><h3>${h}</h3>${l.map(([f, t]) => `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>`).join("")}</div>`).join("")}</div>
+  `<section class="door box bereich analog"><h2>Analog</h2>
+    <div class="druckcols">${DRUCK_COLS.map(
+      ([h, l]) =>
+        `<div><h3>${h}</h3>${l.map(([f, t]) => (f ? `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>` : `<span class="druck aus" title="Gibt es noch nicht">${t} <i>(kommt noch)</i></span>`)).join("")}</div>`
+    ).join("")}</div>
     <p class="meta">PDF, A4 · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
 
 /* Auswahl in drei Schritten, alle Möglichkeiten sichtbar: Einzel- oder Mehrspiel → Spielen oder Bauen → Spielart.
@@ -82,8 +88,30 @@ function wahl(el, multi, server) {
     }
     if (multi !== "leitung") return null;
     if (was === "spielen") return `/${k}/leitung`;
-    return { strasse: "/bauen-strasse/leitung", welt: "/bauen/leitung" }[k] || null;
+    return {
+      strasse: "/bauen-strasse/leitung",
+      hinueber: "/bauen-hinueber/leitung",
+      welt: "/bauen/leitung",
+      auftrag: "/bauen-auftrag/leitung"
+    }[k];
   };
+  /* Strasse (Normal, Hinüber) und Kachel (Normal, Aufträge) */
+  const GRP = [
+    [
+      "Strasse",
+      [
+        ["strasse", "Normal"],
+        ["hinueber", "Hinüber"]
+      ]
+    ],
+    [
+      "Kachel",
+      [
+        ["welt", "Normal"],
+        ["auftrag", "Aufträge"]
+      ]
+    ]
+  ];
   const draw = () => {
     let unten;
     if (wie === "mehr" && multi === "mitspielen") unten = `<div id="laufend"><p class="meta">Ich schaue nach …</p></div>`;
@@ -94,16 +122,19 @@ function wahl(el, multi, server) {
           ["spielen", "Spielen"],
           ["bauen", "Bauen"]
         ]) +
-        `<div class="opts modi">${MODI.map(([k, n]) => {
-          const z = ziel(k);
-          return z
-            ? `<a class="btnlink" href="${z}">${n}</a>`
-            : `<span class="btnlink aus" title="Gemeinsam bauen geht nur bei Strasse und Kachelwelt">${n}</span>`;
-        }).join("")}</div>`;
+        `<div class="modi">${GRP.map(
+          ([h, l]) =>
+            `<div class="modgrp"><h3>${h}</h3><div class="opts">${l
+              .map(([k, n]) => {
+                const z = ziel(k);
+                return z ? `<a class="btnlink" href="${z}" data-k="${k}">${n}</a>` : `<span class="btnlink aus">${n}</span>`;
+              })
+              .join("")}</div></div>`
+        ).join("")}</div>`;
     el.innerHTML =
       seg("wie", wie, [
-        ["einzel", "Einzelspiel"],
-        ["mehr", multi === "mitspielen" ? "Mitspielen" : "Mehrspiel"]
+        ["einzel", "Ein Gerät"],
+        ["mehr", multi === "mitspielen" ? "Mitspielen" : "Mehrere Geräte"]
       ]) + unten;
     el.querySelectorAll("[data-wie]").forEach(
       b =>
@@ -133,9 +164,9 @@ function startPage() {
   <header class="bar"><h1>Aneinander vorbei</h1></header>
   <div id="update" class="box update" role="status" hidden></div>
   <div class="doors start">
-    <section class="door box main"><div id="wahl"></div></section>
-    <div id="seite" class="seite"></div>
+    <section class="door box main bereich"><h2>Digital</h2><div id="wahl"></div></section>
     ${druckBox()}
+    <div id="seite" class="seite"></div>
   </div>
   <p class="meta hubfoot">Bau ${VERSION}</p>`;
   checkUpdate(document.getElementById("update"));
@@ -219,7 +250,9 @@ const SPIEL = {
   welt: ["Die Kachelwelt", "/welt", "mitspielen"],
   auftrag: ["Aufträge", "/auftrag", "mitspielen"],
   bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"],
-  bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"]
+  bauenh: ["Hinüber bauen", "/bauen-hinueber", "mitbauen"],
+  bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"],
+  bauena: ["Aufträge bauen", "/bauen-auftrag", "mitbauen"]
 };
 /* Andere Geräte (Kinder): mitspielen (laufende Spiele) oder allein; Druckvorlagen und Spiel als Datei */
 function hub() {
@@ -228,7 +261,7 @@ function hub() {
   <header class="bar"><h1>Aneinander vorbei</h1></header>
   <div id="update" class="box update" role="status" hidden></div>
   <div class="doors start hub">
-    <section class="door box main"><div id="wahl"></div></section>
+    <section class="door box main bereich"><h2>Digital</h2><div id="wahl"></div></section>
     ${druckBox(` · <a href="/" download="Aneinander-vorbei.html">Spiel als Datei</a>`)}
   </div>
   <p class="meta hubfoot"><a href="/strasse/leitung">Ich bin die Spielleitung</a> · Bau ${VERSION}</p>`;
@@ -280,7 +313,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|auftrag|bauen|bauen-strasse|strasse-bauen|hinueber-bauen|welt-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") {
@@ -292,9 +325,12 @@ function route() {
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);
-  } else if (r === "bauen-strasse") {
+  } else if (r === "bauen-strasse" || r === "bauen-hinueber") {
     document.title = "Aneinander vorbei · Gemeinsam bauen";
-    Strasse.start(root, { bauen: true });
+    Strasse.start(root, { bauen: true, hinueber: r === "bauen-hinueber" });
+  } else if (r === "bauen-auftrag") {
+    document.title = "Aneinander vorbei · Gemeinsam bauen";
+    Welt.start(root, { ...options, bauen: true, auftrag: true });
   } else if (r === "bauen") {
     document.title = "Aneinander vorbei · Gemeinsam bauen";
     Welt.start(root, { ...options, bauen: true });

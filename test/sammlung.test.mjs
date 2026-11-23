@@ -33,11 +33,12 @@ globalThis.fetch = async (url, o = {}) => {
     return res(201);
   }
   const r = rows.get(idEq);
-  if (!r) return res(o.method === "DELETE" ? 204 : 404);
+  if (o.method === "PATCH" && (!r || r.key !== key)) return res(200, []); /* wie PostgREST: nichts geändert */
+  if (!r) return res(204);
   if (r.key !== key) return res(403);
   if (o.method === "PATCH") {
     Object.assign(r, JSON.parse(o.body), { geaendert: now() });
-    return res(204);
+    return res(200, [{ id: r.id }]);
   }
   if (o.method === "DELETE") {
     rows.delete(idEq);
@@ -160,6 +161,48 @@ A.S.changed();
 await sleep(1300);
 await A.S.flush();
 ok("leere Liste löscht nicht alles online", online().length === vorher, online());
+
+/* 9b. Liste auf dem Gerät verloren, Karten wieder da: keine doppelten online */
+A.use();
+const vor = online().length;
+localStorage.removeItem("av-karten-welt");
+const A2 = device("A2");
+A2.st.M = A.st.M; /* gleiches Gerät, gleicher Schlüssel */
+globalThis.localStorage = A.st;
+const S2 = (await import("../src/sammlung.js")).sammlung({
+  kind: "welt",
+  template: TPL,
+  customs: () => A.customs,
+  add: t => (A.customs.push(t), A.customs.length - 1),
+  load: () => {},
+  fix: (k, t) => (A.customs[k] = t),
+  remove: k => A.customs.splice(k, 1),
+  changed: () => {}
+});
+await sleep(600);
+A.customs.push(welt("Neu"));
+S2.changed();
+await sleep(1300);
+await S2.flush();
+ok("Liste verloren: Karten mit Kennung werden nicht doppelt", online().length === vor + 1, online());
+
+/* 10. Karte online verschwunden (alter Fehler): wird einmal neu hochgeladen */
+A.use();
+A.customs.push(welt("Wieder da"));
+A.S.changed();
+await sleep(1300);
+await A.S.flush();
+const wid = kidOf(A.customs[A.customs.length - 1]);
+rows.delete(wid); /* online weg, Gerät meint, sie sei oben */
+await A.S.refresh();
+await sleep(400);
+await A.S.flush();
+ok("fehlende eigene Karte wird wieder hochgeladen", rows.has(wid), online());
+rows.delete(wid);
+await A.S.refresh();
+await sleep(400);
+await A.S.flush();
+ok("… aber nur einmal (danach in der Verwaltung gelöscht: bleibt weg)", !rows.has(wid), online());
 
 console.log(bad ? `FEHLER: ${bad}` : "Abgleich ok");
 process.exit(bad ? 1 : 0);

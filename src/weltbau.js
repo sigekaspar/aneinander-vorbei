@@ -99,7 +99,9 @@ export function attachWeltBau(B, OPTS) {
           textOf: i => B.getText(i),
           emptyText: () => B.emptyText()
         },
-        { group: "bauen", path: "/bauen", kind: "welt", kindName: "Kachelwelt", label: "Welt" }
+        B.AUF
+          ? { group: "bauena", path: "/bauen-auftrag", kind: "auftrag", kindName: "Aufträge", label: "Welt" }
+          : { group: "bauen", path: "/bauen", kind: "welt", kindName: "Kachelwelt", label: "Welt" }
       )
     : null;
   if (NET) NET.busy = () => painting || !!dragPic;

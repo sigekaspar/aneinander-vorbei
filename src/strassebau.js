@@ -111,7 +111,9 @@ export function attachStrasseBau(B, OPTS) {
           textOf: i => B.getText(i),
           emptyText: () => B.emptyText()
         },
-        { group: "bauens", path: "/bauen-strasse", kind: "strasse", kindName: "Eine Strasse", label: "Strasse" }
+        B.HIN
+          ? { group: "bauenh", path: "/bauen-hinueber", kind: "hinueber", kindName: "Hinüber", label: "Strasse" }
+          : { group: "bauens", path: "/bauen-strasse", kind: "strasse", kindName: "Eine Strasse", label: "Strasse" }
       )
     : null;
   if (NET) NET.busy = () => !!drag;

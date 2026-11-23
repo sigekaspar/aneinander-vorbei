@@ -214,7 +214,7 @@ export function levelSelect(cur, items, onPick, actions) {
           ["Weitere", base.filter(x => x.stufe && !ST.includes(x.stufe))]
         ])
       : [["Levels", base]]
-  ).concat([["Eigene", items.filter(x => x.own)]]);
+  ).concat([["Meine", items.filter(x => x.own)]]);
   kaps.reverse().forEach(k => groups.unshift([k, items.filter(x => !x.own && x.kap === k), 1]));
   /* zusätzliche Gruppen (z.B. «Hinüber») kommen nach den normalen Levels, vor «Eigene» */
   [...new Set(items.filter(x => !x.own && x.grp).map(x => x.grp))].forEach(g =>

@@ -173,7 +173,7 @@ const GETEILT = { fn: null, def: false };
 export function start(root, OPTS) {
   const AUF = !!(OPTS && OPTS.auftrag);
   const BAUEN = !!(OPTS && OPTS.bauen);
-  const CLK = shell(root, AUF ? "Aufträge" : BAUEN ? "Gemeinsam bauen" : "Die Kachelwelt");
+  const CLK = shell(root, BAUEN ? "Gemeinsam bauen" + (AUF ? " · Aufträge" : "") : AUF ? "Aufträge" : "Die Kachelwelt");
   document.getElementById("mapwrap").innerHTML =
     '<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
   document
@@ -2253,122 +2253,108 @@ export function start(root, OPTS) {
         own: isCustom(i)
       })),
       i => loadLevel(i),
-      AUF
-        ? [
-            [
-              "✎ Bauen",
-              () => {
-                if (BAU) BAU.toggle();
-              },
-              "bauBtn"
-            ]
-          ]
-        : [
-            [
-              "🗂 Levels",
-              () =>
-                openCards({
-                  kind: "welt",
-                  title: "Kachelwelt: Level wählen",
-                  cur: lvl,
-                  items: LV.concat(customs).map((t, i) => ({ i, text: t, own: isCustom(i) })),
-                  onPick: i => loadLevel(i)
-                }),
-              "cardsBtn"
-            ],
-            [
-              "✎ Bauen",
-              () => {
-                if (BAU) BAU.toggle();
-              },
-              "bauBtn"
-            ],
-            ["📁 Meine", () => MEINE.toggle(), "meineBtn"],
-            ["⚄ Zufall", () => baukasten.newRandomWorld()]
-          ]
+      [
+        [
+          "🗂 Levels",
+          () =>
+            openCards({
+              kind: "welt",
+              title: AUF ? "Aufträge: Welt wählen" : "Kachelwelt: Level wählen",
+              cur: lvl,
+              items: LV.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
+              onPick: i => loadLevel(i)
+            }),
+          "cardsBtn"
+        ],
+        [
+          "✎ Bauen",
+          () => {
+            if (BAU) BAU.toggle();
+          },
+          "bauBtn"
+        ],
+        ["📁 Meine", () => MEINE.toggle(), "meineBtn"],
+        ...(AUF ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
+      ]
     );
     if (MEINE) MEINE.render();
   }
-  SAM = AUF
-    ? null
-    : sammlung({
-        kind: "welt",
-        template: CUSTOM_TEMPLATE,
-        customs: () => customs,
-        add: t => {
-          customs.push(t);
-          saveCustoms();
-          buildNav();
-          return customs.length - 1;
-        },
-        load: k => loadLevel(NB + k),
-        /* Kennung eingesetzt oder neuer Stand vom Original: nur speichern */
-        fix: (k, t) => {
-          customs[k] = t;
-          saveRaw();
-          if (lvl === NB + k) {
-            curText = t;
-            try {
-              if (baukasten.M) baukasten.M.kid = (t.match(/^kennung:\s*(\S+)/m) || [])[1]; /* Baukasten schreibt die Kennung weiter */
-            } catch (e) {}
-            const ta = $("lvtext");
-            if (ta && document.activeElement !== ta) ta.value = t;
-          }
-          buildNav();
-          if (MEINE) MEINE.render();
-        },
-        /* Original wurde gelöscht (unveränderte fremde Karte) */
-        remove: k => {
-          customs.splice(k, 1);
-          saveRaw();
-          buildNav();
-          if (lvl >= NB + k) loadLevel(Math.max(0, Math.min(lvl - (lvl > NB + k ? 1 : 0), NB + customs.length - 1)));
-          if (MEINE) MEINE.render();
-        },
-        changed: () => {
-          if (MEINE) MEINE.render();
-        }
-      });
-  MEINE = AUF
-    ? null
-    : meine({
-        kind: "welt",
-        sammlung: SAM,
-        autor,
-        edit: i => {
-          loadLevel(i);
-          if (BAU) BAU.edit();
-        },
-        customs: () => customs.map((t, k) => ({ i: NB + k, name: (t.match(/^name:\s*(.*)$/m) || [, "Welt"])[1] })),
-        load: i => loadLevel(i),
-        rename: (i, n) => {
-          customs[i - NB] = customs[i - NB].replace(/^name:.*$/m, "name: " + n.replace(/\n/g, " "));
-          saveCustoms();
-          buildNav();
-          if (lvl === i) {
-            $("lvname").textContent = n;
-            curText = getText(i);
-          }
-        },
-        del: i => {
-          customs.splice(i - NB, 1);
-          saveCustoms();
-          buildNav();
-          if (lvl >= i) loadLevel(Math.min(Math.max(NB, lvl - (lvl > i ? 1 : 0)), NB + customs.length - 1));
-        },
-        add: () => {
-          if (BAU && !BAU.isOn()) BAU.toggle();
-        },
-        snapshot: () => G.snapshot(),
-        apply: m => {
-          G.apply(m, {});
-          update();
-        },
-        busy: () => round > 0 && !finished,
-        text: () => curText,
-        share: i => teilenLevel("welt", getText(i)),
-        shareKarte: (id, n) => teilenKarte("welt", id, n)
-      });
+  SAM = sammlung({
+    kind: AUF ? "auftrag" : "welt",
+    template: TPL_W,
+    customs: () => customs,
+    add: t => {
+      customs.push(t);
+      saveCustoms();
+      buildNav();
+      return customs.length - 1;
+    },
+    load: k => loadLevel(NB + k),
+    /* Kennung eingesetzt oder neuer Stand vom Original: nur speichern */
+    fix: (k, t) => {
+      customs[k] = t;
+      saveRaw();
+      if (lvl === NB + k) {
+        curText = t;
+        try {
+          if (baukasten.M) baukasten.M.kid = (t.match(/^kennung:\s*(\S+)/m) || [])[1]; /* Baukasten schreibt die Kennung weiter */
+        } catch (e) {}
+        const ta = $("lvtext");
+        if (ta && document.activeElement !== ta) ta.value = t;
+      }
+      buildNav();
+      if (MEINE) MEINE.render();
+    },
+    /* Original wurde gelöscht (unveränderte fremde Karte) */
+    remove: k => {
+      customs.splice(k, 1);
+      saveRaw();
+      buildNav();
+      if (lvl >= NB + k) loadLevel(Math.max(0, Math.min(lvl - (lvl > NB + k ? 1 : 0), NB + customs.length - 1)));
+      if (MEINE) MEINE.render();
+    },
+    changed: () => {
+      if (MEINE) MEINE.render();
+    }
+  });
+  MEINE = meine({
+    kind: AUF ? "auftrag" : "welt",
+    sammlung: SAM,
+    autor,
+    edit: i => {
+      loadLevel(i);
+      if (BAU) BAU.edit();
+    },
+    customs: () => customs.map((t, k) => ({ i: NB + k, name: (t.match(/^name:\s*(.*)$/m) || [, "Welt"])[1] })),
+    load: i => loadLevel(i),
+    rename: (i, n) => {
+      customs[i - NB] = customs[i - NB].replace(/^name:.*$/m, "name: " + n.replace(/\n/g, " "));
+      saveCustoms();
+      buildNav();
+      if (lvl === i) {
+        $("lvname").textContent = n;
+        curText = getText(i);
+      }
+    },
+    del: i => {
+      customs.splice(i - NB, 1);
+      saveCustoms();
+      buildNav();
+      if (lvl >= i) loadLevel(Math.min(Math.max(NB, lvl - (lvl > i ? 1 : 0)), NB + customs.length - 1));
+    },
+    add: () => {
+      if (BAU && !BAU.isOn()) BAU.toggle();
+    },
+    snapshot: () => G.snapshot(),
+    apply: m => {
+      G.apply(m, {});
+      update();
+    },
+    busy: () => round > 0 && !finished,
+    text: () => curText,
+    share: i => teilenLevel("welt", getText(i)),
+    shareKarte: (id, n) => teilenKarte("welt", id, n)
+  });
   /* geteiltes Level aus dem QR-Code: zu «Meine» und gleich starten (erst nach dem Standard-Level) */
   GETEILT.fn = () => {
     GETEILT.fn = null;

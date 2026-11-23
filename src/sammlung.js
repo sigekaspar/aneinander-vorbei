@@ -176,7 +176,9 @@ export function sammlung(api) {
       let e = out[i];
       if (!e) {
         const k = kidOf(t);
-        e = { id: k && !ids.has(k) && !idx.some(x => x.id === k) ? k : uuid(), own: true };
+        const neu = !(k && !ids.has(k) && !idx.some(x => x.id === k));
+        e = { id: neu ? uuid() : k, own: true };
+        if (!neu) e.sent = ""; /* Karte hat schon eine Kennung: zuerst online ändern versuchen (sonst gäbe es sie doppelt) */
       }
       if (e.text !== t && !e.own && e.text != null)
         e = { id: uuid(), own: true, from: e.id }; /* fremde Karte verändert: wird zur eigenen Kopie */
@@ -217,8 +219,8 @@ export function sammlung(api) {
           row = { art: api.kind, name: nameOf(t).slice(0, 80), inhalt: t, autor: autor.get() || null };
         let ok = null;
         if (e.sent != null)
-          ok = await rest("PATCH", "?id=eq." + e.id, row, "return=minimal")
-            .then(() => 1)
+          ok = await rest("PATCH", "?id=eq." + e.id + "&select=id", row, "return=representation")
+            .then(r => (Array.isArray(r) && !r.length ? 0 : 1)) /* 0 geändert = gibt es online nicht (mehr): neu hochladen */
             .catch(er => {
               if (er.status === 403 || er.status === 404) return 0;
               throw er;
@@ -226,6 +228,7 @@ export function sammlung(api) {
         if (!ok)
           await rest("POST", "", Object.assign({ id: e.id }, row), "return=minimal").catch(async er => {
             if (er.status !== 409) throw er;
+            if (e.reup) return; /* gibt es noch (in der Verwaltung archiviert): nicht nochmals als Kopie */
             e.id = uuid();
             await rest("POST", "", Object.assign({ id: e.id }, row), "return=minimal");
           });
@@ -261,6 +264,7 @@ export function sammlung(api) {
       ls.set(ALL, all);
       state = state === "offline" ? "ok" : state || "ok";
       await follow(r);
+      await heal(r);
     } catch (er) {
       state = "offline";
     }
@@ -311,6 +315,27 @@ export function sammlung(api) {
       e.at = r[0].geaendert;
       save();
       api.fix(k, t);
+    }
+  }
+  /* Eigene Karten, die online fehlen (z. B. vom Fehler «Strasse/Hinüber», der Karten online löschte), nochmals hochladen.
+     Einmal pro Karte: Hat sie jemand in der Verwaltung gelöscht und sie fehlt wieder, bleibt sie weg. */
+  async function heal(rows) {
+    const da = new Set(rows.map(a => a.id)),
+      miss = idx.filter(e => e.own && e.sent && !e.reup && !da.has(e.id) && !gone.includes(e.id));
+    if (!miss.length) return;
+    const r = await rest("GET", `?id=in.(${miss.map(e => e.id).join(",")})&select=id`).catch(() => null);
+    if (!r) return;
+    const ok = new Set(r.map(x => x.id));
+    let n = 0;
+    miss.forEach(e => {
+      if (ok.has(e.id)) return;
+      e.sent = null;
+      e.reup = true;
+      n++;
+    });
+    if (n) {
+      save();
+      setTimeout(flush, 200);
     }
   }
   async function play(id) {

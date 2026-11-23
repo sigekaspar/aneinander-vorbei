@@ -722,7 +722,7 @@ export function createNet(G) {
       let ping = null;
       if (
         !/\/allein\/?$/.test(location.pathname) &&
-        !/\/(bauen|bauen-strasse)(\/|$)/.test(location.pathname) &&
+        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag)(\/|$)/.test(location.pathname) &&
         (location.protocol === "http:" || location.protocol === "https:")
       ) {
         try {

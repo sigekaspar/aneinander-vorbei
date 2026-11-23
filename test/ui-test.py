@@ -116,7 +116,7 @@ def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selected
 # ---------- Teile des Tests ----------
 def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
-    check(dev, A, "Einzelspiel und Mehrspiel sichtbar", pg.is_visible("text=Einzelspiel") and pg.is_visible("text=Mehrspiel"))
+    check(dev, A, "Digital und Analog; Ein Gerät und Mehrere Geräte sichtbar", all(pg.is_visible(f"text={t}") for t in ["Digital", "Analog", "Ein Gerät", "Mehrere Geräte"]))
     pg.wait_for_timeout(600); links = []
     # Auswahl in drei Schritten: Einzel/Mehrspiel → Spielen/Bauen → Spielart (alle Möglichkeiten sichtbar)
     for wie in ("einzel", "mehr"):
@@ -124,14 +124,14 @@ def t_start(dev, pg, base, touch):
         for was in ("spielen", "bauen"):
             tap_el(pg, f'[data-was="{was}"]', touch); pg.wait_for_timeout(100)
             links += pg.eval_on_selector_all("#wahl a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
-            check(dev, A, f"{wie}/{was}: alle vier Spielarten sichtbar", pg.eval_on_selector_all("#wahl .modi > *", "e=>e.filter(x=>x.offsetWidth>0).length") == 4)
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung"]), links)
+            check(dev, A, f"{wie}/{was}: alle vier Spielarten wählbar (Strasse: Normal, Hinüber · Kachel: Normal, Aufträge)", pg.eval_on_selector_all("#wahl .modi a.btnlink", "e=>e.filter(x=>x.offsetWidth>0).length") == 4)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
     check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
     dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
-    check(dev, A, "Druckvorlagen: immer die neuste Version online", len(dl) == 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
+    check(dev, A, "Analog: immer die neuste Version online", len(dl) == 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
     # Vollbild: nur auf Handy und Tablet, an und wieder aus
     if touch:
         vis = pg.is_visible("#vollbild"); check(dev, A, "Vollbild-Knopf da (Handy, Tablet)", vis)
@@ -181,6 +181,7 @@ def t_wiederholung(dev, pg, base, touch):
         pg.goto(f"{base}/"); pg.evaluate("t=>localStorage.setItem('av4-custom-auf',JSON.stringify([t]))", TA)
         pg.goto(f"{base}/auftrag/allein"); pg.wait_for_timeout(1200)
         if pg.is_visible("#audlg"): tap_el(pg, '#audlg .aucard[data-k="pizza"]', touch); tap_el(pg, '#audlg .austufe [data-st="1"]', touch); tap_el(pg, "#auGo", touch); pg.wait_for_timeout(600)
+        check(dev, A, "Aufträge: «🗂 Levels» und «📁 Meine» wie in der Kachelwelt", pg.is_visible("#cardsBtn") and pg.is_visible("#meineBtn"))
         v = pg.eval_on_selector("#lvsel", "e=>([...e.options].find(o=>o.textContent.includes('Kurz'))||{}).value")
         if v is not None: pg.select_option("#lvsel", v); pg.wait_for_timeout(1000)
         for _ in range(20):
@@ -208,7 +209,7 @@ def t_mode(dev, pg, base, mode, touch):
     if mode in ("strasse", "welt") and pg.query_selector("#cardsBtn"):
         tap_el(pg, "#cardsBtn", touch); pg.wait_for_timeout(500); n0 = len(pg.query_selector_all(".lccard"))
         pg.select_option("#lcSt", "leicht"); pg.wait_for_timeout(200); n1 = len(pg.query_selector_all(".lccard"))
-        check(dev, A, "🗂 Levels: Kärtchen mit Mini-Karte und Filter", n0 >= 20 and 0 < n1 < n0 and pg.query_selector(".lccard .lcmini svg") is not None, f"{n0} → {n1}")
+        check(dev, A, "🗂 Levels: Kärtchen mit Mini-Karte und Filter, nur die eingebauten", n0 >= 20 and 0 < n1 < n0 and not pg.query_selector(".lccard.own") and pg.query_selector(".lccard .lcmini svg") is not None, f"{n0} → {n1}")
         pg.select_option("#lcSt", ""); pg.wait_for_timeout(150); cards = pg.query_selector_all(".lccard"); cards[3].click(); pg.wait_for_timeout(300)
         ok = pg.is_visible("#lcGo") and len(pg.query_selector_all(".lcveh li")) > 0; nm = pg.text_content("#lcPrev h3")
         if pg.is_visible("#lcGo"): pg.click("#lcGo"); pg.wait_for_timeout(600)
@@ -390,7 +391,7 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
     if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
     lab = sel_label(pg); check(dev, A, "neue Strasse heisst wie eingegeben", "Teststrasse" in lab, lab)
-    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Einzelspiel") and not pg.is_visible("#mapbau"))
+    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Ein Gerät") and not pg.is_visible("#mapbau"))
     pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
     check(dev, A, "im Spiel kein Baukasten", not pg.is_visible("#bau")); pg.evaluate("document.body.classList.add('bauen')")
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
@@ -604,9 +605,10 @@ def t_dienst(b, base):
     c.close(); h.close()
 
 def t_bau_group(b, base, mode):
-    dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt"}[mode]
-    path = "/bauen-strasse" if mode == "strasse" else "/bauen"
-    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500); newdlg(h, "Gemeinsame " + mode)
+    dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt", "hinueber": "Gemeinsam bauen Hinüber", "auftrag": "Gemeinsam bauen Aufträge"}[mode]
+    path = {"strasse": "/bauen-strasse", "welt": "/bauen", "hinueber": "/bauen-hinueber", "auftrag": "/bauen-auftrag"}[mode]
+    orig = mode; mode = {"hinueber": "strasse", "auftrag": "welt"}.get(mode, mode)  # gleicher Ablauf wie Strasse bzw. Kachelwelt
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500); newdlg(h, "Gemeinsame " + orig)
     if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
         v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
         if v is not None: h.select_option("#lvsel", v); h.wait_for_timeout(1000)
@@ -641,7 +643,7 @@ def t_bau_group(b, base, mode):
     p.wait_for_timeout(2000)
     check(dev, A, "eingescannte Zeichnung erscheint bei allen", h.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1 and ms[1][0].eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
     h.select_option("#bausplit", "1"); h.wait_for_timeout(1000); check(dev, A, "«alle zusammen»", all("zusammen" in q.text_content("#bauwho") for q, _ in ms))
-    if mode == "welt":  # Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an, auch wenn zwei am gleichen Ort starten (Fehler 19.11.2026)
+    if mode == "welt" and orig != "auftrag":  # Orte und Fahrzeuge vom Handy (Aufträge: statt Fahrzeug «📋 Aufträge») kommen bei der Spielleitung an, auch wenn zwei am gleichen Ort starten (Fehler 19.11.2026)
         p = ms[0][0]; stufe(p, 2, True)
         for xx in (.5, 1.5):
             p.tap('#mapbau [data-b="ort"]'); svg_tap(p, xx * 150, .85 * 150, True)
@@ -661,7 +663,7 @@ def t_bau_group(b, base, mode):
         if p.is_visible(".baupop"): p.keyboard.press("Escape")
     h.screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-leitung.png")); ms[1][0].screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-handy.png"))
     h.click("#bauSave"); h.wait_for_timeout(600); check(dev, A, "auf dem Server sichern", "Gesichert" in h.text_content("#msg"), h.text_content("#msg")[:60])
-    h.wait_for_timeout(3000); cn = [r for r in CLOUD if r.get("name") == "Gemeinsame " + mode]
+    h.wait_for_timeout(3000); cn = [r for r in CLOUD if r.get("name") == "Gemeinsame " + orig]
     check(dev, A, "«Alle Karten»: nur eine Kopie (vom Server-Gerät), keine von den Handys", len(cn) == 1, [(r.get("name"), r.get("key", "")[:6]) for r in CLOUD][:8])
     check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in ms), (He + [x for _, e in ms for x in e])[:3])
     for q, _ in ms: q.context.close()
@@ -775,7 +777,7 @@ def t_hub(b):
     try:
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
-        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzelspiel", "Analog spielen", "Spiel als Datei"]))
+        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Ein Gerät", "Analog", "Spiel als Datei"]))
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
@@ -861,6 +863,9 @@ def main():
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)
                         except Exception as e: check("Server", fn.__name__ + " " + mode, "Ablauf", False, repr(e)[:1500])
+                for mode in ["hinueber", "auftrag"]:  # gemeinsam bauen auch für Hinüber und Aufträge
+                    try: t_bau_group(b, base, mode)
+                    except Exception as e: check("Server", "t_bau_group " + mode, "Ablauf", False, repr(e)[:1500])
             b.close()
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)
