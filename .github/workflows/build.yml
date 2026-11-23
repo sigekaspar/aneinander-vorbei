@@ -109,7 +109,7 @@ jobs:
         run: mkdir -p dist && gh release download bau-${{ github.run_number }} -p Aneinander-vorbei.html -O dist/index.html
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: "8.7" }
       - name: nodejs-mobile holen
         env: { GH_TOKEN: "${{ github.token }}" }
