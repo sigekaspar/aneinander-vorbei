@@ -117,7 +117,12 @@ export function baukasten(X) {
       commit();
     });
     bind("bStart", "change", e => {
+      /* Startzeit verschieben: Fristen und Sperrungen wandern mit */
+      const d = +e.target.value - X.M.start,
+        sh = t => (t == null || t === "" ? t : t + d);
       X.M.start = +e.target.value;
+      (X.M.vehicles || []).forEach(v => (v.deadline = sh(v.deadline)));
+      (X.M.blocks || []).forEach(b => ((b.from = sh(b.from)), (b.to = sh(b.to))));
       commit(false, true);
     });
     bind("bStory", "input", e => {
@@ -299,7 +304,7 @@ export function baukasten(X) {
         row(
           E.ARTN[o.art] + (o.need ? " bis " + E.VT[o.need].n : ""),
           `<label class="rng">bei <input type="range" id="oB${i}" min="60" max="${total - 60}" step="10" value="${c}"><b id="oBl${i}">${c / 10} cm</b></label>
-        <select id="oBa${i}" aria-label="von">${timeOpts(o.from)}</select><select id="oBb${i}" aria-label="bis">${timeOpts(o.to)}</select>
+        <select id="oBa${i}" aria-label="von">${timeOpts(o.from, false, X.M.start)}</select><select id="oBb${i}" aria-label="bis">${timeOpts(o.to, false, X.M.start)}</select>
         <span class="seg"><button type="button" id="oBo${i}" aria-pressed="${o.side < 0}">oben</button><button type="button" id="oBu${i}" aria-pressed="${o.side > 0}">unten</button><button type="button" id="oBg${i}" aria-pressed="${o.side === 0}">ganz</button></span><button type="button" id="oBx${i}" aria-label="entfernen">✕</button>`
         );
         bind("oB" + i, "input", e => {
@@ -451,7 +456,7 @@ export function baukasten(X) {
       ${/bus|tram/.test(v.key) && v.line ? "" : `<div class="frow"><span class="lab"></span><button type="button" class="small" id="vVp${i}">+ über einen Ort (unterwegs anhalten)</button></div>`}
       <div class="frow"><span class="lab">fährt</span><span class="seg"><button type="button" id="vR${i}" aria-pressed="${v.dir > 0}">nach rechts →</button><button type="button" id="vLi${i}" aria-pressed="${v.dir < 0}">← nach links</button></span></div>
       <div class="frow"><label for="vS${i}">Start bei</label><span class="rng"><input type="range" id="vS${i}" min="${v.dir > 0 ? t.L : 0}" max="${v.dir > 0 ? total : total - t.L}" step="10" value="${v.x}"><b id="vSl${i}">${v.x / 10} cm</b></span></div>
-      <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline, true)}</select></div>
+      <div class="frow"><label for="vD${i}">will ankommen bis</label><select id="vD${i}">${timeOpts(v.deadline, true, X.M.start)}</select></div>
       <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent || "")}" placeholder="Warum muss diese Person dorthin?"></div>`;
       vl.appendChild(r);
       $("vm" + i).appendChild(bauMini(v.key, i, 120));

@@ -814,6 +814,56 @@ def t_parkplatz(dev, pg, base, touch):
         check(dev, A, "Feld gewählt: Meldung mit Feldnummer", "im Feld 2" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
+NEU_WELT = """name: Neu 24.11
+start: 22:40
+karte: 6 5
+kachel: 2 0 Quartierstrasse NS
+kachel: 2 1 Quartierstrasse NS
+kachel: 0 2 Autostrasse EW zwei=E
+kachel: 1 2 Autostrasse EW zwei=E bis=Quartierstrasse
+kachel: 2 2 Quartierstrasse NESW kreisel
+kachel: 3 2 Quartierstrasse EW
+kachel: 4 2 Quartierstrasse ESW
+kachel: 5 2 Quartierstrasse EW
+kachel: 2 3 Quartierstrasse NS
+kachel: 2 4 Quartierstrasse NE
+kachel: 3 4 Quartierstrasse EW
+kachel: 4 4 Quartierstrasse NW
+kachel: 4 3 Quartierstrasse NS
+kachel: 3 1 Busbahnhof
+kachel: 4 1 Busbahnhof
+ort: Süd 3 4 S
+ort: Ost 5 2 S
+ort: Nord 2 0 W
+ort: West 0 2 N
+fahrzeug: Auto | Mira | West → Ost | 23:05 |
+fahrzeug: Velo | Tom | Ost → Süd → Ost | 23:20 |
+fahrzeug: Bus | Ida | Nord → Busbahnhof | 23:15 |
+verkehr: Auto | zufällig | 22:41 | alle 6 immer"""
+
+def t_neu_welt(dev, pg, base, touch):
+    """24.11.: Kreisel, Autostrasse, Busbahnhof, Verkehr zufällig, 24 Stunden, «Wo?»"""
+    A = "Neue Kachelwelt-Teile"; E = errs_of(pg)
+    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
+    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400); newdlg(pg, "Neu")
+    pg.evaluate("t=>{document.body.classList.add('bauen');const a=document.getElementById('lvtext');a.value=t;a.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('edtry').click()}", NEU_WELT); pg.wait_for_timeout(1200)
+    err = pg.evaluate("(document.getElementById('ederr')||{}).textContent||''")
+    check(dev, A, "Welt mit Kreisel, Autostrasse, Busbahnhof ohne Fehler", not err.strip(), err[:120])
+    check(dev, A, "Busbahnhof mit drei Kanten", pg.eval_on_selector_all(".slothit", "e=>e.length") >= 3)
+    check(dev, A, "Verkehr-Editor zeigt den Eintrag", pg.eval_on_selector_all("#bVk .vcard", "e=>e.length") == 1)
+    pg.evaluate("document.getElementById('addVk').click()"); pg.wait_for_timeout(400)
+    check(dev, A, "«+ Verkehr» fügt eine Zeile hinzu", len([l for l in text(pg).split("\n") if l.startswith("verkehr:")]) == 2)
+    if pg.is_visible("#mbDone"): tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1200)
+    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
+    v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Neu 24.11'));return o?o.value:null}")
+    if v: pg.select_option("#lvsel", v); pg.wait_for_timeout(1000)
+    check(dev, A, "Digitaluhr 24 h", pg.text_content("#clocktxt").strip() == "22:40", pg.text_content("#clocktxt"))
+    check(dev, A, "Nacht: Mond im Zifferblatt", "nachts" in (pg.get_attribute("#clockface svg", "aria-label") or ""), pg.get_attribute("#clockface svg", "aria-label"))
+    if pg.is_visible("#dwo"):
+        tap_el(pg, "#dwo", touch); pg.wait_for_timeout(300)
+        check(dev, A, "«Wo?» sagt, wo das Fahrzeug ist", "Mira" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
+    check(dev, A, "keine Fehler im Browser", not E, E[:3])
+
 def t_sammlung(dev, pg, base, touch):
     A = "Alle Karten (online)"; E = errs_of(pg)
     for mode in ["strasse", "welt"]:
@@ -838,7 +888,7 @@ def main():
             for dev, opts in DEVICES:
                 if only and (only != dev if os.environ.get("NUR_EXAKT") else only not in dev): continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
-                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_sammlung, ()), (t_wiederholung, ())]:
+                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_neu_welt, ()), (t_sammlung, ()), (t_wiederholung, ())]:
                     if os.environ.get("NURTEST") and os.environ["NURTEST"] not in fn.__name__: continue
                     c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)

@@ -19,9 +19,9 @@ M = json.loads(subprocess.run(["node", os.path.join(ROOT, "tools", "masse.mjs")]
 T = float(M["KACHEL"]); HT = T / 2
 INK, GR, BL, LB, BR, RD, OR, GN = "#1d1d1d", "#8a8a8a", "#2f6fa8", "#3c86bf", "#8a5a2b", "#c4302b", "#d0761c", "#5f9a4a"
 ROAD, WAT, LAWN = "#e6e6e6", "#cfe6f5", "#e9f3df"
-BUCH = {"hauptstrasse": "H", "dorfstrasse": "D", "quartierstrasse": "Q", "gasse": "G", "kiesweg": "K"}
-STR = [(BUCH[s["k"]], s["n"] + (" oder Brücke" if s["k"] == "gasse" else ""), s["w"], s["v"]) for s in M["STRASSEN"] if s["k"] in BUCH]
-assert M["BRUECKE"] == dict((b, w) for b, _, w, _ in STR)["G"], "Brücke und Gasse sind auf der Unterlage gleich breit"
+BUCH = {"autostrasse": "AS", "hauptstrasse": "H", "dorfstrasse": "D", "quartierstrasse": "Q", "gasse": "G", "kiesweg": "K"}
+KR = M["KREISEL"]
+STR = sorted([(BUCH[s["k"]], s["n"], s["w"], s["v"]) for s in M["STRASSEN"] if s["k"] in BUCH] + [("Br", "Brücke", M["BRUECKE"], 30)], key=lambda r: -r[2])
 GAUGE = M["GLEIS"]; WASSER = M["WASSER"]; BUSW, VELOW, AUSW, INSELW, ENGW, WENDE_R = M["BUS"], M["VELO"], M["AUSWEICH"], M["INSEL"], M["ENG"], M["WENDE_R"]
 def f(v): return f"{v:.2f}".rstrip("0").rstrip(".")
 def cm(mm): return f(mm / 10).replace(".", ",")
@@ -89,16 +89,16 @@ def unterlage():
         xx = 30 if ci == 0 else 108; yy = yb + 7.5
         for L, t, c in col:
             if c is None: o.append(tx(xx, yy, L, 3.0, "start", INK, 700)); yy += 4.6; continue
-            o.append(tx(xx + 1.6, yy, L, 2.9, "middle", c, 700)); o.append(tx(xx + 4.6, yy, t, 2.7, "start", INK, 400)); yy += 3.8
+            o.append(tx(xx + 1.6, yy, L, 2.9, "middle", c, 700)); o.append(tx(xx + 4.6, yy, t, 2.7, "start", INK, 400)); yy += 3.2
     # Zirkelmass Wendeplatz
-    zy = 284.0; zx = 30
+    zy = 286.5; zx = 30
     o.append(tx(zx, zy - 6.4, "Wendeplatz (Sackgasse): Zirkelspitze in die Kachelmitte, wo sich die M-Striche kreuzen. So weit öffnen:", 2.7, "start", INK, 700))
     o.append(ln(zx, zy, zx + 72, zy, .35, INK)); o.append(ln(zx, zy - 1.8, zx, zy + 1.8, .45, INK)); o.append(tx(zx - 1, zy + .9, "0", 2.4, "end", INK, 400))
-    for c, _, w, _ in STR:
+    for c, _, w, _ in [r for r in STR if r[0] not in ("Br", "AS")]:
         ro, ri = wende(w)
         o.append(ln(zx + ro, zy - 2.4, zx + ro, zy, .35, BL)); o.append(ln(zx + ri, zy, zx + ri, zy + 2.4, .35, GN))
     lab_o = {}; lab_i = {}
-    for c, _, w, _ in STR:
+    for c, _, w, _ in [r for r in STR if r[0] not in ("Br", "AS")]:
         ro, ri = wende(w); lab_o.setdefault(round(ro, 1), []).append(c); lab_i.setdefault(round(ri, 1), []).append(c)
     for r, cs in lab_o.items(): o.append(tx(zx + r + {"D": -1.5, "H": 1.3}.get("".join(cs), 0), zy - 3.1, "".join(cs), 2.2, "middle", BL))
     for r, cs in lab_i.items(): o.append(tx(zx + r, zy + 4.8, "".join(cs), 2.2, "middle", GN))
@@ -208,6 +208,29 @@ def k_parkplatz():
     s = area("M10 10 H140 V140 H10 Z", ROAD) + pen("M90 140 H140 V10 H10 V140 H60")
     for x in range(10, 141, 26): s += pen(f"M{x} 10 V48 M{x} 102 V140", 1)
     return s + tx(HT, 83, "P", 22) + pen("M60 140 V150 M90 140 V150", 1.2)
+def k_kreisel():
+    R, hw, ri, rp = KR["R"], KR["HW"], KR["INSEL"], KR["INSEL"] + KR["PFLASTER"]; ro = R + hw; h = W("Q")
+    s = area(f"M{HT-h} 0 V150 H{HT+h} V0 Z M0 {HT-h} H150 V{HT+h} H0 Z", ROAD) + f'<circle cx="{HT}" cy="{HT}" r="{f(ro)}" fill="{ROAD}"/>'
+    dl = math.asin(min(1, h / ro))
+    for k in range(4):
+        a0 = k * math.pi / 2 + dl; a1 = (k + 1) * math.pi / 2 - dl
+        s += pen(f"M{f(HT+ro*math.cos(a0))} {f(HT+ro*math.sin(a0))} A{f(ro)} {f(ro)} 0 0 1 {f(HT+ro*math.cos(a1))} {f(HT+ro*math.sin(a1))}")
+    e = math.sqrt(ro * ro - h * h)
+    s += pen(f"M{HT-h} 0 V{f(HT-e)} M{HT+h} 0 V{f(HT-e)} M{HT-h} 150 V{f(HT+e)} M{HT+h} 150 V{f(HT+e)} M0 {HT-h} H{f(HT-e)} M0 {HT+h} H{f(HT-e)} M150 {HT-h} H{f(HT+e)} M150 {HT+h} H{f(HT+e)}")
+    s += f'<circle cx="{HT}" cy="{HT}" r="{f(rp)}" fill="#e3dccd" stroke="{INK}" stroke-width=".8" stroke-dasharray="3 2"/><circle cx="{HT}" cy="{HT}" r="{f(ri)}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
+    # Felder im Ring: alle 3 cm auf der Mittellinie
+    n = int(2 * math.pi * R / 30)
+    for k in range(n):
+        a = k * 2 * math.pi / n + .3
+        s += dashl(f"M{f(HT+(R-hw)*math.cos(a))} {f(HT+(R-hw)*math.sin(a))} L{f(HT+(R+hw)*math.cos(a))} {f(HT+(R+hw)*math.sin(a))}", .7, INK, "2.5 3.5")
+    return s
+def k_autostrasse():
+    h = W("AS"); s = road_ew(lambda u: h, lambda u: h, True)
+    return s + dashl(f"M4 {f(HT+h/3)} H146", 1.1, INK, "16 12") + pen(f"M4 {f(HT-h/3)} H146", 1.3)
+def k_busbahnhof():
+    s = area("M10 10 H150 V140 H10 Z", ROAD) + pen("M150 10 H10 V140 H150")
+    for y in (29, 75, 121): s += f'<rect x="22" y="{y-17}" width="128" height="34" fill="none" stroke="#d4a017" stroke-width="1.6" stroke-dasharray="8 4"/>'
+    return s + tx(42, 80, "BUS", 11) + hand(105, 148, "→ 2. Kachel", 9)
 ALLE = [
     ("Gerade · Hauptstrasse", "Ränder H. Mittellinie, Felder F.", k_gerade),
     ("Kurve · Dorfstrasse", "Ränder D, Zirkel in die Ecke. Felder ◇.", k_kurve),
@@ -225,21 +248,24 @@ ALLE = [
     ("Kiesweg", "Ränder K, ohne Mittellinie.", k_kies),
     ("Fluss gerade", "Ufer W.", k_fluss),
     ("Fluss mit Kurve", "Ufer W, Zirkel in die Ecke.", k_flusskurve),
-    ("Brücke über den Fluss", "Ufer W, Strasse G (4 cm).", k_bruecke),
+    ("Brücke über den Fluss", "Ufer W, Brücke Br (4 cm).", k_bruecke),
     ("Gleis gerade", "Schienen S.", k_gleis),
     ("Gleis mit Kurve", "Schienen S, Zirkel in die Ecke.", k_gleiskurve),
     ("Bahnübergang", "Strasse Q quer über die Schienen S.", k_bue),
     ("Bahnhof", "Schienen S, Perron daneben.", k_bahnhof),
     ("Eisenbahnbrücke", "Ufer W, Schienen S gerade.", k_ebruecke),
     ("Parkplatz", "Einfahrt bei der Mitte M.", k_parkplatz),
+    ("Kreisel · Quartier", "Zirkel in M: 6,4 / 2,4 / 1,6 cm. Felder: rechts 4, gerade 6, links 8, wenden 11", k_kreisel),
+    ("Autostrasse", "Ränder AS, zwei Spuren hin, eine zurück.", k_autostrasse),
+    ("Busbahnhof (2 Kacheln)", "Drei Kanten, die über beide Kacheln gehen.", k_busbahnhof),
 ]
 
 def katalog():
     s = f'<text x="105" y="14" font-size="8" text-anchor="middle" font-family="Patrick Hand" fill="{INK}">Alle Kachelarten</text>'
     s += tx(105, 20.5, "Kleiner als echt. Alle Kacheln lassen sich drehen. Die Buchstaben sind die Marken auf der Unterlage.", 3.0, wt=400, c="#555")
-    S = 34.0; gx = (210 - 5 * S) / 6
+    rows = -(-len(ALLE) // 5); S = 34.0 if rows <= 5 else 30.0; gy = 19 if rows <= 5 else 16.5; gx = (210 - 5 * S) / 6
     for i, (name, tip, fn) in enumerate(ALLE):
-        cx = gx + (i % 5) * (S + gx); cy = 27 + (i // 5) * (S + 19)
+        cx = gx + (i % 5) * (S + gx); cy = 25 + (i // 5) * (S + gy)
         s += f'<g transform="translate({f(cx)} {f(cy)})"><rect width="{f(S)}" height="{f(S)}" fill="#fff"/><svg width="{f(S)}" height="{f(S)}" viewBox="0 0 150 150" overflow="hidden">{fn()}</svg>'
         s += f'<rect width="{f(S)}" height="{f(S)}" fill="none" stroke="#6f6f6f" stroke-width=".25"/></g>'
         s += f'<text x="{f(cx)}" y="{f(cy+S+4)}" font-size="3.1" font-family="Patrick Hand" fill="{INK}">{name}</text>'

@@ -6,9 +6,11 @@ const STREETS = {
   hauptstrasse: { n: "Hauptstrasse", w: 70, v: 60, c: 1 },
   dorfstrasse: { n: "Dorfstrasse", w: 65, v: 50, c: 1 },
   quartierstrasse: { n: "Quartierstrasse", w: 50, v: 30, c: 0 },
-  gasse: { n: "Gasse", w: 40, v: 30, c: 0 },
+  gasse: { n: "Gasse", w: 35, v: 30, c: 0 },
   kiesweg: { n: "Kiesweg", w: 30, v: 20, c: 0 },
-  brücke: { n: "Brücke", w: 40, v: 30, c: 0, bridge: 1 }
+  brücke: { n: "Brücke", w: 40, v: 30, c: 0, bridge: 1 },
+  /* dreispurig: zwei Spuren in eine Richtung (zwei=…), eine zurück */
+  autostrasse: { n: "Autostrasse", w: 100, v: 80, c: 1, drei: 1 }
 };
 const VT = {
   velo: { n: "Velo", W: 7, L: 21, max: 2, rv: 1 },
@@ -78,9 +80,17 @@ function* combosOf(opts) {
     if (i < 0) return;
   }
 }
+/* 24-Stunden-Zeit: Beim Einlesen eines Levels gelten Zeiten, die mehr als 3 Stunden vor dem Start liegen, als nach Mitternacht
+   (Start 22:30, Frist 0:15 = 24:15). REF ist nur während des Einlesens gesetzt. */
+let REF = null;
 function parseTime(s) {
   const m = String(s).match(/(\d{1,2})[:.](\d{2})/);
-  return m ? +m[1] * 60 + +m[2] : null;
+  if (!m || +m[1] > 24 || +m[2] > 59) return null;
+  const t = +m[1] * 60 + +m[2];
+  return REF != null && t < REF - 180 ? t + 1440 : t;
+}
+function timeAfter(t, ref) {
+  return t != null && ref != null && t < ref - 180 ? t + 1440 : t;
 }
 /* Kachelname wie in Excel: Spalte als Buchstabe, Zeile als Zahl (A1 = oben links) */
 /* Zufahrt eines Parkplatzes: erste angegebene Richtung mit Strasse, sonst irgendeine Nachbarstrasse */
@@ -92,6 +102,27 @@ function lotRoadW(W, t) {
   const z = t.zuf ? t.zuf.split("") : [];
   return z.find(road) || (z.length ? null : ["S", "N", "E", "W"].find(road)) || null;
 }
+/* Parkplatz (eine Kachel) oder Busbahnhof (zwei Kacheln nebeneinander, entlang der Strasse) */
+const isLot = t => !!t && (t.type === "parkplatz" || t.type === "busbahnhof");
+const BB_FZ = ["bus", "gelenkbus", "kleinbus"];
+/* Busbahnhof: die zweite Kachel liegt neben der ersten, quer zur Zufahrt. Schlüssel = die Kachel oben bzw. links. */
+function bbPartner(W, t) {
+  if (!t || t.type !== "busbahnhof") return null;
+  const d = lotRoadW(W, t) || "S",
+    side = d === "N" || d === "S" ? ["W", "E"] : ["N", "S"];
+  for (const s2 of side) {
+    const u = W.tiles[t.x + DIR[s2][0] + "," + (t.y + DIR[s2][1])];
+    if (u && u.type === "busbahnhof") return u;
+  }
+  return null;
+}
+function lotKeyOf(W, t) {
+  if (!isLot(t)) return null;
+  if (t.type === "parkplatz") return t.x + "," + t.y;
+  const u = bbPartner(W, t),
+    m = !u || t.x < u.x || t.y < u.y ? t : u;
+  return m.x + "," + m.y;
+}
 function kachelName(x, y) {
   let c = "",
     n = x;
@@ -102,6 +133,7 @@ function kachelName(x, y) {
   return c + (y + 1);
 }
 function fmtTime(m) {
+  m = ((Math.round(m) % 1440) + 1440) % 1440;
   return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 }
 const streetKey = s => {
@@ -111,6 +143,16 @@ const streetKey = s => {
 
 /* ---------- Text einlesen ---------- */
 function parseWorld(txt) {
+  const sm = String(txt || "").match(/^start\s*:\s*(\d{1,2}[:.]\d{2})/m);
+  REF = null;
+  REF = sm ? parseTime(sm[1]) : null;
+  try {
+    return parseWorld0(txt);
+  } finally {
+    REF = null;
+  }
+}
+function parseWorld0(txt) {
   const W = {
     name: "Eigene Welt",
     start: 450,
@@ -204,7 +246,7 @@ function parseWorld(txt) {
         W.tiles[x + "," + y] = { x, y, type: "wasser", axis };
         return;
       }
-      if (art === "parkplatz") {
+      if (art === "parkplatz" || art === "busbahnhof") {
         const z = [...new Set((p[3] || "").toUpperCase().replace(/[^NESW]/g, ""))].join("");
         W.tiles[x + "," + y] = { x, y, type: art, zuf: z || null };
         return;
@@ -267,11 +309,13 @@ function parseWorld(txt) {
         else if (a === "ausweichstelle") t.bay = v.replace(/[^NESW]/g, "")[0] || "S";
         else if (a === "insel") t.insel = true;
         else if (a === "tunnel") t.tunnel = true;
+        else if (a === "kreisel") t.kreisel = true;
         else if (a === "busspur") t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
         else if (a === "veloweg") {
           t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
           t.velo = true;
         } else if (a === "engstelle") t.eng = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "zwei") t.zwei = v.replace(/[^NESW]/g, "")[0] || null;
         else if (a === "bis") {
           const k2 = streetKey(b);
           if (k2) t.to = k2;
@@ -375,27 +419,44 @@ function parseWorld(txt) {
         err(i, `Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Neunplätzer, Kleinbus, Lastwagen, Bus, Pizzakurier`);
         return;
       }
-      const pts = (q[1] || "")
-        .split(/→|->/)
-        .map(s => s.trim())
-        .filter(Boolean)
-        .map(s => {
-          const m2 = s.match(/^(\d+)\s+(\d+)$/);
-          return m2 ? [+m2[1], +m2[2]] : s;
-        });
+      /* Weg: «A → B», über Stationen «A → B → C», Kartenrand als «x y», oder «zufällig» (von Rand zu Rand, jedes Mal anders) */
+      const zufall = /^zuf(ä|ae)llig$/i.test((q[1] || "").trim());
+      const pts = zufall
+        ? []
+        : (q[1] || "")
+            .split(/→|->/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .map(s => {
+              const m2 = s.match(/^(\d+)\s+(\d+)$/);
+              return m2 ? [+m2[1], +m2[2]] : s;
+            });
       const from = parseTime(q[2] || "");
-      if (pts.length < 2 || from == null) {
-        err(i, "verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45");
+      if ((!zufall && pts.length < 2) || from == null) {
+        err(i, "verkehr: Auto | 0 2 → 4 2 | 7:31 | alle 3 bis 7:45 (oder: immer, rund, halt 2; Weg «zufällig»)");
         return;
       }
-      const am = (q[3] || "").match(/alle\s+(\d+)/i),
-        bm = (q[3] || "").match(/bis\s+(\d{1,2}[:.]\d{2})/i);
+      /* Zusätze: alle N (Abstand in Minuten), bis H:MM oder immer (immer wieder), rund (Rundkurs über die Stationen), halt N (Runden an jeder Station) */
+      const o = q[3] || "",
+        am = o.match(/alle\s+(\d+)/i),
+        bm = o.match(/bis\s+(\d{1,2}[:.]\d{2})/i),
+        immer = /\bimmer\b/i.test(o),
+        rund = /\brund/i.test(o),
+        hm = o.match(/halt\s+(\d+)/i);
+      if (rund && pts.length < 2) {
+        err(i, "Rundkurs braucht mindestens zwei Stationen, z. B. Bahnhof → Schule → Spital");
+        return;
+      }
       W.trafficRaw.push({
         key: k,
         pts,
+        zufall,
+        rund,
+        halt: hm ? Math.min(9, +hm[1]) : rund ? 1 : 0,
         from,
         every: am ? Math.max(1, +am[1]) : 0,
-        until: bm ? parseTime(bm[1]) : am ? from + 30 : from,
+        until: immer ? from + 1440 : bm ? parseTime(bm[1]) : am ? from + 30 : from,
+        immer,
         line: i,
         raw: val
       });
@@ -589,6 +650,28 @@ function parseWorld(txt) {
     if (b.need && !W.vehicles.some(v => v.key === b.need))
       W.errors.push(`Sperrung ${b.x},${b.y}: Es braucht ein Fahrzeug „${VT[b.need].n}“, das sie räumt.`);
   });
+  /* Busbahnhof: zwei Kacheln nebeneinander; ist auch ein Ort «Busbahnhof» an der Strasse davor */
+  {
+    const bbs = Object.values(W.tiles).filter(t => t.type === "busbahnhof"),
+      mains = [];
+    bbs.forEach(t => {
+      if (!bbPartner(W, t)) {
+        W.errors.push(`Kachel ${kachelName(t.x, t.y)}: Ein Busbahnhof braucht zwei Kacheln nebeneinander, entlang der Strasse.`);
+        return;
+      }
+      if (!lotRoadW(W, t)) W.errors.push(`Kachel ${kachelName(t.x, t.y)}: Der Busbahnhof braucht eine Strasse daneben.`);
+      if (lotKeyOf(W, t) === t.x + "," + t.y) mains.push(t);
+    });
+    mains.forEach((t, k) => {
+      const d = lotRoadW(W, t);
+      if (!d) return;
+      const rx = t.x + DIR[d][0],
+        ry = t.y + DIR[d][1];
+      if (Object.values(W.places).some(p => p.kind === "ort" && p.x === rx && p.y === ry && p.side === OPP[d])) return;
+      const name = mains.length > 1 ? `Busbahnhof ${k + 1}` : "Busbahnhof";
+      if (!W.places[name]) W.places[name] = { name, x: rx, y: ry, side: OPP[d], kind: "ort", auto: true };
+    });
+  }
   /* Jeder Parkplatz ist auch ein Ort: «Parkplatz» (bei mehreren mit Nummer), an der Strasse vor der Einfahrt. */
   {
     const lots = Object.values(W.tiles).filter(t => t.type === "parkplatz");
@@ -631,13 +714,14 @@ function parseWorld(txt) {
     {
       const P = W.places[wps[wps.length - 1]],
         nb = P && P.kind === "ort" && W.tiles[P.x + DIR[P.side][0] + "," + (P.y + DIR[P.side][1])];
-      v.park = !!(nb && nb.type === "parkplatz" && !v.t.fixed && !v.line);
+      v.park = !!(nb && ((nb.type === "parkplatz" && !v.t.fixed && !v.line) || (nb.type === "busbahnhof" && BB_FZ.includes(v.key))));
+      if (v.park) v.parkKey = lotKeyOf(W, nb);
     }
     {
       const P = W.places[wps[0]],
         nb = P && P.kind === "ort" && W.tiles[P.x + DIR[P.side][0] + "," + (P.y + DIR[P.side][1])];
-      v.lotStart = !!(nb && nb.type === "parkplatz" && !v.t.fixed && !v.line);
-      if (v.lotStart) v.lotTile = nb.x + "," + nb.y;
+      v.lotStart = !!(nb && ((nb.type === "parkplatz" && !v.t.fixed && !v.line) || (nb.type === "busbahnhof" && BB_FZ.includes(v.key))));
+      if (v.lotStart) v.lotTile = lotKeyOf(W, nb);
     }
     v.route = r;
     v.stops =
@@ -705,7 +789,7 @@ const WENDE_R = MASSE.WENDE_R,
   WENDE_L = 70;
 function neighbors(W, t, entry) {
   const out = [];
-  const wende = t.arms.length === 1 && entry === t.arms[0];
+  const wende = (t.arms.length === 1 && entry === t.arms[0]) || !!t.kreisel;
   t.arms.forEach(d => {
     if (d === entry && !wende) return;
     const n = roadTile(W, t.x + DIR[d][0], t.y + DIR[d][1]);
@@ -765,7 +849,8 @@ function buildRoute(W, stops, veh) {
     lang = vl > WENDE_L;
   let ext = exitPath(W, g.tile, g.entry, veh);
   if (ext && lang && ext[0].exit === g.entry) ext = null; // zu lang zum Wenden: bleibt am Ziel stehen
-  if (lang && segs.some(sg => sg.exit && sg.exit === sg.entry)) return { error: "Zu lang für den Wendeplatz in der Sackgasse." };
+  if (lang && segs.some(sg => sg.exit && sg.exit === sg.entry && !sg.tile.kreisel))
+    return { error: "Zu lang für den Wendeplatz in der Sackgasse." };
   if (ext) {
     g.exit = ext[0].exit;
     segs.push(...ext.slice(1));
@@ -969,6 +1054,8 @@ function routeFrom(W, tile, entry, stops) {
 /* Weg vom Ziel zum Kartenrand (ohne Wenden). null, wenn keiner da ist. */
 function fitsTile(t, e, x, veh) {
   if (!veh) return true;
+  /* Kreisel: lange Fahrzeuge dürfen über den gepflasterten Rand der Insel */
+  if (t.kreisel) return veh.W <= Math.min(STREETS[armKind(t, e)].w, STREETS[armKind(t, x)].w, KREISEL.HW * 2);
   if (OPP[e] === x) {
     for (let u = 0; u <= 1; u += 0.05) {
       const w = widthAt(t, e, x, u);
@@ -1148,8 +1235,93 @@ const edgeMid = (t, d) => {
   const c = center(t);
   return [c[0] + (DIR[d][0] * TILE) / 2, c[1] + (DIR[d][1] * TILE) / 2];
 };
+/* ---------- Kreisel (Minikreisel, eine Kachel) ----------
+   Fahrbahn im Ring 40 mm breit, Mittellinie Radius 44 mm, Insel mit gepflastertem Rand (lange Fahrzeuge dürfen darüber).
+   Man fährt gegen den Uhrzeigersinn (auf der Karte), rechts hinein, rechts hinaus. Wer drin ist, hat Vortritt.
+   Weg von Einfahrt e zu Ausfahrt x: weicher Bogen in den Ring, im Ring rundherum, weicher Bogen hinaus (auch Wenden: x = e). */
+const KREISEL = { R: 44, HW: 20, INSEL: 16, PFLASTER: 8, D: 0.55, V: 20 };
+const KP = new Map();
+function kreiselPath(t, e, x) {
+  const key = t.x + "," + t.y + e + x;
+  if (KP.has(key) && KP.get(key).kind === t.kind) return KP.get(key);
+  const c = center(t),
+    R = KREISEL.R,
+    th = d => Math.atan2(DIR[d][1], DIR[d][0]),
+    t1 = th(e) - KREISEL.D,
+    t2 = th(x) + KREISEL.D,
+    ring = a => [c[0] + Math.cos(a) * R, c[1] + Math.sin(a) * R],
+    tang = a => [Math.sin(a), -Math.cos(a)];
+  let span = (((t1 - t2) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  if (span < 0.05) span += 2 * Math.PI;
+  const hwE = STREETS[armKind(t, e)].w / 2,
+    hwX = STREETS[armKind(t, x)].w / 2,
+    pts = [],
+    add = (px, py, tx, ty, hw) => {
+      const q = pts[pts.length - 1],
+        L = q ? q.L + Math.hypot(px - q.x, py - q.y) : 0;
+      const n = Math.hypot(tx, ty) || 1;
+      pts.push({ x: px, y: py, tx: tx / n, ty: ty / n, hw, L });
+    },
+    bez = (P0, P1, P2, P3, h0, h1, first) => {
+      for (let k = first ? 0 : 1; k <= 24; k++) {
+        const u = k / 24,
+          a = (1 - u) ** 3,
+          b = 3 * (1 - u) ** 2 * u,
+          cc = 3 * (1 - u) * u * u,
+          d = u ** 3;
+        const px = a * P0[0] + b * P1[0] + cc * P2[0] + d * P3[0],
+          py = a * P0[1] + b * P1[1] + cc * P2[1] + d * P3[1],
+          tx = 3 * (1 - u) ** 2 * (P1[0] - P0[0]) + 6 * (1 - u) * u * (P2[0] - P1[0]) + 3 * u * u * (P3[0] - P2[0]),
+          ty = 3 * (1 - u) ** 2 * (P1[1] - P0[1]) + 6 * (1 - u) * u * (P2[1] - P1[1]) + 3 * u * u * (P3[1] - P2[1]),
+          q = u * u * (3 - 2 * u);
+        add(px, py, tx, ty, h0 + (h1 - h0) * q);
+      }
+    };
+  const E0 = edgeMid(t, e),
+    ain = [-DIR[e][0], -DIR[e][1]],
+    P1 = ring(t1),
+    T1 = tang(t1);
+  bez(E0, [E0[0] + ain[0] * 22, E0[1] + ain[1] * 22], [P1[0] - T1[0] * 16, P1[1] - T1[1] * 16], P1, hwE, KREISEL.HW, true);
+  const steps = Math.max(2, Math.ceil(span / 0.08));
+  for (let k = 1; k <= steps; k++) {
+    const a = t1 - (span * k) / steps,
+      p = ring(a),
+      tg = tang(a);
+    add(p[0], p[1], tg[0], tg[1], KREISEL.HW);
+  }
+  const P2 = ring(t2),
+    T2 = tang(t2),
+    X0 = edgeMid(t, x),
+    aout = DIR[x];
+  bez(P2, [P2[0] + T2[0] * 16, P2[1] + T2[1] * 16], [X0[0] - aout[0] * 22, X0[1] - aout[1] * 22], X0, KREISEL.HW, hwX, false);
+  const out = { pts, len: pts[pts.length - 1].L, kind: t.kind };
+  KP.set(key, out);
+  return out;
+}
+function kreiselPoint(t, e, x, u) {
+  const P = kreiselPath(t, e, x),
+    d = Math.max(0, Math.min(1, u)) * P.len;
+  let lo = 0,
+    hi = P.pts.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (P.pts[m].L <= d) lo = m;
+    else hi = m;
+  }
+  const a = P.pts[lo],
+    b = P.pts[hi],
+    f = b.L > a.L ? (d - a.L) / (b.L - a.L) : 0;
+  return {
+    x: a.x + (b.x - a.x) * f,
+    y: a.y + (b.y - a.y) * f,
+    tx: a.tx + (b.tx - a.tx) * f,
+    ty: a.ty + (b.ty - a.ty) * f,
+    hw: a.hw + (b.hw - a.hw) * f
+  };
+}
 /* Punkt auf einer Kachel bei Anteil u von Einfahrt e nach Ausfahrt x */
 function segPoint(t, e, x, u) {
+  if (t.kreisel && e && x) return kreiselPoint(t, e, x, u);
   if (OPP[e] === x) {
     const a = edgeMid(t, e),
       b = edgeMid(t, x);
@@ -1230,12 +1402,12 @@ function geometry(W, segs, stops, rail) {
   const S = [];
   let s = 0,
     m = 0;
-  const push = (x, y, tx, ty, hl, hr, t, v, isl, bR, bL, vel) => {
+  const push = (x, y, tx, ty, hl, hr, t, v, isl, bR, bL, vel, drei) => {
     if (S.length) {
       const p = S[S.length - 1];
       m += Math.hypot(x - p.x, y - p.y);
     }
-    S.push({ x, y, tx, ty, s, m, hl, hr, t, v, isl: !!isl, bR: bR || 0, bL: bL || 0, vel: !!vel });
+    S.push({ x, y, tx, ty, s, m, hl, hr, t, v, isl: !!isl, bR: bR || 0, bL: bL || 0, vel: !!vel, drei: drei || 0 });
   };
   const first = segs[0],
     d0 = first.exit,
@@ -1309,6 +1481,27 @@ function geometry(W, segs, stops, rail) {
       startS = Math.round(s);
     if (seg.mark)
       marks.push({ name: seg.mark.name, line: seg.mark.line, kind: seg.mark.kind, s0: startS, tile: t, entry: e, exit: seg.exit });
+    if (!rail && t.kreisel && e) {
+      /* Kreisel: auf dem Bogen hinein, im Ring gegen den Uhrzeigersinn, hinaus (auch wenden) */
+      const P = kreiselPath(t, e, x),
+        n2 = Math.max(1, Math.round(P.len / 30));
+      seg.s0 = startS;
+      seg.n = n2;
+      seg.kreisel = true;
+      if (x === e) seg.uturn = true;
+      const K = Math.round(n2 / STEP);
+      for (let k = 1; k <= K; k++) {
+        const u = k / K,
+          q = kreiselPoint(t, e, x, u);
+        s = startS + u * n2;
+        push(q.x, q.y, q.tx, q.ty, q.hw, q.hw, t, KREISEL.V);
+      }
+      if (seg.goal || !seg.exit) {
+        if (!goalS) goalS = startS + 2;
+      }
+      if (seg.off) edgeS = startS + n2;
+      return;
+    }
     if (!rail && seg.exit && seg.exit === e) {
       /* Sackgasse mit Wendeplatz: hinein, einmal um den Kreisel, wieder hinaus */
       const c = center(t),
@@ -1393,7 +1586,7 @@ function geometry(W, segs, stops, rail) {
         ty = Math.cos(ang) * sg;
       }
       const w = wAt(t, e, x, u);
-      push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel);
+      push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel, w.drei);
       if (!straight && !rail) {
         const P = S[S.length - 1];
         P.turn = sgTurn;
@@ -1429,6 +1622,7 @@ function geometry(W, segs, stops, rail) {
   return { S, segs, goalS, edgeS, stops: stopsOut, marks, total: s };
 }
 function limit(t) {
+  if (t.kreisel) return KREISEL.V;
   const v = STREETS[t.kind].v;
   return t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !STREETS[t.kind].bridge ? v : Math.min(v, 30);
 }
@@ -1488,7 +1682,14 @@ function widthAt(t, e, x, u) {
       else if (LEFTOF[x] === t.eng) hl -= ENG * f;
     }
   }
-  return { hl, hr, isl, bR, bL, vel: !!t.velo };
+  /* Autostrasse: in Richtung «zwei» zwei Spuren (rechts und Mitte), in der Gegenrichtung eine */
+  const drei = STREETS[t.kind].drei && x ? (zweiOf(t) === x ? 2 : 1) : 0;
+  return { hl, hr, isl, bR, bL, vel: !!t.velo, drei };
+}
+/* Richtung mit zwei Spuren: wie angegeben, sonst nach Osten bzw. nach Süden */
+function zweiOf(t) {
+  if (t.zwei && t.arms.includes(t.zwei)) return t.zwei;
+  return t.arms.includes("E") ? "E" : t.arms.includes("S") ? "S" : t.arms[0];
 }
 /* Verkehrsinsel (Mitte) und Einengung (Seite): ein Feld lang, mit Anlauf */
 const INSEL = MASSE.INSEL,
@@ -1580,6 +1781,8 @@ function lane(v, p, ov, Lp, cv) {
   const room = p.hl + p.hr;
   let o;
   if (p.isl && ov > 0) ov = 0;
+  /* Autostrasse in der Richtung mit nur einer Spur: die Mittelspur gehört der Gegenrichtung */
+  if (p.drei === 1 && ov > 0) ov = 0;
   if (Lp == null) Lp = partsOf(v)[0];
   const onVelo = p.vel && v.key === "velo",
     hrN = onVelo ? p.hr : p.hr - (p.bR || 0),
@@ -1587,7 +1790,8 @@ function lane(v, p, ov, Lp, cv) {
   if (hrN + hlN >= v.W + 1) {
     o = hrN - v.W / 2 - 0.5;
     if (ov > 0) {
-      const ol = v.W / 2 + 0.5 - hlN;
+      /* Autostrasse: «Überholen» heisst in die Mittelspur (die Mitte der Fahrbahn), nie auf die Gegenspur */
+      const ol = p.drei ? (hrN - hlN) / 2 : v.W / 2 + 0.5 - hlN;
       o = o + (ol - o) * ov;
     } else if (ov < 0 && p.bR > 0 && !p.vel) {
       const ob = p.hr - v.W / 2 - 0.5;
@@ -2235,11 +2439,13 @@ function segIn(v, tile) {
 function rightOfWay(W, a, b, tile) {
   const A = W.vehicles[a],
     B = W.vehicles[b];
-  if (!tile || tile.arms.length < 3) return null;
+  if (!tile || (tile.arms.length < 3 && !tile.kreisel)) return null;
   const sa = segIn(A, tile),
     sb = segIn(B, tile);
   if (!sa || !sb) return null;
   if (tile.regel === "frei") return { text: "Diese Kreuzung hat keine feste Regel. Hier müsst ihr euch absprechen.", open: true };
+  if (tile.kreisel)
+    return { text: "Im Kreisel hat Vortritt, wer schon drin ist. Wer hinein will, wartet, bis von links niemand mehr kommt.", open: true };
   const ea = sa.entry,
     eb = sb.entry,
     sgA = tile.signs[ea],
@@ -2337,22 +2543,74 @@ function solve(W, maxR = 40, budget = 4e4, ovIdx, opt) {
    4. Lässt Vortritt: Rechtsvortritt, Tafeln, und wer schon auf der Kreuzung ist.
    Die Absicht für die nächste Runde wird vorher grau angezeigt. */
 const NPC_OK = ["velo", "töff", "auto", "lastwagen", "bus", "pizza", "neunplätzer", "kleinbus"];
+/* Strassen, die am Kartenrand hinausführen: [x, y] der Randkachel */
+function edgeExits(W) {
+  const out = [];
+  for (let y = 0; y < W.rows; y++)
+    for (let x = 0; x < W.cols; x++) {
+      const t = W.tiles[x + "," + y];
+      if (!t || t.type !== "strasse" || t.tunnel) continue;
+      if (
+        (t.arms || []).some(
+          d =>
+            !W.tiles[x + DIR[d][0] + "," + (y + DIR[d][1])] &&
+            (x + DIR[d][0] < 0 || y + DIR[d][1] < 0 || x + DIR[d][0] >= W.cols || y + DIR[d][1] >= W.rows)
+        )
+      )
+        out.push([x, y]);
+    }
+  return out;
+}
+const MAX_NPC = 40 /* pro Zeile */,
+  MAX_NPC_IMMER = 90 /* pro Zeile bei «immer» */,
+  MAX_NPC_ALL = 200;
+const npcRoom = (W, r, n0) => W.traffic.length < MAX_NPC_ALL && W.traffic.length - n0 < (r.immer ? MAX_NPC_IMMER : MAX_NPC);
+/* kleiner Würfel mit festem Startwert (gleich auf allen Geräten) */
+const npcHash = (...a) => {
+  let h = 2166136261;
+  for (const x of a) {
+    h ^= x | 0;
+    h = Math.imul(h, 16777619);
+    h ^= h >>> 13;
+  }
+  return h >>> 0;
+};
 function buildTraffic(W) {
   W.traffic = [];
   const inMap = (x, y) => x >= 0 && y >= 0 && x <= W.cols * TILE && y <= W.rows * TILE;
+  const ptOf = p => (typeof p === "string" ? W.places[p] : { name: p[0] + "," + p[1], x: p[0], y: p[1] });
   (W.trafficRaw || []).forEach(r => {
-    const pts = r.pts.map(p => (typeof p === "string" ? W.places[p] : { name: p[0] + "," + p[1], x: p[0], y: p[1] }));
+    if (r.zufall) return buildRandomTraffic(W, r, inMap);
+    let pts = r.pts.map(ptOf);
     if (pts.some(p => !p)) {
       W.errors.push(`Verkehr (Zeile ${r.line + 1}): Ort „${r.pts.find(p => typeof p === "string" && !W.places[p])}“ fehlt.`);
       return;
     }
     const t = VT[r.key],
       proto = { t, key: r.key, W: t.W, L: t.L };
+    /* Rundkurs: die Stationen mehrmals hintereinander, zurück zum Anfang */
+    const stations = pts.length;
+    if (r.rund) {
+      const loop = pts.concat([pts[0]]),
+        n = Math.max(2, Math.min(8, Math.ceil(40 / stations)));
+      pts = [];
+      for (let k = 0; k < n; k++) pts.push(...(k ? loop.slice(1) : loop));
+    }
     const R = buildRoute(W, pts, proto);
     if (R.error) {
-      W.errors.push(`Verkehr (Zeile ${r.line + 1}): ${R.error}`);
+      W.errors.push(
+        `Verkehr (Zeile ${r.line + 1}): ${R.error}${r.rund ? " (Rundkurs: es muss einen Weg zurück zur ersten Station geben)" : ""}`
+      );
       return;
     }
+    /* Halte an den Stationen (Feld-genau, damit der Verkehr genau dort steht) */
+    const halts =
+      r.halt > 0
+        ? (R.marks || [])
+            .slice(0, r.rund ? undefined : -1)
+            .map(m => ({ s: Math.round(m.s0 + 2), n: r.halt, name: m.name }))
+            .filter((h, k, a) => h.s > 0 && (!k || h.s > a[k - 1].s))
+        : null;
     const q = sample(R, -5.6),
       s0 = inMap(q.x, q.y) ? 0 : -5;
     /* Der Verkehr wählt ab und zu einen anderen Weg (fest ausgewürfelt, damit alle Geräte das Gleiche sehen) */
@@ -2365,9 +2623,10 @@ function buildTraffic(W) {
       }
     }
     let k = 0;
-    for (let c = r.from; c <= r.until && W.traffic.length < 40; c += r.every || 1e9) {
+    const n0 = W.traffic.length;
+    for (let c = r.from; c <= r.until && npcRoom(W, r, n0); c += r.every || 1e9) {
       const hsh = ((c * 7919 + r.line * 104729 + k * 31) % 97) / 97,
-        R2 = alts.length && hsh < 0.4 ? alts[k % alts.length].route : R;
+        R2 = alts.length && !halts && hsh < 0.4 ? alts[k % alts.length].route : R;
       k++;
       W.traffic.push({
         ...proto,
@@ -2383,7 +2642,15 @@ function buildTraffic(W) {
         stops: [],
         goal: R2.goalS,
         offS: R2.edgeS != null ? R2.edgeS + t.L / 30 + 0.5 : null,
-        dir: pts[0].name + " → " + pts[pts.length - 1].name
+        halts,
+        rund: !!r.rund,
+        dir: r.rund
+          ? "Rundkurs " +
+            pts
+              .slice(0, stations)
+              .map(p => p.name)
+              .join(" → ")
+          : pts[0].name + " → " + pts[pts.length - 1].name
       });
       if (!r.every) break;
     }
@@ -2391,8 +2658,69 @@ function buildTraffic(W) {
   W.traffic.sort((a, b) => a.from - b.from);
   W.traffic.forEach((v, i) => (v.id = i));
 }
+/* Zufällige Wege: jedes Mal von einem Kartenrand zu einem anderen (fest ausgewürfelt, damit alle Geräte das Gleiche sehen) */
+function buildRandomTraffic(W, r, inMap) {
+  const ex = edgeExits(W),
+    t = VT[r.key],
+    proto = { t, key: r.key, W: t.W, L: t.L },
+    cache = {};
+  if (ex.length < 2) {
+    W.errors.push(`Verkehr (Zeile ${r.line + 1}): Für zufällige Wege braucht es mindestens zwei Strassen, die am Kartenrand hinausführen.`);
+    return;
+  }
+  const route = (a, b) => {
+    const key = a + ">" + b;
+    if (!(key in cache)) {
+      const R = buildRoute(
+        W,
+        [ex[a], ex[b]].map(p => ({ name: p[0] + "," + p[1], x: p[0], y: p[1] })),
+        proto
+      );
+      cache[key] = R.error ? null : R;
+    }
+    return cache[key];
+  };
+  let k = 0,
+    any = false;
+  const n0 = W.traffic.length;
+  for (let c = r.from; c <= r.until && npcRoom(W, r, n0); c += r.every || 1e9) {
+    let R = null,
+      a = 0,
+      b = 0;
+    for (let tries = 0; tries < 12 && !R; tries++) {
+      const h = npcHash(c, r.line, k, tries);
+      a = h % ex.length;
+      b = (a + 1 + ((h >>> 7) % (ex.length - 1))) % ex.length;
+      R = route(a, b);
+    }
+    k++;
+    if (R) {
+      any = true;
+      const q = sample(R, -5.6);
+      W.traffic.push({
+        ...proto,
+        npc: true,
+        label: t.n,
+        person: "Verkehr",
+        pi: -1,
+        line: null,
+        id: W.traffic.length,
+        from: c,
+        route: R,
+        s0: inMap(q.x, q.y) ? 0 : -5,
+        stops: [],
+        goal: R.goalS,
+        offS: R.edgeS != null ? R.edgeS + t.L / 30 + 0.5 : null,
+        halts: null,
+        dir: "Kachel " + kachelName(...ex[a]) + " → " + kachelName(...ex[b])
+      });
+    }
+    if (!r.every) break;
+  }
+  if (!any) W.errors.push(`Verkehr (Zeile ${r.line + 1}): Kein Weg von Rand zu Rand gefunden.`);
+}
 function newNpc(W) {
-  return (W.traffic || []).map(v => ({ s: v.s0, on: false, gone: false, stopAt: null, wait: 0 }));
+  return (W.traffic || []).map(v => ({ s: v.s0, on: false, gone: false, stopAt: null, wait: 0, h: 0, hw: 0 }));
 }
 const npcActive = st => st.on && !st.gone;
 function playerBodies(W, S) {
@@ -2423,7 +2751,7 @@ function npcYield(W, S, N, i) {
     if (seg.s0 < st.s - 0.01) continue;
     if (seg.s0 - st.s > 7) break;
     const tile = seg.tile;
-    if (tile.arms.length < 3 && !tile.rail) continue;
+    if (tile.arms.length < 3 && !tile.rail && !tile.kreisel) continue;
     const cap = Math.max(0, Math.floor(seg.s0 - st.s + 1e-6)),
       key = tile.x + "," + tile.y,
       sign = tile.signs ? tile.signs[seg.entry] : null;
@@ -2445,6 +2773,8 @@ function npcYield(W, S, N, i) {
       const inside = s > sg.s0 + 0.05;
       if (!isNpc && os.arrived && o.offS == null && !inside) return null;
       if (inside) return "frei";
+      /* Kreisel: wer schon drin ist, hat Vortritt; davor gibt es keinen Rechtsvortritt */
+      if (tile.kreisel) return null;
       if (isNpc && st.wait >= 3) return null;
       const osg = tile.signs ? tile.signs[sg.entry] : null;
       if (tile.regel === "frei") return isNpc ? (RIGHTOF[md] === sg.entry ? "Vortritt" : null) : "Vortritt";
@@ -2553,6 +2883,15 @@ function npcPlan(W, S, N, r) {
       return;
     }
     let max = npcRoadMax(v, st.s);
+    /* Rundkurs/Stationen: genau an der Station anhalten und dort warten */
+    const hh = v.halts && v.halts[st.h || 0];
+    if (hh) {
+      const d = hh.s - st.s;
+      if (d <= 0.05) {
+        max = 0;
+        why[i] = "Halt " + (hh.name || "");
+      } else if (d < max) max = Math.max(0, Math.floor(d + 1e-6));
+    }
     const y = npcYield(W, S, N, i);
     if (y && y.cap < max) {
       max = y.cap;
@@ -2576,6 +2915,14 @@ function npcApply(W, N, sp) {
     const v = W.traffic[i];
     if (!npcActive(st)) return { ...st };
     const n = { ...st, s: st.s + sp[i], wait: sp[i] === 0 ? st.wait + 1 : 0 };
+    const hh = v.halts && v.halts[st.h || 0];
+    if (hh && Math.abs(st.s - hh.s) <= 0.05 && sp[i] === 0) {
+      n.hw = (st.hw || 0) + 1;
+      if (n.hw >= hh.n) {
+        n.h = (st.h || 0) + 1;
+        n.hw = 0;
+      }
+    }
     if (sp[i] === 0)
       for (const seg of v.route.segs) {
         if (!seg.entry || seg.s0 == null || seg.s0 < st.s - 0.01) continue;
@@ -2635,7 +2982,7 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
             )
             .join(";") +
           "#" +
-          N2.map(s => (s.on ? (s.gone ? "g" : s.s.toFixed(2) + (s.stopAt || "")) : "-")).join(";");
+          N2.map(s => (s.on ? (s.gone ? "g" : s.s.toFixed(2) + (s.stopAt || "") + (s.h ? "h" + s.h + "." + s.hw : "")) : "-")).join(";");
         if (seen.has(k)) continue;
         seen.add(k);
         nx.push({ S: n, N: N2 });
@@ -2651,7 +2998,18 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
   return null;
 }
 export {
+  isLot,
+  lotKeyOf,
+  bbPartner,
+  BB_FZ,
+  zweiOf,
+  KREISEL,
+  kreiselPath,
+  VALIAS,
+  NPC_OK,
   MASSE,
+  edgeExits,
+  timeAfter,
   tunnelIn,
   tunnelClash,
   partDraw,

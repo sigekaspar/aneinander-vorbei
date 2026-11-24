@@ -101,9 +101,11 @@ export const STREET_INFO = {
   hauptstrasse: "Die Hauptstrasse führt durchs Dorf, bis 60 km/h. Zwei Busse kreuzen sich. Sie kann eine Busspur haben.",
   dorfstrasse: "Die Dorfstrasse läuft zwischen Häusern, bis 50 km/h. Zwei Busse kreuzen sich knapp. Sie kann eine Busspur haben.",
   quartierstrasse: "Die Quartierstrasse hat keine Mittellinie, bis 30 km/h. Zwei Autos kommen aneinander vorbei, Bus und Auto nicht.",
-  gasse: "Die Gasse ist alt und eng. Nur ein Fahrzeug hat Platz, Velo und Auto passen gerade noch nebeneinander.",
+  gasse: "Die Gasse ist alt und eng, schmaler als die Brücke. Velo und Auto passen gerade noch nebeneinander, Bus und Velo nicht.",
   kiesweg: "Der Kiesweg ist schmal, bis 20 km/h. Nur ein Auto hat Platz. Velo und Töff kreuzen sich gerade noch.",
-  brücke: "Die alte Brücke über den Bach ist einspurig. Velo und Auto passen nebeneinander, zwei Autos nicht."
+  brücke: "Die alte Brücke über den Bach ist einspurig. Velo und Auto passen nebeneinander, zwei Autos nicht.",
+  autostrasse:
+    "Die Autostrasse hat drei Spuren: zwei in eine Richtung, eine zurück. «Überholen» heisst hier: in die Mittelspur. Die Gegenrichtung darf nicht in die Mitte."
 };
 export const kindOf = n => {
   n = n.toLowerCase();
@@ -694,10 +696,14 @@ export const PLACE_CHOICES = [
   "Bäckerei",
   "Park"
 ];
-export const timeOpts = (sel_, withNone) => {
+/* Zeitauswahl, 24 Stunden: ohne base der ganze Tag (Startzeit), mit base von der Startzeit an 6 Stunden weiter (auch über Mitternacht) */
+export const timeOpts = (sel, withNone, base) => {
   let o = withNone ? `<option value="">keine</option>` : "";
-  for (let t = 6 * 60; t <= 9 * 60; t++)
-    if (t % 5 === 0 || t === sel_) o += `<option value="${t}"${t === sel_ ? " selected" : ""}>${fmtTime(t)}</option>`;
+  const a = base == null ? 0 : base,
+    b = base == null ? 24 * 60 - 5 : base + 6 * 60;
+  if (sel != null && sel !== "" && (sel < a || sel > b)) o += `<option value="${sel}" selected>${fmtTime(sel)}</option>`;
+  for (let t = a; t <= b; t++)
+    if (t % 5 === 0 || t === sel) o += `<option value="${t}"${t === sel ? " selected" : ""}>${fmtTime(t)}</option>`;
   return o;
 };
 export function tileSvg(t, cx) {

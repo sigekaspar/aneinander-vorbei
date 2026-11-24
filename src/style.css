@@ -34,7 +34,7 @@ details.story{padding:8px 16px} details.story summary{cursor:pointer;font-family
 .ttl h1{margin:0;font-family:var(--hand);font-weight:400;font-size:clamp(34px,6vw,52px);line-height:1}
 .ttl .sub{margin:2px 0 0;color:var(--muted)} .back{font-family:var(--hand);font-size:18px;color:var(--ink)}
 .clockbox{display:flex;align-items:center;gap:8px;padding:3px 12px;border:2.2px solid var(--ink);border-radius:14px 8px 12px 6px;margin-left:auto}
-.clockbox b{font-size:24px;line-height:1;font-variant-numeric:tabular-nums} .clockbox svg{display:block}
+.clockbox b{font-size:24px;line-height:1;font-variant-numeric:tabular-nums} .clockbox b.digi{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:700;letter-spacing:.5px;background:#1f2a24;color:#9ff0b4;border-radius:6px;padding:3px 6px 2px;font-size:21px} .clockbox svg{display:block}
 .levels{display:flex;flex-wrap:wrap;gap:8px}
 .lv{font-family:var(--hand);font-size:18px;display:flex;gap:8px;align-items:center}
 .lv .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.6px solid var(--ink);font-family:var(--body);font-size:13px}
@@ -148,7 +148,7 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
   #app{gap:6px;padding:6px 8px 12px}
   .bar{gap:6px}
   .bar h1{font-size:25px}
-  .clockbox{padding:1px 8px;gap:5px} .clockbox b{font-size:20px}
+  .clockbox{padding:1px 8px;gap:5px} .clockbox b{font-size:20px} .clockbox b.digi{font-size:17px;padding:2px 4px 1px}
   .bar .levels{flex:1 1 100%;flex-wrap:nowrap;gap:5px;padding:0;overflow:visible}
   #lvsel{flex:1 1 auto;min-width:0;max-width:none;font-size:17px;padding:3px 6px}
   .levels .lb,.toolbar .lb{display:none}

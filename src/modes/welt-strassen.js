@@ -1,5 +1,120 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). X: Brücke zum Spielzustand. */
+import { zweiOf, KREISEL } from "../engine/welt.js";
 export function makeStrassenBild(X) {
+  /* Kreisel: Ring um eine Insel mit gepflastertem Rand, Arme bis an den Kachelrand, Wartelinie bei jeder Einfahrt */
+  function drawKreisel(gF, gL, t, x0, y0) {
+    const cx = x0 + X.HT,
+      cy = y0 + X.HT,
+      Ro = KREISEL.R + KREISEL.HW,
+      Ri = KREISEL.INSEL,
+      Rp = KREISEL.INSEL + KREISEL.PFLASTER,
+      dt = t.x + "," + t.y;
+    t.arms.forEach(d => {
+      const a = X.STREETS[X.armKind(t, d)].w / 2,
+        ns = d === "N" || d === "S",
+        e = X.HT;
+      X.el(
+        "rect",
+        ns
+          ? { x: cx - a, y: d === "N" ? y0 : cy, width: 2 * a, height: e, fill: X.ROADC, class: "road", "data-t": dt }
+          : { x: d === "W" ? x0 : cx, y: cy - a, width: e, height: 2 * a, fill: X.ROADC, class: "road", "data-t": dt },
+        gF
+      );
+    });
+    X.el("circle", { cx, cy, r: Ro, fill: X.ROADC, class: "road", "data-t": dt }, gF);
+    /* Aussenrand des Rings zwischen den Armen */
+    const mouths = t.arms.map(d => {
+      const a = X.STREETS[X.armKind(t, d)].w / 2,
+        th = Math.atan2(X.DIR[d][1], X.DIR[d][0]),
+        h = Math.asin(Math.min(1, (a + 1) / Ro));
+      return [th - h, th + h, a, d];
+    });
+    const P = a => [cx + Math.cos(a) * Ro, cy + Math.sin(a) * Ro],
+      ln = (a, b, c, d2, extra) =>
+        X.el("line", { x1: a, y1: b, x2: c, y2: d2, stroke: X.C.pencil, "stroke-width": 0.7, "stroke-linecap": "round", ...extra }, gL);
+    const gaps = mouths.map(m => [m[0], m[1]]).sort((p, q) => p[0] - q[0]);
+    if (!gaps.length) X.el("circle", { cx, cy, r: Ro, fill: "none", stroke: X.C.pencil, "stroke-width": 0.7 }, gL);
+    gaps.forEach((g, k) => {
+      const n = gaps[(k + 1) % gaps.length],
+        a0 = g[1],
+        a1 = n[0] + (k + 1 === gaps.length ? 2 * Math.PI : 0);
+      if (a1 - a0 < 0.01) return;
+      const p0 = P(a0),
+        p1 = P(a1);
+      X.el(
+        "path",
+        {
+          d: `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${Ro} ${Ro} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`,
+          fill: "none",
+          stroke: X.C.pencil,
+          "stroke-width": 0.7
+        },
+        gL
+      );
+    });
+    /* Armränder und Wartelinie (Haifischzähne) */
+    mouths.forEach(([, , a, d]) => {
+      const ns = d === "N" || d === "S",
+        sg = d === "S" || d === "E" ? 1 : -1,
+        inner = Math.sqrt(Math.max(0, Ro * Ro - a * a)),
+        edge = X.HT;
+      if (ns) {
+        ln(cx - a, cy + sg * inner, cx - a, cy + sg * edge);
+        ln(cx + a, cy + sg * inner, cx + a, cy + sg * edge);
+      } else {
+        ln(cx + sg * inner, cy - a, cx + sg * edge, cy - a);
+        ln(cx + sg * inner, cy + a, cx + sg * edge, cy + a);
+      }
+      /* Haifischzähne auf der Einfahrtseite (rechts der Fahrtrichtung hinein) */
+      const r0 = Ro + 3,
+        side = { N: -1, S: 1, E: 1, W: -1 }[d] * (ns ? -1 : 1);
+      for (let k = 0; k < 4; k++) {
+        const o = (side * (a * (k + 0.5))) / 4,
+          px = ns ? cx + o : cx + sg * r0,
+          py = ns ? cy + sg * r0 : cy + o,
+          tw = a / 8,
+          dx = ns ? 0 : sg * 4,
+          dy = ns ? sg * 4 : 0;
+        X.el(
+          "path",
+          {
+            d: ns
+              ? `M${px - tw} ${py + dy} L${px + tw} ${py + dy} L${px} ${py} Z`
+              : `M${px + dx} ${py - tw} L${px + dx} ${py + tw} L${px} ${py} Z`,
+            fill: "#fff",
+            stroke: X.C.pencil,
+            "stroke-width": 0.5
+          },
+          gL
+        );
+      }
+    });
+    /* Insel: gepflasterter Rand (darf überfahren werden) und Grün */
+    X.el("circle", { cx, cy, r: Rp, fill: "#d9d2c3", stroke: X.C.pencil, "stroke-width": 0.6, "stroke-dasharray": "2 2" }, gL);
+    X.el("circle", { cx, cy, r: Ri, fill: X.C.lawn, stroke: X.C.pencil, "stroke-width": 1.2 }, gL);
+    X.el("circle", { cx: cx - 3, cy: cy - 2, r: 5.5, fill: "#7fae6b", stroke: X.C.pencil, "stroke-width": 0.6 }, gL);
+    X.el("circle", { cx: cx + 4, cy: cy + 3, r: 3.5, fill: "#e4b84a", stroke: X.C.pencil, "stroke-width": 0.5 }, gL);
+    /* Pfeile im Ring: gegen den Uhrzeigersinn */
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + (k * Math.PI) / 2,
+        R = KREISEL.R,
+        p0 = [cx + Math.cos(a + 0.22) * R, cy + Math.sin(a + 0.22) * R],
+        p1 = [cx + Math.cos(a - 0.22) * R, cy + Math.sin(a - 0.22) * R],
+        tg = [Math.sin(a - 0.22), -Math.cos(a - 0.22)],
+        nx = [-tg[1], tg[0]];
+      X.el(
+        "path",
+        {
+          d: `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${R} ${R} 0 0 0 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} M${(p1[0] - tg[0] * 5 + nx[0] * 3.5).toFixed(1)} ${(p1[1] - tg[1] * 5 + nx[1] * 3.5).toFixed(1)} L${p1[0].toFixed(1)} ${p1[1].toFixed(1)} L${(p1[0] - tg[0] * 5 - nx[0] * 3.5).toFixed(1)} ${(p1[1] - tg[1] * 5 - nx[1] * 3.5).toFixed(1)}`,
+          fill: "none",
+          stroke: X.C.muted,
+          "stroke-width": 1.3,
+          opacity: 0.7
+        },
+        gL
+      );
+    }
+  }
   function drawRoad(gF, gL, t) {
     const x0 = t.x * X.T,
       y0 = t.y * X.T,
@@ -9,6 +124,7 @@ export function makeStrassenBild(X) {
       L = [],
       F = [];
     const pts = a => a.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
+    if (t.kreisel) return drawKreisel(gF, gL, t, x0, y0);
     if (ax) {
       const A = [],
         B = [],
@@ -95,7 +211,47 @@ export function makeStrassenBild(X) {
         );
         X.el("circle", { cx: c[0], cy: c[1], r: 4.5, fill: X.C.lawn, stroke: X.C.pencil, "stroke-width": 0.5 }, gL);
       }
-      if (k.c && !t.to && !t.insel) {
+      if (k.drei && !t.to && !t.insel) {
+        /* Autostrasse: durchgezogen zwischen den Richtungen, gestrichelt zwischen den zwei gleichen Spuren */
+        const zd = zweiOf(t),
+          sg = zd === "E" || zd === "N" ? 1 : -1;
+        [
+          [sg * (h / 3), "16 12", 1.3],
+          [-sg * (h / 3), null, 1.6]
+        ].forEach(([o, dash, sw]) => {
+          const a = { stroke: X.C.pencil, "stroke-width": sw };
+          if (dash) a["stroke-dasharray"] = dash;
+          X.el(
+            "line",
+            ax === "EW"
+              ? { ...a, x1: x0 + 4, y1: y0 + X.HT + o, x2: x0 + X.T - 4, y2: y0 + X.HT + o }
+              : { ...a, x1: x0 + X.HT + o, y1: y0 + 4, x2: x0 + X.HT + o, y2: y0 + X.T - 4 },
+            gL
+          );
+        });
+        /* Pfeile in den Spuren */
+        const dirs = [
+          [(sg * (h * 2)) / 3, zd],
+          [0, zd],
+          [(-sg * (h * 2)) / 3, { E: "W", W: "E", N: "S", S: "N" }[zd]]
+        ];
+        dirs.forEach(([o, d]) => {
+          const cx = ax === "EW" ? x0 + X.HT : x0 + X.HT + o,
+            cy = ax === "EW" ? y0 + X.HT + o : y0 + X.HT,
+            [dx, dy] = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[d];
+          X.el(
+            "path",
+            {
+              d: `M${cx - dx * 9} ${cy - dy * 9} L${cx + dx * 9} ${cy + dy * 9} M${cx + dx * 9 - dy * 5 - dx * 6} ${cy + dy * 9 + dx * 5 - dy * 6} L${cx + dx * 9} ${cy + dy * 9} L${cx + dx * 9 + dy * 5 - dx * 6} ${cy + dy * 9 - dx * 5 - dy * 6}`,
+              stroke: X.C.muted,
+              "stroke-width": 1.4,
+              fill: "none",
+              opacity: 0.6
+            },
+            gL
+          );
+        });
+      } else if (k.c && !t.to && !t.insel) {
         if (ax === "EW")
           X.el(
             "line",

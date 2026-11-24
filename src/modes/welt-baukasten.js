@@ -138,6 +138,61 @@ const {
   widthAt,
   edgeKind
 } = E;
+/* Automatischer Verkehr: Textzeile <-> Formular
+   «Auto | A → B | 7:31 | alle 3 bis 7:45», Weg «zufällig», Zusätze «immer», «rund», «halt 2» */
+const VK_ARTEN = ["auto", "velo", "töff", "pizza", "neunplätzer", "kleinbus", "bus", "lastwagen"];
+function vkParse(raw) {
+  const q = String(raw || "")
+      .split("|")
+      .map(x => x.trim()),
+    o = q[3] || "",
+    k0 = ((q[0] || "").split(/\s+/)[0] || "auto").toLowerCase(),
+    key = E.VALIAS[k0] || k0,
+    weg = (q[1] || "").trim(),
+    zuf = /^zuf(ä|ae)llig$/i.test(weg),
+    pts = zuf
+      ? []
+      : weg
+          .split(/→|->/)
+          .map(x => x.trim())
+          .filter(Boolean),
+    am = o.match(/alle\s+(\d+)/i),
+    bm = o.match(/bis\s+(\d{1,2}[:.]\d{2})/i),
+    hm = o.match(/halt\s+(\d+)/i);
+  return {
+    key: VK_ARTEN.includes(key) ? key : "auto",
+    art: zuf ? "zufall" : /\brund/i.test(o) ? "rund" : "weg",
+    pts,
+    from: E.parseTime(q[2] || "") || 0,
+    every: am ? +am[1] : 0,
+    immer: /\bimmer\b/i.test(o),
+    until: bm ? E.parseTime(bm[1]) : null,
+    halt: hm ? +hm[1] : /\brund/i.test(o) ? 1 : 0
+  };
+}
+function vkFormat(v, start) {
+  const nm = E.VT[v.key].n,
+    weg = v.art === "zufall" ? "zufällig" : v.pts.join(" → "),
+    o = [];
+  if (v.every) o.push("alle " + v.every);
+  if (v.immer) o.push("immer");
+  else if (v.every && v.until != null) o.push("bis " + fmtTime(E.timeAfter(v.until, start)));
+  if (v.art === "rund") o.push("rund");
+  if (v.halt && !(v.art === "rund" && v.halt === 1)) o.push("halt " + v.halt);
+  return `${nm} | ${weg} | ${fmtTime(v.from)} | ${o.join(" ")}`.replace(/ \| $/, "");
+}
+/* «Zurück zum Start»: nach dem Ziel wieder zum Ausgangsort. Gespeichert als letzter Halt = Ziel, Ziel = Start. */
+const istZurueck = v => !!v.from && v.to === v.from && (v.via || []).length > 0;
+function setZurueck(v, on) {
+  if (on === istZurueck(v)) return;
+  if (on) {
+    v.via = (v.via || []).concat([v.to]);
+    v.to = v.from;
+  } else {
+    v.to = v.via[v.via.length - 1];
+    v.via = v.via.slice(0, -1);
+  }
+}
 export function baukasten(X) {
   let M = null,
     sel = null,
@@ -169,7 +224,9 @@ export function baukasten(X) {
           eng: t.eng || null,
           tunnel: !!t.tunnel,
           bus: t.bus || null,
-          velo: !!t.velo
+          velo: !!t.velo,
+          zwei: t.zwei || null,
+          kreisel: !!t.kreisel
         };
       } else if (t.type === "gleis")
         tiles[t.x + "," + t.y] = { x: t.x, y: t.y, type: "gleis", arms: t.arms.slice(), station: t.station || null, bridge: !!t.bridge };
@@ -248,6 +305,8 @@ export function baukasten(X) {
           if (t.rail) opt.push("bahn=" + t.rail);
           if (t.insel) opt.push("insel");
           if (t.eng) opt.push("engstelle=" + t.eng);
+          if (t.zwei && STREETS[t.kind] && STREETS[t.kind].drei) opt.push("zwei=" + t.zwei);
+          if (t.kreisel) opt.push("kreisel");
           if (t.tunnel) opt.push("tunnel");
           if (t.bus) opt.push((t.velo ? "veloweg=" : "busspur=") + t.bus);
           o.push(`kachel: ${t.x} ${t.y} ${STREETS[t.kind].n} ${t.arms.join("")}${opt.length ? " " + opt.join(" ") : ""}`);
@@ -257,7 +316,9 @@ export function baukasten(X) {
             `kachel: ${t.x} ${t.y} Gleis ${t.arms.join("")}${t.station ? " bahnhof=" + t.station.replace(/\s+/g, "_") : ""}${t.bridge ? " brücke" : ""}`
           );
         else
-          o.push(`kachel: ${t.x} ${t.y} ${t.type[0].toUpperCase() + t.type.slice(1)}${t.type === "parkplatz" && t.zuf ? " " + t.zuf : ""}`);
+          o.push(
+            `kachel: ${t.x} ${t.y} ${t.type[0].toUpperCase() + t.type.slice(1)}${(t.type === "parkplatz" || t.type === "busbahnhof") && t.zuf ? " " + t.zuf : ""}`
+          );
       });
     M.places.forEach(p => o.push(`ort: ${p.name} ${p.x} ${p.y} ${p.side}`));
     M.halts.forEach(p => o.push(`haltestelle: ${p.name} ${p.line} ${p.x} ${p.y}`));
@@ -297,7 +358,9 @@ export function baukasten(X) {
     if (!X.AUF) return;
     const typs = Object.keys(AUFV).filter(t => (M.jobs || []).some(j => j[0] === t));
     M.vehicles = typs.map(t => {
-      const j = M.jobs.filter(q => q[0] === t).sort((a, b) => E.parseTime(a[1]) - E.parseTime(b[1]))[0],
+      const j = M.jobs
+          .filter(q => q[0] === t)
+          .sort((a, b) => E.timeAfter(E.parseTime(a[1]), M.start) - E.timeAfter(E.parseTime(b[1]), M.start))[0],
         old = M.vehicles.find(v => v.key === AUFV[t][0]);
       return {
         key: AUFV[t][0],
@@ -349,7 +412,10 @@ export function baukasten(X) {
           b = X.$("jB" + k).value;
         j[0] = X.$("jT" + k).value;
         j[1] = a;
-        j[4] = E.parseTime(b) <= E.parseTime(a) ? fmtTime(E.parseTime(a) + 10) : b;
+        j[4] =
+          E.timeAfter(E.parseTime(b), M.start) <= E.timeAfter(E.parseTime(a), M.start)
+            ? fmtTime(E.timeAfter(E.parseTime(a), M.start) + 10)
+            : b;
         j[2] = X.$("jF" + k).value;
         j[3] = X.$("jN" + k).value;
         if (j[2] === j[3]) {
@@ -560,7 +626,8 @@ export function baukasten(X) {
       ["wald", "Wald"],
       ["berg", "Berg"],
       ["stadt", "Stadt"],
-      ["parkplatz", "Parkplatz"]
+      ["parkplatz", "Parkplatz"],
+      ["busbahnhof", "Busbahnhof"]
     ]
       .map(([v, l]) => `<button type="button" data-ty="${v}" aria-pressed="${(t ? t.type : "leer") === v}">${l}</button>`)
       .join("");
@@ -606,6 +673,21 @@ export function baukasten(X) {
                 .join("")
             : ""
         }</span></div>
+        ${
+          STREETS[t.kind].drei && t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1]
+            ? `<div class="frow"><span class="lab">Zwei Spuren</span><span class="seg">${t.arms
+                .map(
+                  d =>
+                    `<button type="button" data-zwei="${d}" aria-pressed="${E.zweiOf(t) === d}">${{ N: "nach oben ↑", S: "nach unten ↓", E: "nach rechts →", W: "nach links ←" }[d]}</button>`
+                )
+                .join("")}</span></div>`
+            : ""
+        }
+        ${
+          t.arms.length >= 2 && STREETS[t.kind].w >= 40
+            ? `<div class="frow"><span class="lab">Kreisel</span><span class="seg"><button type="button" data-krs="" aria-pressed="${!t.kreisel}">nein</button><button type="button" data-krs="1" aria-pressed="${!!t.kreisel}">⟲ Kreisel</button></span></div>`
+            : ""
+        }
         <div class="frow"><span class="lab">Tunnel</span><span class="seg"><button type="button" data-tun="" aria-pressed="${!t.tunnel}">nein</button><button type="button" data-tun="1" aria-pressed="${!!t.tunnel}">Tunnel</button></span></div>
         <div class="frow"><label for="iTo">Übergang zu</label><select id="iTo"><option value="">kein Übergang</option>${Object.entries(
           STREETS
@@ -630,7 +712,7 @@ export function baukasten(X) {
       <div class="frow"><label for="iStation">Bahnhof</label><input id="iStation" value="${esc(t.station || "")}" placeholder="Name, z.B. Seebach" size="12"></div>
       ${curve ? "" : `<div class="frow"><span class="lab">Über Wasser</span><span class="seg"><button type="button" data-gbr="" aria-pressed="${!t.bridge}">nein</button><button type="button" data-gbr="1" aria-pressed="${!!t.bridge}">Eisenbahnbrücke</button></span></div>`}`;
     }
-    if (S2 && t && t.type === "parkplatz") {
+    if (S2 && t && (t.type === "parkplatz" || t.type === "busbahnhof")) {
       const z = t.zuf || "";
       html += `<div class="frow"><span class="lab">Zufahrt</span><span class="seg">${[
         ["N", "↑ oben"],
@@ -662,7 +744,7 @@ export function baukasten(X) {
       <div class="frow"><label for="iHaltName">Haltestelle</label><input id="iHaltName" placeholder="Name, z.B. Post" size="10"><input id="iHaltLine" value="13" size="3" aria-label="Linie"><button type="button" id="iAddHalt">+ Haltestelle</button></div>`;
       if (S4)
         html += `<div class="frow"><span class="lab">Sperrungen hier</span><span>${(M.blocks || []).map((b, j) => (b.x === x && b.y === y ? `<span class="tag">${{ unfall: "Unfall", brand: "Brand", baustelle: "Baustelle" }[b.art]} ${fmtTime(b.from)}–${b.to == null ? (VT[b.need] ? VT[b.need].n : "?") : fmtTime(b.to)}${b.side ? " (" + SIDE_DE[b.side] + ")" : ""} <button type="button" data-blx="${j}" aria-label="entfernen">✕</button></span>` : "")).join(" ") || "–"}</span></div>
-      <div class="frow"><label for="iBlA">Sperrung</label><select id="iBlA">${timeOpts(M.start + 1)}</select><select id="iBlB" aria-label="bis">${timeOpts(M.start + 5)}</select><select id="iBlS" aria-label="Spur"><option value="">ganze Strasse</option>${t.arms.map(d => `<option value="${d}">nur ${SIDE_DE[d]}</option>`).join("")}</select><select id="iBlK" aria-label="Art"><option value="unfall">Unfall</option><option value="brand">Brand</option><option value="baustelle">Baustelle</option></select><select id="iBlN" aria-label="Wer räumt?"><option value="">Ende nach Zeit</option><option value="polizei">räumt Polizei</option><option value="ambulanz">räumt Ambulanz</option><option value="feuerwehr">räumt Feuerwehr</option></select><button type="button" id="iAddBl">+ Sperrung</button></div>`;
+      <div class="frow"><label for="iBlA">Sperrung</label><select id="iBlA">${timeOpts(M.start + 1, false, M.start)}</select><select id="iBlB" aria-label="bis">${timeOpts(M.start + 5, false, M.start)}</select><select id="iBlS" aria-label="Spur"><option value="">ganze Strasse</option>${t.arms.map(d => `<option value="${d}">nur ${SIDE_DE[d]}</option>`).join("")}</select><select id="iBlK" aria-label="Art"><option value="unfall">Unfall</option><option value="brand">Brand</option><option value="baustelle">Baustelle</option></select><select id="iBlN" aria-label="Wer räumt?"><option value="">Ende nach Zeit</option><option value="polizei">räumt Polizei</option><option value="ambulanz">räumt Ambulanz</option><option value="feuerwehr">räumt Feuerwehr</option></select><button type="button" id="iAddBl">+ Sperrung</button></div>`;
     }
     /* Hindernisse im Takt (Stufe 3, intern 4): Fussgänger, Felsbrocken auf gerader Strasse, Schiff auf dem Wasser */
     const straight = t && t.type === "strasse" && t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1],
@@ -673,7 +755,7 @@ export function baukasten(X) {
         .filter(([d]) =>
           d.art === "schiff" ? onWater && ((d.a[0] === x && d.a[1] === y) || (d.b[0] === x && d.b[1] === y)) : d.x === x && d.y === y
         );
-      html += `<div class="frow"><span class="lab">Im Takt</span><span>${here.map(([d, j]) => `<span class="tag">${{ fuss: "Fussgänger", fels: "Felsbrocken", schiff: "Schiff" }[d.art]} ab <select data-dt="${j}">${timeOpts(d.t0)}</select>${d.art === "fels" ? ` alle <input data-de="${j}" type="number" min="5" max="40" value="${d.every}" style="width:3.2em">` : ` Pause <input data-dp="${j}" type="number" min="1" max="20" value="${d.p || 5}" style="width:3.2em">`} <button type="button" data-dx="${j}" aria-label="entfernen">✕</button></span>`).join(" ") || "–"}</span></div>
+      html += `<div class="frow"><span class="lab">Im Takt</span><span>${here.map(([d, j]) => `<span class="tag">${{ fuss: "Fussgänger", fels: "Felsbrocken", schiff: "Schiff" }[d.art]} ab <select data-dt="${j}">${timeOpts(d.t0, false, M.start)}</select>${d.art === "fels" ? ` alle <input data-de="${j}" type="number" min="5" max="40" value="${d.every}" style="width:3.2em">` : ` Pause <input data-dp="${j}" type="number" min="1" max="20" value="${d.p || 5}" style="width:3.2em">`} <button type="button" data-dx="${j}" aria-label="entfernen">✕</button></span>`).join(" ") || "–"}</span></div>
       <div class="frow"><span class="lab"></span><span class="seg">${straight && t.kind !== "brücke" ? `<button type="button" data-dadd="fuss">+ Fussgänger (Zebrastreifen)</button><button type="button" data-dadd="fels">+ Felsbrocken</button>` : ""}${onWater ? `<button type="button" data-dadd="schiff">+ Schiff auf dem Fluss</button>` : ""}</span></div>`;
     }
     box.innerHTML = html;
@@ -903,6 +985,34 @@ export function baukasten(X) {
           commit(true);
         })
     );
+    box.querySelectorAll("[data-krs]").forEach(
+      b =>
+        (b.onclick = () => {
+          t.kreisel = !!b.dataset.krs;
+          if (t.kreisel) {
+            /* im Kreisel gibt es keine Tafeln, keine Insel und keinen Bahnübergang */
+            t.prio = [];
+            t.stops = [];
+            t.insel = false;
+            t.eng = null;
+            t.rail = null;
+            t.quer = null;
+          }
+          commit(true);
+          if (t.kreisel)
+            X.say(
+              "Kreisel: Man fährt rechts hinein und gegen den Uhrzeigersinn rundherum. Wer drin ist, hat Vortritt. Wenden geht auch.",
+              "good"
+            );
+        })
+    );
+    box.querySelectorAll("[data-zwei]").forEach(
+      b =>
+        (b.onclick = () => {
+          t.zwei = b.dataset.zwei;
+          commit(true);
+        })
+    );
     box.querySelectorAll("[data-tun]").forEach(
       b =>
         (b.onclick = () => {
@@ -1088,6 +1198,101 @@ export function baukasten(X) {
           })
       );
     });
+    // Automatischer Verkehr
+    const kl = X.$("bVk");
+    if (kl) {
+      kl.innerHTML = "";
+      const ex = X.Wd && E.edgeExits ? E.edgeExits(X.Wd) : [],
+        ptOpts = sel_ => {
+          const names = allNames(),
+            rand = ex.map(([x, y]) => [x + " " + y, "Rand bei " + E.kachelName(x, y)]);
+          let h_ = "";
+          if (sel_ && !names.includes(sel_) && !rand.some(r => r[0] === sel_)) h_ += `<option selected>${esc(sel_)}</option>`;
+          h_ += names.map(n => `<option${n === sel_ ? " selected" : ""}>${esc(n)}</option>`).join("");
+          if (rand.length)
+            h_ += `<optgroup label="Kartenrand">${rand.map(([v, t]) => `<option value="${v}"${v === sel_ ? " selected" : ""}>${t}</option>`).join("")}</optgroup>`;
+          return h_;
+        };
+      (M.verkehr || []).forEach((raw, i) => {
+        const v = vkParse(raw),
+          save = () => {
+            M.verkehr[i] = vkFormat(v, M.start);
+            commit(true);
+          },
+          r = h("div", { class: "vcard box" });
+        if (v.art !== "zufall" && v.pts.length < 2) v.pts = v.pts.concat(allNames().slice(0, 2)).slice(0, 2);
+        r.innerHTML = `<div class="vtop"><b class="hand">Verkehr</b><select id="kT${i}" aria-label="Fahrzeug">${VK_ARTEN.map(k => `<option value="${k}"${k === v.key ? " selected" : ""}>${E.VT[k].n}</option>`).join("")}</select><button type="button" id="kX${i}" aria-label="Verkehr entfernen">✕</button></div>
+        <div class="frow"><span class="lab">Weg</span><span class="seg"><button type="button" data-kart="weg" aria-pressed="${v.art === "weg"}">von → nach</button><button type="button" data-kart="rund" aria-pressed="${v.art === "rund"}">Rundkurs</button><button type="button" data-kart="zufall" aria-pressed="${v.art === "zufall"}">zufällig</button></span></div>
+        ${
+          v.art === "zufall"
+            ? `<p class="meta">Jedes Fahrzeug kommt an einem Kartenrand herein und fährt zu einem anderen hinaus (${ex.length} Strassen am Rand).</p>`
+            : v.pts
+                .map(
+                  (p_, k) =>
+                    `<div class="frow"><label for="kP${i}_${k}">${v.art === "rund" ? "Station " + (k + 1) : k === 0 ? "von" : k === v.pts.length - 1 ? "nach" : "über"}</label><select id="kP${i}_${k}">${ptOpts(p_)}</select>${v.pts.length > 2 ? `<button type="button" class="small" id="kPx${i}_${k}" aria-label="entfernen">✕</button>` : ""}</div>`
+                )
+                .join("") +
+              `<div class="frow"><span class="lab"></span><button type="button" class="small" id="kPp${i}">+ ${v.art === "rund" ? "Station" : "über einen Ort"}</button></div>`
+        }
+        <div class="frow"><label for="kF${i}">ab</label><select id="kF${i}">${timeOpts(v.from, false, M.start)}</select></div>
+        <div class="frow"><label for="kE${i}">Abstand</label><select id="kE${i}"><option value="0"${!v.every ? " selected" : ""}>nur einmal</option>${[1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30].map(n => `<option value="${n}"${n === v.every ? " selected" : ""}>alle ${n} Min.</option>`).join("")}</select></div>
+        ${
+          v.every
+            ? `<div class="frow"><label for="kU${i}">bis</label><select id="kU${i}"><option value="immer"${v.immer ? " selected" : ""}>immer wieder</option>${timeOpts(v.immer ? null : v.until != null ? v.until : v.from + 30, false, M.start).replace(/<option value="([^"]*)"/g, '<option value="$1"')}</select></div>`
+            : ""
+        }
+        ${v.art !== "zufall" ? `<div class="frow"><label for="kH${i}">Halt</label><select id="kH${i}">${[0, 1, 2, 3, 5].map(n => `<option value="${n}"${n === v.halt ? " selected" : ""}>${n ? n + (n === 1 ? " Runde" : " Runden") + " an jeder Station" : "ohne Halt"}</option>`).join("")}</select></div>` : ""}`;
+        kl.appendChild(r);
+        bind("kT" + i, "change", e => ((v.key = e.target.value), save()));
+        bind("kX" + i, "click", () => {
+          M.verkehr.splice(i, 1);
+          commit(true);
+        });
+        r.querySelectorAll("[data-kart]").forEach(b =>
+          b.addEventListener("click", () => {
+            v.art = b.dataset.kart;
+            if (v.art === "rund" && !v.halt) v.halt = 1;
+            if (v.art === "rund") {
+              /* ein Bus im Kreis genügt meistens; mehr über «Abstand» */
+              v.every = 0;
+              v.immer = false;
+            }
+            if (v.art === "rund" && (v.pts.length < 2 || !v.pts.every(n => M.halts.some(q => q.name === n)))) {
+              /* Rundkurs: am liebsten über die Bushaltestellen */
+              const hs = M.halts.map(q => q.name);
+              if (hs.length >= 2) v.pts = hs.slice(0, 3);
+            }
+            if (v.art !== "zufall" && v.pts.length < 2) v.pts = allNames().slice(0, v.art === "rund" ? 3 : 2);
+            save();
+          })
+        );
+        v.pts.forEach((p_, k) => {
+          bind(`kP${i}_${k}`, "change", e => ((v.pts[k] = e.target.value), save()));
+          bind(`kPx${i}_${k}`, "click", () => (v.pts.splice(k, 1), save()));
+        });
+        bind("kPp" + i, "click", () => {
+          const nm = allNames().find(n => !v.pts.includes(n)) || allNames()[0];
+          if (!nm) return X.say("Setze zuerst Orte an die Strasse (Pinsel «Ort»).", "bad");
+          if (v.art === "rund") v.pts.push(nm);
+          else v.pts.splice(v.pts.length - 1, 0, nm);
+          save();
+        });
+        bind("kF" + i, "change", e => ((v.from = +e.target.value), save()));
+        bind("kE" + i, "change", e => {
+          v.every = +e.target.value;
+          if (!v.every) v.immer = false;
+          save();
+        });
+        bind("kU" + i, "change", e => {
+          v.immer = e.target.value === "immer";
+          if (!v.immer) v.until = +e.target.value;
+          save();
+        });
+        bind("kH" + i, "change", e => ((v.halt = +e.target.value), save()));
+      });
+      if (!(M.verkehr || []).length)
+        kl.innerHTML = `<p class="hintline">Noch kein Verkehr. «+ Verkehr» fügt ein graues Auto hinzu, das zufällig durch die Welt fährt.</p>`;
+    }
     // Züge
     const tl = X.$("bTrains");
     if (tl) {
@@ -1103,7 +1308,7 @@ export function baukasten(X) {
               )
               .join("");
         r.innerHTML = `<div class="vtop"><b class="hand">Zug</b><input id="zN${i}" value="${esc(z.name)}" size="8" aria-label="Name"><button type="button" id="zX${i}" aria-label="Zug entfernen">✕</button></div>
-        <div class="frow"><label for="zD${i}">${M.tiles[z.a[0] + "," + z.a[1]] && railStationOnTrack(z) ? "fährt im Bahnhof ab" : "kommt"} um</label><select id="zD${i}">${timeOpts(z.dep)}</select></div>
+        <div class="frow"><label for="zD${i}">${M.tiles[z.a[0] + "," + z.a[1]] && railStationOnTrack(z) ? "fährt im Bahnhof ab" : "kommt"} um</label><select id="zD${i}">${timeOpts(z.dep, false, M.start)}</select></div>
         <div class="frow"><label for="zA${i}">kommt von</label><select id="zA${i}">${opt(z.a)}</select></div><div class="frow"><label for="zB${i}">fährt nach</label><select id="zB${i}">${opt(z.b)}</select></div>`;
         tl.appendChild(r);
         bind("zN" + i, "change", e => {
@@ -1157,9 +1362,10 @@ export function baukasten(X) {
           ? `<p class="meta">Fährt die Linie ${esc(v.line)} ab.</p>`
           : `<div class="frow"><label for="vF${i}">von</label><select id="vF${i}">${nameOpts(v.from)}</select></div>
         ${(v.via || []).map((w, k) => `<div class="frow"><label for="vV${i}_${k}">über</label><select id="vV${i}_${k}">${nameOpts(w)}</select><button type="button" class="small" id="vVx${i}_${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
-        <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${nameOpts(v.to)}</select><button type="button" class="small" id="vVp${i}" title="Noch einen Ort dazwischen besuchen">+ Halt</button></div>`
+        <div class="frow"><label for="vZ${i}">nach</label><select id="vZ${i}">${nameOpts(v.to)}</select><button type="button" class="small" id="vVp${i}" title="Noch einen Ort dazwischen besuchen">+ Halt</button></div>
+        <div class="frow"><span class="lab"></span><label class="chk"><input type="checkbox" id="vB${i}"${istZurueck(v) ? " checked" : ""}> ↩ danach zurück zum Start</label></div>`
       }
-      <div class="frow"><label for="vD${i}">bis</label><select id="vD${i}">${timeOpts(v.deadline, true)}</select></div>
+      <div class="frow"><label for="vD${i}">bis</label><select id="vD${i}">${timeOpts(v.deadline, true, M.start)}</select></div>
       <div class="frow wide"><label for="vI${i}">Absicht</label><input id="vI${i}" value="${esc(v.intent || "")}" placeholder="Warum muss diese Person dorthin?"></div>
 `;
       vl.appendChild(r);
@@ -1182,8 +1388,19 @@ export function baukasten(X) {
         commit(true);
       });
       bind("vF" + i, "change", e => {
+        const back = istZurueck(v);
         v.from = e.target.value;
+        if (back) v.to = v.from;
         commit(false, true);
+      });
+      bind("vB" + i, "change", e => {
+        if (e.target.checked && v.to === v.from) {
+          X.say("Wähle zuerst ein Ziel, das nicht der Start ist.", "bad");
+          e.target.checked = false;
+          return;
+        }
+        setZurueck(v, e.target.checked);
+        commit(true);
       });
       bind("vZ" + i, "change", e => {
         v.to = e.target.value;
@@ -1265,9 +1482,9 @@ export function baukasten(X) {
         : `<div class="frow"><label>von</label><select id="pF">${nameOpts(v.from)}</select></div>
       ${(v.via || []).map((w, k) => `<div class="frow"><label>über</label><select id="pV${k}">${nameOpts(w)}</select><button type="button" class="small" id="pVx${k}" aria-label="Halt entfernen">✕</button></div>`).join("")}
       <div class="frow"><label>nach</label><select id="pZ">${nameOpts(v.to)}</select></div>
-      <div class="frow"><span class="lab"></span><button type="button" class="small" id="pVp">+ über einen Ort</button></div>`
+      <div class="frow"><span class="lab"></span><button type="button" class="small" id="pVp">+ über einen Ort</button><label class="chk" title="Nach dem Ziel wieder zurück zum Start"><input type="checkbox" id="pB"${istZurueck(v) ? " checked" : ""}> ↩ zurück</label></div>`
     }
-    <div class="frow"><label>bis</label><select id="pD">${timeOpts(v.deadline, true)}</select></div>
+    <div class="frow"><label>bis</label><select id="pD">${timeOpts(v.deadline, true, M.start)}</select></div>
     <div class="opts"><button type="button" id="pOk">Fertig</button><button type="button" id="pX">Löschen</button></div>`,
       d => {
         const q = id => d.querySelector("#" + id);
@@ -1275,9 +1492,11 @@ export function baukasten(X) {
           v.key = q("pT").value;
           v.person = q("pP").value.trim() || v.person;
           if (q("pF")) {
+            const was = istZurueck(v);
             v.from = q("pF").value;
-            v.to = q("pZ").value;
+            v.to = was && q("pZ").value === v.to ? v.from : q("pZ").value;
             v.via = (v.via || []).map((w, k) => (q("pV" + k) ? q("pV" + k).value : w));
+            if (q("pB") && q("pB").checked !== istZurueck(v) && !(q("pB").checked && v.to === v.from)) setZurueck(v, q("pB").checked);
           }
           v.deadline = q("pD").value === "" ? null : +q("pD").value;
         };
@@ -1349,7 +1568,17 @@ export function baukasten(X) {
       commit(false, true);
     };
   X.$("bStart").addEventListener("change", e => {
+    /* Startzeit verschieben: Fristen, Sperrungen und Aufträge wandern mit */
+    const d = +e.target.value - M.start,
+      sh = t => (t == null || t === "" ? t : t + d);
     M.start = +e.target.value;
+    (M.vehicles || []).forEach(v => (v.deadline = sh(v.deadline)));
+    (M.blocks || []).forEach(b => ((b.from = sh(b.from)), (b.to = sh(b.to))));
+    (M.jobs || []).forEach(j => {
+      const st = M.start - d;
+      if (E.parseTime(j[1]) != null) j[1] = fmtTime(E.timeAfter(E.parseTime(j[1]), st) + d);
+      if (E.parseTime(j[4]) != null) j[4] = fmtTime(E.timeAfter(E.parseTime(j[4]), st) + d);
+    });
     commit(false, true);
   });
   X.$("bStory").addEventListener("input", e => {
@@ -1375,6 +1604,17 @@ export function baukasten(X) {
   );
   X.$("randWorld").onclick = () => randomWorldInto();
   if (X.$("addTrain")) X.$("addTrain").onclick = () => addTrain();
+  if (X.$("addVk"))
+    X.$("addVk").onclick = () => {
+      const ex = X.Wd && E.edgeExits ? E.edgeExits(X.Wd) : [],
+        nm = allNames();
+      M.verkehr = M.verkehr || [];
+      if (ex.length >= 2) M.verkehr.push(`Auto | zufällig | ${fmtTime(M.start + 1)} | alle 4 immer`);
+      else if (nm.length >= 2) M.verkehr.push(`Auto | ${nm[0]} → ${nm[1]} | ${fmtTime(M.start + 1)} | alle 4 immer`);
+      else return X.say("Für Verkehr braucht es zwei Orte oder zwei Strassen, die am Kartenrand hinausführen.", "bad");
+      commit(true);
+      X.say("Neuer Verkehr: unten bei «Automatischer Verkehr» einstellen (Weg, Abstand, wie lange).", "good");
+    };
   /* Zug einsetzen. Geht nur mit einem Gleis von Kartenrand zu Kartenrand; sonst sagen, wo Gleis fehlt (Liste mit Kacheln). */
   function railGaps() {
     const out = [],
@@ -1423,7 +1663,16 @@ export function baukasten(X) {
       return { ok: false, msg: t };
     }
     const g = railGaps(),
-      NM = { park: "Park", wald: "Wald", wasser: "Wasser", berg: "Berg", stadt: "Stadt", parkplatz: "Parkplatz", strasse: "Strasse" };
+      NM = {
+        park: "Park",
+        wald: "Wald",
+        wasser: "Wasser",
+        berg: "Berg",
+        stadt: "Stadt",
+        parkplatz: "Parkplatz",
+        busbahnhof: "Busbahnhof",
+        strasse: "Strasse"
+      };
     const t = g.length
       ? `Der Zug fährt auf dem Gleis von einem Kartenrand zum anderen. Hier hört das Gleis auf, es fehlt ein Stück: ${g
           .slice(0, 4)
@@ -1626,7 +1875,7 @@ export function baukasten(X) {
       if (t.type === "gleis")
         return what === "bahnhof" ? true : OPP[t.arms[0]] === t.arms[1] && t.arms.includes(vert ? "E" : "N") && !t.bridge;
       if (t.type === "wasser") return what === "bahnhof" ? t.axis === (vert ? "EW" : "NS") : true;
-      if (t.type === "parkplatz") return false;
+      if (t.type === "parkplatz" || t.type === "busbahnhof") return false;
       return true;
     });
   }
@@ -1809,6 +2058,26 @@ export function baukasten(X) {
         };
       }
     } else M.tiles[k] = { x, y, type: brush, axis: (old && old.axis) || "NS" };
+    if (brush === "busbahnhof") {
+      /* Busbahnhof: die zweite Kachel gleich daneben (entlang der Strasse), wenn dort Platz ist */
+      const nbT = d => M.tiles[x + DIR[d][0] + "," + (y + DIR[d][1])],
+        has = ["N", "E", "S", "W"].some(d => nbT(d) && nbT(d).type === "busbahnhof");
+      if (!has) {
+        const road = ["S", "N", "E", "W"].find(d => nbT(d) && nbT(d).type === "strasse") || "S",
+          sides = road === "N" || road === "S" ? ["E", "W"] : ["S", "N"],
+          free = sides.find(d => {
+            const u = nbT(d),
+              nx = x + DIR[d][0],
+              ny = y + DIR[d][1];
+            return nx >= 0 && ny >= 0 && nx < M.cols && ny < M.rows && (!u || ["wiese", "park", "wald", "stadt"].includes(u.type));
+          });
+        if (free) {
+          const nx = x + DIR[free][0],
+            ny = y + DIR[free][1];
+          M.tiles[nx + "," + ny] = { x: nx, y: ny, type: "busbahnhof", axis: "NS" };
+        }
+      }
+    }
     if (brush !== "road" && old && old.type === "strasse") {
       M.places = M.places.filter(p => !(p.x === x && p.y === y));
       M.halts = M.halts.filter(p => !(p.x === x && p.y === y));
@@ -1862,6 +2131,7 @@ export function baukasten(X) {
       ["berg", "Berg"],
       ["stadt", "Stadt"],
       ["parkplatz", "Parkplatz"],
+      ["busbahnhof", "Busbahnhof"],
       ["erase", "Radieren"]
     ];
     box.innerHTML = `<span class="seg">${B.map(([k, l]) => `<button type="button" data-brush="${k}" aria-pressed="${brush === k}">${l}</button>`).join("")}</span>

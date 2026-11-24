@@ -59,9 +59,13 @@ export function showErrors(errs) {
     e.hidden = !errs.length;
   });
 }
-export const timeOpts = (sel, withNone) => {
+/* Zeitauswahl, 24 Stunden: ohne base der ganze Tag (Startzeit), mit base von der Startzeit an 6 Stunden weiter (auch über Mitternacht) */
+export const timeOpts = (sel, withNone, base) => {
   let o = withNone ? `<option value="">keine</option>` : "";
-  for (let t = 6 * 60; t <= 9 * 60; t += 1)
+  const a = base == null ? 0 : base,
+    b = base == null ? 24 * 60 - 5 : base + 6 * 60;
+  if (sel != null && sel !== "" && (sel < a || sel > b)) o += `<option value="${sel}" selected>${E.fmtTime(sel)}</option>`;
+  for (let t = a; t <= b; t++)
     if (t % 5 === 0 || t === sel) o += `<option value="${t}"${t === sel ? " selected" : ""}>${E.fmtTime(t)}</option>`;
   return o;
 };

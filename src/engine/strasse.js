@@ -73,15 +73,34 @@ const ARTN = {
   brücke: "Klappbrücke offen"
 };
 
+/* 24-Stunden-Zeit: Beim Einlesen eines Levels gelten Zeiten, die mehr als 3 Stunden vor dem Start liegen, als nach Mitternacht
+   (Start 22:30, Frist 0:15 = 24:15). REF ist nur während des Einlesens gesetzt. */
+let REF = null;
 function parseTime(s) {
   const m = String(s).match(/(\d{1,2})[:.](\d{2})/);
-  return m ? +m[1] * 60 + +m[2] : null;
+  if (!m || +m[1] > 24 || +m[2] > 59) return null;
+  const t = +m[1] * 60 + +m[2];
+  return REF != null && t < REF - 180 ? t + 1440 : t;
+}
+function timeAfter(t, ref) {
+  return t != null && ref != null && t < ref - 180 ? t + 1440 : t;
 }
 function fmtTime(m) {
+  m = ((Math.round(m) % 1440) + 1440) % 1440;
   return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 }
 
 function parseLevel(txt) {
+  const sm = String(txt || "").match(/^start\s*:\s*(\d{1,2}[:.]\d{2})/m);
+  REF = null;
+  REF = sm ? parseTime(sm[1]) : null;
+  try {
+    return parseLevel0(txt);
+  } finally {
+    REF = null;
+  }
+}
+function parseLevel0(txt) {
   const L = {
     name: "Eigenes Level",
     start: 450,

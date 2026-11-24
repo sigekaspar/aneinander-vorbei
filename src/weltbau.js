@@ -121,6 +121,7 @@ export function attachWeltBau(B, OPTS) {
       ["berg", "⛰ Berg"],
       ["stadt", "🏘 Stadt"],
       ["parkplatz", "🅿 Parkplatz"],
+      ["busbahnhof", "🚌 Busbahnhof"],
       ["gleis", "🛤 Gleis"],
       ["bild", "✏ Zeichnung"]
     ],
@@ -158,6 +159,8 @@ export function attachWeltBau(B, OPTS) {
     berg: "Über die Kacheln streichen. Berg und Tunnel verdecken im Mehrspiel die Sicht.",
     stadt: "Über die Kacheln streichen: Häuser dicht an dicht, nicht befahrbar.",
     parkplatz: "Neben eine Strasse setzen. Dann einen Ort auf die Strasse daneben (Seite zum Parkplatz): Wer dort ankommt, parkiert.",
+    busbahnhof:
+      "Zwei Kacheln nebeneinander, entlang einer Strasse. Busse und Gelenkbusse mit Ziel «Busbahnhof» fahren hinein und stehen an einer Kante.",
     ort: "Auf eine Strasse tippen, auf der Seite, wo das Haus stehen soll.",
     fahrzeug: "Art wählen, in die Karte tippen: Es startet beim nächsten Ort. Antippen = ändern, ziehen = verschieben.",
     bild: "Zeichnung wählen, dann auf die Karte tippen. Gesetzte Zeichnungen ziehen; antippen zum Vergrössern oder Löschen.",

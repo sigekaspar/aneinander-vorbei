@@ -525,15 +525,53 @@ export function clockSvg(r = 40) {
     const a = (k / 12) * Math.PI * 2 - Math.PI / 2;
     txt(s, Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62 + r * 0.1, String(k), { size: r * 0.26, cls: "num", bold: 1 });
   }
+  /* Tag oder Nacht: kleine Sonne oder Mond unten im Zifferblatt (die Zeigeruhr kennt nur 12 Stunden) */
+  const dn = el("g", { transform: `translate(0 ${r * 0.4})` }, s),
+    sun = el("g", {}, dn),
+    moon = el("g", {}, dn),
+    q = r * 0.17;
+  el("circle", { r: q, fill: "#f4c430", stroke: "#c98d00", "stroke-width": 0.6 }, sun);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    el(
+      "line",
+      {
+        x1: Math.cos(a) * q * 1.3,
+        y1: Math.sin(a) * q * 1.3,
+        x2: Math.cos(a) * q * 1.8,
+        y2: Math.sin(a) * q * 1.8,
+        stroke: "#e0a800",
+        "stroke-width": 0.8,
+        "stroke-linecap": "round"
+      },
+      sun
+    );
+  }
+  el(
+    "path",
+    {
+      d: `M ${q * 0.3} ${-q * 1.4} A ${q * 1.4} ${q * 1.4} 0 1 0 ${q * 0.3} ${q * 1.4} A ${q * 1.05} ${q * 1.05} 0 1 1 ${q * 0.3} ${-q * 1.4} Z`,
+      fill: "#5b6c9e"
+    },
+    moon
+  );
   const h = line(s, 0, 0, 0, -r * 0.45, { sw: 3.4 }),
     m = line(s, 0, 0, 0, -r * 0.74, { sw: 2 });
   el("circle", { r: 2.6, fill: C.red }, s);
   s.setTime = min => {
+    min = ((Math.round(min) % 1440) + 1440) % 1440;
     const hh = Math.floor(min / 60) % 12,
-      mm = min % 60;
+      h24 = Math.floor(min / 60),
+      mm = min % 60,
+      day = min >= 6 * 60 && min < 20 * 60;
     h.setAttribute("transform", `rotate(${(hh + mm / 60) * 30})`);
     m.setAttribute("transform", `rotate(${mm * 6})`);
-    s.setAttribute("aria-label", `Uhr: ${Math.floor(min / 60)}:${String(mm).padStart(2, "0")}`);
+    sun.style.display = day ? "" : "none";
+    moon.style.display = day ? "none" : "";
+    s.setAttribute(
+      "aria-label",
+      `Uhr: ${h24}:${String(mm).padStart(2, "0")} (${day ? (h24 < 12 ? "morgens" : h24 < 17 ? "nachmittags" : "abends") : "nachts"})`
+    );
   };
   return s;
 }

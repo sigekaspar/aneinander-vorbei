@@ -1,6 +1,6 @@
 /* Einzelspiel «Aufträge»: allein mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt.
    Reine Logik, ohne Zeichnen. Wird von modes/welt.js und vom Test benutzt. */
-import { routeFrom, sample, bodyAt, touch, OPP, fmtTime, parseTime, npcActive } from "./welt.js";
+import { routeFrom, sample, bodyAt, touch, OPP, fmtTime, parseTime, timeAfter, npcActive } from "./welt.js";
 
 export const AUFTRAG_TEXT = `name: Aufträge in Seebach
 start: 7:30
@@ -318,10 +318,10 @@ export function newJobs(W, until, sel) {
   const J = jobsOf(W).map((j, k) => ({
     id: k,
     typ: j[0],
-    at: parseTime(j[1]),
+    at: timeAfter(parseTime(j[1]), W.start),
     from: j[2],
     to: j[3],
-    until: until && until[k] != null ? until[k] : parseTime(j[4]),
+    until: until && until[k] != null ? until[k] : timeAfter(parseTime(j[4]), W.start),
     text: j[5],
     state: "neu",
     veh: null,
@@ -490,6 +490,6 @@ export function score(J) {
 }
 export function over(J, clock, W) {
   const act = J.filter(j => j.state !== "aus");
-  return clock >= parseTime(endOf(W)) || (act.length > 0 && act.every(j => j.state === "fertig"));
+  return clock >= timeAfter(parseTime(endOf(W)), W.start) || (act.length > 0 && act.every(j => j.state === "fertig"));
 }
 export { fmtTime };

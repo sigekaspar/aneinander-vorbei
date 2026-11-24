@@ -120,4 +120,33 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const run=t=>{const P=W.parseWorld(t);let st=W.newStates(P);for(let r=0;r<12;r++){const res=W.simulate(P,st,[3,3],8,r);if(res.fail)return res.fail.type;const m=W.applyMove(P,st,[3,3],res.s1,null,r);st=m.S||m;if(st.every(s=>s.arrived))break;}return "ok";};
   const a=run(mk("","B → A")),b2=run(mk(" tunnel","B → A")),c=run(mk(" tunnel","A → B"));
   const ok=a==="ok"&&b2==="tunnel"&&c!=="tunnel";console.log("Tunnel einspurig",ok?"ok":"FEHLER",a,b2,c);if(!ok)bad++;}
+{ /* Neue Elemente 24.11.: 24 Stunden, Gasse, Kreisel, Autostrasse, Busbahnhof, Verkehr, zurück zum Start */
+  const W=Wd, ok=(n,c,info)=>{console.log(n,c?"ok":"FEHLER",info==null?"":info);if(!c)bad++;};
+  const run=(t,sp0,lp)=>{const P=W.parseWorld(t);if(P.errors.length)return P.errors[0];let st=W.newStates(P);const sp=P.vehicles.map(()=>sp0||3);for(let r=0;r<40;r++){const res=W.simulate(P,st,sp,8,r,lp);if(res.fail)return res.fail.type;const m=W.applyMove(P,st,sp,res.s1,lp,r);st=m.S||m;if(st.every(q=>q.arrived))return "ok";}return "?";};
+  const N=W.parseWorld("name: N\nstart: 23:40\nkarte: 3 1\nkachel: 0 0 Dorfstrasse E\nkachel: 1 0 Dorfstrasse EW\nkachel: 2 0 Dorfstrasse W\nort: A 0 0 N\nort: B 2 0 S\nfahrzeug: Auto | Mira | A → B | 0:05 |");
+  ok("24 h: Frist nach Mitternacht", N.vehicles[0].deadline===1445 && W.fmtTime(1445)==="0:05", N.vehicles[0].deadline);
+  ok("Gasse schmaler als Brücke", W.STREETS.gasse.w===35 && W.STREETS["brücke"].w===40);
+  const kr=b=>`name: K\nstart: 7:30\nkarte: 5 5\nkachel: 2 0 Quartierstrasse NS\nkachel: 2 1 Quartierstrasse NS\nkachel: 0 2 Quartierstrasse EW\nkachel: 1 2 Quartierstrasse EW\nkachel: 2 2 Quartierstrasse NESW kreisel\nkachel: 3 2 Quartierstrasse EW\nkachel: 4 2 Quartierstrasse EW\nkachel: 2 3 Quartierstrasse NS\nkachel: 2 4 Quartierstrasse NS\nort: Süd 2 4 E\nort: Ost 4 2 S\nort: Nord 2 0 W\nort: West 0 2 N\n${b}`;
+  const K=W.parseWorld(kr("fahrzeug: Auto | A | Süd → West | 8:00 |")), kt=K.tiles["2,2"], L=(e,x)=>Math.round(W.kreiselPath(kt,e,x).len/30);
+  ok("Kreisel: Felder rechts/gerade/links/wenden", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join()==="4,6,8,11", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join());
+  ok("Kreisel: links abbiegen = 8 Felder auf der Kachel", K.vehicles[0].route.segs.some(q=>q.kreisel&&q.n===8));
+  ok("Kreisel: Gelenkbus kommt durch", !W.parseWorld(kr("fahrzeug: Gelenkbus | A | Süd → West | 8:00 |")).errors.length);
+  { const U=W.parseWorld(kr("ort: W1 0 2 S\nort: W2 1 2 S\nfahrzeug: Auto | A | W1 → W2 → W1 | 8:00 |")); ok("Kreisel: wenden geht (W1 → W2 → W1)", !U.errors.length && U.vehicles[0].route.segs.some(q=>q.kreisel&&q.uturn), U.errors[0]); }
+  ok("Kreisel: höchstens 20 km/h", W.sample(K.vehicles[0].route, K.vehicles[0].route.segs.find(q=>q.kreisel).s0+2).v===20);
+  ok("Kreisel: zwei kreuzen ohne Unfall", run(kr("fahrzeug: Auto | A | Süd → West | 8:00 |\nfahrzeug: Velo | B | Ost → Nord | 8:00 |"),2)==="ok");
+  const as=v=>`name: T\nstart: 7:30\nkarte: 6 1\nkachel: 0 0 Autostrasse E\nkachel: 1 0 Autostrasse EW\nkachel: 2 0 Autostrasse EW\nkachel: 3 0 Autostrasse EW\nkachel: 4 0 Autostrasse EW\nkachel: 5 0 Autostrasse W\nort: A 0 0 N\nort: A2 2 0 S\nort: B 5 0 S\nort: B2 5 0 N\nort: B3 4 0 S\n${v}`;
+  const V3="fahrzeug: Lastwagen | Mira | A → B | 8:45 |\nfahrzeug: Auto | Tom | A2 → B3 | 8:45 |\nfahrzeug: Lastwagen | Ida | B2 → A | 8:45 |";
+  ok("Autostrasse: überholen in der Mittelspur, Gegenverkehr rechts", run(as(V3),3,[0,1,0])==="ok");
+  ok("Autostrasse: Gegenrichtung darf nicht in die Mitte", run(as(V3),3,[0,0,1])==="touch");
+  const bb=W.parseWorld(kr("kachel: 3 1 Busbahnhof\nkachel: 4 1 Busbahnhof\nfahrzeug: Gelenkbus | Lea | Busbahnhof → Süd | 8:00 |\nfahrzeug: Bus | Ida | Nord → Busbahnhof | 8:00 |\nfahrzeug: Auto | Max | West → Busbahnhof | 8:00 |"));
+  ok("Busbahnhof: Ort, Start, Ziel nur für Busse", !bb.errors.length && bb.places.Busbahnhof && bb.vehicles[0].lotStart && bb.vehicles[1].park && !bb.vehicles[2].park, bb.errors[0]);
+  ok("Busbahnhof braucht zwei Kacheln", W.parseWorld(kr("kachel: 3 1 Busbahnhof\nfahrzeug: Auto | A | Süd → West | 8:00 |")).errors.some(e=>/zwei Kacheln/.test(e)));
+  const lp="name: R\nstart: 7:30\nkarte: 5 5\nkachel: 2 0 Quartierstrasse NS\nkachel: 2 1 Quartierstrasse NS\nkachel: 0 2 Quartierstrasse EW\nkachel: 1 2 Quartierstrasse EW\nkachel: 2 2 Quartierstrasse NESW kreisel\nkachel: 3 2 Quartierstrasse EW\nkachel: 4 2 Quartierstrasse SW\nkachel: 2 3 Quartierstrasse NS\nkachel: 2 4 Quartierstrasse NE\nkachel: 3 4 Quartierstrasse EW\nkachel: 4 4 Quartierstrasse NW\nkachel: 4 3 Quartierstrasse NS\nort: West 0 2 N\nort: Nord 2 0 W\nhaltestelle: Platz 2 4 3\nhaltestelle: Bach 3 4 4\n";
+  const vk=W.parseWorld(lp+"fahrzeug: Auto | A | West → Nord | 8:00 |\nverkehr: Auto | zufällig | 7:31 | alle 3 immer\nverkehr: Bus | Platz → Bach | 7:30 | rund halt 2");
+  const zu=vk.traffic.filter(v=>!v.rund), ru=vk.traffic.find(v=>v.rund);
+  ok("Verkehr zufällig, immer wieder", !vk.errors.length && zu.length>40 && new Set(zu.map(v=>v.dir)).size>=2, vk.errors[0]||zu.length);
+  ok("Verkehr Rundkurs mit Halten", ru && ru.halts && ru.halts.length>=4 && ru.halts[0].n===2);
+  const zr=W.parseWorld(lp+"ort: Laden 3 4 N\nfahrzeug: Auto | A | Laden → Platz → Laden | 8:00 |");
+  ok("zurück zum Start (Laden → Platz → Laden)", !zr.errors.length && zr.vehicles[0].to==="Laden", zr.errors[0]);
+}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

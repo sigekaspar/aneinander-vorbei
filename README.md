@@ -111,6 +111,12 @@ Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbu
 - Verschiedene Strassen dürfen direkt aneinanderstossen. Der Übergang ist die Kachelkante: Wer auf die schmalere Kachel fährt, muss schon in seiner Spur sein. `bis=…` (Übergangskachel) geht weiterhin.
 - Einmündungen und Kreuzungen können zwei Strassenarten haben: `kachel: 2 1 Hauptstrasse NESW quer=Gasse`. Die Hauptstrasse läuft links–rechts (sonst oben–unten), die Arme quer dazu sind Gasse. Ohne Tafeln hat die breitere Strasse Vortritt. Im Bau-Modus: Feld «Querstrasse».
 - Die Kreuzungsmitte ist in vier Viertel geteilt (gestrichelt): rechts abbiegen 1 Viertel, geradeaus 2, links 3.
+- **Gasse 35 mm, Brücke 40 mm** (7 bzw. 8 Häuschen): Ambulanz oder Kleinbus kommen in der Gasse nicht mehr an Töff oder Velo vorbei, auf der Brücke schon.
+- **Kreisel:** `kachel: 2 2 Quartierstrasse NESW kreisel` (Bau-Modus: Kachel antippen, «⟲ Kreisel»). Ring 40 mm breit (Mittellinie Radius 44 mm), Insel 16 mm mit 8 mm Pflaster (lange Fahrzeuge dürfen darüber). Gegen den Uhrzeigersinn, höchstens 20 km/h, wer drin ist, hat Vortritt. Felder auf der Kachel: rechts 4, geradeaus 6, links 8, wenden 11. Wenden im Kreisel geht immer.
+- **Autostrasse:** 100 mm, drei Spuren: zwei in eine Richtung (`zwei=E`, sonst nach rechts bzw. unten), eine zurück. «Überholen» heisst dort: in die Mittelspur; die Gegenrichtung darf nicht in die Mitte. Mit `busspur=…` kommt eine Busspur (z. B. fürs Postauto) dazu.
+- **Busbahnhof:** zwei Kacheln nebeneinander entlang der Strasse (`kachel: 3 1 Busbahnhof` und `kachel: 4 1 Busbahnhof`; im Bau-Modus setzt der Pinsel die zweite Kachel gleich mit). Drei lange Kanten, auch für den Gelenkbus. Bus, Gelenkbus und Kleinbus mit Start oder Ziel «Busbahnhof» stehen an einer Kante (wie beim Parkplatz).
+- **Zurück zum Start:** Im Baukasten beim Fahrzeug «↩ danach zurück zum Start» (Text: `A → B → A`). Die Frist gilt für die Rückkehr.
+- **24 Stunden:** Startzeit rund um die Uhr; Fristen, die mehr als 3 Stunden vor dem Start liegen, gelten als nach Mitternacht (Start 22:40, Frist 0:05). Digitaluhr (07:30) neben der Zeigeruhr; Sonne oder Mond im Zifferblatt.
 
 ## Aufbau des Quellcodes
 ```
@@ -201,6 +207,7 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Verkehr: andere Wege, Blinker, Verkehrsdienst
 - Der graue Verkehr biegt ab und zu an einer der ersten Kreuzungen ab und verlässt dort die Karte (fest ausgewürfelt, alle Geräte sehen dasselbe). Einen Feldschritt vorher blinkt er (orange Punkte).
 - **👮 Verkehrsdienst:** Knopf neben «Verkehr». Auf eine Kreuzung tippen: der graue Verkehr von oben/unten hält an; nochmals tippen: von links/rechts; ein drittes Mal: weg. Im Mehrspiel teilt die Spielleitung die Rolle einem Gerät zu (Zeile «👮 Verkehrsdienst»); dieses Gerät ist dann auch bei «Bereit?» dabei.
+- **Verkehr selbst einstellen** (Baukasten, bei «Automatischer Verkehr»): von → nach, **Rundkurs** über Stationen (mit Halt an jeder Station) oder **zufällig** von Kartenrand zu Kartenrand; **Abstand** (alle N Minuten) und **bis** wann oder **immer wieder**. Text: `verkehr: Auto | zufällig | 7:31 | alle 4 immer`, `verkehr: Bus | Bahnhofplatz → Schule → Spitalplatz | 7:30 | rund halt 2`.
 - `npm run levels` rechnet Welten mit Verkehr neu nach, wenn sich die Verkehrsregeln ändern (`NPCV` in tools/levels-check.mjs und tools/fristen-check.mjs).
 
 ## Töne und Fehlerstellen

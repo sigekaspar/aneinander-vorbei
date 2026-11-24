@@ -380,8 +380,8 @@ export function auftraege(X) {
   function auUntil() {
     const add = auStufe === 1 ? 10 : auStufe === 3 ? -4 : 0;
     return AU.jobsOf(X.Wd).map(j => {
-      const at = E.parseTime(j[1]),
-        u = E.parseTime(j[4]) + add;
+      const at = E.timeAfter(E.parseTime(j[1]), X.Wd.start),
+        u = E.timeAfter(E.parseTime(j[4]), X.Wd.start) + add;
       return Math.max(at + 8, u);
     });
   }

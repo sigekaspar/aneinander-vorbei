@@ -150,7 +150,8 @@ export function createCockpit(A) {
 .ckmirror{position:absolute;left:36%;width:28%;top:2.5%;height:15%;border:2.4px solid var(--ink);border-radius:22px 14px 26px 12px/14px 24px 12px 22px;box-shadow:0 0 0 3px #fff,0 2px 0 4px rgba(0,0,0,.12);pointer-events:none}
 .ckmirror[hidden]{display:none}
 .ckmirror span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-family:var(--hand);font-size:12px;color:var(--muted)}
-.ckclock{position:absolute;right:10px;top:8px;pointer-events:none}
+.ckclock{position:absolute;right:10px;top:8px;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:3px}
+.ckclock .ckdigi{font:700 13px ui-monospace,Menlo,Consolas,monospace;background:#1f2a24;color:#9ff0b4;border-radius:5px;padding:2px 5px 1px}
 .ckrev{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-family:var(--hand);font-size:16px;color:#fff;background:var(--alert);padding:2px 10px;border-radius:10px;pointer-events:none;z-index:2}
 .cksay{position:absolute;left:50%;top:21%;transform:translateX(-50%);max-width:60%;font-family:var(--hand);font-size:17px;background:#fff;border:1.6px solid var(--ink);border-radius:12px;padding:3px 12px;pointer-events:none;z-index:2}
 .ckview canvas.cknavi{position:absolute;inset:auto;right:84px;top:8px;width:78px;height:78px;border-radius:50%;background:${GROUND};border:1.4px solid var(--ink);pointer-events:none}
@@ -277,8 +278,11 @@ body.v-ck{padding-bottom:0}
     } else $("ckCurtain").hidden = true;
     sync();
   };
-  const CLK = clockSvg(30);
+  const CLK = clockSvg(30),
+    CLKD = document.createElement("b");
+  CLKD.className = "ckdigi";
   $("ckClock").appendChild(CLK);
+  $("ckClock").appendChild(CLKD);
   /* Sicht: Draufsicht, Cockpit oder beides. Die Spielleitung kann sie für alle festlegen. */
   const VW = [
     ["draufsicht", "Draufsicht"],
@@ -2585,6 +2589,11 @@ body.v-ck{padding-bottom:0}
       g.classList.toggle("ready", go.classList.contains("ready"));
     }
     CLK.setTime(A.minutes());
+    {
+      const m = ((Math.round(A.minutes()) % 1440) + 1440) % 1440,
+        t = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      if (CLKD.textContent !== t) CLKD.textContent = t;
+    }
     const gone = A.gone(i);
     $("ckGone").hidden = !gone;
     if (gone) $("ckGone").textContent = `${inf.person} ist angekommen und weggefahren. Wähle oben ein anderes Fahrzeug.`;

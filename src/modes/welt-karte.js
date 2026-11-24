@@ -14,7 +14,8 @@ export function makeKarte(S_) {
       S_.platz.reserve({ x: q.x * S_.T - s / 2, y: q.y * S_.T - s / 2, w: s, h: s }, "bild");
     });
     Object.values(S_.Wd.tiles).forEach(t => {
-      if (t.type === "parkplatz") S_.platz.reserve({ x: t.x * S_.T + 4, y: t.y * S_.T + 4, w: S_.T - 8, h: S_.T - 8 }, "parkplatz");
+      if (t.type === "parkplatz" || t.type === "busbahnhof")
+        S_.platz.reserve({ x: t.x * S_.T + 4, y: t.y * S_.T + 4, w: S_.T - 8, h: S_.T - 8 }, "parkplatz");
     });
     S_.VB = { x: -12, y: -12, w: S_.Wd.cols * S_.T + 24, h: S_.Wd.rows * S_.T + 24 };
     S_.svg.setAttribute("viewBox", `${S_.VB.x} ${S_.VB.y} ${S_.VB.w} ${S_.VB.h}`);
@@ -473,7 +474,7 @@ export function makeKarte(S_) {
       } else if (t.type === "berg") {
         S_.drawBerg(gD, t.x * S_.T, t.y * S_.T);
         S_.CK_PL.push({ g: gD, kind: "berg", x: t.x, y: t.y, tile: true });
-      } else if (t.type === "parkplatz") S_.bahnSicht.drawParkplatz(gD, t);
+      } else if (t.type === "parkplatz" || t.type === "busbahnhof") S_.bahnSicht.drawParkplatz(gD, t);
       else if (t.type === "stadt") {
         S_.drawStadt(S_.el, gD, t.x, t.y, S_.C.pencil);
         S_.CK_PL.push({ g: gD, kind: "stadt", x: t.x, y: t.y, tile: true });
@@ -572,11 +573,8 @@ export function makeKarte(S_) {
         S_.el("circle", { cx: q.x, cy: q.y, r: 13, fill: "none", stroke: c, "stroke-width": 3 }, g);
         S_.el("line", { x1: q.x, y1: q.y - 13, x2: x, y2: y + 9, stroke: c, "stroke-width": 2 }, g);
         S_.el("rect", { x: x - w / 2, y: y - 11, width: w, height: 20, rx: 10, fill: S_.C.paper, stroke: c, "stroke-width": 2 }, g);
-        S_.el(
-          "text",
-          { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink },
-          g
-        ).textContent = "🏁 " + t;
+        S_.el("text", { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink }, g).textContent =
+          "🏁 " + t;
       });
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
@@ -596,7 +594,7 @@ export function makeKarte(S_) {
     S_.el("g", { id: "errmarks", "pointer-events": "none" }, S_.svg);
     S_.drawErr();
     Object.values(S_.Wd.tiles)
-      .filter(t => t.type === "parkplatz")
+      .filter(t => t.type === "parkplatz" || (t.type === "busbahnhof" && S_.E.lotKeyOf(S_.Wd, t) === t.x + "," + t.y))
       .forEach(t => {
         const key = t.x + "," + t.y;
         S_.bahnSicht.lotSlots(key).forEach((q, k) => {

@@ -373,9 +373,113 @@ export function bahnSicht(X) {
     return E.lotRoadW(X.Wd, t) || (t.zuf ? t.zuf[0] : "S");
   }
   const lotDirs = t => (t.zuf ? t.zuf.split("") : [lotRoad(t)]);
+  /* Busbahnhof: drei lange Kanten (auch für den Gelenkbus) über beide Kacheln, entlang der Strasse */
+  function bbGeom(t) {
+    const u = E.bbPartner(X.Wd, t);
+    if (!u) return null;
+    const road = lotRoad(t),
+      ns = road === "N" || road === "S",
+      x0 = Math.min(t.x, u.x) * T,
+      y0 = Math.min(t.y, u.y) * T,
+      w = ns ? 2 * T : T,
+      h = ns ? T : 2 * T;
+    return { x0, y0, w, h, ns, road, cx: x0 + w / 2, cy: y0 + h / 2 };
+  }
+  function bbSlots(t) {
+    const G = bbGeom(t);
+    if (!G) return [];
+    /* Tiefe von der Strasse weg: 3 Kanten, dazwischen Perrons */
+    const deep = [-46, 0, 46],
+      sg = G.road === "S" || G.road === "E" ? -1 : 1;
+    return deep.map(o =>
+      G.ns
+        ? { cx: G.cx, cy: G.cy + sg * o * -1, ang: 0, w: 236, h: 34, bb: 1 }
+        : { cx: G.cx + sg * o * -1, cy: G.cy, ang: 90, w: 34, h: 236, bb: 1 }
+    );
+  }
+  function drawBusbahnhof(g, t) {
+    if (E.lotKeyOf(X.Wd, t) !== t.x + "," + t.y) return;
+    const G = bbGeom(t);
+    if (!G) return;
+    el(
+      "rect",
+      { x: G.x0 + 8, y: G.y0 + 8, width: G.w - 16, height: G.h - 16, rx: 8, fill: ROADC, stroke: C.pencil, "stroke-width": 1.6 },
+      g
+    );
+    const sl = bbSlots(t);
+    sl.forEach(q => {
+      el(
+        "rect",
+        {
+          x: q.cx - q.w / 2,
+          y: q.cy - q.h / 2,
+          width: q.w,
+          height: q.h,
+          fill: "none",
+          stroke: "#f2c230",
+          "stroke-width": 1.6,
+          "stroke-dasharray": "10 5"
+        },
+        g
+      );
+    });
+    /* Perrons zwischen den Kanten, mit Wartehäuschen */
+    for (let k = 0; k < sl.length - 1; k++) {
+      const a = sl[k],
+        b = sl[k + 1],
+        mx = (a.cx + b.cx) / 2,
+        my = (a.cy + b.cy) / 2,
+        L = 210,
+        Wp = 9;
+      el(
+        "rect",
+        G.ns
+          ? { x: mx - L / 2, y: my - Wp / 2, width: L, height: Wp, fill: "#e9e4d8", stroke: C.pencil, "stroke-width": 0.7 }
+          : { x: mx - Wp / 2, y: my - L / 2, width: Wp, height: L, fill: "#e9e4d8", stroke: C.pencil, "stroke-width": 0.7 },
+        g
+      );
+      [-60, 60].forEach(o =>
+        el(
+          "rect",
+          G.ns
+            ? { x: mx + o - 9, y: my - 3.5, width: 18, height: 7, fill: "#8fb4d6", stroke: C.pencil, "stroke-width": 0.6 }
+            : { x: mx - 3.5, y: my + o - 9, width: 7, height: 18, fill: "#8fb4d6", stroke: C.pencil, "stroke-width": 0.6 },
+          g
+        )
+      );
+    }
+    /* Einfahrt zur Strasse über die ganze Länge (Durchfahrt) */
+    const d = G.road,
+      dn = d === "N" || d === "S",
+      ex = dn ? G.cx : d === "W" ? G.x0 + 4 : G.x0 + G.w - 4,
+      ey = dn ? (d === "N" ? G.y0 + 4 : G.y0 + G.h - 4) : G.cy;
+    el(
+      "rect",
+      dn
+        ? { x: G.x0 + 24, y: ey - 6, width: G.w - 48, height: 12, fill: ROADC }
+        : { x: ex - 6, y: G.y0 + 24, width: 12, height: G.h - 48, fill: ROADC },
+      g
+    );
+    const nb = X.Wd.tiles[t.x + DIR[d][0] + "," + (t.y + DIR[d][1])];
+    if (nb && nb.type === "strasse") {
+      const dep = Math.max(0, HT - STREETS[nb.kind].w / 2) + 2;
+      el(
+        "rect",
+        dn
+          ? { x: G.x0 + 24, y: d === "N" ? G.y0 - dep : G.y0 + G.h, width: G.w - 48, height: dep, fill: ROADC }
+          : { x: d === "W" ? G.x0 - dep : G.x0 + G.w, y: G.y0 + 24, width: dep, height: G.h - 48, fill: ROADC },
+        g
+      );
+    }
+    const px = G.ns ? G.x0 + 28 : G.cx,
+      py = G.ns ? G.cy : G.y0 + 28;
+    el("rect", { x: px - 15, y: py - 9, width: 30, height: 18, rx: 4, fill: "#f2c230", stroke: C.pencil, "stroke-width": 0.8 }, g);
+    el("text", { x: px, y: py + 5, "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "#222" }, g).textContent = "BUS";
+  }
   function lotSlots(key) {
     const t = X.Wd.tiles[key];
     if (!t) return [];
+    if (t.type === "busbahnhof") return bbSlots(t);
     const x0 = t.x * T,
       y0 = t.y * T,
       ns = "NS".includes(lotRoad(t)),
@@ -391,6 +495,7 @@ export function bahnSicht(X) {
     return out;
   }
   function drawParkplatz(g, t) {
+    if (t.type === "busbahnhof") return drawBusbahnhof(g, t);
     const x0 = t.x * T,
       y0 = t.y * T,
       road = lotRoad(t),
@@ -437,6 +542,7 @@ export function bahnSicht(X) {
   function parkTileOf(i) {
     const v = X.Wd.vehicles[i];
     if (!v.park) return null;
+    if (v.parkKey) return v.parkKey;
     const P = X.Wd.places[v.to];
     return P ? P.x + DIR[P.side][0] + "," + (P.y + DIR[P.side][1]) : null;
   }
@@ -1004,13 +1110,12 @@ export function bahnSicht(X) {
         (t.arms || []).forEach(d => {
           const ex = d === "E" ? T / 2 : d === "W" ? -T / 2 : 0,
             ey = d === "S" ? T / 2 : d === "N" ? -T / 2 : 0;
-          el(
-            "line",
-            { x1: cx, y1: cy, x2: cx + ex, y2: cy + ey, stroke: "#d6d3cc", "stroke-width": w, "stroke-linecap": "butt" },
-            X.gFog
-          );
+          el("line", { x1: cx, y1: cy, x2: cx + ex, y2: cy + ey, stroke: "#d6d3cc", "stroke-width": w, "stroke-linecap": "butt" }, X.gFog);
         });
-        if ((t.arms || []).length !== 2 || !((t.arms.includes("N") && t.arms.includes("S")) || (t.arms.includes("E") && t.arms.includes("W"))))
+        if (
+          (t.arms || []).length !== 2 ||
+          !((t.arms.includes("N") && t.arms.includes("S")) || (t.arms.includes("E") && t.arms.includes("W")))
+        )
           el("rect", { x: cx - w / 2, y: cy - w / 2, width: w, height: w, fill: "#d6d3cc" }, X.gFog);
         if (t.type === "strasse")
           (t.arms || []).forEach(d => {

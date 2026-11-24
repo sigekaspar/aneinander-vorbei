@@ -11,7 +11,13 @@ export function h(tag, attrs = {}, html) {
   return e;
 }
 export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-export const fmt = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+/* 24 Stunden: nach Mitternacht wieder 0:00 */
+export const fmt = m => {
+  m = ((Math.round(m) % 1440) + 1440) % 1440;
+  return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+};
+/* Digitaluhr: immer zwei Stellen, wie auf einer Bahnhofsanzeige (07:30, 18:05) */
+export const fmtDigi = m => fmt(m).padStart(5, "0");
 
 /* Startadresse: auf dem Server "/", als Datei dieselbe Datei ohne Spielart */
 export function homeHref() {
@@ -26,7 +32,7 @@ export function shell(root, title) {
     <a class="back" id="back" href="${homeHref()}">← Start</a>
     <h1>${esc(title)}</h1>
     <nav class="levels" id="levels" aria-label="Level wählen"></nav>
-    <div class="clockbox" id="clockbox"><span id="clockface"></span><b id="clocktxt">7:30</b></div>
+    <div class="clockbox" id="clockbox"><span id="clockface"></span><b id="clocktxt" class="digi">07:30</b></div>
   </header>
   <div id="netslot"></div>
   <details class="story box" id="storybox"><summary><b id="lvname"></b> <span class="meta">Geschichte</span></summary><p id="story"></p></details>
@@ -77,7 +83,7 @@ export function shell(root, title) {
     face,
     setTime(m) {
       face.setTime(m);
-      $("clocktxt").textContent = fmt(m);
+      $("clocktxt").textContent = fmtDigi(m);
     }
   };
 }
