@@ -1240,9 +1240,17 @@ const edgeMid = (t, d) => {
    Man fährt gegen den Uhrzeigersinn (auf der Karte), rechts hinein, rechts hinaus. Wer drin ist, hat Vortritt.
    Weg von Einfahrt e zu Ausfahrt x: weicher Bogen in den Ring, im Ring rundherum, weicher Bogen hinaus (auch Wenden: x = e). */
 /* Felder fest, für alle Strassenarten gleich: der Ring ist in 8 Achtel geteilt (Grenzen 22,5° neben jedem Arm).
-   1 Feld vor der Einfahrt (bis zur Wartelinie mit den Haifischzähnen), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze),
+   1 Feld vor der Einfahrt (bis zur Wartelinie auf dem Aussenrand des Rings), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze),
    je 1 Feld pro Ring-Achtel dazwischen, 1 Feld Ausfahrt. Rechts 4, geradeaus 6, links 8, wenden 10. */
-const KREISEL = { R: 44, HW: 20, INSEL: 16, PFLASTER: 8, D: Math.PI / 8, V: 20, WARTE: 3 /* Wartelinie: mm ausserhalb des Rings */ };
+const KREISEL = {
+  R: 44,
+  HW: 20,
+  INSEL: 16,
+  PFLASTER: 8,
+  D: Math.PI / 8,
+  V: 20,
+  WARTE: 0 /* Wartelinie liegt auf dem Aussenrand des Rings */
+};
 const KP = new Map();
 function kreiselPath(t, e, x) {
   const key = t.x + "," + t.y + e + x;
