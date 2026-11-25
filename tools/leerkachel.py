@@ -218,11 +218,10 @@ def k_kreisel():
     e = math.sqrt(ro * ro - h * h)
     s += pen(f"M{HT-h} 0 V{f(HT-e)} M{HT+h} 0 V{f(HT-e)} M{HT-h} 150 V{f(HT+e)} M{HT+h} 150 V{f(HT+e)} M0 {HT-h} H{f(HT-e)} M0 {HT+h} H{f(HT-e)} M150 {HT-h} H{f(HT+e)} M150 {HT+h} H{f(HT+e)}")
     s += f'<circle cx="{HT}" cy="{HT}" r="{f(rp)}" fill="#e3dccd" stroke="{INK}" stroke-width=".8" stroke-dasharray="3 2"/><circle cx="{HT}" cy="{HT}" r="{f(ri)}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
-    # Felder im Ring: alle 3 cm auf der Mittellinie
-    n = int(2 * math.pi * R / 30)
-    for k in range(n):
-        a = k * 2 * math.pi / n + .3
-        s += dashl(f"M{f(HT+(R-hw)*math.cos(a))} {f(HT+(R-hw)*math.sin(a))} L{f(HT+(R+hw)*math.cos(a))} {f(HT+(R+hw)*math.sin(a))}", .7, INK, "2.5 3.5")
+    # Feste Felder: der Ring in 8 Achtel, Grenzen 22,5° neben jedem Arm (gleich für alle Strassenarten)
+    for k in range(8):
+        a = math.pi / 8 + k * math.pi / 4
+        s += dashl(f"M{f(HT+rp*math.cos(a))} {f(HT+rp*math.sin(a))} L{f(HT+ro*math.cos(a))} {f(HT+ro*math.sin(a))}", .8, INK, "2.5 2.5")
     return s
 def k_autostrasse():
     h = W("AS"); s = road_ew(lambda u: h, lambda u: h, True)
@@ -255,7 +254,7 @@ ALLE = [
     ("Bahnhof", "Schienen S, Perron daneben.", k_bahnhof),
     ("Eisenbahnbrücke", "Ufer W, Schienen S gerade.", k_ebruecke),
     ("Parkplatz", "Einfahrt bei der Mitte M.", k_parkplatz),
-    ("Kreisel · Quartier", "Zirkel in M: 6,4 / 2,4 / 1,6 cm. Felder: rechts 4, gerade 6, links 8, wenden 11", k_kreisel),
+    ("Kreisel", "Zirkel in M: 6,4 / 2,4 / 1,6 cm. Ring in 8 Achtel. Felder: rechts 3, gerade 5, links 7, wenden 9", k_kreisel),
     ("Autostrasse", "Ränder AS, zwei Spuren hin, eine zurück.", k_autostrasse),
     ("Busbahnhof (2 Kacheln)", "Drei Kanten, die über beide Kacheln gehen.", k_busbahnhof),
 ]
