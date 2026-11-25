@@ -1240,9 +1240,9 @@ const edgeMid = (t, d) => {
    Man fährt gegen den Uhrzeigersinn (auf der Karte), rechts hinein, rechts hinaus. Wer drin ist, hat Vortritt.
    Weg von Einfahrt e zu Ausfahrt x: weicher Bogen in den Ring, im Ring rundherum, weicher Bogen hinaus (auch Wenden: x = e). */
 /* Felder fest, für alle Strassenarten gleich: der Ring ist in 8 Achtel geteilt (Grenzen 22,5° neben jedem Arm).
-   1 Feld Zufahrt (Arm + Achtel vor dem Arm), je 1 Feld pro Ring-Achtel dazwischen, 1 Feld Ausfahrt.
-   Rechts 3, geradeaus 5, links 7, wenden 9. */
-const KREISEL = { R: 44, HW: 20, INSEL: 16, PFLASTER: 8, D: Math.PI / 8, V: 20 };
+   1 Feld vor der Einfahrt (bis zur Wartelinie mit den Haifischzähnen), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze),
+   je 1 Feld pro Ring-Achtel dazwischen, 1 Feld Ausfahrt. Rechts 4, geradeaus 6, links 8, wenden 10. */
+const KREISEL = { R: 44, HW: 20, INSEL: 16, PFLASTER: 8, D: Math.PI / 8, V: 20, WARTE: 3 /* Wartelinie: mm ausserhalb des Rings */ };
 const KP = new Map();
 function kreiselPath(t, e, x) {
   const key = t.x + "," + t.y + e + x;
@@ -1285,7 +1285,10 @@ function kreiselPath(t, e, x) {
     P1 = ring(t1),
     T1 = tang(t1);
   bez(E0, [E0[0] + ain[0] * 20, E0[1] + ain[1] * 20], [P1[0] - T1[0] * 12, P1[1] - T1[1] * 12], P1, hwE, KREISEL.HW, true);
-  const L1 = pts[pts.length - 1].L;
+  const L1 = pts[pts.length - 1].L,
+    rw = KREISEL.R + KREISEL.HW + KREISEL.WARTE,
+    iw = pts.findIndex(q => Math.hypot(q.x - c[0], q.y - c[1]) <= rw),
+    Lw = iw > 0 ? pts[iw].L : L1 * 0.3;
   const steps = Math.max(2, Math.ceil(span / 0.08));
   for (let k = 1; k <= steps; k++) {
     const a = t1 - (span * k) / steps,
@@ -1300,20 +1303,22 @@ function kreiselPath(t, e, x) {
   const L2 = pts[pts.length - 1].L;
   bez(P2, [P2[0] + T2[0] * 12, P2[1] + T2[1] * 12], [X0[0] - aout[0] * 20, X0[1] - aout[1] * 20], X0, KREISEL.HW, hwX, false);
   const achtel = Math.max(0, Math.round(span / (Math.PI / 4))),
-    out = { pts, len: pts[pts.length - 1].L, kind: t.kind, L1, L2, n: achtel + 2, ring: achtel };
+    out = { pts, len: pts[pts.length - 1].L, kind: t.kind, L1, L2, n: achtel + 3, ring: achtel, Lw };
   KP.set(key, out);
   return out;
 }
 function kreiselPoint(t, e, x, u) {
-  /* u (0..1) über feste Felder: Feld 1 = Zufahrt, dann die Ring-Achtel, zuletzt die Ausfahrt */
+  /* u (0..1) über feste Felder: Feld 1 bis zur Wartelinie, Feld 2 Einfahrt, dann die Ring-Achtel, zuletzt die Ausfahrt */
   const P = kreiselPath(t, e, x),
     fF = Math.max(0, Math.min(1, u)) * P.n,
     d =
       fF <= 1
-        ? fF * P.L1
-        : fF >= P.n - 1
-          ? P.L2 + (fF - (P.n - 1)) * (P.len - P.L2)
-          : P.L1 + ((fF - 1) / Math.max(1, P.ring)) * (P.L2 - P.L1);
+        ? fF * P.Lw
+        : fF <= 2
+          ? P.Lw + (fF - 1) * (P.L1 - P.Lw)
+          : fF >= P.n - 1
+            ? P.L2 + (fF - (P.n - 1)) * (P.len - P.L2)
+            : P.L1 + ((fF - 2) / Math.max(1, P.ring)) * (P.L2 - P.L1);
   let lo = 0,
     hi = P.pts.length - 1;
   while (hi - lo > 1) {

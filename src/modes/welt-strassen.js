@@ -66,7 +66,7 @@ export function makeStrassenBild(X) {
         ln(cx + sg * inner, cy + a, cx + sg * edge, cy + a);
       }
       /* Haifischzähne auf der Einfahrtseite (rechts der Fahrtrichtung hinein) */
-      const r0 = Ro + 3,
+      const r0 = Ro + KREISEL.WARTE,
         side = { N: -1, S: 1, E: 1, W: -1 }[d] * (ns ? -1 : 1);
       for (let k = 0; k < 4; k++) {
         const o = (side * (a * (k + 0.5))) / 4,
@@ -78,9 +78,8 @@ export function makeStrassenBild(X) {
         X.el(
           "path",
           {
-            d: ns
-              ? `M${px - tw} ${py + dy} L${px + tw} ${py + dy} L${px} ${py} Z`
-              : `M${px + dx} ${py - tw} L${px + dx} ${py + tw} L${px} ${py} Z`,
+            /* Spitze zeigt zu den Ankommenden (nach aussen) */
+            d: ns ? `M${px - tw} ${py} L${px + tw} ${py} L${px} ${py + dy} Z` : `M${px} ${py - tw} L${px} ${py + tw} L${px + dx} ${py} Z`,
             fill: "#fff",
             stroke: X.C.pencil,
             "stroke-width": 0.5

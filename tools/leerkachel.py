@@ -218,6 +218,14 @@ def k_kreisel():
     e = math.sqrt(ro * ro - h * h)
     s += pen(f"M{HT-h} 0 V{f(HT-e)} M{HT+h} 0 V{f(HT-e)} M{HT-h} 150 V{f(HT+e)} M{HT+h} 150 V{f(HT+e)} M0 {HT-h} H{f(HT-e)} M0 {HT+h} H{f(HT-e)} M150 {HT-h} H{f(HT+e)} M150 {HT+h} H{f(HT+e)}")
     s += f'<circle cx="{HT}" cy="{HT}" r="{f(rp)}" fill="#e3dccd" stroke="{INK}" stroke-width=".8" stroke-dasharray="3 2"/><circle cx="{HT}" cy="{HT}" r="{f(ri)}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
+    # Wartelinie (Haifischzähne, Spitze zu den Ankommenden) auf der Einfahrtseite: Grenze «vor der Einfahrt» / «Einfahrt»
+    rw = ro + KR["WARTE"]
+    for d, (ux, uy) in {"S": (0, 1), "N": (0, -1), "E": (1, 0), "W": (-1, 0)}.items():
+        px, py = -uy, ux  # rechts der Fahrtrichtung hinein (hinein = -u)
+        for k in range(4):
+            o = (k + .5) * h / 4
+            cx, cy = HT + ux * rw + px * o * -1, HT + uy * rw + py * o * -1
+            s += f'<path d="M{f(cx-px*2.2)} {f(cy-py*2.2)} L{f(cx+px*2.2)} {f(cy+py*2.2)} L{f(cx+ux*3.2)} {f(cy+uy*3.2)} Z" fill="#fff" stroke="{INK}" stroke-width=".5"/>'
     # Feste Felder: der Ring in 8 Achtel, Grenzen 22,5° neben jedem Arm (gleich für alle Strassenarten)
     for k in range(8):
         a = math.pi / 8 + k * math.pi / 4
@@ -254,7 +262,7 @@ ALLE = [
     ("Bahnhof", "Schienen S, Perron daneben.", k_bahnhof),
     ("Eisenbahnbrücke", "Ufer W, Schienen S gerade.", k_ebruecke),
     ("Parkplatz", "Einfahrt bei der Mitte M.", k_parkplatz),
-    ("Kreisel", "Zirkel in M: 6,4 / 2,4 / 1,6 cm. Ring in 8 Achtel. Felder: rechts 3, gerade 5, links 7, wenden 9", k_kreisel),
+    ("Kreisel", "Zirkel in M: 6,4 / 2,4 / 1,6 cm. Felder: vor der Wartelinie 1, Einfahrt 1, je Achtel 1, Ausfahrt 1 → rechts 4, gerade 6, links 8, wenden 10", k_kreisel),
     ("Autostrasse", "Ränder AS, zwei Spuren hin, eine zurück.", k_autostrasse),
     ("Busbahnhof (2 Kacheln)", "Drei Kanten, die über beide Kacheln gehen.", k_busbahnhof),
 ]

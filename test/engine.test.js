@@ -128,9 +128,9 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   ok("Gasse schmaler als Brücke", W.STREETS.gasse.w===35 && W.STREETS["brücke"].w===40);
   const kr=b=>`name: K\nstart: 7:30\nkarte: 5 5\nkachel: 2 0 Quartierstrasse NS\nkachel: 2 1 Quartierstrasse NS\nkachel: 0 2 Quartierstrasse EW\nkachel: 1 2 Quartierstrasse EW\nkachel: 2 2 Quartierstrasse NESW kreisel\nkachel: 3 2 Quartierstrasse EW\nkachel: 4 2 Quartierstrasse EW\nkachel: 2 3 Quartierstrasse NS\nkachel: 2 4 Quartierstrasse NS\nort: Süd 2 4 E\nort: Ost 4 2 S\nort: Nord 2 0 W\nort: West 0 2 N\n${b}`;
   const K=W.parseWorld(kr("fahrzeug: Auto | A | Süd → West | 8:00 |")), kt=K.tiles["2,2"], L=(e,x)=>W.kreiselPath(kt,e,x).n;
-  ok("Kreisel: Felder rechts/gerade/links/wenden", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join()==="3,5,7,9", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join());
-  ok("Kreisel: links abbiegen = 7 Felder auf der Kachel", K.vehicles[0].route.segs.some(q=>q.kreisel&&q.n===7));
-  { const H=W.parseWorld(kr("fahrzeug: Auto | A | Süd → West | 8:00 |").replace(/Quartierstrasse NESW kreisel/,"Hauptstrasse NESW kreisel")); ok("Kreisel: gleich viele Felder bei jeder Strassenart", H.vehicles[0].route.segs.some(q=>q.kreisel&&q.n===7), H.errors[0]); }
+  ok("Kreisel: Felder rechts/gerade/links/wenden", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join()==="4,6,8,10", [L("S","E"),L("S","N"),L("S","W"),L("S","S")].join());
+  ok("Kreisel: links abbiegen = 8 Felder auf der Kachel", K.vehicles[0].route.segs.some(q=>q.kreisel&&q.n===8));
+  { const H=W.parseWorld(kr("fahrzeug: Auto | A | Süd → West | 8:00 |").replace(/Quartierstrasse NESW kreisel/,"Hauptstrasse NESW kreisel")); ok("Kreisel: gleich viele Felder bei jeder Strassenart", H.vehicles[0].route.segs.some(q=>q.kreisel&&q.n===8), H.errors[0]); }
   ok("Kreisel: Gelenkbus kommt durch", !W.parseWorld(kr("fahrzeug: Gelenkbus | A | Süd → West | 8:00 |")).errors.length);
   { const U=W.parseWorld(kr("ort: W1 0 2 S\nort: W2 1 2 S\nfahrzeug: Auto | A | W1 → W2 → W1 | 8:00 |")); ok("Kreisel: wenden geht (W1 → W2 → W1)", !U.errors.length && U.vehicles[0].route.segs.some(q=>q.kreisel&&q.uturn), U.errors[0]); }
   ok("Kreisel: höchstens 20 km/h", W.sample(K.vehicles[0].route, K.vehicles[0].route.segs.find(q=>q.kreisel).s0+2).v===20);
