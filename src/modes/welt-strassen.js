@@ -65,23 +65,15 @@ export function makeStrassenBild(X) {
         ln(cx + sg * inner, cy - a, cx + sg * edge, cy - a);
         ln(cx + sg * inner, cy + a, cx + sg * edge, cy + a);
       }
-      /* Wartelinie auf dem Aussenrand des Rings (Bogen über die Einfahrtseite), Haifischzähne zeigen zu den Ankommenden */
+      /* Wartelinie: gerade quer über den Arm, die Enden stossen auf den Aussenrand des Rings; Haifischzähne rechts der Einfahrt, Spitze zu den Ankommenden */
       const [ux, uy] = X.DIR[d],
-        onR = o => {
-          const ax = Math.sqrt(Math.max(0, Ro * Ro - o * o));
-          /* o > 0: rechts der Einfahrt (hinein = -u, rechts davon = (uy, -ux)) */
-          return [cx + ux * ax + uy * o, cy + uy * ax - ux * o];
-        },
-        bog = [];
-      for (let k = 0; k <= 8; k++)
-        bog.push(
-          onR((a * k) / 8)
-            .map(n => n.toFixed(1))
-            .join(",")
-        );
-      X.el("polyline", { points: bog.join(" "), fill: "none", stroke: X.C.pencil, "stroke-width": 0.7 }, gL);
+        ew = Math.sqrt(Math.max(0, Ro * Ro - a * a)),
+        L = o => [cx + ux * ew + uy * o, cy + uy * ew - ux * o];
+      const l0 = L(-a),
+        l1 = L(a);
+      ln(l0[0], l0[1], l1[0], l1[1], { "stroke-dasharray": "3 2" });
       for (let k = 0; k < 4; k++) {
-        const [px, py] = onR((a * (k + 0.5)) / 4),
+        const [px, py] = L((a * (k + 0.5)) / 4),
           tw = a / 8,
           qx = -uy * tw,
           qy = ux * tw;

@@ -218,13 +218,14 @@ def k_kreisel():
     e = math.sqrt(ro * ro - h * h)
     s += pen(f"M{HT-h} 0 V{f(HT-e)} M{HT+h} 0 V{f(HT-e)} M{HT-h} 150 V{f(HT+e)} M{HT+h} 150 V{f(HT+e)} M0 {HT-h} H{f(HT-e)} M0 {HT+h} H{f(HT-e)} M150 {HT-h} H{f(HT+e)} M150 {HT+h} H{f(HT+e)}")
     s += f'<circle cx="{HT}" cy="{HT}" r="{f(rp)}" fill="#e3dccd" stroke="{INK}" stroke-width=".8" stroke-dasharray="3 2"/><circle cx="{HT}" cy="{HT}" r="{f(ri)}" fill="{LAWN}" stroke="{INK}" stroke-width="{PEN}"/>'
-    # Wartelinie auf dem Aussenrand des Rings (Einfahrtseite), Haifischzähne zeigen zu den Ankommenden
+    # Wartelinie gerade quer über den Arm, die Enden auf dem Aussenrand; Haifischzähne rechts der Einfahrt, Spitze zu den Ankommenden
+    ew = math.sqrt(ro * ro - h * h)
     for d, (ux, uy) in {"S": (0, 1), "N": (0, -1), "E": (1, 0), "W": (-1, 0)}.items():
         px, py = -uy, ux
-        onR = lambda o: (HT + ux * math.sqrt(ro * ro - o * o) - px * o, HT + uy * math.sqrt(ro * ro - o * o) - py * o)
-        s += pen("M" + " L".join(f"{f(onR(h*k/8)[0])} {f(onR(h*k/8)[1])}" for k in range(9)), 1)
+        Lp = lambda o: (HT + ux * ew - px * o, HT + uy * ew - py * o)
+        s += dashl(f"M{f(Lp(-h)[0])} {f(Lp(-h)[1])} L{f(Lp(h)[0])} {f(Lp(h)[1])}", .9, INK, "3 2")
         for k in range(4):
-            o = (k + .5) * h / 4; cx, cy = onR(o)
+            o = (k + .5) * h / 4; cx, cy = Lp(o)
             s += f'<path d="M{f(cx-px*2.2)} {f(cy-py*2.2)} L{f(cx+px*2.2)} {f(cy+py*2.2)} L{f(cx+ux*3.2)} {f(cy+uy*3.2)} Z" fill="#fff" stroke="{INK}" stroke-width=".5"/>'
     # Feste Felder: der Ring in 8 Achtel, Grenzen 22,5° neben jedem Arm (gleich für alle Strassenarten)
     for k in range(8):

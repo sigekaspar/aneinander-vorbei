@@ -1240,7 +1240,7 @@ const edgeMid = (t, d) => {
    Man fährt gegen den Uhrzeigersinn (auf der Karte), rechts hinein, rechts hinaus. Wer drin ist, hat Vortritt.
    Weg von Einfahrt e zu Ausfahrt x: weicher Bogen in den Ring, im Ring rundherum, weicher Bogen hinaus (auch Wenden: x = e). */
 /* Felder fest, für alle Strassenarten gleich: der Ring ist in 8 Achtel geteilt (Grenzen 22,5° neben jedem Arm).
-   1 Feld vor der Einfahrt (bis zur Wartelinie auf dem Aussenrand des Rings), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze),
+   1 Feld vor der Einfahrt (bis zur Wartelinie: gerade quer über den Arm, die Enden auf dem Aussenrand), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze),
    je 1 Feld pro Ring-Achtel dazwischen, 1 Feld Ausfahrt. Rechts 4, geradeaus 6, links 8, wenden 10. */
 const KREISEL = {
   R: 44,
@@ -1249,7 +1249,7 @@ const KREISEL = {
   PFLASTER: 8,
   D: Math.PI / 8,
   V: 20,
-  WARTE: 0 /* Wartelinie liegt auf dem Aussenrand des Rings */
+  WARTE: 0
 };
 const KP = new Map();
 function kreiselPath(t, e, x) {
@@ -1294,8 +1294,10 @@ function kreiselPath(t, e, x) {
     T1 = tang(t1);
   bez(E0, [E0[0] + ain[0] * 20, E0[1] + ain[1] * 20], [P1[0] - T1[0] * 12, P1[1] - T1[1] * 12], P1, hwE, KREISEL.HW, true);
   const L1 = pts[pts.length - 1].L,
-    rw = KREISEL.R + KREISEL.HW + KREISEL.WARTE,
-    iw = pts.findIndex(q => Math.hypot(q.x - c[0], q.y - c[1]) <= rw),
+    /* Wartelinie: gerade quer über den Arm, ihre Enden stossen auf den Aussenrand des Rings */
+    ro = KREISEL.R + KREISEL.HW,
+    ew = Math.sqrt(Math.max(0, ro * ro - hwE * hwE)),
+    iw = pts.findIndex(q => (q.x - c[0]) * DIR[e][0] + (q.y - c[1]) * DIR[e][1] <= ew),
     Lw = iw > 0 ? pts[iw].L : L1 * 0.3;
   const steps = Math.max(2, Math.ceil(span / 0.08));
   for (let k = 1; k <= steps; k++) {
