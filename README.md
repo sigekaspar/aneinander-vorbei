@@ -7,6 +7,7 @@
 - **Eine Strasse**: 20 Levels (5 leicht, 6 mittel, 5 schwer, 4 sehr schwer), von «Gipfeli-Alarm» bis «Der grosse Morgen». Quelltext in `tools/strasse-roh.mjs`; `node tools/strasse-neu.mjs [Nummern]` löst jedes Level mit der Strahlsuche, setzt die Fristen (Ankunft in der Lösung + Reserve) und schreibt `src/levels/strasse.js` (Zwischenstand in `tools/strasse-fristen.json`).
 - **Die Kachelwelt**: 20 Levels in der Stadt **Seebach** (18 × 13 = 234 Kacheln). Level 1 zeigt nur ein Stück Dorfstrasse, jedes Level öffnet mehr (Zebrastreifen, Stopp, Sackgasse, Gasse mit Ausweichstelle, Steinschlag, Tunnel, Bus, Bahnübergang, Klappbrücke, Ostufer, langer Fluss, Veloweg und Pizza, Blaulicht, Baustelle, Feuer, Polizei, Umzug, Stadtfest), ab Level 16 die ganze Stadt. Erzeugt mit `python3 tools/stadt.py && node tools/stadt.mjs` (setzt die Fristen; `PRUEFEN=1` löst zusätzlich jedes Level mit der Strahlsuche).
 - **Aufträge** (allein): mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch ganz Seebach. 12 Aufträge von 7:30 bis 9:00, mit Verkehr, Zügen, Zebrastreifen und Schiff. Die Karte kommt auch aus `tools/stadt.py` (`tools/auftrag-roh.txt`).
+- **Bahnwelt** (neu): Züge statt Autos. Ein Netz aus Feldern und Weichen, Signale und Weichen stellt das **Stellwerk** (antippen), die Züge fahren Feld für Feld. Regeln wie in den Druckvorlagen 8–10: Tempo ±1 pro Runde, IC bis 4 Felder (200 km/h), Regio 3, Güterzug 2; Strecke 3, Kurve 2, Tunnel 4, Bahnhof/Weiche/Feld daneben 2, abzweigen 1; Halt 2 Minuten; rotes Signal, zu schnell, falsche Weiche oder Gleisende = Zwangsbremsung (2 Runden stehen); zwei Züge im gleichen Feld = Zusammenstoss, die Runde gilt nicht. 7 Levels auf den Plänen **Talbahn** und **Talbahn 2** (gleich wie die Druckvorlagen). Im Mehrspiel steuert jedes Kind einen Zug, ein Kind ist das Stellwerk. Code: `src/engine/bahn.js`, `src/levels/bahn.js`, `src/modes/bahn.js`; `allein()` rechnet die schnellste Fahrt eines Zugs für die Wunschzeiten. Bauen gibt es analog (Baukasten), digital kommt es noch.
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 - **Hinüber** ist ein eigener Spielmodus (nur Strasse): Einzelspiel, Mehrspiel und Editor.
 - **Aufträge** gibt es auch im Mehrspiel (jedes Kind fährt ein Fahrzeug, eines kann die Zentrale sein) und im Editor (eigene Welt mit eigenen Aufträgen).
@@ -41,6 +42,10 @@ Im Ordner `Druckvorlagen` liegen acht PDFs (A4). Der Bau stellt sie auf die Down
 4. **Bastelbogen zum Falten** (6 Seiten, A4 quer): die Faltnetze aus Affinity mit Boden (Vorlage: `druck/vorlagen/`, wird von `tools/druck.py` kopiert). Velo, Töff und Pizzakurier neu als «Zelt» mit Fahrerin (`druck/zweirad.js`, über Seite 6 gelegt).
 5. **Kachel-Sortiment** (68 Seiten): alle 67 Kacheln aus dem Spiel 1:1, je eine pro A4-Seite (15 × 15 cm), mit Feldlinien (3 cm) und Schnittlinie. Liste: `druck/sortiment-liste.js`.
 6. **Strassenvarianten** (7 Seiten): Strassenstücke 1:1 mit Feldmarken.
+8. **Bahnwelt Talbahn** (6 Seiten, Plan A3): Spielplan, Stellwerk-Karte, Regeln, Szenarien, Bildfahrplan, Ausschneiden.
+9. **Bahnwelt Talbahn 2** (4 Seiten, Plan A3): grösseres Netz mit Doppelspur, Gleiswechsel, Ausweichstelle, Kreuzung X und drei Stellwerken.
+10. **Bahnwelt Baukasten** (5 Seiten): Bauregeln, Bausteine, Signale und Steine, Stellwerk-Karte, Planpapier A3.
+   Erzeugt mit `tools/bahnwelt/` (Python, rsvg-convert, qpdf): `python3 gen.py`, `python3 talbahn2.py`, `python3 baukasten.py`.
 
 Beim Drucken «Tatsächliche Grösse» (100 %) wählen.
 

@@ -150,4 +150,29 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   const zr=W.parseWorld(lp+"ort: Laden 3 4 N\nfahrzeug: Auto | A | Laden → Platz → Laden | 8:00 |");
   ok("zurück zum Start (Laden → Platz → Laden)", !zr.errors.length && zr.vehicles[0].to==="Laden", zr.errors[0]);
 }
+// Bahnwelt: Netze, Zwangsbremsung, Zusammenstoss, Weiche, schnellste Fahrt
+{
+  const Bn = await import("../src/engine/bahn.js"), LB = await import("../src/levels/bahn.js");
+  const ok=(n,c,x)=>{console.log("Bahn",n,c?"ok":"FEHLER",x==null?"":x);if(!c)bad++;};
+  LB.LEVELS.forEach((lv,i)=>{const N=Bn.build(LB.levelOf(i));ok(`Level ${i+1} ${lv.name}`,!N.errors.length&&lv.trains.every(t=>N.T[t.at]&&N.stations.includes(t.ziel)),N.errors.join("; "));});
+  const N=Bn.build(LB.levelOf(0));
+  let g=Bn.newGame(N);
+  // Signal rot: Zwangsbremsung, Zug bleibt stehen
+  let r=Bn.step(N,g,[1]);ok("rotes Signal → Zwangsbremsung",r.ev.some(e=>e.type==="zwang"&&e.why==="signal")&&r.g.S[0].zw===2&&r.g.S[0].v===0);
+  // grün: fährt, Signal fällt auf Rot
+  const key=N.SG.find(s=>s.track==="S1").key;Bn.setSignal(g,key,true);r=Bn.step(N,g,[1]);
+  ok("grünes Signal → fährt, dahinter rot",!r.ev.some(e=>e.type==="zwang")&&r.g.G[key]===false&&r.g.S[0].cells[0]===N.K.S);
+  // Weiche mit Zug darauf lässt sich nicht umstellen
+  ok("Weiche besetzt",!Bn.setWeiche(N,r.g,"S"));
+  // zu schnell in die Weiche: Tempo 2 in die Weiche geht, Tempo 3 nicht erlaubt
+  ok("Tempo ±1",JSON.stringify(Bn.allowed(N,r.g,0))==="[0,1,2]");
+  ok("schnellste Fahrt IC allein",Bn.allein(N,0)===15);
+  // Zusammenstoss: zwei Züge aufeinander zu
+  const N2=Bn.build(LB.levelOf(1));let g2=Bn.newGame(N2);for(const k in g2.G)g2.G[k]=true;
+  g2.S[0].cells=[N2.T.SM[3],N2.T.SM[2]];g2.S[0].prev=N2.T.SM[2];g2.S[0].v=2;
+  g2.S[1].cells=[N2.T.SM[5]];g2.S[1].prev=N2.T.SM[6];g2.S[1].v=1;
+  r=Bn.step(N2,g2,[2,1]);ok("Zusammenstoss erkannt",!!r.crash&&r.g===g2);
+  g2.S[0].cells=[N2.T.SM[3]];g2.S[0].prev=N2.T.SM[2];g2.S[0].v=1;g2.S[1].cells=[N2.T.SM[4]];g2.S[1].prev=N2.T.SM[5];g2.S[1].v=1;
+  r=Bn.step(N2,g2,[1,1]);ok("Zusammenstoss beim Tauschen",!!r.crash);
+}
 if(bad){console.log("FEHLER:",bad);process.exit(1);}else console.log("Alles ok");

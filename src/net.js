@@ -315,7 +315,7 @@ export function createNet(G) {
     /* Aufträge: eine Person ist die Zentrale und verteilt die Aufträge an die Fahrzeuge */
     if (G.hasZentrale && G.hasZentrale()) {
       const r = h("div", { class: "frow" });
-      r.innerHTML = `<label for="nazentrale">📋 Zentrale <span class="meta">(verteilt die Aufträge)</span></label><select id="nazentrale"><option value="">Spielleitung</option>${pl.map(c => `<option value="${c.id}"${N.zentrale === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
+      r.innerHTML = `<label for="nazentrale">${G.zentraleLabel || `📋 Zentrale <span class="meta">(verteilt die Aufträge)</span>`}</label><select id="nazentrale"><option value="">Spielleitung</option>${pl.map(c => `<option value="${c.id}"${N.zentrale === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
       box.appendChild(r);
       r.querySelector("select").onchange = e => {
         N.zentrale = e.target.value;
@@ -370,7 +370,9 @@ export function createNet(G) {
           : isD && !N.assign.some(a => a === N.id)
             ? N.ready[N.id]
               ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
-              : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
+              : N.zentrale === N.id && G.zentraleHint
+                ? G.zentraleHint
+                : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
             : mine
               ? N.ready[N.id]
                 ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
@@ -579,7 +581,7 @@ export function createNet(G) {
     }
     if (d.kind !== G.kind) {
       G.say(
-        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge" }[d.kind] || d.kind}».`,
+        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt" }[d.kind] || d.kind}».`,
         "bad"
       );
       return;

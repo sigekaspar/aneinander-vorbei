@@ -1,0 +1,631 @@
+/* Bahnwelt · Spielart: Züge fahren, das Stellwerk stellt Weichen und Signale.
+   Einzelspiel: eine Person macht beides. Mehrspiel: Lokführer:innen steuern je einen Zug,
+   die Rolle «Stellwerk» (in net.js die Zentrale) tippt auf Signale und Weichen. */
+import * as B from "../engine/bahn.js";
+import { LEVELS, levelOf } from "../levels/bahn.js";
+import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import { el, txt } from "../draw/pen.js";
+import { createNet } from "../net.js";
+
+const KIND = "bahn";
+const TCOL = { "IC 1": "#d8343a", "R 2": "#2f6fd1", "G 3": "#8a5a2b", "R 4": "#2e9d5b" };
+const XCOL = ["#d8343a", "#2f6fd1", "#8a5a2b", "#2e9d5b", "#e08a2e", "#7b62c9"];
+const KURVE = "#f6d29a",
+  TUNNEL = "#6a6a6a",
+  GLEIS = "#d6d6d6",
+  ROT = "#d8343a",
+  GRUEN = "#2e9d5b";
+const WHY = {
+  signal: "fuhr auf ein rotes Signal zu",
+  tempo: "war zu schnell für die Strecke",
+  weiche: "stand vor einer falsch gestellten Weiche",
+  prellbock: "kam ans Gleisende (Prellbock)"
+};
+const STORE = "av5-bahn-sterne";
+
+export function start(root) {
+  const clk = shell(root, "Bahnwelt");
+  document.body.classList.add("bahnwelt");
+  addStyle();
+  const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan der Bahnstrecke" }, $("mapwrap"));
+  let lvl = 0,
+    L,
+    N,
+    g,
+    plan = [],
+    turnPlan = [],
+    hist = [],
+    finished = false,
+    anim = null,
+    zoom = matchMedia("(max-width: 700px)").matches ? 2.2 : 1,
+    crashAt = null,
+    lastEv = [];
+  let best = {};
+  try {
+    best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
+  } catch (e) {
+    best = {};
+  }
+  const col = i => TCOL[L.trains[i].id] || XCOL[i % XCOL.length];
+  const say = (t, k, b) => {
+    NET.setMsg(t, k);
+    uiSay(t, k, b);
+  };
+  const tm = r => L.start + r;
+  const fmtT = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+  MELDE.text = () => JSON.stringify({ level: L && L.name, round: g && g.round, W: g && g.W, plan });
+
+  /* ---------- Mehrspiel ---------- */
+  const G = {
+    kind: KIND,
+    vehicles: () => (L ? L.trains.map(t => ({ person: t.id, label: `${B.TYP[t.typ].name} nach ${t.ziel}` })) : []),
+    color: i => col(i),
+    sig: () => String(lvl),
+    snapshot: () => ({ name: L.name, lvl, start: L.start, round: g.round, g, plan, turnPlan, finished }),
+    apply(m, o = {}) {
+      if (!m) return;
+      if (m.lvl !== lvl || !L) load(m.lvl, true);
+      const keep = plan.slice(),
+        keepT = turnPlan.slice(),
+        same = g && m.g && m.g.round === g.round;
+      g = m.g;
+      plan = (m.plan || []).slice();
+      turnPlan = (m.turnPlan || []).slice();
+      finished = !!m.finished;
+      if (same && o.keepMine)
+        plan.forEach((_, i) => {
+          if (o.keepMine(i)) {
+            plan[i] = keep[i];
+            turnPlan[i] = keepT[i];
+          }
+        });
+      update();
+    },
+    setPlanRemote(i, v, ln) {
+      turnPlan[i] = !!ln && B.canTurn(N, g, i);
+      const a = turnPlan[i] ? [0] : B.allowed(N, g, i);
+      plan[i] = a.includes(v) ? v : a[0];
+      update();
+    },
+    planOf: i => ({ v: plan[i], ln: turnPlan[i] ? 1 : 0 }),
+    planNow: () => ({ sp: plan.slice(), lp: turnPlan.map(x => (x ? 1 : 0)) }),
+    runMove(sp, lp, remote) {
+      if (remote) {
+        plan = sp.slice();
+        turnPlan = (lp || []).map(Boolean);
+      }
+      runMove();
+    },
+    busy: () => !!anim,
+    say: (t, k) => say(t, k),
+    update: () => update(),
+    loadDefault: () => load(0),
+    onView() {},
+    hasZentrale: () => true,
+    zentraleLabel: "🚦 Stellwerk <span class=\"meta\">(stellt Weichen und Signale)</span>",
+    zentraleHint: "Du bist das Stellwerk: Tippe auf Signale und Weichen. Danach «Bereit?».",
+    take(what, key) {
+      stell(what, key, true);
+    }
+  };
+  const NET = createNet(G);
+
+  /* ---------- Level ---------- */
+  function nav() {
+    levelSelect(
+      lvl,
+      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), stufe: x.stufe, kap: x.netz === "talbahn" ? "Talbahn" : "Talbahn 2" })),
+      i => {
+        load(i);
+        NET.update();
+      }
+    );
+  }
+  function load(i, quiet) {
+    lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
+    L = levelOf(lvl);
+    N = B.build(L);
+    if (N.errors.length) console.warn("Bahnwelt", N.errors);
+    g = B.newGame(N);
+    plan = L.trains.map(() => 0);
+    turnPlan = L.trains.map(() => false);
+    hist = [];
+    finished = false;
+    crashAt = null;
+    lastEv = [];
+    nav();
+    $("lvname").textContent = L.name;
+    $("story").textContent = L.story || "";
+    buildMap();
+    buildCards();
+    fit();
+    if (!quiet) say("Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
+    update();
+  }
+
+  /* ---------- Karte ---------- */
+  let gStat, gDyn, gTrain, gHit;
+  function fit() {
+    const [w, hh] = L.size;
+    svg.setAttribute("viewBox", `0 0 ${w} ${hh}`);
+    const box = $("mapwrap").clientWidth || 900;
+    svg.setAttribute("width", Math.round(box * zoom) - 6);
+    svg.setAttribute("height", Math.round(((box * zoom - 6) * hh) / w));
+  }
+  const P = pts => "M" + pts.map(p => p[0].toFixed(2) + "," + p[1].toFixed(2)).join(" L");
+  function band(parent, pts, n, colr) {
+    el("path", { d: P(pts), fill: "none", stroke: "#7a7a7a", "stroke-width": 9.9, "stroke-linejoin": "round" }, parent);
+    el("path", { d: P(pts), fill: "none", stroke: colr || GLEIS, "stroke-width": 9, "stroke-linejoin": "round" }, parent);
+    if (n) {
+      const L0 = B.plen(pts);
+      for (let k = 1; k < n; k++) {
+        const q = B.at(pts, (L0 * k) / n),
+          nx = -q.d[1],
+          ny = q.d[0];
+        el("line", { x1: q.p[0] + nx * 4.5, y1: q.p[1] + ny * 4.5, x2: q.p[0] - nx * 4.5, y2: q.p[1] - ny * 4.5, stroke: "#fff", "stroke-width": 0.9 }, parent);
+      }
+    }
+    el("path", { d: P(pts), fill: "none", stroke: "#9a9a9a", "stroke-width": 0.35, "stroke-dasharray": "1.2 1.6" }, parent);
+  }
+  function buildMap() {
+    svg.innerHTML = "";
+    el("rect", { width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
+    gStat = el("g", {}, svg);
+    const D = L.deco || {};
+    if (D.fluss) el("path", { d: D.fluss, fill: "none", stroke: "#cfe6f6", "stroke-width": 16, "stroke-linecap": "round" }, gStat);
+    for (const [cx, cy, rx, ry] of D.huegel || []) {
+      el("ellipse", { cx, cy, rx, ry, fill: "#eadfca" }, gStat);
+      el("ellipse", { cx, cy, rx: rx * 0.62, ry: ry * 0.55, fill: "#e0d2b6" }, gStat);
+    }
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280) * 2 - 1;
+    for (const [cx, cy, s] of D.wald || []) for (let k = 0; k < 7; k++) el("circle", { cx: cx + rnd() * 14 * s, cy: cy + rnd() * 9 * s, r: (6.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gStat);
+    for (const [x, y, w, hh] of D.haeuser || []) el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gStat);
+    for (const [x, y, w, hh, name] of D.gebaeude || []) {
+      el("rect", { x, y, width: w, height: hh, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.4 }, gStat);
+      if (name) txt(gStat, x + w / 2, y - 2, name, { size: 5 });
+    }
+    for (const b of D.bruecken || []) {
+      if (b.length === 4) el("line", { x1: b[0], y1: b[1], x2: b[2], y2: b[3], stroke: "#e7dac2", "stroke-width": 18 }, gStat);
+    }
+    for (const [x1, x2, y] of D.perrons || []) el("rect", { x: x1, y: y - 2.25, width: x2 - x1, height: 4.5, rx: 1, fill: "#efe3b8", stroke: "#c9b67a", "stroke-width": 0.3 }, gStat);
+    /* Verbindungen zu den Knoten */
+    const kpos = id => L.knoten[id].pos;
+    for (const [tid, t] of Object.entries(L.tracks))
+      for (const [e, nb] of [
+        ["a", t.a],
+        ["b", t.b]
+      ])
+        if (nb && L.knoten[nb]) {
+          const p = e === "a" ? t.pts[0] : t.pts[t.pts.length - 1];
+          band(gStat, [kpos(nb), p], 0, "#e4e4e4");
+        }
+    for (const [kid, k] of Object.entries(L.knoten)) for (const r of k.pairs ? k.pairs.flat() : [k.stem, ...k.branches]) if (L.knoten[r] && kid < r) band(gStat, [k.pos, kpos(r)], 0, "#e4e4e4");
+    /* Gleise mit Feldern, Kurven, Tunnel */
+    for (const t of Object.values(L.tracks)) band(gStat, t.pts, t.n);
+    for (const t of Object.values(L.tracks))
+      for (const [i0, i1, z] of t.zones || []) {
+        const L0 = B.plen(t.pts),
+          sp = B.subpath(t.pts, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n);
+        el("path", { d: P(sp), fill: "none", stroke: z === "tunnel" ? TUNNEL : KURVE, "stroke-width": 9, "stroke-linejoin": "round" }, gStat);
+        for (let k = i0 + 1; k <= i1; k++) {
+          const q = B.at(t.pts, (L0 * k) / t.n),
+            nx = -q.d[1],
+            ny = q.d[0];
+          el("line", { x1: q.p[0] + nx * 4.5, y1: q.p[1] + ny * 4.5, x2: q.p[0] - nx * 4.5, y2: q.p[1] - ny * 4.5, stroke: z === "tunnel" ? "#9a9a9a" : "#fff", "stroke-width": 0.9 }, gStat);
+        }
+        if (z === "tunnel")
+          for (const s of [(L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n]) {
+            const q = B.at(t.pts, Math.min(Math.max(s, 0.01), L0 - 0.01)),
+              nx = -q.d[1],
+              ny = q.d[0];
+            el("line", { x1: q.p[0] + nx * 7, y1: q.p[1] + ny * 7, x2: q.p[0] - nx * 7, y2: q.p[1] - ny * 7, stroke: "#3a3a3a", "stroke-width": 2.4, "stroke-linecap": "round" }, gStat);
+          }
+      }
+    for (const t of Object.values(L.tracks))
+      for (const [e, nb] of [
+        ["a", t.a],
+        ["b", t.b]
+      ])
+        if (nb === null) {
+          const pts = e === "a" ? t.pts : t.pts.slice().reverse(),
+            q = B.at(pts, 0.01),
+            nx = -q.d[1],
+            ny = q.d[0],
+            p = pts[0];
+          el("line", { x1: p[0] + nx * 5.5, y1: p[1] + ny * 5.5, x2: p[0] - nx * 5.5, y2: p[1] - ny * 5.5, stroke: "#333", "stroke-width": 2.2, "stroke-linecap": "round" }, gStat);
+          if (t.gleis) {
+            const lp = [p[0] - q.d[0] * 6, p[1] - q.d[1] * 6];
+            txt(gStat, lp[0], lp[1] + 1.8, t.gleis, { size: 5, fill: "#555", cls: "sans", bold: true });
+          }
+        }
+    for (const [x, y] of D.bloecke || []) el("line", { x1: x, y1: y - 6.5, x2: x, y2: y + 6.5, stroke: ROT, "stroke-width": 1 }, gStat);
+    for (const [name, x, y, size, anchor] of D.namen || []) txt(gStat, x, y, name, { size, anchor: anchor || "middle" });
+    gDyn = el("g", {}, svg);
+    gTrain = el("g", {}, svg);
+    gHit = el("g", {}, svg);
+    /* Tippflächen: Signale und Weichen */
+    N.SG.forEach(s => {
+      const c = sigPos(s),
+        a = el("circle", { cx: c[0], cy: c[1], r: 8, class: "bhit", "data-sig": s.key, fill: "transparent" }, gHit);
+      a.addEventListener("click", () => stell("sig", s.key));
+    });
+    Object.values(N.KD).forEach(d => {
+      if (d.pairs) return;
+      const a = el("circle", { cx: d.pos[0], cy: d.pos[1], r: 11, class: "bhit", "data-kn": d.id, fill: "transparent" }, gHit);
+      a.addEventListener("click", () => stell("kn", d.id));
+    });
+  }
+  const sigPos = s => {
+    const nx = -s.dir[1] * s.side,
+      ny = s.dir[0] * s.side;
+    return [s.p[0] + nx * 10, s.p[1] + ny * 10];
+  };
+  function drawDyn() {
+    gDyn.innerHTML = "";
+    /* Knoten mit Weichenstellung */
+    for (const d of Object.values(N.KD)) {
+      const [x, y] = d.pos,
+        occ = B.occupied(g, d.cell);
+      if (d.pairs) {
+        el("circle", { cx: x, cy: y, r: 7.5, fill: "#fff", stroke: "#3fa36a", "stroke-width": 1.6 }, gDyn);
+        txt(gDyn, x, y + 2.2, "X", { size: 6, fill: "#3fa36a", cls: "sans", bold: true });
+        continue;
+      }
+      const ber = (L.bereiche || []).find(b => b[2].includes(d.id));
+      el("circle", { cx: x, cy: y, r: 9, fill: "#fff", stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.8 : 1.1 }, gDyn);
+      const dirTo = c => {
+        const cc = N.cells[c],
+          dx = cc.x - x,
+          dy = cc.y - y,
+          l = Math.hypot(dx, dy) || 1;
+        return [dx / l, dy / l];
+      };
+      const a = dirTo(d.stem),
+        b = dirTo(d.branches[g.W[d.id]]);
+      el("path", { d: `M${x + a[0] * 7},${y + a[1] * 7} L${x},${y} L${x + b[0] * 7},${y + b[1] * 7}`, fill: "none", stroke: occ ? "#999" : "#1d1d1d", "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, gDyn);
+      d.branches.forEach((c, k) => {
+        if (k === g.W[d.id]) return;
+        const q = dirTo(c);
+        el("line", { x1: x, y1: y, x2: x + q[0] * 6, y2: y + q[1] * 6, stroke: "#c8c8c8", "stroke-width": 1.2, "stroke-dasharray": "1.5 1" }, gDyn);
+      });
+      const lab = (d.names || [])[g.W[d.id]] || "";
+      el("circle", { cx: x + b[0] * 7 + 0.2, cy: y + b[1] * 7 - 4.6, r: 2.8, fill: "#fff3b8", stroke: "#b59a2a", "stroke-width": 0.4 }, gDyn);
+      txt(gDyn, x + b[0] * 7 + 0.2, y + b[1] * 7 - 3.4, lab, { size: 3.2, cls: "sans", bold: true, fill: "#5a4a08" });
+    }
+    /* Signale */
+    for (const s of N.SG) {
+      const [cx, cy] = sigPos(s),
+        on = g.G[s.key],
+        nx = -s.dir[1] * s.side,
+        ny = s.dir[0] * s.side;
+      el("line", { x1: s.p[0] + nx * 4.8, y1: s.p[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 }, gDyn);
+      el("circle", { cx, cy, r: 5.2, fill: on ? "#7fd19d" : "#fff", stroke: on ? GRUEN : ROT, "stroke-width": 1.7 }, gDyn);
+      if (!on) el("circle", { cx, cy, r: 3, fill: "#fbe3e3" }, gDyn);
+      const ax = cx + s.dir[0] * 7,
+        ay = cy + s.dir[1] * 7,
+        px = -s.dir[1],
+        py = s.dir[0];
+      el("path", { d: `M${ax + s.dir[0] * 2},${ay + s.dir[1] * 2} L${ax + px * 1.5},${ay + py * 1.5} L${ax - px * 1.5},${ay - py * 1.5}Z`, fill: "#555" }, gDyn);
+    }
+    if (crashAt != null) {
+      const c = N.cells[crashAt];
+      el("circle", { cx: c.x, cy: c.y, r: 13, fill: "none", stroke: "#cf2059", "stroke-width": 2, "stroke-dasharray": "4 3" }, gDyn);
+    }
+    for (const e of lastEv)
+      if (e.type === "zwang") {
+        const c = N.cells[g.S[e.i].cells[0]];
+        txt(gDyn, c.x, c.y - 7, "!", { size: 9, fill: "#cf2059", cls: "sans", bold: true, halo: 2 });
+      }
+  }
+  /* Zug zeichnen: jedes Feld ein Wagen */
+  function cellSeg(c, prevC, nextC) {
+    const cell = N.cells[c];
+    if (!cell.knoten) {
+      const t = L.tracks[cell.track];
+      return B.subpath(t.pts, cell.s0 + 0.6, cell.s1 - 0.6);
+    }
+    const m = o => (o == null ? [cell.x, cell.y] : [(cell.x + N.cells[o].x) / 2, (cell.y + N.cells[o].y) / 2]);
+    return [m(prevC), [cell.x, cell.y], m(nextC)];
+  }
+  function drawTrains(pos) {
+    gTrain.innerHTML = "";
+    pos.forEach((cells, i) => {
+      if (!cells.length) return;
+      const s = g.S[i],
+        c = col(i),
+        grp = el("g", { class: "btrain" + (s.done ? " done" : "") }, gTrain);
+      cells.forEach((cc, k) => {
+        const seg = cellSeg(cc, cells[k - 1], cells[k + 1]);
+        el("path", { d: P(seg), fill: "none", stroke: "#1d1d1d", "stroke-width": 7.6, "stroke-linecap": "round", "stroke-linejoin": "round" }, grp);
+        el("path", { d: P(seg), fill: "none", stroke: c, "stroke-width": 6.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, grp);
+        el("path", { d: P(seg), fill: "none", stroke: "#fff", "stroke-width": 1.6, "stroke-opacity": 0.7, "stroke-dasharray": "3 2.5" }, grp);
+      });
+      const f = N.cells[cells[0]];
+      txt(grp, f.x, f.y - 7.5, L.trains[i].id, { size: 4.8, cls: "sans", bold: true, halo: 1.6, fill: c });
+    });
+  }
+
+  /* ---------- Stellwerk ---------- */
+  function stell(what, key, remote) {
+    if (anim || finished) return;
+    if (!remote) {
+      if (!NET.canZentrale()) {
+        say("Weichen und Signale stellt das Stellwerk.", "bad");
+        return;
+      }
+      if (NET.mode === "player") {
+        NET.take(what, key);
+        return;
+      }
+    }
+    if (what === "sig") {
+      B.setSignal(g, key);
+      uiAudio();
+    } else if (what === "kn") {
+      if (!B.setWeiche(N, g, key)) {
+        say("Auf dieser Weiche steht ein Zug. Umstellen geht erst, wenn sie frei ist.", "bad");
+        return;
+      }
+    }
+    lastEv = [];
+    crashAt = null;
+    update();
+  }
+
+  /* ---------- Zugkarten ---------- */
+  function buildCards() {
+    const box = $("players");
+    box.innerHTML = "";
+    L.trains.forEach((t, i) => {
+      const v = { person: t.id, label: `${B.TYP[t.typ].name} · ${t.len} Feld${t.len > 1 ? "er" : ""} · bis ${B.TYP[t.typ].vmax * B.KMH} km/h`, from: stationStart(t), to: t.ziel };
+      const c = playerCard(box, i, v, col(i), `<button type="button" class="small" id="turn${i}" title="Umkehren: 1 Runde stehen">↺ Umkehren</button>`);
+      c.querySelector(".chatbtn").hidden = true;
+      $("minus" + i).onclick = () => setPlan(i, -1);
+      $("plus" + i).onclick = () => setPlan(i, +1);
+      $("turn" + i).onclick = () => {
+        if (!NET.canCtl(i) || anim || finished) return;
+        turnPlan[i] = !turnPlan[i] && B.canTurn(N, g, i);
+        if (turnPlan[i]) plan[i] = 0;
+        NET.plan(i);
+        update();
+      };
+      const hl = (t.halte || []).map(h => (typeof h === "string" ? h : `${h.at} (${h.min} Min.)`));
+      const r = c.querySelector(".route");
+      const hp = h("p", { class: "meta bhalte", id: "halte" + i });
+      hp.textContent = hl.length ? "Halt: " + hl.join(", ") : "ohne Halt";
+      r.after(hp);
+    });
+  }
+  const stationStart = t => {
+    const tr = L.tracks[t.at];
+    return tr && tr.station ? tr.station : t.at;
+  };
+  function setPlan(i, d) {
+    if (!NET.canCtl(i) || anim || finished) return;
+    const a = turnPlan[i] ? [0] : B.allowed(N, g, i),
+      k = a.indexOf(plan[i]);
+    const nk = Math.max(0, Math.min(a.length - 1, (k < 0 ? 0 : k) + d));
+    plan[i] = a[nk];
+    NET.plan(i);
+    update();
+  }
+  function noteOf(i) {
+    const s = g.S[i],
+      t = L.trains[i];
+    if (s.done) return `✓ angekommen ${fmtT(tm(s.arr))}${s.arr <= t.wunsch ? " ★" : " (zu spät)"}`;
+    if (s.zw > 0) return `Zwangsbremsung: steht noch ${s.zw} Runde${s.zw > 1 ? "n" : ""}.`;
+    if (g.round < (t.ab || 0)) return `Fährt ab ${fmtT(tm(t.ab))}.`;
+    const vs = B.vorschau(N, g, i, 8),
+      parts = [],
+      v = turnPlan[i] ? 0 : plan[i];
+    if (v > 0 && vs.lim.slice(0, v).some(x => x < v)) parts.push(`⚠ ${v * B.KMH} km/h ist hier zu schnell`);
+    if (v > 0 && ((vs.rot != null && vs.rot <= v) || (vs.weiche != null && vs.weiche <= v) || (vs.ende != null && vs.ende <= v)))
+      parts.push(vs.rot != null && vs.rot <= v ? "⚠ rotes Signal" : vs.weiche != null && vs.weiche <= v ? "⚠ Weiche falsch" : "⚠ Gleisende");
+    if (vs.lim.length) parts.push("Vorne: " + vs.lim.slice(0, 6).join(" "));
+    const nach = k => (k <= 1 ? "direkt vorne" : `nach ${k - 1} Feld${k - 1 === 1 ? "" : "ern"}`);
+    if (vs.rot != null) parts.push(`rotes Signal ${nach(vs.rot)}`);
+    else if (vs.weiche != null) parts.push(`Weiche falsch ${nach(vs.weiche)}`);
+    else if (vs.ende != null) parts.push(`Gleisende ${nach(vs.ende)}`);
+    const st = B.stationOf(N, s);
+    if (st && s.v === 0 && s.haltN > 0) parts.push(`steht in ${st} seit ${s.haltN} Min.`);
+    return parts.join(" · ");
+  }
+
+  /* ---------- Anzeige ---------- */
+  function update() {
+    if (!L) return;
+    clk.setTime(tm(g.round));
+    drawDyn();
+    if (!anim) drawTrains(g.S.map(s => s.cells));
+    L.trains.forEach((t, i) => {
+      const s = g.S[i],
+        a = turnPlan[i] ? [0] : B.allowed(N, g, i);
+      if (!a.includes(plan[i])) plan[i] = a.includes(s.v) ? s.v : a[a.length - 1] > s.v ? a[a.length - 1] : a[0];
+      const busy = !!anim || finished || s.done || !NET.canCtl(i);
+      $("kmh" + i).textContent = plan[i] * B.KMH;
+      $("minus" + i).disabled = busy || a.indexOf(plan[i]) <= 0;
+      $("plus" + i).disabled = busy || a.indexOf(plan[i]) >= a.length - 1;
+      const tb = $("turn" + i);
+      tb.disabled = busy || !B.canTurn(N, g, i);
+      tb.setAttribute("aria-pressed", !!turnPlan[i]);
+      $("note" + i).textContent = noteOf(i) + (turnPlan[i] ? " · kehrt um" : "");
+      $("due" + i).textContent = `Wunsch ${fmtT(tm(t.wunsch))}`;
+      const pp = $("pips" + i);
+      pp.textContent = plan[i] + " Feld" + (plan[i] === 1 ? "" : "er");
+      const hp = $("halte" + i);
+      if (hp) {
+        const hl = (t.halte || []).map((hh, k) => (typeof hh === "string" ? hh : `${hh.at} (${hh.min} Min.)`) + (s.halts[k] ? " ✓" : ""));
+        hp.textContent = hl.length ? "Halt: " + hl.join(", ") : "ohne Halt";
+      }
+      $("card" + i).classList.toggle("done", s.done);
+    });
+    $("go").disabled = !!anim || finished;
+    $("undo").disabled = !!anim || !hist.length || NET.mode === "player";
+    NET.update();
+  }
+
+  /* ---------- Runde ---------- */
+  function go() {
+    if (anim || finished) return;
+    uiAudio();
+    if (NET.go()) return;
+    runMove();
+  }
+  function runMove() {
+    if (anim || finished) return;
+    const before = B.clone(g);
+    turnPlan.forEach((on, i) => {
+      if (on) B.turn(N, g, i);
+    });
+    const sp = plan.map((v, i) => (turnPlan[i] ? 0 : v));
+    const res = B.step(N, g, sp);
+    const start = g.S.map(s => s.cells.slice());
+    /* Bild für Bild: in jedem Takt rückt jeder Zug höchstens ein Feld vor */
+    const frames = [];
+    const pos = start.map(c => c.slice());
+    for (let k = 0; k < 4; k++) {
+      let moved = false;
+      res.moves.forEach((m, i) => {
+        if (m[k] != null) {
+          pos[i].unshift(m[k]);
+          pos[i].pop();
+          moved = true;
+        }
+      });
+      if (moved) frames.push(pos.map(c => c.slice()));
+    }
+    if (sp.some(v => v > 0) && sound.on) brum();
+    anim = { k: 0 };
+    update();
+    drawTrains(start);
+    const tick = () => {
+      if (anim.k < frames.length) {
+        drawTrains(frames[anim.k]);
+        anim.k++;
+        anim.t = setTimeout(tick, 220);
+        return;
+      }
+      anim = null;
+      if (res.crash) {
+        g = before;
+        crashAt = res.crash.cell;
+        if (sound.on) honk();
+        say(
+          `Zusammenstoss! ${L.trains[res.crash.a].id} und ${L.trains[res.crash.b].id} wollten ins gleiche Feld. Die Runde gilt nicht – Signale und Weichen prüfen.`,
+          "bad"
+        );
+        update();
+        NET.afterAnim();
+        return;
+      }
+      hist.push(before);
+      g = res.g;
+      turnPlan = turnPlan.map(() => false);
+      lastEv = res.ev;
+      crashAt = null;
+      report(res.ev);
+      update();
+      NET.afterAnim();
+    };
+    tick();
+  }
+  function report(ev) {
+    const z = ev.filter(e => e.type === "zwang"),
+      zi = ev.filter(e => e.type === "ziel"),
+      ha = ev.filter(e => e.type === "halt");
+    if (g.S.every(s => s.done)) {
+      finished = true;
+      const st = B.stars(N, g);
+      if (!best[lvl] || st.n > best[lvl]) {
+        best[lvl] = st.n;
+        try {
+          localStorage.setItem(STORE, JSON.stringify(best));
+        } catch (e) {}
+        nav();
+      }
+      if (sound.on) fanfare();
+      say(
+        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`,
+        "good",
+        lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+      );
+      return;
+    }
+    if (z.length) {
+      if (sound.on) honk();
+      say(
+        z.map(e => `Zwangsbremsung! ${L.trains[e.i].id} ${WHY[e.why]}${e.why === "tempo" && e.lim != null ? ` (hier höchstens ${e.lim})` : ""}.`).join(" ") + ` Der Zug steht ${B.ZWANG} Runden.`,
+        "bad"
+      );
+      return;
+    }
+    if (zi.length) {
+      if (sound.on) ding();
+      say(zi.map(e => `${L.trains[e.i].id} ist angekommen (${fmtT(tm(e.round))}).`).join(" "), "good");
+      return;
+    }
+    if (ha.length) {
+      say(ha.map(e => `${L.trains[e.i].id}: Halt in ${e.at} erledigt.`).join(" "), "good");
+      return;
+    }
+    say("");
+  }
+  function undo() {
+    if (anim || !hist.length || NET.mode === "player") return;
+    g = hist.pop();
+    finished = false;
+    lastEv = [];
+    crashAt = null;
+    turnPlan = turnPlan.map(() => false);
+    say("Eine Runde zurück.");
+    update();
+  }
+
+  /* ---------- Knöpfe ---------- */
+  $("go").onclick = go;
+  $("undo").onclick = undo;
+  $("restart").onclick = () => {
+    if (anim) return;
+    load(lvl);
+    NET.update();
+  };
+  $("zoomIn").onclick = () => zoomKeep($("zoomIn"), $("mapwrap"), () => ((zoom = Math.min(3, zoom * 1.25)), fit()));
+  $("zoomOut").onclick = () => zoomKeep($("zoomOut"), $("mapwrap"), () => ((zoom = Math.max(1, zoom / 1.25)), fit()));
+  $("snd").onclick = () => {
+    sound.on = !sound.on;
+    $("snd").firstChild.textContent = sound.on ? "🔊" : "🔇";
+  };
+  addEventListener("resize", () => L && fit());
+  $("people").open = true;
+  /* Kurzregeln unter der Karte */
+  const reg = h("details", { class: "box bregeln" });
+  reg.innerHTML = `<summary class="hand">So fährt die Bahn</summary>
+    <ul>
+      <li><b>Goldene Regel:</b> Ein Signal nur grün stellen, wenn bis zum nächsten Signal alles frei ist und kein Zug entgegenkommt. Hinter dem Zug fällt es von selbst auf Rot.</li>
+      <li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), pro Runde nur 1 schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
+      <li><b>Strecke:</b> <span class="bsw" style="background:${GLEIS}"></span> 3 · <span class="bsw" style="background:${KURVE}"></span> Kurve 2 · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel 4 · Bahnhof, Weiche und Feld daneben 2 · abzweigen 1.</li>
+      <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Umkehren: 1 Runde stehen.</li>
+      <li><b>Zwangsbremsung</b> bei rotem Signal, zu schnell, falscher Weiche oder Gleisende: der Zug steht 2 Runden.</li>
+      <li>Sterne: je Zug bis zur Wunschzeit (mit allen Halten), einer fürs Stellwerk ohne Zwangsbremsung.</li>
+    </ul>`;
+  $("people").after(reg);
+  NET.boot();
+}
+
+function addStyle() {
+  if (document.getElementById("bahnstyle")) return;
+  const s = document.createElement("style");
+  s.id = "bahnstyle";
+  s.textContent = `
+  .bahnwelt .bhit{cursor:pointer}
+  .bahnwelt .bhit:hover{fill:rgba(255,210,58,.25)}
+  .bahnwelt .btrain.done{opacity:.55}
+  .bahnwelt .sans{font-family:"Atkinson Hyperlegible",system-ui,sans-serif}
+  .bahnwelt .bhalte{margin:2px 0 0;font-size:14px}
+  .bahnwelt .bregeln ul{margin:6px 0 4px;padding-left:20px;line-height:1.45}
+  .bahnwelt .bsw{display:inline-block;width:18px;height:10px;border:1px solid #7a7a7a;vertical-align:middle}
+  .bahnwelt [id^=turn][aria-pressed=true]{background:#ffd23a}
+  .bahnwelt .pips{font-size:12px;color:#555}`;
+  document.head.appendChild(s);
+}
