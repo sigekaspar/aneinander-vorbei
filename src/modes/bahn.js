@@ -8,7 +8,7 @@ import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
 
 const KIND = "bahn";
-const TCOL = { "IC 1": "#d8343a", "R 2": "#2f6fd1", "G 3": "#8a5a2b", "R 4": "#2e9d5b" };
+const TCOL = { "IC 1": "#d8343a", "IC 6": "#e0662e", "R 1": "#2f6fd1", "R 2": "#2f6fd1", "R 3": "#1f9bb0", "R 4": "#2e9d5b", "R 5": "#7b62c9", "G 1": "#8a5a2b", "G 3": "#8a5a2b" };
 const XCOL = ["#d8343a", "#2f6fd1", "#8a5a2b", "#2e9d5b", "#e08a2e", "#7b62c9"];
 const KURVE = "#f6d29a",
   TUNNEL = "#6a6a6a",
@@ -114,7 +114,7 @@ export function start(root) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), stufe: x.stufe, kap: x.netz === "talbahn" ? "Talbahn" : "Talbahn 2" })),
+      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })),
       i => {
         load(i);
         NET.update();
@@ -122,6 +122,10 @@ export function start(root) {
     );
   }
   function load(i, quiet) {
+    if (demo) {
+      clearTimeout(demo.t);
+      demo = null;
+    }
     lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
     L = levelOf(lvl);
     N = B.build(L);
@@ -139,7 +143,8 @@ export function start(root) {
     buildMap();
     buildCards();
     fit();
-    if (!quiet) say("Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
+    if (!quiet) say(lvl === 0 ? L.story : "Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
+    showDemoBtn();
     update();
   }
 
@@ -188,7 +193,8 @@ export function start(root) {
     for (const b of D.bruecken || []) {
       if (b.length === 4) el("line", { x1: b[0], y1: b[1], x2: b[2], y2: b[3], stroke: "#e7dac2", "stroke-width": 18 }, gStat);
     }
-    for (const [x1, x2, y] of D.perrons || []) el("rect", { x: x1, y: y - 2.25, width: x2 - x1, height: 4.5, rx: 1, fill: "#efe3b8", stroke: "#c9b67a", "stroke-width": 0.3 }, gStat);
+    if (D.perrons) for (const [x1, x2, y] of D.perrons) el("rect", { x: x1, y: y - 2.25, width: x2 - x1, height: 4.5, rx: 1, fill: "#efe3b8", stroke: "#c9b67a", "stroke-width": 0.3 }, gStat);
+    else autoPerrons();
     /* Verbindungen zu den Knoten */
     const kpos = id => L.knoten[id].pos;
     for (const [tid, t] of Object.entries(L.tracks))
@@ -346,9 +352,129 @@ export function start(root) {
     });
   }
 
+  /* Bahnsteige neben den Gleisen, auf der Seite ohne Signale */
+  function autoPerrons() {
+    for (const [tid, t] of Object.entries(L.tracks)) {
+      if (!t.perron) continue;
+      const L0 = B.plen(t.pts),
+        ks = t.perron === true ? [...Array(t.n).keys()] : t.perron;
+      let s0 = (L0 * Math.min(...ks)) / t.n,
+        s1 = (L0 * (Math.max(...ks) + 1)) / t.n;
+      const side = t.perronSeite || 1;
+      /* an Enden mit Knoten oder Signal Platz lassen */
+      const gap = e => (e == null ? 0 : L.knoten[e] ? 14 : 5);
+      s0 = Math.max(s0, gap(t.a));
+      s1 = Math.min(s1, L0 - gap(t.b));
+      if (s1 - s0 < 6) continue;
+      const sp = B.subpath(t.pts, s0, s1).map(p => p.slice());
+      const off = sp.map((p, k) => {
+        const q = B.at(t.pts, s0 + ((s1 - s0) * k) / Math.max(1, sp.length - 1));
+        return [p[0] - q.d[1] * 9.5 * side, p[1] + q.d[0] * 9.5 * side];
+      });
+      el("path", { d: P(off), fill: "none", stroke: "#c9b67a", "stroke-width": 5, "stroke-linecap": "round" }, gStat);
+      el("path", { d: P(off), fill: "none", stroke: "#efe3b8", "stroke-width": 4.4, "stroke-linecap": "round" }, gStat);
+    }
+  }
+
+  /* ---------- Drucken: Plan und Fahrplan dieses Levels für das analoge Spiel ---------- */
+  function drucken() {
+    const old = document.getElementById("bdruck");
+    if (old) old.remove();
+    const d = h("div", { id: "bdruck" });
+    const hl = t => (t.halte || []).map(x => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`)).join(", ") || "–";
+    d.innerHTML = `<h1 class="hand">Bahnwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    const map = svg.cloneNode(true);
+    map.removeAttribute("width");
+    map.removeAttribute("height");
+    map.querySelectorAll(".bhit").forEach(e => e.remove());
+    map.style.width = "100%";
+    d.appendChild(map);
+    const rows = L.trains
+      .map(
+        t =>
+          `<tr><td><b>${esc(t.id)}</b></td><td>${esc(B.TYP[t.typ].name)}, ${t.len} Feld${t.len > 1 ? "er" : ""}, bis ${B.TYP[t.typ].vmax}</td><td>${esc(stationStart(t))}</td><td>${fmtT(tm(t.ab || 0))}</td><td>${esc(t.ziel)}</td><td>${esc(hl(t))}</td><td>${fmtT(tm(t.wunsch))}</td></tr>`
+      )
+      .join("");
+    d.insertAdjacentHTML(
+      "beforeend",
+      `<table><tr><th>Zug</th><th>Art</th><th>Start</th><th>ab</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
+      <p class="meta">1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Strecke 3, Kurve 2, Tunnel 4, Bahnhof/Weiche/Feld daneben 2, abzweigen 1.
+      Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Regeln, Steine und Zugkarten: Druckvorlage «Bahnwelt Talbahn».</p>`
+    );
+    document.body.appendChild(d);
+    document.body.classList.add("bprint");
+    const done = () => {
+      document.body.classList.remove("bprint");
+      d.remove();
+      removeEventListener("afterprint", done);
+    };
+    addEventListener("afterprint", done);
+    print();
+  }
+
+  /* ---------- Lösung zeigen ---------- */
+  let demo = null;
+  function showDemoBtn() {
+    let b = $("demo");
+    if (!b) {
+      b = h("button", { id: "demo", type: "button", title: "Eine mögliche Lösung vorspielen" });
+      b.innerHTML = "💡<span class=\"lb\"> Lösung zeigen</span>";
+      $("extra").appendChild(b);
+      b.onclick = () => (demo ? stopDemo() : startDemo());
+    }
+    b.hidden = !L.loesung || NET.mode === "player";
+    if (!$("bprintbtn")) {
+      const pb = h("button", { id: "bprintbtn", type: "button", title: "Plan und Fahrplan drucken (analog spielen)" });
+      pb.innerHTML = "🖨<span class=\"lb\"> Drucken</span>";
+      pb.onclick = drucken;
+      $("extra").appendChild(pb);
+    }
+    b.querySelector(".lb").textContent = demo ? " Stopp" : " Lösung zeigen";
+  }
+  function startDemo() {
+    if (!L.loesung || anim) return;
+    load(lvl, true);
+    demo = { k: 0 };
+    showDemoBtn();
+    say("So könnte es gehen: Schau, welche Signale grün werden und wo die Züge warten.", "good");
+    demoStep();
+  }
+  function stopDemo() {
+    if (!demo) return;
+    clearTimeout(demo.t);
+    demo = null;
+    showDemoBtn();
+    update();
+  }
+  function demoStep() {
+    if (!demo) return;
+    const st = L.loesung[demo.k];
+    if (!st || finished) {
+      demo = null;
+      showDemoBtn();
+      return;
+    }
+    Object.assign(g.W, st.W);
+    st.turn.forEach((t, i) => (turnPlan[i] = !!t && B.canTurn(N, g, i)));
+    plan = st.plan.slice();
+    /* nur die Signale grün, an denen in dieser Runde ein Zug vorbeifährt */
+    const y = B.clone(g);
+    turnPlan.forEach((t, i) => t && B.turn(N, y, i));
+    for (const k in y.G) y.G[k] = true;
+    const dry = B.step(N, y, plan.map((v, i) => (turnPlan[i] ? 0 : v)));
+    for (const k in g.G) g.G[k] = false;
+    dry.ev.filter(e => e.type === "signal").forEach(e => (g.G[e.key] = true));
+    update();
+    demo.k++;
+    demo.t = setTimeout(() => {
+      if (!demo) return;
+      runMove(() => demo && (demo.t = setTimeout(demoStep, 500)));
+    }, 700);
+  }
+
   /* ---------- Stellwerk ---------- */
   function stell(what, key, remote) {
-    if (anim || finished) return;
+    if (anim || finished || demo) return;
     if (!remote) {
       if (!NET.canZentrale()) {
         say("Weichen und Signale stellt das Stellwerk.", "bad");
@@ -467,12 +593,12 @@ export function start(root) {
 
   /* ---------- Runde ---------- */
   function go() {
-    if (anim || finished) return;
+    if (anim || finished || demo) return;
     uiAudio();
     if (NET.go()) return;
     runMove();
   }
-  function runMove() {
+  function runMove(after) {
     if (anim || finished) return;
     const before = B.clone(g);
     turnPlan.forEach((on, i) => {
@@ -527,6 +653,7 @@ export function start(root) {
       report(res.ev);
       update();
       NET.afterAnim();
+      if (after) after();
     };
     tick();
   }
@@ -537,6 +664,10 @@ export function start(root) {
     if (g.S.every(s => s.done)) {
       finished = true;
       const st = B.stars(N, g);
+      if (demo) {
+        say(`So geht es: alle Züge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
+        return;
+      }
       if (!best[lvl] || st.n > best[lvl]) {
         best[lvl] = st.n;
         try {
@@ -586,6 +717,7 @@ export function start(root) {
   $("go").onclick = go;
   $("undo").onclick = undo;
   $("restart").onclick = () => {
+    stopDemo();
     if (anim) return;
     load(lvl);
     NET.update();
@@ -626,6 +758,16 @@ function addStyle() {
   .bahnwelt .bregeln ul{margin:6px 0 4px;padding-left:20px;line-height:1.45}
   .bahnwelt .bsw{display:inline-block;width:18px;height:10px;border:1px solid #7a7a7a;vertical-align:middle}
   .bahnwelt [id^=turn][aria-pressed=true]{background:#ffd23a}
-  .bahnwelt .pips{font-size:12px;color:#555}`;
+  .bahnwelt .pips{font-size:12px;color:#555}
+  #bdruck{display:none}
+  @media print{
+    @page{size:A4 landscape;margin:10mm}
+    body.bprint > *:not(#bdruck){display:none !important}
+    body.bprint #bdruck{display:block;font-family:"Atkinson Hyperlegible",sans-serif;font-size:11pt}
+    #bdruck h1{font-size:20pt;margin:0 0 4px}
+    #bdruck svg{max-height:120mm;border:1px solid #ccc}
+    #bdruck table{border-collapse:collapse;margin-top:4mm;width:100%}
+    #bdruck td,#bdruck th{border-bottom:1px solid #ccc;padding:2px 6px;text-align:left}
+  }`;
   document.head.appendChild(s);
 }

@@ -11,6 +11,9 @@ import { LEVELS as LW } from "../src/levels/welt.js";
 import { HINUEBER } from "../src/levels/hinueber.js";
 import { LERN_STRASSE, LERN_WELT } from "../src/levels/lernpfad.js";
 import { AUFTRAG_TEXT } from "../src/engine/auftrag.js";
+import * as Bn from "../src/engine/bahn.js";
+import { LEVELS as LB, levelOf as bahnLevel, levelKey as bahnKey } from "../src/levels/bahn.js";
+import BLOES from "../src/levels/bahn-loesungen.js";
 
 /* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026; Seebach 6 nach dem Umbau der Orte am 15.11.2026 neu nachgewiesen: alle vor der Frist) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
@@ -45,6 +48,18 @@ function greedy(L) { let st = S.newStates(L), r = 0; for (const act of [1, -1]) 
 LERN_STRASSE.concat(LS, HINUEBER).forEach(t => check("strasse", t));
 LERN_WELT.concat(LW).forEach(t => check("welt", t));
 { const P = W.parseWorld(AUFTRAG_TEXT); if (P.errors.length) bad.push(`Aufträge: ${P.errors[0]}`); }
+/* Bahnwelt: Netz ohne Fehler, jeder Zug allein bis zur Wunschzeit, Musterlösung nachspielen (alle bis zur Wunschzeit) */
+LB.forEach((lv, i) => {
+  const L = bahnLevel(i), N = Bn.build(L), nm = `bahn «${lv.name}»`;
+  if (N.errors.length) { bad.push(`${nm}: ${N.errors[0]}`); return; }
+  const sol = BLOES[lv.name];
+  if (!sol || sol.key !== bahnKey(i)) { bad.push(`${nm}: keine aktuelle Musterlösung (node tools/bahn-loesen.mjs ${i + 1})`); return; }
+  L.trains.forEach((t, k) => { const a = Bn.allein(N, k); if (a == null || a > t.wunsch) bad.push(`${nm}: ${t.id} schafft die Wunschzeit allein nicht`); });
+  const r = Bn.nachspielen(N, sol.replay);
+  if (r.error) bad.push(`${nm}: Musterlösung geht nicht (${r.error})`);
+  else if (r.arr.some((a, k) => a > L.trains[k].wunsch)) bad.push(`${nm}: Musterlösung zu spät`);
+  else ok++;
+});
 console.log(`Levels geprüft: ${ok} sicher lösbar, ${warn.length} Warnungen, ${bad.length} Fehler.`);
 warn.forEach(w => console.log("  Warnung:", w)); bad.forEach(b => console.log("  FEHLER:", b));
 if (bad.length) process.exit(1);
