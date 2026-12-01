@@ -1,0 +1,481 @@
+/* Bahnwelt · Engine (ohne Bildschirm, läuft auch in Node).
+   Ein Netz aus Feldern und Knoten. Züge fahren Feld für Feld, Weichen und Signale stellt das Stellwerk.
+   Regeln wie in den Druckvorlagen «Bahnwelt» (Version 2):
+   - 1 Runde = 1 Minute. Tempo = Felder pro Runde, pro Runde nur ±1 (Bremsweg).
+   - Höchsttempo Zug: IC 4 (200 km/h), Regio 3, Güterzug 2.
+   - Strecke 3, Kurve 2, Tunnel 4; Bahnhofsgleis, Knoten und Feld direkt daneben 2; Knoten abzweigend 1.
+   - Rotes Signal, zu schnell, Weiche falsch oder Prellbock: Zwangsbremsung (steht 2 Runden).
+   - Zwei Züge im gleichen Feld: Zusammenstoss, die Runde gilt nicht.
+   - Halt am Bahnsteig 2 Runden (2 Minuten), laden je nach Halt (Kieswerk 3). Umkehren: 1 Runde stehen. */
+
+export const KMH = 50;
+export const TYP = {
+  IC: { name: "Intercity", vmax: 4 },
+  Regio: { name: "Regio", vmax: 3 },
+  "Güterzug": { name: "Güterzug", vmax: 2 }
+};
+export const HALT = 2;
+export const ZWANG = 2;
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export function plen(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length - 1; i++) s += dist(pts[i], pts[i + 1]);
+  return s;
+}
+/* Punkt und Richtung bei Bogenlänge s */
+export function at(pts, s) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i],
+      b = pts[i + 1],
+      d = dist(a, b);
+    if (s <= d || i === pts.length - 2) {
+      const t = d ? s / d : 0;
+      return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d: d ? [(b[0] - a[0]) / d, (b[1] - a[1]) / d] : [1, 0] };
+    }
+    s -= d;
+  }
+  return { p: pts[pts.length - 1], d: [1, 0] };
+}
+export function subpath(pts, s0, s1) {
+  const out = [at(pts, s0).p];
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    acc += dist(pts[i], pts[i + 1]);
+    if (acc > s0 && acc < s1) out.push(pts[i + 1]);
+  }
+  out.push(at(pts, s1).p);
+  return out;
+}
+
+/* ---------- Netz bauen ----------
+   level.tracks: { id: { pts, n, a, b, bahnhof, station, gleis, perron: [k…] | true, zones: [[i0,i1,"tunnel"|"kurve"]] } }
+     a / b: Nachbar am Anfang / Ende: Knoten-Id, "Gleis.a" / "Gleis.b" oder null (Prellbock)
+   level.knoten: { id: { pos, stem, branches } } oder { pos, pairs: [[x,y],[u,v]] } (Kreuzung ohne Weiche)
+   level.signals: [[gleis, "a"|"b", seite]] – Signal am Gleisende, gilt für die Fahrt über dieses Ende hinaus */
+export function build(level) {
+  const errors = [];
+  const cells = [],
+    T = {},
+    K = {};
+  for (const [id, t] of Object.entries(level.tracks)) {
+    const L = plen(t.pts);
+    T[id] = [];
+    for (let k = 0; k < t.n; k++) {
+      const s0 = (L * k) / t.n,
+        s1 = (L * (k + 1)) / t.n,
+        mid = at(t.pts, (s0 + s1) / 2);
+      let base = t.bahnhof ? 2 : 3;
+      for (const [i0, i1, z] of t.zones || []) if (k >= i0 && k <= i1) base = z === "tunnel" ? (t.bahnhof ? 2 : 4) : Math.min(base, 2);
+      const perron = t.perron === true || (Array.isArray(t.perron) && t.perron.includes(k));
+      cells.push({
+        id: cells.length,
+        track: id,
+        k,
+        x: mid.p[0],
+        y: mid.p[1],
+        s0,
+        s1,
+        base,
+        perron,
+        station: perron ? t.station || null : null,
+        nb: []
+      });
+      T[id].push(cells.length - 1);
+    }
+  }
+  for (const [id, k] of Object.entries(level.knoten)) {
+    cells.push({ id: cells.length, knoten: id, x: k.pos[0], y: k.pos[1], base: 2, nb: [] });
+    K[id] = cells.length - 1;
+  }
+  const link = (a, b) => {
+    if (a == null || b == null) return;
+    if (!cells[a].nb.includes(b)) cells[a].nb.push(b);
+    if (!cells[b].nb.includes(a)) cells[b].nb.push(a);
+  };
+  /* Zelle am Ende e eines Gleises */
+  const endCell = (id, e) => (e === "a" ? T[id][0] : T[id][T[id].length - 1]);
+  const resolve = spec => {
+    if (spec == null) return null;
+    const m = /^(.+)\.(a|b)$/.exec(spec);
+    if (m) {
+      if (!T[m[1]]) errors.push("Gleis fehlt: " + m[1]);
+      return T[m[1]] ? endCell(m[1], m[2]) : null;
+    }
+    if (K[spec] == null) {
+      errors.push("Knoten fehlt: " + spec);
+      return null;
+    }
+    return K[spec];
+  };
+  for (const cs of Object.values(T)) for (let k = 1; k < cs.length; k++) link(cs[k - 1], cs[k]);
+  for (const [id, t] of Object.entries(level.tracks)) {
+    link(endCell(id, "a"), resolve(t.a));
+    link(endCell(id, "b"), resolve(t.b));
+  }
+  /* Knoten: Stamm und Äste als Zellen (Gleisende zum Knoten hin oder anderer Knoten) */
+  const toward = (kid, ref) => {
+    if (K[ref] != null) return K[ref];
+    const t = level.tracks[ref];
+    if (!t) {
+      errors.push(`Knoten ${kid}: unbekannt ${ref}`);
+      return null;
+    }
+    if (t.a === kid) return endCell(ref, "a");
+    if (t.b === kid) return endCell(ref, "b");
+    errors.push(`Knoten ${kid}: Gleis ${ref} hängt nicht daran`);
+    return null;
+  };
+  const KD = {};
+  for (const [id, k] of Object.entries(level.knoten)) {
+    const d = { id, cell: K[id], pos: k.pos };
+    if (k.pairs) d.pairs = k.pairs.map(p => p.map(r => toward(id, r)));
+    else {
+      d.stem = toward(id, k.stem);
+      d.branches = k.branches.map(r => toward(id, r));
+      d.names = k.labels || k.branches.map((r, i) => String(i + 1));
+    }
+    for (const c of d.pairs ? d.pairs.flat() : [d.stem, ...d.branches]) link(K[id], c);
+    KD[id] = d;
+  }
+  /* Feld direkt neben einem Knoten: höchstens 2 */
+  for (const c of cells) if (!c.knoten && c.nb.some(n => cells[n].knoten)) c.base = Math.min(c.base, 2);
+  /* Signale */
+  const SG = [];
+  for (const [tid, e, side] of level.signals || []) {
+    if (!T[tid]) {
+      errors.push("Signal an unbekanntem Gleis " + tid);
+      continue;
+    }
+    const from = endCell(tid, e),
+      to = cells[from].nb.find(n => !(cells[n].track === tid && Math.abs(cells[n].k - cells[from].k) === 1));
+    if (to == null) {
+      errors.push(`Signal ${tid}.${e}: dahinter ist nichts`);
+      continue;
+    }
+    const t = level.tracks[tid],
+      L = plen(t.pts),
+      s = e === "a" ? 6 : L - 6,
+      q = at(t.pts, s),
+      dir = e === "a" ? [-q.d[0], -q.d[1]] : q.d,
+      sd = side == null ? level.signalSide || 1 : side;
+    SG.push({ key: from + ">" + to, from, to, track: tid, end: e, p: q.p, dir, side: sd });
+  }
+  const stations = [...new Set(cells.filter(c => c.station).map(c => c.station))];
+  return { level, cells, T, K, KD, SG, errors, stations };
+}
+
+/* ---------- Spielstand ---------- */
+export function newGame(N) {
+  const L = N.level,
+    W = {},
+    G = {};
+  for (const [id, d] of Object.entries(N.KD)) if (!d.pairs) W[id] = (L.weichen && L.weichen[id]) || 0;
+  for (const s of N.SG) G[s.key] = false;
+  const S = L.trains.map(tr => {
+    const cs = N.T[tr.at],
+      len = tr.len || 1,
+      fromA = (tr.front || "a") === "a",
+      seq = fromA ? cs.slice(0, len) : cs.slice(-len).reverse();
+    const behind = fromA ? cs[len] : cs[cs.length - 1 - len];
+    return {
+      cells: seq,
+      prev: len > 1 ? seq[1] : behind != null ? behind : seq[0],
+      v: 0,
+      zw: 0,
+      halts: (tr.halte || []).map(() => false),
+      haltSt: null,
+      haltN: 0,
+      done: false,
+      arr: null,
+      turned: false
+    };
+  });
+  return { W, G, S, round: 0, zwang: 0, log: [] };
+}
+export const clone = g => JSON.parse(JSON.stringify(g));
+
+/* nächste Zelle von c aus, wenn man von prev kommt */
+export function next(N, W, c, prev) {
+  const cell = N.cells[c];
+  if (cell.knoten) {
+    const d = N.KD[cell.knoten];
+    if (d.pairs) {
+      for (const [x, y] of d.pairs) {
+        if (x === prev) return { c: y };
+        if (y === prev) return { c: x };
+      }
+      return { weiche: true };
+    }
+    const br = d.branches[W[cell.knoten]];
+    if (prev === d.stem) return { c: br, ab: W[cell.knoten] !== 0 };
+    if (prev === br) return { c: d.stem, ab: W[cell.knoten] !== 0 };
+    return { weiche: true };
+  }
+  const o = cell.nb.filter(n => n !== prev);
+  return o.length ? { c: o[0] } : { prellbock: true };
+}
+/* Höchsttempo beim Hineinfahren in Zelle c (von prev aus) */
+export function limitIn(N, W, c, prev) {
+  const cell = N.cells[c];
+  if (cell.knoten) {
+    const d = N.KD[cell.knoten];
+    if (d.pairs) return 2;
+    const r = next(N, W, c, prev);
+    return r.ab ? 1 : 2;
+  }
+  return cell.base;
+}
+export function haltDone(s) {
+  return s.halts.every(Boolean);
+}
+export const startOf = (L, tr) => tr.ab || 0;
+
+/* Mögliches Tempo für die nächste Runde */
+export function allowed(N, g, i) {
+  const s = g.S[i],
+    tr = N.level.trains[i],
+    vmax = TYP[tr.typ].vmax;
+  if (s.done || s.zw > 0 || g.round < startOf(N.level, tr)) return [0];
+  const out = [];
+  for (let v = Math.max(0, s.v - 1); v <= Math.min(vmax, s.v + 1); v++) out.push(v);
+  return out;
+}
+
+/* Umkehren: nur im Stand. Der Zug steht diese Runde. */
+export function canTurn(N, g, i) {
+  const s = g.S[i];
+  return !s.done && s.v === 0 && s.zw === 0;
+}
+export function turn(N, g, i) {
+  const s = g.S[i];
+  if (!canTurn(N, g, i)) return false;
+  const front = s.cells[0],
+    ahead = next(N, g.W, front, s.prev);
+  if (s.cells.length > 1) {
+    s.cells.reverse();
+    s.prev = s.cells[1];
+  } else {
+    const nb = N.cells[front].nb.filter(n => n !== s.prev);
+    s.prev = ahead.c != null ? ahead.c : nb.length ? nb[0] : s.prev;
+  }
+  s.turned = true;
+  return true;
+}
+
+/* Vorschau für die Zugkarte: Tempo der nächsten Felder und Abstand zum nächsten roten Signal */
+export function vorschau(N, g, i, n = 8) {
+  const s = g.S[i];
+  let c = s.cells[0],
+    p = s.prev;
+  const lim = [];
+  let rot = null,
+    ende = null,
+    weiche = null;
+  for (let k = 1; k <= n; k++) {
+    const r = next(N, g.W, c, p);
+    if (r.prellbock) {
+      ende = k;
+      break;
+    }
+    if (r.weiche) {
+      weiche = k;
+      break;
+    }
+    const key = c + ">" + r.c;
+    if (key in g.G && !g.G[key] && rot == null) rot = k;
+    if (N.cells[r.c].knoten && next(N, g.W, r.c, c).weiche) {
+      weiche = k;
+      break;
+    }
+    lim.push(limitIn(N, g.W, r.c, c));
+    p = c;
+    c = r.c;
+    if (rot != null) break;
+  }
+  return { lim, rot, ende, weiche };
+}
+
+/* ---------- Eine Runde fahren ----------
+   plan[i] = Tempo. Gibt das Ergebnis zurück; g selbst bleibt unverändert. */
+export function step(N, g0, plan) {
+  const g = clone(g0),
+    L = N.level,
+    ev = [],
+    moves = g.S.map(() => []);
+  const v = g.S.map((s, i) => (allowed(N, g0, i).includes(plan[i]) ? plan[i] : Math.max(0, Math.min(plan[i] || 0, ...allowed(N, g0, i)))));
+  const stop = g.S.map(() => false);
+  for (let tick = 1; tick <= 4; tick++) {
+    const old = g.S.map(s => s.cells.slice());
+    for (let i = 0; i < g.S.length; i++) {
+      const s = g.S[i];
+      if (stop[i] || v[i] < tick) continue;
+      const front = s.cells[0],
+        r = next(N, g.W, front, s.prev);
+      let why = null;
+      if (r.prellbock) why = "prellbock";
+      else if (r.weiche) why = "weiche";
+      else {
+        const key = front + ">" + r.c;
+        if (key in g.G && !g.G[key]) why = "signal";
+        else if (N.cells[r.c].knoten && next(N, g.W, r.c, front).weiche) why = "weiche";
+        else if (v[i] > limitIn(N, g.W, r.c, front)) why = "tempo";
+      }
+      if (why) {
+        stop[i] = true;
+        v[i] = tick - 1; /* tatsächlich gefahrene Felder */
+        g.S[i].zw = ZWANG + 1; /* wird am Rundenende um 1 kleiner */
+        g.zwang++;
+        ev.push({ type: "zwang", i, why, cell: front, lim: r.c != null ? limitIn(N, g.W, r.c, front) : null });
+        continue;
+      }
+      const key = front + ">" + r.c;
+      if (key in g.G && g.G[key]) {
+        g.G[key] = false; /* Signal fällt hinter dem Zug auf Rot */
+        ev.push({ type: "signal", i, key });
+      }
+      s.cells.unshift(r.c);
+      s.cells.pop();
+      s.prev = front;
+      moves[i].push(r.c);
+    }
+    /* Zusammenstoss? Auch zwei Züge, die im gleichen Takt aneinander vorbei durchfahren würden */
+    for (let i = 0; i < g.S.length; i++)
+      for (let j = i + 1; j < g.S.length; j++)
+        if (moves[i].length && moves[j].length && g.S[i].cells.some(c => old[j].includes(c)) && g.S[j].cells.some(c => old[i].includes(c)))
+          return { crash: { a: i, b: j, cell: g.S[i].cells[0], tick }, g: g0, ev, moves };
+    const occ = new Map();
+    for (let i = 0; i < g.S.length; i++)
+      for (const c of g.S[i].cells) {
+        if (occ.has(c) && occ.get(c) !== i) return { crash: { a: occ.get(c), b: i, cell: c, tick }, g: g0, ev, moves };
+        occ.set(c, i);
+      }
+  }
+  /* Rundenende: Tempo, Halte, Ankunft */
+  g.round++;
+  for (let i = 0; i < g.S.length; i++) {
+    const s = g.S[i],
+      tr = L.trains[i];
+    s.v = stop[i] ? 0 : v[i];
+    if (s.zw > 0) s.zw--;
+    s.turned = false;
+    if (s.done) continue;
+    const st = s.v === 0 ? stationOf(N, s) : null;
+    if (st) {
+      s.haltN = s.haltSt === st ? s.haltN + 1 : 1;
+      s.haltSt = st;
+    } else {
+      s.haltN = 0;
+      s.haltSt = null;
+    }
+    (tr.halte || []).forEach((h, k) => {
+      const at = typeof h === "string" ? h : h.at,
+        need = typeof h === "string" ? HALT : h.min;
+      if (!s.halts[k] && st === at && s.haltN >= need && (k === 0 || s.halts[k - 1] || typeof h === "string")) {
+        s.halts[k] = true;
+        ev.push({ type: "halt", i, at });
+      }
+    });
+    if (st && st === tr.ziel && haltDone(s) && g.round > startOf(L, tr)) {
+      s.done = true;
+      s.arr = g.round;
+      ev.push({ type: "ziel", i, round: g.round });
+    }
+  }
+  return { g, ev, moves };
+}
+/* Bahnhof, an dem der Zug steht (eine Zelle mit Bahnsteig reicht) */
+export function stationOf(N, s) {
+  for (const c of s.cells) if (N.cells[c].station) return N.cells[c].station;
+  return null;
+}
+
+/* Weiche umstellen: nur wenn kein Zug auf dem Knoten steht */
+export function occupied(g, c) {
+  return g.S.some(s => s.cells.includes(c));
+}
+export function setWeiche(N, g, kid, idx) {
+  const d = N.KD[kid];
+  if (!d || d.pairs) return false;
+  if (occupied(g, d.cell)) return false;
+  g.W[kid] = idx == null ? (g.W[kid] + 1) % d.branches.length : idx;
+  return true;
+}
+export function setSignal(g, key, on) {
+  if (!(key in g.G)) return false;
+  g.G[key] = on == null ? !g.G[key] : !!on;
+  return true;
+}
+
+/* Sterne: je Zug bis zur Wunschzeit (mit allen Halten), dazu einer fürs Stellwerk ohne Zwangsbremsung */
+export function stars(N, g) {
+  const L = N.level;
+  let n = 0;
+  L.trains.forEach((tr, i) => {
+    const s = g.S[i];
+    if (s.done && s.arr <= tr.wunsch) n++;
+  });
+  if (g.zwang === 0 && g.S.every(s => s.done)) n++;
+  return { n, max: L.trains.length + 1 };
+}
+
+/* Knoten vor dem Zug (für die Suche) */
+function knotenVorne(N, g, i, n = 5) {
+  const s = g.S[i],
+    out = [];
+  let c = s.cells[0],
+    p = s.prev;
+  for (let k = 0; k < n; k++) {
+    const r = next(N, g.W, c, p);
+    if (r.c == null) {
+      /* falsch gestellte Weiche: der nächste Knoten ist der Knoten selbst */
+      if (r.weiche && N.cells[c].knoten && !out.includes(N.cells[c].knoten)) out.push(N.cells[c].knoten);
+      break;
+    }
+    const kn = N.cells[r.c].knoten;
+    if (kn && !N.KD[kn].pairs && !out.includes(kn)) out.push(kn);
+    p = c;
+    c = r.c;
+  }
+  return out.slice(0, 2);
+}
+/* Schnellste Fahrt eines Zugs allein: alle Signale grün, Weichen und Umkehren wählt die Suche – für Tests und Fristen */
+export function allein(N, i, maxR = 90) {
+  let g = newGame(N);
+  for (const k in g.G) g.G[k] = true;
+  g.S.forEach((s, k) => {
+    if (k !== i) s.cells = [];
+  });
+  const key = x => JSON.stringify([x.S[i].cells, x.S[i].prev, x.S[i].v, x.S[i].zw, x.S[i].halts, x.S[i].haltN, x.round >= startOf(N.level, N.level.trains[i]), x.W]);
+  let front = [g];
+  const seen = new Set([key(g)]);
+  for (let r = 0; r < maxR; r++) {
+    const nx = [];
+    for (const x of front) {
+      const ks = knotenVorne(N, x, i);
+      let combos = [{}];
+      for (const k of ks) combos = combos.flatMap(c => N.KD[k].branches.map((_, b) => ({ ...c, [k]: b })));
+      const turns = canTurn(N, x, i) && stationOf(N, x.S[i]) ? [false, true] : [false];
+      for (const tu of turns)
+        for (const W of combos)
+          for (const v of tu ? [0] : allowed(N, x, i)) {
+            const y = clone(x);
+            Object.assign(y.W, W);
+            for (const k in y.G) y.G[k] = true;
+            if (tu) turn(N, y, i);
+            const plan = y.S.map(() => 0);
+            plan[i] = v;
+            const res = step(N, y, plan);
+            if (res.crash || res.ev.some(e => e.type === "zwang")) continue;
+            if (res.g.S[i].done) return res.g.round;
+            const kk = key(res.g);
+            if (seen.has(kk)) continue;
+            seen.add(kk);
+            nx.push(res.g);
+          }
+    }
+    front = nx;
+    if (!front.length) return null;
+  }
+  return null;
+}

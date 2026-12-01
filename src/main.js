@@ -7,6 +7,7 @@ import "./bau.css";
 import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
 import * as Waben from "./modes/waben.js";
+import * as Bahn from "./modes/bahn.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -35,7 +36,8 @@ const MODI = [
   ["hinueber", "Hinüber"],
   ["welt", "Die Kachelwelt"],
   ["auftrag", "Aufträge"],
-  ["waben", "Die Wabenwelt"]
+  ["waben", "Die Wabenwelt"],
+  ["bahn", "Bahnwelt"]
 ];
 /* Druckvorlagen: immer online, immer die neuste Version (Download-Seite, Release «neuste» ist «latest») */
 const DL = "https://github.com/sigekaspar/aneinander-vorbei-download/releases/latest/download/";
@@ -69,6 +71,14 @@ const DRUCK_COLS = [
     ]
   ],
   [
+    "Bahnwelt",
+    [
+      ["8 Bahnwelt Talbahn.pdf", "Talbahn"],
+      ["9 Bahnwelt Talbahn 2.pdf", "Talbahn 2"],
+      ["10 Bahnwelt Baukasten.pdf", "Baukasten"]
+    ]
+  ],
+  [
     "Fahrzeuge",
     [
       ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Flach"],
@@ -82,7 +92,7 @@ const druckBox = extra =>
       ([h, l]) =>
         `<div><h3>${h}</h3>${l.map(([f, t]) => (f ? `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>` : `<span class="druck aus" title="Gibt es noch nicht">${t} <i>(kommt noch)</i></span>`)).join("")}</div>`
     ).join("")}</div>
-    <p class="meta">PDF, A4 · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
+    <p class="meta">PDF, A4 (Bahnwelt-Pläne A3) · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
 
 /* Auswahl in drei Schritten, alle Möglichkeiten sichtbar: Einzel- oder Mehrspiel → Spielen oder Bauen → Spielart.
    multi: "leitung" (Server-Gerät), "mitspielen" (andere Geräte: laufende Spiele), "aus" (Spiel als Datei, ohne Server) */
@@ -92,6 +102,7 @@ function wahl(el, multi, server) {
   const seg = (k, v, list) =>
     `<div class="wahlseg" role="group" aria-label="${k}">${list.map(([x, t]) => `<button type="button" class="small" data-${k}="${x}" aria-pressed="${v === x}">${t}</button>`).join("")}</div>`;
   const ziel = k => {
+    if (k === "bahn" && was === "bauen") return null; /* Bahnwelt bauen: kommt noch (analog: Baukasten) */
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       return server ? `/${r}/allein` : `#${r}`;
@@ -122,7 +133,8 @@ function wahl(el, multi, server) {
         ["auftrag", "Aufträge"]
       ]
     ],
-    ["Waben", [["waben", "Normal"]]]
+    ["Waben", [["waben", "Normal"]]],
+    ["Bahn", [["bahn", "Bahnwelt"]]]
   ];
   const draw = () => {
     let unten;
@@ -213,6 +225,7 @@ function leitung(p) {
     hinueber: "Hinüber",
     welt: "Kachelwelt",
     auftrag: "Aufträge",
+    bahn: "Bahnwelt",
     bauen: "Kachelwelt bauen",
     bauens: "Strasse bauen",
     waben: "Wabenwelt"
@@ -263,6 +276,7 @@ const SPIEL = {
   welt: ["Die Kachelwelt", "/welt", "mitspielen"],
   waben: ["Die Wabenwelt", "/waben", "mitspielen"],
   auftrag: ["Aufträge", "/auftrag", "mitspielen"],
+  bahn: ["Bahnwelt", "/bahn", "mitspielen"],
   bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"],
   bauenh: ["Hinüber bauen", "/bauen-hinueber", "mitbauen"],
   bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"],
@@ -327,7 +341,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") {
@@ -336,6 +350,9 @@ function route() {
   } else if (r === "hinueber") {
     document.title = "Aneinander vorbei · Hinüber";
     Strasse.start(root, { hinueber: true });
+  } else if (r === "bahn") {
+    document.title = "Aneinander vorbei · Bahnwelt";
+    Bahn.start(root);
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);
