@@ -6,6 +6,7 @@ import "./style.css";
 import "./bau.css";
 import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
+import * as Waben from "./modes/waben.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -33,7 +34,8 @@ const MODI = [
   ["strasse", "Eine Strasse"],
   ["hinueber", "Hinüber"],
   ["welt", "Die Kachelwelt"],
-  ["auftrag", "Aufträge"]
+  ["auftrag", "Aufträge"],
+  ["waben", "Die Wabenwelt"]
 ];
 /* Druckvorlagen: immer online, immer die neuste Version (Download-Seite, Release «neuste» ist «latest») */
 const DL = "https://github.com/sigekaspar/aneinander-vorbei-download/releases/latest/download/";
@@ -56,6 +58,14 @@ const DRUCK_COLS = [
       ["7 Kachel-Unterlage zum Anzeichnen.pdf", "Zeichnungsvorlage"],
       ["5 Kachel-Sortiment.pdf", "Druckvorlage"],
       [null, "Spielwelt Seebach"]
+    ]
+  ],
+  [
+    "Wabenwelt",
+    [
+      ["11 Spielheft Wabenwelt.pdf", "Spielanleitung"],
+      ["12 Waben-Unterlage zum Anzeichnen.pdf", "Zeichnungsvorlage"],
+      ["13 Waben-Sortiment.pdf", "Druckvorlage"]
     ]
   ],
   [
@@ -92,7 +102,8 @@ function wahl(el, multi, server) {
       strasse: "/bauen-strasse/leitung",
       hinueber: "/bauen-hinueber/leitung",
       welt: "/bauen/leitung",
-      auftrag: "/bauen-auftrag/leitung"
+      auftrag: "/bauen-auftrag/leitung",
+      waben: null
     }[k];
   };
   /* Strasse (Normal, Hinüber) und Kachel (Normal, Aufträge) */
@@ -110,7 +121,8 @@ function wahl(el, multi, server) {
         ["welt", "Normal"],
         ["auftrag", "Aufträge"]
       ]
-    ]
+    ],
+    ["Waben", [["waben", "Normal"]]]
   ];
   const draw = () => {
     let unten;
@@ -202,7 +214,8 @@ function leitung(p) {
     welt: "Kachelwelt",
     auftrag: "Aufträge",
     bauen: "Kachelwelt bauen",
-    bauens: "Strasse bauen"
+    bauens: "Strasse bauen",
+    waben: "Wabenwelt"
   };
   let last = "";
   const poll = () =>
@@ -248,6 +261,7 @@ const SPIEL = {
   strasse: ["Eine Strasse", "/strasse", "mitspielen"],
   hinueber: ["Hinüber", "/hinueber", "mitspielen"],
   welt: ["Die Kachelwelt", "/welt", "mitspielen"],
+  waben: ["Die Wabenwelt", "/waben", "mitspielen"],
   auftrag: ["Aufträge", "/auftrag", "mitspielen"],
   bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"],
   bauenh: ["Hinüber bauen", "/bauen-hinueber", "mitbauen"],
@@ -313,7 +327,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") {
@@ -325,6 +339,9 @@ function route() {
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);
+  } else if (r === "waben" || r === "waben-bauen") {
+    document.title = "Aneinander vorbei · Wabenwelt" + (r === "waben-bauen" ? " bauen" : "");
+    Waben.start(root, { bauen: r === "waben-bauen" });
   } else if (r === "bauen-strasse" || r === "bauen-hinueber") {
     document.title = "Aneinander vorbei · Gemeinsam bauen";
     Strasse.start(root, { bauen: true, hinueber: r === "bauen-hinueber" });

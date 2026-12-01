@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = "file://" + os.path.join(ROOT, "dist-druck", "index.html")
 OUT = os.path.join(ROOT, "druck-pdf"); os.makedirs(OUT, exist_ok=True)
-DOCS = [("strasse", "1 Spielheft Strasse.pdf"), ("level", "1b Level-Anleitungen Strasse.pdf"), ("welt", "2 Spielheft Kachelwelt.pdf"), ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden.pdf"), ("bastel", "4 Bastelbogen zum Falten.pdf"), ("sortiment", "5 Kachel-Sortiment.pdf"), ("varianten", "6 Strassenvarianten.pdf")]
+DOCS = [("strasse", "1 Spielheft Strasse.pdf"), ("level", "1b Level-Anleitungen Strasse.pdf"), ("welt", "2 Spielheft Kachelwelt.pdf"), ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden.pdf"), ("bastel", "4 Bastelbogen zum Falten.pdf"), ("sortiment", "5 Kachel-Sortiment.pdf"), ("varianten", "6 Strassenvarianten.pdf"), ("waben", "11 Spielheft Wabenwelt.pdf"), ("wabenunterlage", "12 Waben-Unterlage zum Anzeichnen.pdf"), ("wabensortiment", "13 Waben-Sortiment.pdf")]
 only = [a for a in sys.argv[1:] if not a.startswith("--")]
 # Druckvorlagen, die als fertiges PDF im Repo liegen (z. B. der Bastelbogen aus Affinity): nur kopieren, Titel setzen
 VORLAGE = {"bastel": os.path.join(ROOT, "druck", "vorlagen", "4 Bastelbogen zum Falten (Affinity).pdf")}

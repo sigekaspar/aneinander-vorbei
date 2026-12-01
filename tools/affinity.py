@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "druck-affinity"
 DOCS = [("strasse", "1 Spielheft Strasse"), ("level", "1b Level-Anleitungen Strasse"), ("welt", "2 Spielheft Kachelwelt"),
-        ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden"), ("bastel", "4 Bastelbogen zum Falten")]
+        ("fahrzeuge", "3 Fahrzeuge und Karten zum Ausschneiden"), ("bastel", "4 Bastelbogen zum Falten"), ("waben", "11 Spielheft Wabenwelt"), ("wabenunterlage", "12 Waben-Unterlage zum Anzeichnen"), ("wabensortiment", "13 Waben-Sortiment")]
 if len(sys.argv) > 2:
     DOCS = [d for d in DOCS if d[0] in sys.argv[2:]]
 JS = (ROOT / "tools/svgexport.js").read_text(encoding="utf-8")
