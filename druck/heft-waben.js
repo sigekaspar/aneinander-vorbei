@@ -182,7 +182,7 @@ function welt1() {
   karte(L, "Welt 1: Am Kreisel");
   const c = page("Welt 1: Am Kreisel", "Mittel · drei Kreisel, zwei Buslinien, acht Pläne");
   plaene(c, L);
-  add(c, `<div class="box y"><p><b>Achtung Kreisel:</b> Der grosse Kreisel an der Hauptstrasse und die zwei kleinen im Dorf sind die engen Stellen. Besprecht, wer zuerst hineinfährt. Beim ersten Spiel gilt die Kreisel-Regel für Anfänger. Unser Test brauchte ohne Zusatzregel bis 8:05, mit Zusatzregel bis 8:30. Schafft ihr es schneller?</p></div>`);
+  add(c, `<div class="box y"><p><b>Achtung Kreisel:</b> Der grosse Kreisel an der Hauptstrasse und die zwei kleinen im Dorf sind die engen Stellen. Besprecht, wer zuerst hineinfährt. Beim ersten Spiel gilt die Kreisel-Regel für Anfänger. Unser Computer-Test brauchte ohne Zusatzregel bis 8:09, mit Zusatzregel dauert es länger. Schafft ihr es schneller?</p></div>`);
 }
 function welt2() {
   const L = E.parseWorld(WELT2), Z = zeiten(L);
