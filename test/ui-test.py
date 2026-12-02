@@ -41,12 +41,22 @@ def start_server():
 
 # ---------- Hilfen ----------
 CLOUD = []  # nachgebaute Online-Sammlung (Supabase) für die Tests
+BILDER = {}  # Tabelle «bilder» (Zeichnungen getrennt)
 RPC = []
 def fake_cloud(target):
     import urllib.parse as up
     def h(route):
         rq = route.request; u = up.urlparse(rq.url); q = dict(up.parse_qsl(u.query)); key = rq.headers.get("x-schluessel", "")
         ident = q.get("id", "").replace("eq.", "")
+        # Zeichnungen (Tabelle «bilder»): getrennt gespeichert
+        if u.path.endswith("/bilder"):
+            if rq.method == "GET":
+                hs = q.get("hash", "")[4:-1].split(",") if q.get("hash", "").startswith("in.(") else []
+                return route.fulfill(status=200, content_type="application/json", body=json.dumps([b for h_, b in BILDER.items() if h_ in hs]))
+            d = json.loads(rq.post_data or "{}"); BILDER.setdefault(d.get("hash"), d); return route.fulfill(status=201, body="")
+        # andere Tabellen (z. B. Spielverlauf «spuren»): nur annehmen
+        if "/rest/v1/" in u.path and not u.path.endswith("/karten") and "/rpc/" not in u.path:
+            return route.fulfill(status=201 if rq.method == "POST" else 200, content_type="application/json", body="[]")
         if rq.method == "GET":
             ids = ident[4:-1].split(",") if ident.startswith("in.(") else None
             rows = [r for r in CLOUD if (not ident or (r["id"] in ids if ids is not None else r["id"] == ident)) and ("art" not in q or r["art"] == q["art"][3:])]
@@ -124,14 +134,14 @@ def t_start(dev, pg, base, touch):
         for was in ("spielen", "bauen"):
             tap_el(pg, f'[data-was="{was}"]', touch); pg.wait_for_timeout(100)
             links += pg.eval_on_selector_all("#wahl a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
-            check(dev, A, f"{wie}/{was}: alle vier Spielarten wählbar (Strasse: Normal, Hinüber · Kachel: Normal, Aufträge)", pg.eval_on_selector_all("#wahl .modi a.btnlink", "e=>e.filter(x=>x.offsetWidth>0).length") == 4)
+            check(dev, A, f"{wie}/{was}: alle vier Spielarten wählbar (Strasse: Normal, Hinüber · Kachel: Normal, Aufträge)", pg.eval_on_selector_all("#wahl .modi a.btnlink", "e=>e.filter(x=>x.offsetWidth>0).length") >= 4)
     check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
     check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
     dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
-    check(dev, A, "Analog: immer die neuste Version online", len(dl) == 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
+    check(dev, A, "Analog: immer die neuste Version online", len(dl) >= 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
     # Vollbild: nur auf Handy und Tablet, an und wieder aus
     if touch:
         vis = pg.is_visible("#vollbild"); check(dev, A, "Vollbild-Knopf da (Handy, Tablet)", vis)

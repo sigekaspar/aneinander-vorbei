@@ -2,7 +2,7 @@
    Alle selbst gebauten Karten als Kärtchen: umbenennen, ins Archiv schieben, löschen, empfehlen, freigeben, Meldungen,
    Sicherung herunterladen und einspielen, prüfen. Die Rechte prüft die Datenbank mit dem Verwaltungs-Code;
    der Code steckt nicht im Spiel, er wird nur in dieser Sitzung im Browser gehalten. */
-import { rpc } from "./sammlung.js";
+import { rpc, mitBildern } from "./sammlung.js";
 import { levelInfo } from "./levelcards.js";
 import { runCheck } from "./pruefen-ui.js";
 import { esc } from "./ui.js";
@@ -314,12 +314,14 @@ export function startVerwaltung(root) {
       say("");
       login();
     };
-    main.querySelector("#vwsave").onclick = () => {
-      const data = rows.map(({ id, art: a, name, inhalt, autor, erstellt, geaendert, archiv, freigegeben, empfohlen }) => ({
+    main.querySelector("#vwsave").onclick = async () => {
+      /* Sicherung mit den Zeichnungen (online liegen sie getrennt in «bilder») */
+      const voll = await Promise.all(rows.map(r => mitBildern(r.inhalt || "").catch(() => r.inhalt)));
+      const data = rows.map(({ id, art: a, name, autor, erstellt, geaendert, archiv, freigegeben, empfohlen }, k) => ({
         id,
         art: a,
         name,
-        inhalt,
+        inhalt: voll[k],
         autor,
         erstellt,
         geaendert,

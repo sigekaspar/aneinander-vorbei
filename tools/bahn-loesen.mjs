@@ -22,21 +22,45 @@ for (const i of only) {
   const L = levelOf(i),
     N = B.build(L),
     t0 = Date.now();
-  const r = B.loese(N, { until: performance.now() + SEK * 1000 });
-  if (!r) {
+  /* Zuerst mit ganzen Tempi (schnell), dann mit halben Tempi, wenn noch Zeit bleibt. Die bisherige Lösung zählt mit,
+     wenn sie nach den heutigen Regeln noch aufgeht. Genommen wird die mit der kleinsten Summe der Ankünfte. */
+  const kand = [];
+  const prueft = (r, wie) => {
+    if (!r) return;
+    const c = B.nachspielen(N, r.replay);
+    if (c.error) console.log("   ", wie, "falsch:", c.error);
+    else kand.push({ arr: c.arr, replay: r.replay, allein: r.allein, wie });
+  };
+  if (ALT[lv.name]) prueft({ replay: ALT[lv.name].replay, allein: ALT[lv.name].allein }, "bisher");
+  const bis = performance.now() + SEK * 1000;
+  prueft(B.loese(N, { until: performance.now() + SEK * 500 }), "ganz");
+  if (performance.now() < bis - 3000) prueft(B.loese(N, { until: bis, halbe: true }), "halb");
+  if (!kand.length) {
     console.log(i + 1, lv.name, "KEINE LÖSUNG");
     continue;
   }
-  const chk = B.nachspielen(N, r.replay);
-  if (chk.error) {
-    console.log(i + 1, lv.name, "Lösung falsch:", chk.error);
-    continue;
-  }
-  out[lv.name] = { key, arr: chk.arr, allein: r.allein, wunsch: chk.arr.map(a => a + reserve(chk.arr.length)), replay: r.replay };
-  console.log(i + 1, lv.name, "Ankunft", chk.arr.join(" "), "allein", r.allein.join(" "), "·", (Date.now() - t0) / 1000, "s");
+  const sum = k => k.arr.reduce((a, b) => a + b, 0);
+  kand.sort((a, b) => sum(a) - sum(b));
+  const best = kand[0];
+  const allein = best.allein || (B.build(L) && L.trains.map((_, k) => B.allein(N, k, 90, true)));
+  out[lv.name] = { key, arr: best.arr, allein, wunsch: best.arr.map(a => a + reserve(best.arr.length)), replay: best.replay };
+  console.log(
+    i + 1,
+    lv.name,
+    "Ankunft",
+    best.arr.join(" "),
+    "(" + best.wie + ", " + kand.map(k => k.wie + " " + sum(k)).join(", ") + ")",
+    "·",
+    (Date.now() - t0) / 1000,
+    "s"
+  );
   /* nach jedem Level speichern (Reihenfolge wie LEVELS) */
   const sorted = {};
   for (const l of LEVELS) if (out[l.name]) sorted[l.name] = out[l.name];
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(sorted));
-  else fs.writeFileSync(FILE, "/* Erzeugt von tools/bahn-loesen.mjs – nicht von Hand ändern. */\nexport default " + JSON.stringify(sorted) + ";\n");
+  else
+    fs.writeFileSync(
+      FILE,
+      "/* Erzeugt von tools/bahn-loesen.mjs – nicht von Hand ändern. */\nexport default " + JSON.stringify(sorted) + ";\n"
+    );
 }

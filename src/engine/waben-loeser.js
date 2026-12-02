@@ -2,7 +2,11 @@
    in der alle ankommen, möglichst vor ihrer Wunschzeit. Für den «Tipp»-Knopf (im Worker) und tools/waben-check.mjs. */
 import * as W from "./wabe.js";
 
-export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1, regel = false, frist = true, bis = 0 } = {}) {
+export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1, regel = false, frist = true, bis = 0, N0 = null } = {}) {
+  /* grauer Verkehr: N = Zustand der Verkehrsfahrzeuge (wie im Spiel), sonst ohne Verkehr */
+  const TV = L.traffic || [],
+    mitV = TV.length > 0;
+  if (mitV && !N0) N0 = W.npcSpawn(L, S0, W.newNpc(L), L.start + r0);
   let rnd = seed;
   const rand = () => {
     rnd = (rnd * 16807) % 2147483647;
@@ -32,7 +36,13 @@ export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1,
       });
     }
     if (bridgeZ.length) {
-      const open = new Set([1, 2].flatMap(d => W.dynBlocks(L, L.start + r + d).filter(b => b.art === "brücke").map(b => b.x + "," + b.y)));
+      const open = new Set(
+        [1, 2].flatMap(d =>
+          W.dynBlocks(L, L.start + r + d)
+            .filter(b => b.art === "brücke")
+            .map(b => b.x + "," + b.y)
+        )
+      );
       bridgeZ.forEach(b => {
         if (open.has(b.k)) out.push(b.z);
       });
@@ -54,12 +64,14 @@ export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1,
     });
     return sc;
   };
-  let fr = [{ st: S0, path: [] }];
+  let fr = [{ st: S0, N: N0, path: [] }];
   const seen = new Set();
   for (let r = r0 + 1; r <= r0 + maxR; r++) {
     const next = [];
     for (const node of fr) {
-      const st = node.st;
+      const st = node.st,
+        NP = mitV ? W.npcPlan(L, st, node.N, r - 1) : null;
+      L._npcT = NP ? NP.T : 0;
       const opts = V.map((v, i) => {
         if (st[i].arrived || st[i].gone) return [[0, st[i].ln || 0]];
         const al = W.allowed(L, v, st[i], true).list,
@@ -99,14 +111,19 @@ export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1,
       for (const cmb of combos) {
         const sp = cmb.map(c => c[0]),
           lp = cmb.map(c => c[1]);
-        const res = W.simulate(L, st, sp, 3, r - 1, lp, null);
+        const res = W.simulate(L, st, sp, 3, r - 1, lp, NP ? { N: node.N, sp: NP.sp } : null);
         if (res.fail) continue;
         if (regel && W.kreiselRegel(L, st, sp, null).length) continue;
         const n = W.applyMove(L, st, sp, res.s1, lp, r - 1);
-        const key = n.map(s => s.s.toFixed(2) + "/" + s.stopIdx + "/" + (s.arrived ? 1 : 0) + (s.gone ? "g" : "") + "/" + (s.ln || 0)).join(";") + "|" + r;
+        const N2 = NP ? W.npcSpawn(L, n, W.npcApply(L, node.N, NP.sp), L.start + r) : null;
+        const key =
+          n.map(s => s.s.toFixed(2) + "/" + s.stopIdx + "/" + (s.arrived ? 1 : 0) + (s.gone ? "g" : "") + "/" + (s.ln || 0)).join(";") +
+          "|" +
+          r +
+          (N2 ? "#" + N2.map(q => (q.on ? (q.gone ? "g" : q.s.toFixed(2) + (q.stopAt || "")) : "-")).join(";") : "");
         if (seen.has(key)) continue;
         seen.add(key);
-        const node2 = { st: n, path: node.path.concat([{ sp, lp }]), sc: score(n, r) };
+        const node2 = { st: n, N: N2, path: node.path.concat([{ sp, lp }]), sc: score(n, r) };
         if (n.every(s => s.arrived || s.gone)) return { rounds: r, path: node2.path, spaet: V.some((v, i) => late(v, n[i], r)) };
         next.push(node2);
       }

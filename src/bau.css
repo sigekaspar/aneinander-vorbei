@@ -249,3 +249,11 @@ svg.dienst{cursor:crosshair}
 .dock .aufgabe{margin:0;max-width:19em;padding:3px 8px;font-size:12px;line-height:1.2}
 .dock .aufgabe b{font-size:14px}
 @media (max-width:600px){.dock .aufgabe{order:3;max-width:none;width:100%}}
+/* Wabenwelt: grafischer Baukasten */
+.wabenbau .wbtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.wabenbau .wbtools button.on{background:#ffd23a;border-color:#b59a2a}
+.wabenbau .wbtools select{font:inherit;padding:4px}
+.wabenbau .wbform{margin:6px 0}
+.wabenbau .wbform label{display:inline-block;margin:3px 10px 3px 0}
+.wabenbau .wbform input,.wabenbau .wbform select{font:inherit;padding:3px}
+body.wbaut svg.wabenkarte{cursor:crosshair}

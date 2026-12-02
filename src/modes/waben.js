@@ -3,12 +3,18 @@
    Einzelspiel, Mehrspiel (net.js) und Bauen mit der Waben-Schreibweise. Analog: Spielheft Wabenwelt (druck/heft-waben.js). */
 import { SPUR } from "../spur.js";
 import * as E from "../engine/wabe.js";
-import { LEVELS, CUSTOM_TEMPLATE } from "../levels/waben.js";
+import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
+import { GESAMT } from "../levels/gesamt.js";
+import { bahnPanel } from "./gesamt-bahn.js";
+/* Gesamtmodus (Bahn + Waben) hängt hinter den Wabenwelt-Levels */
+const LEVELS = BASIS.concat(GESAMT.map(x => x.waben));
+const gesamtVon = i => (i >= BASIS.length && i < LEVELS.length ? GESAMT[i - BASIS.length] : null);
 import { zeichneWelt, bbox, hexPts, pts } from "../draw/waben.js";
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
 import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum } from "../ui.js";
 import { createNet } from "../net.js";
 import TippWorker from "../waben.worker.js?worker&inline";
+import * as WB from "../wabenbau.js";
 
 const store = {
   get(k, d) {
@@ -58,7 +64,20 @@ export function start(root, OPTS = {}) {
     regel = store.get("regel", "1") === "1",
     zoom = 1,
     tipp = null,
-    fx = [];
+    fx = [],
+    trafficOn = store.get("verkehr", "1") === "1",
+    NST = [],
+    NP = { sp: [], why: [], T: 0 };
+  /* grauer Verkehr (wie Kachelwelt V4): fährt nach festen Regeln, Absicht vorher grau angezeigt */
+  const refreshNpc = () => {
+    NP = E.npcPlan(Wd, S, NST, round);
+    Wd._npcT = NP.T;
+  };
+  const npcStart = () => {
+    if (!trafficOn) Wd.traffic = [];
+    NST = E.npcSpawn(Wd, S, E.newNpc(Wd), Wd.start + round);
+    refreshNpc();
+  };
   const map = $("mapwrap");
   map.innerHTML = "";
   const svg = el("svg", { class: "wabenkarte", role: "img", "aria-label": "Karte der Wabenwelt" }, map);
@@ -68,21 +87,38 @@ export function start(root, OPTS = {}) {
   const gMap = el("g", {}, svg),
     gDyn = el("g", {}, svg),
     gGhost = el("g", {}, svg),
+    gNpc = el("g", {}, svg),
     gVeh = el("g", {}, svg),
     gFx = el("g", {}, svg);
   let VB = [0, 0, 100, 100];
 
   /* ---------- Level laden ---------- */
+  let BP = null; /* Bahnplan im Gesamtmodus */
+  function bahnAn(i, text) {
+    if (BP) BP.weg();
+    BP = null;
+    const GS = !text || text === LEVELS[i] ? gesamtVon(i) : null;
+    if (!GS) return;
+    BP = bahnPanel(svg.parentElement, GS, {
+      say: (t, k) => say(t, k),
+      update: () => update(),
+      kannStellen: () => NET.mode !== "player",
+      kannFahren: () => NET.mode !== "player"
+    });
+    BP.stand(Wd);
+  }
   function loadLevel(i, text) {
     lvl = i;
     store.set("lvl", String(i));
     txt0 = text || alle()[i];
     Wd = E.parseWorld(txt0);
     Wd.regelB = true;
+    bahnAn(i, text);
     S = E.newStates(Wd);
+    round = 0;
+    npcStart();
     plan = Wd.vehicles.map(() => 0);
     planLn = Wd.vehicles.map(() => 0);
-    round = 0;
     history = [];
     arrivedAt = Wd.vehicles.map(() => null);
     finished = false;
@@ -101,7 +137,13 @@ export function start(root, OPTS = {}) {
   function levels() {
     const items = alle().map((t, i) => {
       const L = i < LEVELS.length ? E.parseWorld(t) : null;
-      return { i, name: L ? L.name : meine()[i - LEVELS.length].name, stufe: L ? L.stufe || "mittel" : undefined, own: i >= LEVELS.length };
+      return {
+        i,
+        name: L ? L.name : meine()[i - LEVELS.length].name,
+        stufe: L ? L.stufe || "mittel" : undefined,
+        own: i >= LEVELS.length,
+        grp: gesamtVon(i) ? "Mit Bahn (Gesamtmodus)" : undefined
+      };
     });
     levelSelect(lvl, items, loadLevel, [
       ["✎ Bauen", () => bauen(), "bauBtn"],
@@ -112,18 +154,51 @@ export function start(root, OPTS = {}) {
   /* ---------- Karte ---------- */
   function buildMap() {
     gMap.innerHTML = "";
-    const [x, y, w, hh] = bbox(Wd, 14);
-    VB = [x, y, w, hh];
-    svg.setAttribute("viewBox", `${x} ${y} ${w} ${hh}`);
+    setVB();
     Object.values(Wd.tiles).forEach(t => {
       const c = E.center(t);
       el("polygon", { points: pts(hexPts(c[0], c[1])), fill: "none" }, gMap);
     });
     zeichneWelt(gMap, Wd, { mitte: true, fs: 15 });
+    if (BAU) BAU.zeichnen();
     Object.values(Wd.tiles).forEach(t => {
       const c = E.center(t);
-      el("polygon", { points: pts(hexPts(c[0], c[1])), fill: "none", stroke: "#9a9a9a", "stroke-width": 0.8, "stroke-dasharray": "5 4", "pointer-events": "none" }, gMap);
+      el(
+        "polygon",
+        {
+          points: pts(hexPts(c[0], c[1])),
+          fill: "none",
+          stroke: "#9a9a9a",
+          "stroke-width": 0.8,
+          "stroke-dasharray": "5 4",
+          "pointer-events": "none"
+        },
+        gMap
+      );
     });
+    setZoom(zoom);
+  }
+  /* Ausschnitt: die Welt, beim Bauen dazu die leeren Waben rundherum */
+  let bauRand = null;
+  function setVB() {
+    let [x, y, w, hh] = bbox(Wd, 14);
+    if (bauRand && bauRand.length) {
+      let x0 = x,
+        y0 = y,
+        x1 = x + w,
+        y1 = y + hh;
+      bauRand.forEach(p => {
+        const c = E.center({ x: p.q, y: p.r });
+        x0 = Math.min(x0, c[0] - 90);
+        y0 = Math.min(y0, c[1] - 95);
+        x1 = Math.max(x1, c[0] + 90);
+        y1 = Math.max(y1, c[1] + 95);
+      });
+      [x, y, w, hh] = [x0, y0, x1 - x0, y1 - y0];
+    }
+    if (VB.join() === [x, y, w, hh].join()) return;
+    VB = [x, y, w, hh];
+    svg.setAttribute("viewBox", `${x} ${y} ${w} ${hh}`);
     setZoom(zoom);
   }
   function setZoom(z) {
@@ -144,11 +219,61 @@ export function start(root, OPTS = {}) {
     const parts = B.parts && B.parts.length ? B.parts : [B];
     const g = el("g", { class: o.cls || "" }, parent);
     parts.forEach((p, k) => {
-      const gg = el("g", { transform: `translate(${p.cx.toFixed(1)} ${p.cy.toFixed(1)}) rotate(${((p.ang * 180) / Math.PI).toFixed(1)})` }, g);
-      if (o.ghost) el("rect", { x: -p.len / 2, y: -v.t.W / 2, width: p.len, height: v.t.W, rx: 3, fill: "none", stroke: c, "stroke-width": 1.4, "stroke-dasharray": "4 3" }, gg);
-      else vehicleTop(gg, parts.length > 1 && k > 0 ? "seg" : v.key || "auto", Math.max(8, p.len - (parts.length > 1 ? 1 : 0)), v.t.W, c, { line: k === 0 && v.line ? v.line : null });
+      const gg = el(
+        "g",
+        { transform: `translate(${p.cx.toFixed(1)} ${p.cy.toFixed(1)}) rotate(${((p.ang * 180) / Math.PI).toFixed(1)})` },
+        g
+      );
+      if (o.ghost)
+        el(
+          "rect",
+          {
+            x: -p.len / 2,
+            y: -v.t.W / 2,
+            width: p.len,
+            height: v.t.W,
+            rx: 3,
+            fill: "none",
+            stroke: c,
+            "stroke-width": 1.4,
+            "stroke-dasharray": "4 3"
+          },
+          gg
+        );
+      else
+        vehicleTop(gg, parts.length > 1 && k > 0 ? "seg" : v.key || "auto", Math.max(8, p.len - (parts.length > 1 ? 1 : 0)), v.t.W, c, {
+          line: k === 0 && v.line ? v.line : null
+        });
     });
     return g;
+  }
+  /* Verkehr zeichnen: grau, mit Absicht für die nächste Runde */
+  function drawNpc(t) {
+    gNpc.innerHTML = "";
+    const TV = Wd.traffic || [];
+    if (!TV.length) return;
+    const ns = anim ? E.npcPos(NST, anim.nsp || [], t, anim.T) : NST.map(q => q.s);
+    TV.forEach((v, i) => {
+      if (!E.npcActive(NST[i])) return;
+      drawBody(gNpc, v, E.bodyAt(v, ns[i]), "#9a9a9a");
+      if (anim || finished) return;
+      const k = NP.sp[i] || 0,
+        B = E.bodyAt(v, NST[i].s + k);
+      if (k > 0) {
+        drawBody(gNpc, v, B, "#7a7a7a", { ghost: true });
+        txt(gNpc, B.cx, B.cy - 18, k * 10 + " km/h", { size: 10, fill: "#666", halo: 3 });
+      } else txt(gNpc, B.cx, B.cy - 18, "wartet", { size: 10, fill: "#8a5a00", halo: 3 });
+    });
+  }
+  function verkehrInfo() {
+    const TV = Wd.traffic || [],
+      c = Wd.start + round;
+    if (!TV.length) return "";
+    const on = TV.filter((v, i) => E.npcActive(NST[i])).length,
+      next = TV.map((v, i) => ({ v, st: NST[i] }))
+        .filter(o => !o.st.on && !o.st.gone)
+        .slice(0, 3);
+    return `Verkehr: ${on} unterwegs${next.length ? " · kommt: " + next.map(o => `${o.v.label} ${o.v.from <= c ? "sobald Platz" : hm(o.v.from)}`).join(", ") : ""}`;
   }
   function posNow(t) {
     if (!anim) return { s: S.map(s => s.s), ln: S.map(s => s.ln || 0) };
@@ -160,8 +285,20 @@ export function start(root, OPTS = {}) {
       c = Wd.start + round;
     /* Sperrungen, Steinschlag, Fussgänger, Klappbrücke */
     E.activeBlocks(Wd, r, S).forEach(b => {
-      el("polygon", { points: pts(b.zone.poly), fill: b.art === "brücke" ? "#bfe2ff" : "#ff5a4e", opacity: b.art === "brücke" ? 0.9 : 0.35, stroke: "#c22", "stroke-width": 1.2, "stroke-dasharray": "4 3" }, gDyn);
-      const nm = { unfall: "Unfall", brand: "Brand", baustelle: "Baustelle", fels: "Stein", fuss: "Kinder", brücke: "Brücke offen" }[b.art] || b.art;
+      el(
+        "polygon",
+        {
+          points: pts(b.zone.poly),
+          fill: b.art === "brücke" ? "#bfe2ff" : "#ff5a4e",
+          opacity: b.art === "brücke" ? 0.9 : 0.35,
+          stroke: "#c22",
+          "stroke-width": 1.2,
+          "stroke-dasharray": "4 3"
+        },
+        gDyn
+      );
+      const nm =
+        { unfall: "Unfall", brand: "Brand", baustelle: "Baustelle", fels: "Stein", fuss: "Kinder", brücke: "Brücke offen" }[b.art] || b.art;
       txt(gDyn, b.zone.cx, b.zone.cy + 4, nm, { size: 11, fill: "#a11", halo: 3 });
     });
     E.dynState(Wd, c).forEach(o => {
@@ -234,10 +371,20 @@ export function start(root, OPTS = {}) {
     box.innerHTML = "";
     Wd.vehicles.forEach((v, i) => {
       const lanes =
-        (v.t.fixed ? "" : `<button type="button" class="small" id="ub${i}" aria-pressed="false" title="Auf der linken Spur fahren">⇐ Überholen</button>`) +
-        (v.t.bus && Object.values(Wd.tiles).some(t => t.bus && !t.velo) ? `<button type="button" class="small" id="bs${i}" aria-pressed="false" title="Auf der Busspur fahren">Busspur</button>` : "");
+        (v.t.fixed
+          ? ""
+          : `<button type="button" class="small" id="ub${i}" aria-pressed="false" title="Auf der linken Spur fahren">⇐ Überholen</button>`) +
+        (v.t.bus && Object.values(Wd.tiles).some(t => t.bus && !t.velo)
+          ? `<button type="button" class="small" id="bs${i}" aria-pressed="false" title="Auf der Busspur fahren">Busspur</button>`
+          : "");
       const stops = v.line && Wd.lines[v.line] ? Wd.lines[v.line] : (v.via || [v.from, v.to]).filter(Boolean);
-      playerCard(box, i, { ...v, from: (v.line ? "Linie " + v.line + ": " : "") + (stops[0] || ""), to: stops.slice(1).join(" → ") }, col(i), lanes);
+      playerCard(
+        box,
+        i,
+        { ...v, from: (v.line ? "Linie " + v.line + ": " : "") + (stops[0] || ""), to: stops.slice(1).join(" → ") },
+        col(i),
+        lanes
+      );
       const m = $("mini" + i);
       if (m) m.appendChild(miniVehicle(v.key, v.t.L, v.t.W, col(i), v.line));
       $("minus" + i).onclick = () => step(i, -1);
@@ -297,7 +444,11 @@ export function start(root, OPTS = {}) {
       else {
         const nx = v.stops && v.stops[st.stopIdx];
         note = nx ? "Nächster Halt: " + (nx.name || nx.place || "") : "Ziel: " + (v.to || "");
-        if (tipp && tipp.first) note = "Tipp: " + (tipp.first.sp[i] * 10 >= 0 ? tipp.first.sp[i] * 10 + " km/h" : "rückwärts") + (tipp.first.lp[i] === 1 ? ", überholen" : tipp.first.lp[i] === -1 ? ", Busspur" : "");
+        if (tipp && tipp.first)
+          note =
+            "Tipp: " +
+            (tipp.first.sp[i] * 10 >= 0 ? tipp.first.sp[i] * 10 + " km/h" : "rückwärts") +
+            (tipp.first.lp[i] === 1 ? ", überholen" : tipp.first.lp[i] === -1 ? ", Busspur" : "");
       }
       $("note" + i).textContent = note;
     });
@@ -308,7 +459,10 @@ export function start(root, OPTS = {}) {
       if (!NET.canCtl(i)) ["minus", "plus", "ub", "bs"].forEach(k => $(k + i) && ($(k + i).disabled = true));
     });
     drawDyn(anim ? anim.t : 0);
+    drawNpc(anim ? anim.t : 0);
     drawVehicles(anim ? anim.t : 0);
+    const vb = $("verkehrinfo");
+    if (vb) vb.textContent = verkehrInfo();
     NET.update();
   }
 
@@ -322,19 +476,49 @@ export function start(root, OPTS = {}) {
       const bad = E.kreiselRegel(Wd, S, sp, null);
       if (bad.length) {
         const v = Wd.vehicles[bad[0].i];
-        say(`Kreisel-Regel: ${v.person} wartet noch vor dem Kreisel, ${WHY[bad[0].why] || bad[0].why}. (Die Regel lässt sich unten ausschalten.)`, "bad");
+        say(
+          `Kreisel-Regel: ${v.person} wartet noch vor dem Kreisel, ${WHY[bad[0].why] || bad[0].why}. (Die Regel lässt sich unten ausschalten.)`,
+          "bad"
+        );
         return;
       }
     }
-    const res = E.simulate(Wd, S, sp, 10, round, lp, null),
-      T = E.ticksOf(S, sp, Wd, round);
+    /* Gesamtmodus: zuerst die Bahn (Signale, Weichen, Züge), dann fährt die Stadt mit den Zügen auf den Schienen */
+    let br = null;
+    if (BP) {
+      br = BP.schritt(Wd);
+      if (br.crash) {
+        honk();
+        BP.abbrechen(Wd);
+        say(
+          `Zusammenstoss auf der Bahn: ${BP.L.trains[br.crash.a].id} und ${BP.L.trains[br.crash.b].id}! Signale rot lassen, bis die Strecke frei ist. Die Runde wird zurückgesetzt.`,
+          "bad"
+        );
+        return;
+      }
+    }
+    const res = E.simulate(Wd, S, sp, 10, round, lp, { N: NST, sp: NP.sp }),
+      T = Math.max(E.ticksOf(S, sp, Wd, round), BP ? 1 : 0);
     if (sp.some((s, i) => s && !S[i].gone)) brum();
-    anim = { sp, lp, lt: res.lt, T, t: 0, tEnd: res.t, t0: performance.now(), dur: reduce ? 0 : Math.max(300, T * 320 * Math.max(0.2, res.t)) };
+    anim = {
+      sp,
+      lp,
+      lt: res.lt,
+      T,
+      t: 0,
+      nsp: NP.sp.slice(),
+      br,
+      tEnd: res.t,
+      t0: performance.now(),
+      dur: reduce ? 0 : Math.max(300, T * 320 * Math.max(0.2, res.t))
+    };
     const tick = () => {
       const k = anim.dur ? Math.min(1, (performance.now() - anim.t0) / anim.dur) : 1;
       anim.t = k * anim.tEnd;
       drawDyn(anim.t);
+      drawNpc(anim.t);
       drawVehicles(anim.t);
+      if (BP) BP.zeichne(k);
       if (k < 1) return requestAnimationFrame(tick);
       if (res.fail) failed(res);
       else success(res);
@@ -361,9 +545,14 @@ export function start(root, OPTS = {}) {
     else if (f.type === "train") m = `Achtung, Zug! ${p(ids[0])} ist dem Zug in die Quere gekommen.`;
     else if (f.type === "brücke") m = `Die Klappbrücke geht auf, und ${p(ids[0])} steht noch darauf. Vor der Brücke auf die Uhr schauen.`;
     else if (f.type === "block" && f.block.art === "brücke") m = `${p(ids[0])}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!`;
-    else if (f.type === "block") m = `${p(ids[0])}: Hier ist gesperrt (${{ unfall: "Unfall", brand: "Brand", baustelle: "Baustelle", fels: "Steinschlag", fuss: "Fussgänger" }[f.block.art] || f.block.art}). Warten${f.block.raeumt ? " oder das Blaulicht holen" : ""}.`;
-    else if (f.type === "road") m = `${p(ids[0])}: ${V[ids[0]].label} passt hier nicht durch. Spitze Ecken sind für lange Fahrzeuge zu eng.`;
-    else if (f.type === "tunnel") m = `${p(ids[0])} und ${p(ids[1])} treffen sich im Tunnel. Wer zuerst drin ist, fährt durch.`;
+    else if (f.type === "block")
+      m = `${p(ids[0])}: Hier ist gesperrt (${{ unfall: "Unfall", brand: "Brand", baustelle: "Baustelle", fels: "Steinschlag", fuss: "Fussgänger" }[f.block.art] || f.block.art}). Warten${f.block.raeumt ? " oder das Blaulicht holen" : ""}.`;
+    else if (f.type === "road")
+      m = `${p(ids[0])}: ${V[ids[0]].label} passt hier nicht durch. Spitze Ecken sind für lange Fahrzeuge zu eng.`;
+    else if (f.type === "verkehr") {
+      const nv = Wd.traffic[f.npc];
+      m = `Hup! ${p(ids[0])} ist dem grauen Verkehr (${nv ? nv.label : "Fahrzeug"}) in die Quere gekommen. Schaut, wohin er grau eingezeichnet fährt.`;
+    } else if (f.type === "tunnel") m = `${p(ids[0])} und ${p(ids[1])} treffen sich im Tunnel. Wer zuerst drin ist, fährt durch.`;
     else {
       m = `Hup! ${p(ids[0])} und ${p(ids[1])} kommen nicht aneinander vorbei.`;
       const t = Bs[0].tile;
@@ -371,14 +560,26 @@ export function start(root, OPTS = {}) {
       if (rw && rw.text) m += " " + rw.text;
     }
     anim = null;
+    if (BP) BP.abbrechen(Wd);
     say(m + " Die Runde wird zurückgesetzt.", "bad");
     setTimeout(update, reduce ? 0 : 1400);
     update();
   }
   function success(res) {
-    history.push({ S, round, arrivedAt: arrivedAt.slice(), plan: plan.slice(), planLn: planLn.slice() });
+    history.push({
+      S,
+      NST,
+      round,
+      arrivedAt: arrivedAt.slice(),
+      plan: plan.slice(),
+      planLn: planLn.slice(),
+      bahn: BP ? JSON.parse(JSON.stringify(BP.zustand())) : null
+    });
+    if (BP) BP.uebernehmen(anim.br, Wd);
     S = E.applyMove(Wd, S, anim.sp, res.s1, anim.lp, round);
     round++;
+    NST = E.npcSpawn(Wd, S, E.npcApply(Wd, NST, anim.nsp || NP.sp), Wd.start + round);
+    refreshNpc();
     anim = null;
     tipp = null;
     let neu = false;
@@ -389,7 +590,8 @@ export function start(root, OPTS = {}) {
       }
     });
     if (neu) ding();
-    if (S.every(s => s.arrived || s.gone)) fertig();
+    if (S.every(s => s.arrived || s.gone) && (!BP || BP.fertig())) fertig();
+    else if (BP && S.every(s => s.arrived || s.gone)) say("Alle in der Stadt sind angekommen. Jetzt noch die Züge!");
     else say("");
     update();
   }
@@ -401,8 +603,10 @@ export function start(root, OPTS = {}) {
     const mitW = V.filter(v => v.deadline != null).length;
     SPUR.ende({ sterne: mitW ? Math.round(((mitW - spaet.length) / mitW) * 3) : 3, max: 3, extra: { zuSpaet: spaet.length, gehupt: tries } });
     const ende = Wd.outro ? Wd.outro + " " : "";
+    const zs = BP ? BP.spaet() : [];
+    if (zs.length) spaet.push(...zs.map(id => ({ zug: id })));
     const m = spaet.length
-      ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`).join(", ")}. Schafft ihr es pünktlich?`
+      ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => (i.zug ? i.zug : `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`)).join(", ")}. Schafft ihr es pünktlich?`
       : `${ende}Geschafft um ${hm(Wd.start + round)}, alle pünktlich!${tries ? ` (${tries}× gehupt)` : ""}`;
     say(m, spaet.length ? "" : "good", [
       ["Nochmals", () => loadLevel(lvl, txt0)],
@@ -417,7 +621,10 @@ export function start(root, OPTS = {}) {
     if (anim || !history.length) return;
     const hst = history.pop();
     S = hst.S;
+    NST = hst.NST || NST;
+    if (BP && hst.bahn) BP.setzen(hst.bahn, Wd);
     round = hst.round;
+    refreshNpc();
     arrivedAt = hst.arrivedAt;
     plan = hst.plan;
     planLn = hst.planLn;
@@ -431,17 +638,43 @@ export function start(root, OPTS = {}) {
     $("snd").firstChild.textContent = sound.on ? "🔊" : "🔇";
   };
   /* Kreisel-Regel für Anfänger */
-  $("extra").innerHTML = `<label class="small regelbox" style="display:inline-flex;gap:.3em;align-items:center;white-space:nowrap" title="Nur in den Kreisel, wenn man bis zur Ausfahrt freie Bahn hat. Lange Fahrzeuge nur in den leeren Kreisel."><input type="checkbox" id="regel" ${regel ? "checked" : ""}> Kreisel-Regel</label>`;
+  $("extra").innerHTML =
+    `<button id="trafficBtn" class="traffic" type="button" aria-pressed="${trafficOn}">Verkehr: ${trafficOn ? "an" : "aus"}</button> <label class="small regelbox" style="display:inline-flex;gap:.3em;align-items:center;white-space:nowrap" title="Nur in den Kreisel, wenn man bis zur Ausfahrt freie Bahn hat. Lange Fahrzeuge nur in den leeren Kreisel."><input type="checkbox" id="regel" ${regel ? "checked" : ""}> Kreisel-Regel</label>`;
+  function setTraffic(on, remote) {
+    trafficOn = !!on;
+    store.set("verkehr", trafficOn ? "1" : "0");
+    const b = $("trafficBtn");
+    b.textContent = "Verkehr: " + (trafficOn ? "an" : "aus");
+    b.setAttribute("aria-pressed", trafficOn);
+    b.classList.toggle("on", trafficOn);
+    if (!remote) loadLevel(lvl, txt0);
+  }
+  $("trafficBtn").onclick = () => {
+    if (anim) return;
+    if (NET.mode === "player") return say("Den Verkehr schaltet die Spielleitung.", "bad");
+    setTraffic(!trafficOn);
+    NET.update();
+  };
+  $("trafficBtn").classList.toggle("on", trafficOn);
+  {
+    const vi = h("p", { id: "verkehrinfo", class: "meta" });
+    $("story").after(vi);
+  }
   $("regel").onchange = e => {
     regel = e.target.checked;
     store.set("regel", regel ? "1" : "0");
-    say(regel ? "Kreisel-Regel an: Nur hinein, wenn du hinauskommst. Lange Fahrzeuge nur in den leeren Kreisel." : "Kreisel-Regel aus: Ihr sprecht euch selbst ab.");
+    say(
+      regel
+        ? "Kreisel-Regel an: Nur hinein, wenn du hinauskommst. Lange Fahrzeuge nur in den leeren Kreisel."
+        : "Kreisel-Regel aus: Ihr sprecht euch selbst ab."
+    );
   };
 
   /* ---------- Tipp: Lösung im Hintergrund suchen ---------- */
   let worker = null;
   function tippGeben() {
     if (anim || finished) return;
+    if (BP) return say("Im Gesamtmodus gibt es keinen Tipp: Bahn und Stadt müsst ihr selbst abmachen.", "bad");
     say("Ich suche einen Weg … (das dauert ein paar Sekunden)");
     try {
       if (!worker) worker = new TippWorker();
@@ -465,39 +698,175 @@ export function start(root, OPTS = {}) {
       );
       update();
     };
-    worker.postMessage({ txt: txt0, S, round, regel, regelB: true });
+    worker.postMessage({ txt: txt0, S, round, regel, regelB: true, N: trafficOn ? NST : null });
   }
 
-  /* ---------- Bauen: Waben-Schreibweise mit Vorschau ---------- */
+  /* ---------- Bauen: grafisch auf der Karte, dazu die Waben-Schreibweise für Profis ---------- */
+  let BAU = null;
+  const gBau = el("g", {}, svg);
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
-      slot.innerHTML = "";
+      bauZu();
       return;
     }
     const start0 = lvl >= LEVELS.length || OPTS.bauen ? txt0 : CUSTOM_TEMPLATE;
-    slot.innerHTML = `<section class="box wabenbau"><h2 class="hand">Eigene Wabenwelt</h2>
-      <p class="meta">Jede Zeile ein Baustein. <b>kachel: q r Strasse Arme</b> (Arme: O NO NW W SW SO), <b>ort: Name q r Seite</b>, <b>fahrzeug: Typ | Name | Start → Ziel | Wunschzeit | Warum</b>. Strassen: Hauptstrasse, Dorfstrasse, Quartierstrasse, Gasse, Kiesweg, Brücke, Kreisel. Landschaft: Wiese, Wald, Park, Berg, Stadt, Wasser. Tippe auf eine Wabe in der Karte: Ihre Zeile erscheint.</p>
-      <textarea id="lvtext" rows="12" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.35 ui-monospace,monospace"></textarea>
+    const opt = (l, v) => l.map(x => `<option${x === v ? " selected" : ""}>${x}</option>`).join("");
+    slot.innerHTML = `<section class="box wabenbau"><h2 class="hand">Eigene Wabenwelt bauen</h2>
+      <div class="wbtools" role="toolbar">
+        <button type="button" data-t="strasse" class="on">🛣 Strasse</button><select id="wbArt" aria-label="Strassenart">${opt(WB.STRASSEN, "Quartierstrasse")}</select>
+        <button type="button" data-t="kreisel">⟲ Kreisel</button>
+        <button type="button" data-t="gleis">🚆 Gleis</button>
+        <button type="button" data-t="wasser">🌊 Wasser</button>
+        <button type="button" data-t="land">🌳 Landschaft</button><select id="wbLand" aria-label="Landschaft">${opt(WB.LANDSCHAFT, "Wiese")}</select>
+        <button type="button" data-t="ort">📍 Ort</button>
+        <button type="button" data-t="radieren">🧽 Radieren</button>
+      </div>
+      <p class="meta" id="wbhint"></p>
+      <details class="wbform"><summary>🚗 Fahrzeug dazu</summary>
+        <label>Art <select id="wfTyp">${opt(WB.FAHRZEUGE, "Auto")}</select></label>
+        <label>Name <input id="wfName" size="10" placeholder="z. B. Ina"></label>
+        <label>von <select id="wfVon"></select></label> <label>nach <select id="wfNach"></select></label>
+        <label>bis <input id="wfBis" size="5" placeholder="7:45"></label>
+        <label>Warum? <input id="wfWarum" size="24" placeholder="Bringt Brot in den Laden."></label>
+        <button type="button" id="wfAdd">+ Fahrzeug</button></details>
+      <details class="wbform"><summary>🚙 Grauer Verkehr dazu</summary>
+        <label>Art <select id="wvTyp">${opt(WB.VERKEHR, "Auto")}</select></label>
+        <label>von <select id="wvVon"></select></label> <label>nach <select id="wvNach"></select></label>
+        <label>ab <input id="wvAb" size="5" value="7:31"></label> <label>alle <input id="wvAlle" size="2" value="5"> Min.</label> <label>bis <input id="wvBis" size="5" value="7:50"></label>
+        <button type="button" id="wvAdd">+ Verkehr</button></details>
+      <details class="wbform"><summary>📝 Name, Startzeit, Geschichte</summary>
+        <label>Name <input id="wnName" size="18"></label> <label>Start <input id="wnStart" size="5"></label>
+        <label>Geschichte <input id="wnGesch" size="40"></label></details>
+      <details><summary>⌨ Als Text (Waben-Schreibweise)</summary>
+        <p class="meta">Jede Zeile ein Baustein. <b>kachel: q r Strasse Arme</b> (Arme: O NO NW W SW SO), <b>ort: Name q r Seite</b>, <b>fahrzeug: Typ | Name | Start → Ziel | Wunschzeit | Warum</b>, <b>verkehr: Auto | Ort → Ort | 7:31 | alle 5 bis 7:50</b>. Autostrasse mit <b>zwei=O</b> (Richtung mit zwei Spuren).</p>
+        <textarea id="lvtext" rows="10" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.35 ui-monospace,monospace"></textarea></details>
       <p class="meta" id="bauerr"></p>
-      <div class="opts"><button type="button" id="bauTest">▶ Ausprobieren</button><button type="button" id="bauSave">💾 Bei «Meine» speichern</button>${lvl >= LEVELS.length ? `<button type="button" id="bauDel" class="small">Löschen</button>` : ""}<button type="button" id="bauZu" class="small">Schliessen</button></div></section>`;
+      <div class="opts"><button type="button" id="bauLeer" class="small">🆕 Leer beginnen</button><button type="button" id="bauTest">▶ Ausprobieren</button><button type="button" id="bauSave">💾 Bei «Meine» speichern</button>${lvl >= LEVELS.length ? `<button type="button" id="bauDel" class="small">Löschen</button>` : ""}<button type="button" id="bauZu" class="small">Schliessen</button></div></section>`;
     const ta = $("lvtext");
     ta.value = start0;
+    const HINT = {
+      strasse:
+        "Tippe eine Wabe an, dann die Nachbarwabe: Die Strasse führt hinüber. Weitertippen zieht die Strasse weiter. Gelbe Waben (+) machen die Welt grösser.",
+      kreisel: "Tippe auf eine Wabe mit mindestens drei Strassen: Sie wird zum Kreisel (nochmals tippen: wieder Kreuzung).",
+      gleis: "Wie Strasse: Wabe antippen, dann die Nachbarwabe. Gleise gehen gerade oder in einer sanften Kurve.",
+      wasser: "Wie Strasse: Wabe antippen, dann die Nachbarwabe. Ein Fluss geht gerade oder in einer sanften Kurve.",
+      land: "Tippe auf eine leere Wabe oder Landschaft.",
+      ort: "Tippe auf eine Wabe mit Strasse und gib dem Ort einen Namen.",
+      radieren: "Tippe auf einen Ort oder eine Wabe, um sie zu entfernen."
+    };
+    const fuellen = () => {
+      const o = WB.orte(ta.value),
+        h2 = o.map(n => `<option>${esc(n)}</option>`).join("");
+      ["wfVon", "wfNach", "wvVon", "wvNach"].forEach((id, k) => {
+        const a = $(id),
+          v = a.value;
+        a.innerHTML = h2;
+        a.value = o.includes(v) ? v : o[k % 2 ? Math.min(1, o.length - 1) : 0] || "";
+      });
+      const g = re => (ta.value.match(re) || [, ""])[1].trim();
+      $("wnName").value = g(/^name:(.*)$/m);
+      $("wnStart").value = g(/^start:(.*)$/m);
+      $("wnGesch").value = g(/^geschichte:(.*)$/m);
+    };
     const check = () => {
       const L = E.parseWorld(ta.value);
-      $("bauerr").textContent = L.errors.length ? "⚠ " + L.errors.slice(0, 4).join(" · ") : `✓ ${Object.keys(L.tiles).length} Waben, ${L.vehicles.length} Fahrzeuge`;
+      $("bauerr").textContent = L.errors.length
+        ? "⚠ " + L.errors.slice(0, 4).join(" · ")
+        : `✓ ${Object.keys(L.tiles).length} Waben, ${L.vehicles.length} Fahrzeuge${(L.trafficRaw || []).length ? ", Verkehr" : ""}`;
       return L;
     };
+    const setText = t => {
+      ta.value = t;
+      check();
+      fuellen();
+      const L = E.parseWorld(t);
+      if (Object.keys(L.tiles).length) loadLevel(lvl, t);
+      BAU && BAU.zeichnen();
+    };
+    BAU = WB.wabenBau({
+      svg,
+      gruppe: gBau,
+      text: () => ta.value,
+      setText,
+      say: (t, k) => say(t, k),
+      frage: q => prompt(q),
+      vb: R => {
+        bauRand = R;
+        setVB();
+      }
+    });
+    const tools = slot.querySelectorAll(".wbtools [data-t]");
+    tools.forEach(b =>
+      b.addEventListener("click", () => {
+        tools.forEach(x => x.classList.toggle("on", x === b));
+        BAU.setTool(b.dataset.t);
+        $("wbhint").textContent = HINT[b.dataset.t];
+      })
+    );
+    $("wbhint").textContent = HINT.strasse;
+    $("wbArt").onchange = e => BAU.setArt(e.target.value);
+    $("wbLand").onchange = e => {
+      BAU.setLand(e.target.value);
+      slot.querySelector('[data-t="land"]').click();
+    };
+    const antwort = r => (r.fehler ? (say(r.fehler, "bad"), false) : (setText(r.text), true));
+    $("wfAdd").onclick = () => {
+      if (
+        antwort(
+          WB.fahrzeug(ta.value, {
+            typ: $("wfTyp").value,
+            name: $("wfName").value,
+            von: $("wfVon").value,
+            nach: $("wfNach").value,
+            bis: $("wfBis").value,
+            warum: $("wfWarum").value
+          })
+        )
+      )
+        say("Fahrzeug dazugekommen.", "good");
+    };
+    $("wvAdd").onclick = () => {
+      if (
+        antwort(
+          WB.verkehr(ta.value, {
+            typ: $("wvTyp").value,
+            von: $("wvVon").value,
+            nach: $("wvNach").value,
+            ab: $("wvAb").value,
+            alle: +$("wvAlle").value || 0,
+            bis: $("wvBis").value
+          })
+        )
+      )
+        say("Grauer Verkehr dazugekommen (Knopf «Verkehr: an»).", "good");
+    };
+    const kopf = (k, v) => {
+      const re = new RegExp(`^${k}:.*$`, "m");
+      const t = re.test(ta.value) ? ta.value.replace(re, `${k}: ${v}`) : `${k}: ${v}\n` + ta.value;
+      setText(t);
+    };
+    $("wnName").onchange = e => kopf("name", e.target.value);
+    $("wnStart").onchange = e => kopf("start", e.target.value);
+    $("wnGesch").onchange = e => kopf("geschichte", e.target.value);
     ta.oninput = () => {
       clearTimeout(ta.t);
-      ta.t = setTimeout(check, 300);
+      ta.t = setTimeout(() => {
+        const L = check();
+        fuellen();
+        if (!L.errors.length && Object.keys(L.tiles).length) loadLevel(lvl, ta.value);
+        BAU.zeichnen();
+      }, 500);
     };
-    check();
+    $("bauLeer").onclick = () =>
+      setText("name: Meine Wabenwelt\nstufe: leicht\nstart: 7:30\ngeschichte: Was passiert hier?\nkachel: 1 1 Wiese\n");
     $("bauTest").onclick = () => {
       const L = check();
-      if (L.errors.length) return;
-      loadLevel(lvl, ta.value);
-      $("bauslot").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (L.errors.length) return say("Zuerst die Fehler beheben: " + L.errors[0], "bad");
+      const t = ta.value;
+      bauZu();
+      loadLevel(lvl, t);
+      say("Probefahrt! Mit «✎ Bauen» geht es weiter.", "good");
     };
     $("bauSave").onclick = () => {
       const L = check();
@@ -508,6 +877,7 @@ export function start(root, OPTS = {}) {
       else m.push(e);
       store.set("meine", JSON.stringify(m));
       loadLevel(LEVELS.length + (own >= 0 ? own : m.length - 1), ta.value);
+      BAU.zeichnen();
       say("Gespeichert bei «Meine».", "good");
     };
     if ($("bauDel"))
@@ -515,25 +885,29 @@ export function start(root, OPTS = {}) {
         const m = meine();
         m.splice(lvl - LEVELS.length, 1);
         store.set("meine", JSON.stringify(m));
-        slot.innerHTML = "";
+        bauZu();
         loadLevel(0);
       };
-    $("bauZu").onclick = () => (slot.innerHTML = "");
+    $("bauZu").onclick = () => bauZu();
     svg.onclick = e => {
-      if (!$("lvtext")) return;
+      if (!BAU) return;
       const pt = svg.createSVGPoint();
       pt.x = e.clientX;
       pt.y = e.clientY;
-      const q = pt.matrixTransform(svg.getScreenCTM().inverse()),
-        t = E.pixToTile(Wd, q.x, q.y);
-      if (!t) return;
-      const lines = ta.value.split("\n"),
-        k = lines.findIndex(l => new RegExp(`^kachel:\\s*${t.x}\\s+${t.y}\\s`).test(l));
-      if (k < 0) return;
-      const pos = lines.slice(0, k).join("\n").length + (k ? 1 : 0);
-      ta.focus();
-      ta.setSelectionRange(pos, pos + lines[k].length);
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      BAU.tippen(q.x, q.y);
     };
+    document.body.classList.add("wbaut");
+    setText(start0);
+  }
+  function bauZu() {
+    $("bauslot").innerHTML = "";
+    if (BAU) BAU.leeren();
+    BAU = null;
+    bauRand = null;
+    svg.onclick = null;
+    document.body.classList.remove("wbaut");
+    setVB();
   }
 
   /* ---------- Mehrspiel ---------- */
@@ -541,14 +915,31 @@ export function start(root, OPTS = {}) {
     kind: "waben",
     vehicles: () => Wd.vehicles,
     color: i => col(i),
-    sig: () => txt0 + "|" + Wd.vehicles.length,
-    snapshot: () => ({ name: Wd.name, lvl, txt: txt0, S, plan, planLn, round, arrivedAt, finished, tries }),
+    sig: () => txt0 + "|" + Wd.vehicles.length + "|" + trafficOn,
+    snapshot: () => ({
+      name: Wd.name,
+      lvl,
+      txt: txt0,
+      S,
+      NST,
+      tOn: trafficOn,
+      plan,
+      planLn,
+      round,
+      arrivedAt,
+      finished,
+      tries,
+      bahn: BP ? BP.zustand() : null
+    }),
     apply(m, o = {}) {
-      if (m.txt !== txt0) {
+      if (m.txt !== txt0 || (m.tOn !== false) !== trafficOn) {
         lvl = m.lvl;
         txt0 = m.txt;
+        if ((m.tOn !== false) !== trafficOn) setTraffic(m.tOn !== false, true);
         Wd = E.parseWorld(txt0);
         Wd.regelB = true;
+        if (!trafficOn) Wd.traffic = [];
+        bahnAn(m.lvl, m.txt);
         $("lvname").textContent = Wd.name || "Wabenwelt";
         $("story").textContent = Wd.story || "";
         buildMap();
@@ -558,10 +949,13 @@ export function start(root, OPTS = {}) {
       const keep = m.round === round && plan ? plan.slice() : null,
         keepL = keep ? planLn.slice() : null;
       S = m.S;
+      NST = m.NST || E.npcSpawn(Wd, S, E.newNpc(Wd), Wd.start + m.round);
       plan = m.plan.slice();
       planLn = (m.planLn || plan.map(() => 0)).slice();
       round = m.round;
+      refreshNpc();
       arrivedAt = m.arrivedAt || Wd.vehicles.map(() => null);
+      if (BP && m.bahn) BP.setzen(m.bahn, Wd);
       finished = !!m.finished;
       tries = m.tries || 0;
       history = [];
@@ -594,14 +988,15 @@ export function start(root, OPTS = {}) {
     update: () => update(),
     loadDefault: () => loadLevel(lvl),
     onView() {},
-    trafficOn: () => false,
-    setTraffic() {},
+    trafficOn: () => trafficOn,
+    setTraffic(on) {
+      setTraffic(on);
+    },
     hasZentrale: () => false,
     hasDienst: () => false
   };
   const NET = createNet(G);
   void esc;
-  void h;
   NET.boot();
   if (OPTS.bauen) setTimeout(bauen, 50);
 }

@@ -166,7 +166,7 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
   // Weiche mit Zug darauf lässt sich nicht umstellen
   ok("Weiche besetzt",!Bn.setWeiche(N,r.g,"S"));
   // zu schnell in die Weiche: Tempo 2 in die Weiche geht, Tempo 3 nicht erlaubt
-  ok("Tempo ±1",JSON.stringify(Bn.allowed(N,r.g,0))==="[0,1,2]");
+  ok("Tempo ±1 in halben Schritten",JSON.stringify(Bn.allowed(N,r.g,0))==="[0,0.5,1,1.5,2]");
   ok("schnellste Fahrt IC allein (Talbahn)",Bn.allein(N,0)===16,Bn.allein(N,0));
   // Zusammenstoss: zwei Züge aufeinander zu
   const N2=Bn.build(LB.levelOf(TB));let g2=Bn.newGame(N2);for(const k in g2.G)g2.G[k]=true;

@@ -1,7 +1,9 @@
 /* «Alle Karten»: eigene Karten gehen automatisch in die gemeinsame Online-Sammlung, alle sehen alle Karten.
    Ohne Internet bleibt alles auf dem Gerät und wird später hochgeladen.
    Ändern und löschen kann nur das Gerät, das die Karte gemacht hat (geheimer Schlüssel pro Gerät). */
+import { trennen, zusammensetzen } from "./bildspeicher.js";
 const URL = "https://lnnxpkyzlhzrwubuojcs.supabase.co/rest/v1/karten";
+const BURL = URL.replace(/\/karten$/, "/bilder");
 const APIKEY = "sb_publishable_Xi0nudrre92CPCz_AvcHig__SfGfPvC";
 export { URL as SAMMLUNG_URL, APIKEY as SAMMLUNG_KEY };
 const ls = {
@@ -87,7 +89,7 @@ export async function rpc(fn, args) {
   }
   return t ? JSON.parse(t) : null;
 }
-async function rest(method, q, data, prefer) {
+async function rest(method, q, data, prefer, base) {
   if (OFF) throw new Error("offline");
   const h = { apikey: APIKEY, "x-schluessel": schluessel() };
   if (data) h["Content-Type"] = "application/json";
@@ -95,7 +97,7 @@ async function rest(method, q, data, prefer) {
   const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const tm = ctl ? setTimeout(() => ctl.abort(), 12000) : 0;
   try {
-    const r = await fetch(URL + q, {
+    const r = await fetch((base || URL) + q, {
       method,
       headers: h,
       body: data ? JSON.stringify(data) : undefined,
@@ -112,6 +114,29 @@ async function rest(method, q, data, prefer) {
     clearTimeout(tm);
   }
 }
+
+/* Zeichnungen getrennt: Bilder einzeln in «bilder» (gleiche Bilder nur einmal), im Kartentext nur «@sha256».
+   Gibt es die Tabelle (noch) nicht, geht die Karte wie früher mit den Bildern im Text. */
+let bilderWeg = 0; /* Zeitpunkt, an dem die Tabelle fehlte: 10 Minuten nicht mehr fragen */
+export const _bilderNeu = () => (bilderWeg = 0);
+async function bilderHoch(t) {
+  const r = trennen(t);
+  if (!r.bilder.length || Date.now() - bilderWeg < 600000) return t;
+  try {
+    const da = await rest("GET", `?hash=in.(${r.bilder.map(b => b.hash).join(",")})&select=hash`, null, null, BURL);
+    const have = new Set((da || []).map(x => x.hash));
+    for (const b of r.bilder) if (!have.has(b.hash)) await rest("POST", "", b, "resolution=ignore-duplicates,return=minimal", BURL);
+    return r.text;
+  } catch (er) {
+    if (er.status === 404 || er.status === 400 || er.status === 401 || er.status === 403) {
+      bilderWeg = Date.now(); /* keine Tabelle: Bilder bleiben im Text */
+      return t;
+    }
+    throw er;
+  }
+}
+export const holeBilder = hs => rest("GET", `?hash=in.(${hs.join(",")})&select=hash,data`, null, null, BURL);
+export const mitBildern = t => zusammensetzen(t, holeBilder);
 
 /* api: kind ("strasse"|"welt"), template, customs() → Texte, add(text) → Index, load(i), changed() (Liste neu zeichnen) */
 export function sammlung(api) {
@@ -217,7 +242,7 @@ export function sammlung(api) {
       for (const e of idx.slice()) {
         if (!e.own || e.copy || e.sent === e.text || skip(e.text)) continue;
         const t = e.text,
-          row = { art: api.kind, name: nameOf(t).slice(0, 80), inhalt: t, autor: autor.get() || null };
+          row = { art: api.kind, name: nameOf(t).slice(0, 80), inhalt: await bilderHoch(t), autor: autor.get() || null };
         let ok = null;
         if (e.sent != null)
           ok = await rest("PATCH", "?id=eq." + e.id + "&select=id", row, "return=representation")
@@ -309,7 +334,7 @@ export function sammlung(api) {
       }
       const r = await rest("GET", `?id=eq.${e.id}&select=inhalt,geaendert`).catch(() => null);
       if (!r || !r[0]) continue;
-      const t = mitKennung(r[0].inhalt, e.id),
+      const t = mitKennung(await mitBildern(r[0].inhalt), e.id),
         k = idx.indexOf(e);
       if (k < 0 || e.text !== e.sent) continue; /* inzwischen selber verändert */
       e.text = e.sent = t;
@@ -348,7 +373,7 @@ export function sammlung(api) {
     try {
       const r = await rest("GET", `?id=eq.${id}&select=inhalt,autor,geaendert`);
       if (!r || !r[0]) return false;
-      const t = mitKennung(r[0].inhalt, id);
+      const t = mitKennung(await mitBildern(r[0].inhalt), id);
       idx.push({ id, own: false, text: t, sent: t, at: r[0].geaendert });
       save();
       const i = api.add(t);

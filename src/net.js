@@ -40,6 +40,8 @@ export function createNet(G) {
     assign: [],
     dienst: "",
     zentrale: "",
+    /* weitere Rollen der Spielart (z. B. mehrere Stellwerke in der Bahnwelt): Schlüssel → Gerät */
+    rollen: {},
     ready: {},
     started: false,
     clients: [],
@@ -101,9 +103,14 @@ export function createNet(G) {
     const c = N.clients.find(c => c.id === id);
     return c ? c.name : "Gerät (getrennt)";
   };
+  const rollenListe = () => (G.rollen ? G.rollen() : []);
+  const rollenIds = () => rollenListe().map(r => N.rollen[r.key] || "");
+  const meineRollen = id => rollenListe().filter(r => N.rollen[r.key] === id);
   const roleIds = () => [
     ...new Set(
-      N.assign.concat(G.hasDienst && G.hasDienst() ? [N.dienst] : [], G.hasZentrale && G.hasZentrale() ? [N.zentrale] : []).filter(Boolean)
+      N.assign
+        .concat(G.hasDienst && G.hasDienst() ? [N.dienst] : [], G.hasZentrale && G.hasZentrale() ? [N.zentrale] : [], rollenIds())
+        .filter(Boolean)
     )
   ];
   const allReady = () => {
@@ -206,6 +213,7 @@ export function createNet(G) {
       N.assign = G.vehicles().map(() => "");
       N.dienst = "";
       N.zentrale = "";
+      N.rollen = {};
       N.ready = {};
       renderPanel();
       G.update();
@@ -323,6 +331,17 @@ export function createNet(G) {
         G.update();
       };
     }
+    /* weitere Rollen (z. B. Stellwerk West, Mitte, Ost) */
+    rollenListe().forEach(ro => {
+      const r = h("div", { class: "frow" });
+      r.innerHTML = `<label for="naro-${esc(ro.key)}">${ro.label}</label><select id="naro-${esc(ro.key)}"><option value="">Spielleitung</option>${pl.map(c => `<option value="${c.id}"${N.rollen[ro.key] === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
+      box.appendChild(r);
+      r.querySelector("select").onchange = e => {
+        N.rollen[ro.key] = e.target.value;
+        N.ready = {};
+        G.update();
+      };
+    });
     renderReady();
   }
   function renderReady() {
@@ -353,7 +372,11 @@ export function createNet(G) {
       gm = $("goMap");
     if (G.onDienst) G.onDienst();
     if (N.mode === "player") {
-      const isD = (N.dienst === N.id && !!(G.hasDienst && G.hasDienst())) || (N.zentrale === N.id && !!(G.hasZentrale && G.hasZentrale())),
+      const meine = meineRollen(N.id),
+        isD =
+          (N.dienst === N.id && !!(G.hasDienst && G.hasDienst())) ||
+          (N.zentrale === N.id && !!(G.hasZentrale && G.hasZentrale())) ||
+          meine.length > 0,
         mine = N.assign.some(a => a === N.id) || isD;
       [g, gm].forEach(b => {
         if (!b) return;
@@ -370,9 +393,11 @@ export function createNet(G) {
           : isD && !N.assign.some(a => a === N.id)
             ? N.ready[N.id]
               ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
-              : N.zentrale === N.id && G.zentraleHint
-                ? G.zentraleHint
-                : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
+              : meine.length && G.rollenHint
+                ? G.rollenHint(meine)
+                : N.zentrale === N.id && G.zentraleHint
+                  ? G.zentraleHint
+                  : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
             : mine
               ? N.ready[N.id]
                 ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
@@ -416,7 +441,13 @@ export function createNet(G) {
       return;
     }
     if (msg.type === "take") {
-      if (N.mode === "host" && msg.from === N.zentrale && N.started && G.take) G.take(msg.i, msg.jid);
+      if (N.mode === "host" && N.started && G.take && (msg.from === N.zentrale || meineRollen(msg.from).length))
+        G.take(
+          msg.i,
+          msg.jid,
+          meineRollen(msg.from).map(r => r.key),
+          msg.from === N.zentrale
+        );
       return;
     }
     if (msg.type === "lotse") {
@@ -461,6 +492,7 @@ export function createNet(G) {
     N.assign = m.assign || [];
     N.dienst = m.dienst || "";
     N.zentrale = m.zentrale || "";
+    N.rollen = m.rollen || {};
     N.ready = m.ready || {};
     G.apply(m.game, { keepMine: i => N.assign[i] === N.id });
     if (m.msg && m.msg.t) G.say(m.msg.t, m.msg.kind);
@@ -630,8 +662,14 @@ export function createNet(G) {
     },
     canZentrale() {
       if (N.mode !== "player") return true;
-      return N.started && N.zentrale === N.id;
+      return N.started && (N.zentrale === N.id || meineRollen(N.id).length > 0);
     },
+    /* Darf dieses Gerät die Rolle «key» ausüben? (Spielleitung und Einzelspiel: immer) */
+    canRolle(key) {
+      if (N.mode !== "player") return true;
+      return N.started && N.rollen[key] === N.id;
+    },
+    hatZentrale: () => N.mode !== "player" || N.zentrale === N.id,
     take(i, jid) {
       if (N.mode === "player") {
         send({ type: "take", i, jid });
@@ -659,6 +697,7 @@ export function createNet(G) {
           N.assign = vs.map(() => "");
           N.dienst = "";
           N.zentrale = "";
+          N.rollen = {};
           N.ready = {};
           N.started = false;
           renderPanel();
@@ -673,6 +712,7 @@ export function createNet(G) {
               assign: N.assign,
               dienst: N.dienst,
               zentrale: N.zentrale,
+              rollen: N.rollen,
               ready: N.ready,
               started: N.started,
               msg: NET.lastMsg

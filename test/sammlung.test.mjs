@@ -9,6 +9,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* Ersatz-Server: Tabelle karten, ändern und löschen nur mit dem Schlüssel des Geräts, das die Karte gemacht hat */
 const rows = new Map();
+let bilderTab = null,
+  bilderPosts = 0;
 let clock = Date.parse("2026-11-21T08:00:00Z");
 const now = () => new Date((clock += 1000)).toISOString();
 globalThis.fetch = async (url, o = {}) => {
@@ -16,6 +18,17 @@ globalThis.fetch = async (url, o = {}) => {
     key = (o.headers || {})["x-schluessel"],
     q = u.searchParams,
     res = (st, body) => ({ ok: st < 300, status: st, text: async () => (body == null ? "" : JSON.stringify(body)) });
+  if (u.pathname.endsWith("/bilder")) {
+    if (!bilderTab) return res(404);
+    if (o.method === "GET") {
+      const hs = (/^in\.\((.*)\)$/.exec(q.get("hash") || "") || [, ""])[1].split(",");
+      return res(200, [...bilderTab.values()].filter(b => hs.includes(b.hash)).map(b => (/data/.test(q.get("select")) ? b : { hash: b.hash })));
+    }
+    const d = JSON.parse(o.body);
+    bilderPosts++;
+    if (!bilderTab.has(d.hash)) bilderTab.set(d.hash, d);
+    return res(201);
+  }
   const idEq = (q.get("id") || "").replace(/^eq\./, ""),
     idIn = /^in\.\((.*)\)$/.exec(q.get("id") || "");
   if (o.method === "GET") {
@@ -203,6 +216,46 @@ await A.S.refresh();
 await sleep(400);
 await A.S.flush();
 ok("… aber nur einmal (danach in der Verwaltung gelöscht: bleibt weg)", !rows.has(wid), online());
+
+/* 11. Zeichnungen getrennt: Bilder einzeln in «bilder», im Kartentext nur der Verweis */
+{
+  const BILD = "data:image/png;base64," + "QUJD".repeat(500);
+  const mitBild = n => welt(n, `bilddaten: z1 ${BILD}\nbild: z1 1 1\nbilddaten: z2 ${BILD}\nbild: z2 2 1`);
+  /* ohne Tabelle: wie früher, Bild im Text */
+  A.use();
+  A.customs.push(mitBild("Alt mit Bild"));
+  A.S.changed();
+  await sleep(1300);
+  await A.S.flush();
+  const alt = [...rows.values()].find(r => r.name === "Alt mit Bild");
+  ok("ohne Tabelle «bilder»: Bild bleibt im Text", alt && alt.inhalt.includes(BILD));
+  /* mit Tabelle: neues Gerät (lernt, dass es die Tabelle gibt) */
+  bilderTab = new Map();
+  (await import("../src/sammlung.js"))._bilderNeu();
+  const C = device("C");
+  await sleep(600);
+  C.use();
+  C.customs.push(mitBild("Neu mit Bild"));
+  C.S.changed();
+  await sleep(1300);
+  await C.S.flush();
+  const neu = [...rows.values()].find(r => r.name === "Neu mit Bild");
+  ok("Bild getrennt hochgeladen (zweimal gebraucht, einmal gespeichert)", neu && !neu.inhalt.includes("data:image") && /@[0-9a-f]{64}/.test(neu.inhalt) && bilderTab.size === 1 && bilderPosts === 1, neu && neu.inhalt.slice(0, 200));
+  C.customs.push(mitBild("Noch eine mit Bild"));
+  C.S.changed();
+  await sleep(1300);
+  await C.S.flush();
+  ok("gleiches Bild wird nicht nochmals geschickt", bilderPosts === 1, bilderPosts);
+  /* anderes Gerät holt die Karte: Bild ist wieder ganz im Text */
+  const D = device("D");
+  await sleep(600);
+  D.use();
+  await D.S.play(neu.id);
+  const geholt = D.customs[D.customs.length - 1] || "";
+  ok("geholte Karte hat die Bilder wieder im Text", geholt.split(BILD).length === 3 && !geholt.includes("@"), geholt.slice(0, 200));
+  const { mitBildern } = await import("../src/sammlung.js");
+  ok("alte Karten (Bild im Text) gehen weiter", (await mitBildern(alt.inhalt)) === alt.inhalt);
+}
 
 console.log(bad ? `FEHLER: ${bad}` : "Abgleich ok");
 process.exit(bad ? 1 : 0);
