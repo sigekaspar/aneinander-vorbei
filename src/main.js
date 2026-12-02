@@ -8,6 +8,7 @@ import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
 import * as Waben from "./modes/waben.js";
 import * as Bahn from "./modes/bahn.js";
+import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
@@ -202,7 +203,9 @@ function startPage() {
     ${druckBox()}
     <div id="seite" class="seite"></div>
   </div>
-  <p class="meta hubfoot">Bau ${VERSION}</p>`;
+  <p class="meta hubfoot">Bau ${VERSION} · <label class="spurwahl"><input type="checkbox" id="spurAn"${spurAn() ? " checked" : ""}> 📊 Spielverlauf anonym teilen</label>
+    <span class="spurinfo">(hilft, Welten und Regeln zu verbessern: Level, Runden, Sterne, Fehlermeldungen und Klicks – keine Namen, keine Gerätekennung)</span></p>`;
+  document.getElementById("spurAn").onchange = e => spurSetzen(e.target.checked);
   checkUpdate(document.getElementById("update"));
   vollbildKnopf(document.querySelector("header.bar"));
   wahl(document.getElementById("wahl"), "aus", false);

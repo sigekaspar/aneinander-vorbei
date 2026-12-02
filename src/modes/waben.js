@@ -1,6 +1,7 @@
 /* Spielart «Die Wabenwelt»: Strassen auf Sechsecken mit sanften Kurven, spitzen Ecken und Kreiseln.
    Eigener Motor (engine/wabe.js, aus dem Kachelwelt-Motor abgeleitet), gleiche Runden, Fahrzeuge und Regeln wie die Kachelwelt.
    Einzelspiel, Mehrspiel (net.js) und Bauen mit der Waben-Schreibweise. Analog: Spielheft Wabenwelt (druck/heft-waben.js). */
+import { SPUR } from "../spur.js";
 import * as E from "../engine/wabe.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { zeichneWelt, bbox, hexPts, pts } from "../draw/waben.js";
@@ -397,6 +398,8 @@ export function start(root, OPTS = {}) {
     const V = Wd.vehicles,
       spaet = V.map((v, i) => (v.deadline != null && arrivedAt[i] > v.deadline ? i : -1)).filter(i => i >= 0);
     fanfare();
+    const mitW = V.filter(v => v.deadline != null).length;
+    SPUR.ende({ sterne: mitW ? Math.round(((mitW - spaet.length) / mitW) * 3) : 3, max: 3, extra: { zuSpaet: spaet.length, gehupt: tries } });
     const ende = Wd.outro ? Wd.outro + " " : "";
     const m = spaet.length
       ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`).join(", ")}. Schafft ihr es pünktlich?`

@@ -1,6 +1,7 @@
 /* Bahnwelt · Spielart: Züge fahren, das Stellwerk stellt Weichen und Signale.
    Einzelspiel: eine Person macht beides. Mehrspiel: Lokführer:innen steuern je einen Zug,
    die Rolle «Stellwerk» (in net.js die Zentrale) tippt auf Signale und Weichen. */
+import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -664,6 +665,7 @@ export function start(root) {
     if (g.S.every(s => s.done)) {
       finished = true;
       const st = B.stars(N, g);
+      SPUR.ende({ sterne: st.n, max: st.max, hilfe: !!demo, extra: { zwang: g.zwang } });
       if (demo) {
         say(`So geht es: alle Züge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
         return;

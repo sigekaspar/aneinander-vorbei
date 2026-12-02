@@ -2,6 +2,7 @@
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
 import { attachMelden } from "./melden.js";
 import { vollbildKnopf } from "./vollbild.js";
+import { SPUR } from "./spur.js";
 
 export const $ = id => document.getElementById(id);
 export function h(tag, attrs = {}, html) {
@@ -27,6 +28,7 @@ export function homeHref() {
 /* Die gespielte Welt als Text, für «⚑ Problem» (jede Spielart setzt das) */
 export const MELDE = { text: () => "" };
 export function shell(root, title) {
+  SPUR.welt(title, () => MELDE.text());
   root.innerHTML = `
   <header class="bar">
     <a class="back" id="back" href="${homeHref()}">← Start</a>
@@ -82,6 +84,7 @@ export function shell(root, title) {
   return {
     face,
     setTime(m) {
+      SPUR.zeit(m);
       face.setTime(m);
       $("clocktxt").textContent = fmtDigi(m);
     }
@@ -224,6 +227,8 @@ document.addEventListener(
 );
 /* Level-Auswahl als Klappmenü, daneben Bauen/Neu/Zufall */
 export function levelSelect(cur, items, onPick, actions) {
+  const it = items.find(x => x.i === cur) || items[cur];
+  SPUR.level(cur, it ? String(it.name || "").replace(/\s*★+$/, "") : "");
   const nav = $("levels");
   nav.innerHTML = "";
   const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
@@ -271,6 +276,7 @@ export function levelSelect(cur, items, onPick, actions) {
   });
 }
 export function say(t, kind, btns) {
+  SPUR.sag(t, kind);
   const m = $("msg");
   m.className = "msg box" + (kind ? " " + kind : "");
   m.innerHTML = "";

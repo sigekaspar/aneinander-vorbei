@@ -1,5 +1,6 @@
 /* Spielart «Die Kachelwelt» (Version 2 und 4) auf dem neuen Zeichenstift.
    Erzeugt von tools/port-welt.py aus der bewährten Oberfläche; die Regeln kommen unverändert aus engine/welt.js. */
+import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeKarte } from "./welt-karte.js";
@@ -1961,6 +1962,7 @@ export function start(root, OPTS) {
       const withD = Wd.vehicles.filter(v => v.deadline != null),
         met = withD.filter(v => arrivedAt[v.id] <= v.deadline).length,
         stars = withD.length ? Math.round((met / withD.length) * 3) : 3;
+      SPUR.ende({ sterne: stars, max: 3, extra: { mitWunsch: withD.length, puenktlich: met } });
       const head = withD.length
         ? met === withD.length
           ? "Alle Pläne haben geklappt."

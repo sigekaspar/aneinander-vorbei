@@ -1,6 +1,7 @@
 /* Kanalwelt · Spielart: Schiffe fahren durch Kanäle, Flüsse und Schleusen; Kontrollschiffe bedienen die Schleusen.
    Einzelspiel: eine Person macht alles (Schiffe fahren selbst oder werden selbst gesteuert).
    Mehrspiel: jedes Kind ein Schiff oder ein Kontrollschiff. Schleusen bedient nur, wer ein Kontrollschiff an der Schleuse hat. */
+import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
 import { LEVELS, levelOf } from "../levels/kanal.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -827,6 +828,7 @@ export function start(root) {
     if (K.fertig(N, g)) {
       finished = true;
       const st = K.stars(N, g);
+      SPUR.ende({ sterne: st.n, max: st.max, hilfe: !!demo, extra: { notstopp: g.notstopp, selbst: selbst.filter(Boolean).length } });
       if (demo) {
         say(`So geht es: alle Schiffe um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
         return;

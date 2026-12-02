@@ -1,4 +1,5 @@
 /* Spielart «Eine Strasse» (Version 1) auf dem neuen Zeichenstift. Die Regeln kommen unverändert aus engine/strasse.js. */
+import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeStrasseKarte } from "./strasse-karte.js";
@@ -1378,6 +1379,7 @@ export function start(root, OPTS) {
       const wd = L.vehicles.filter(v => v.deadline != null),
         met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length,
         stars = wd.length ? Math.round((met / wd.length) * 3) : 3;
+      SPUR.ende({ sterne: stars, max: 3, extra: { mitWunsch: wd.length, puenktlich: met } });
       endMsg = () =>
         say(
           `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`,

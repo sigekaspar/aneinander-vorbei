@@ -3,6 +3,7 @@
    Ändern und löschen kann nur das Gerät, das die Karte gemacht hat (geheimer Schlüssel pro Gerät). */
 const URL = "https://lnnxpkyzlhzrwubuojcs.supabase.co/rest/v1/karten";
 const APIKEY = "sb_publishable_Xi0nudrre92CPCz_AvcHig__SfGfPvC";
+export { URL as SAMMLUNG_URL, APIKEY as SAMMLUNG_KEY };
 const ls = {
   get(k, d) {
     try {
