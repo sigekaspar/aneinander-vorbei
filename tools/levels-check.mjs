@@ -14,6 +14,9 @@ import { AUFTRAG_TEXT } from "../src/engine/auftrag.js";
 import * as Bn from "../src/engine/bahn.js";
 import { LEVELS as LB, levelOf as bahnLevel, levelKey as bahnKey } from "../src/levels/bahn.js";
 import BLOES from "../src/levels/bahn-loesungen.js";
+import * as Kn from "../src/engine/kanal.js";
+import { LEVELS as LK, levelOf as kanalLevel, levelKey as kanalKey } from "../src/levels/kanal.js";
+import KLOES from "../src/levels/kanal-loesungen.js";
 
 /* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026; Seebach 6 nach dem Umbau der Orte am 15.11.2026 neu nachgewiesen: alle vor der Frist) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
@@ -58,6 +61,17 @@ LB.forEach((lv, i) => {
   const r = Bn.nachspielen(N, sol.replay);
   if (r.error) bad.push(`${nm}: Musterlösung geht nicht (${r.error})`);
   else if (r.arr.some((a, k) => a > L.trains[k].wunsch)) bad.push(`${nm}: Musterlösung zu spät`);
+  else ok++;
+});
+/* Kanalwelt: Netz ohne Fehler, Musterlösung nachspielen (alle bis zur Wunschzeit) */
+LK.forEach((lv, i) => {
+  const L = kanalLevel(i), N = Kn.build(L), nm = `kanal «${lv.name}»`;
+  if (N.errors.length) { bad.push(`${nm}: ${N.errors[0]}`); return; }
+  const sol = KLOES[lv.name];
+  if (!sol || sol.key !== kanalKey(i)) { bad.push(`${nm}: keine aktuelle Musterlösung (node tools/kanal-loesen.mjs ${i + 1})`); return; }
+  const r = Kn.nachspielen(N, sol.replay);
+  if (r.error) bad.push(`${nm}: Musterlösung geht nicht (${r.error})`);
+  else if (r.arr.some((a, k) => !Kn.TYP[L.schiffe[k].typ].ks && a > L.schiffe[k].wunsch)) bad.push(`${nm}: Musterlösung zu spät`);
   else ok++;
 });
 console.log(`Levels geprüft: ${ok} sicher lösbar, ${warn.length} Warnungen, ${bad.length} Fehler.`);
