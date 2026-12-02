@@ -7,6 +7,8 @@ import { LEVELS, levelOf } from "../levels/kanal.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
+import { openBau } from "./netzbau.js";
+import * as NB from "../engine/netzbau.js";
 
 const KIND = "kanal";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -23,7 +25,7 @@ const WHY = {
 const STORE = "av5-kanal-sterne";
 const wb = b => Math.min(22, 3.5 + b * 1.9); /* Wasserbreite auf dem Plan (mm) */
 
-export function start(root) {
+export function start(root, OPTS = {}) {
   const clk = shell(root, "Kanalwelt");
   document.body.classList.add("kanalwelt");
   addStyle();
@@ -64,10 +66,10 @@ export function start(root) {
     vehicles: () => (L ? L.schiffe.map(s => ({ person: s.id, label: K.TYP[s.typ].ks ? "Kontrollschiff" : `${K.TYP[s.typ].name} nach ${s.ziel}` })) : []),
     color: i => col(i),
     sig: () => String(lvl),
-    snapshot: () => ({ name: L.name, lvl, start: L.start, round: g.round, g, plan, selbst, finished }),
+    snapshot: () => ({ name: L.name, lvl, eigen, start: L.start, round: g.round, g, plan, selbst, finished }),
     apply(m, o = {}) {
       if (!m) return;
-      if (m.lvl !== lvl || !L) load(m.lvl, true);
+      if (m.lvl !== lvl || !L || JSON.stringify(m.eigen || null) !== JSON.stringify(eigen)) load(m.lvl, true, m.eigen || null);
       const keep = plan.slice(),
         same = g && m.g && m.g.round === g.round;
       g = m.g;
@@ -106,6 +108,28 @@ export function start(root) {
     hasZentrale: () => false
   };
   const NET = createNet(G);
+  const MEINE = "av5-kanal-meine";
+  let eigen = null; /* Daten des eigenen Netzes, das gerade läuft */
+  const meine = () => {
+    try {
+      return JSON.parse(localStorage.getItem(MEINE) || "[]") || [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const setMeine = m => {
+    try {
+      localStorage.setItem(MEINE, JSON.stringify(m));
+    } catch (e) {
+      /* Speicher voll oder gesperrt */
+    }
+  };
+  function eigenLevel(d) {
+    const { level } = NB.toLevel(d);
+    if (!level) return null;
+    level.schiffe.forEach(t => (t.wunsch = t.wunsch || 90));
+    return { ...level, netzName: level.name, loesung: null };
+  }
   const sendPlan = (i, ln) => {
     pend[i] = ln || null;
     NET.plan(i);
@@ -116,17 +140,27 @@ export function start(root) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })),
+      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
+      ),
       i => {
         load(i);
         NET.update();
-      }
+      },
+      [["✎ Bauen", () => bauen(), "bauBtn"]]
     );
   }
-  function load(i, quiet) {
+  function load(i, quiet, data) {
     stopDemo(true);
-    lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
-    L = levelOf(lvl);
+    const own = meine();
+    lvl = i < 0 ? -1 : Math.max(0, Math.min(LEVELS.length + own.length - 1, i));
+    eigen = data || (lvl >= LEVELS.length ? own[lvl - LEVELS.length] : null);
+    L = eigen ? eigenLevel(eigen) : levelOf(Math.max(0, lvl));
+    if (!L) {
+      eigen = null;
+      lvl = 0;
+      L = levelOf(0);
+    }
     N = K.build(L);
     if (N.errors.length) console.warn("Kanalwelt", N.errors);
     g = K.newGame(N);
@@ -833,7 +867,7 @@ export function start(root) {
         say(`So geht es: alle Schiffe um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
         return;
       }
-      if (!best[lvl] || st.n > best[lvl]) {
+      if (!eigen && (!best[lvl] || st.n > best[lvl])) {
         best[lvl] = st.n;
         try {
           localStorage.setItem(STORE, JSON.stringify(best));
@@ -911,6 +945,60 @@ export function start(root) {
       <li>Sterne: je Schiff bis zur Wunschzeit (mit allen Halten), einer ohne Notstopp. ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
   $("people").after(reg);
+  /* ---------- Eigene Netze («Meine») und Bauen ---------- */
+  function bauen() {
+    const slot = $("bauslot");
+    if (slot.innerHTML) {
+      slot.innerHTML = "";
+      return;
+    }
+    const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    openBau({
+      kind: KIND,
+      slot,
+      data: eigen || null,
+      own: own >= 0,
+      TYP: K.TYP,
+      pruefe: level => K.build(level).errors,
+      rechne: async d => {
+        const { level } = NB.toLevel(d),
+          N2 = K.build(level),
+          L0 = 480;
+      const r = K.loese(N2);
+      if (!r) return { fehler: "Nicht alle Schiffe kommen an. Fehlt eine Verbindung, ein Hafen oder ein Kontrollschiff bei der Schleuse?" };
+      const m = level.schiffe.filter(s => !K.TYP[s.typ].ks).length === 1 ? 2 : 3;
+      return {
+        wunsch: r.arr.map((a, k) => (K.TYP[level.schiffe[k].typ].ks || a == null ? null : a + m)),
+        text: level.schiffe.map((s, k) => (K.TYP[s.typ].ks || r.arr[k] == null ? null : `${s.id} ${fmtT(L0 + r.arr[k] + m)}`)).filter(Boolean).join(" · ")
+      };
+      },
+      onTest: d => {
+        load(own >= 0 ? lvl : -1, false, d);
+        NET.update();
+        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+      },
+      onSave: d => {
+        const m = meine();
+        if (own >= 0) m[own] = d;
+        else m.push(d);
+        setMeine(m);
+        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+        NET.update();
+        bauen();
+        bauen();
+        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+      },
+      onDelete: () => {
+        const m = meine();
+        m.splice(own, 1);
+        setMeine(m);
+        $("bauslot").innerHTML = "";
+        load(0);
+        NET.update();
+      }
+    });
+  }
+  if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();
 }
 

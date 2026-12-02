@@ -523,7 +523,7 @@ export function loese(N, opts = {}) {
   const plaetze = [...N.stations.map(at => ({ at })), ...Object.entries(L.tracks).filter(([, t]) => t.ausweiche).map(([id]) => ({ gleis: id }))];
   const evalX = (ord, extra) => {
     L.trains.forEach((t, i) => (t.halte = extra[i] ? [...(orig[i] || []), { ...extra[i], any: true }] : orig[i]));
-    const r = planOrder(N, ord, maxR, until);
+    const r = planOrder(N, ord, maxR, until) || planOrder(N, ord, maxR, until, true);
     L.trains.forEach((t, i) => (t.halte = orig[i]));
     if (r) {
       r.extra = extra.slice();
@@ -608,7 +608,7 @@ export function nachspielen(N, replay) {
   if (!g.S.every(s => s.done)) return { error: "nicht alle angekommen" };
   return { arr: g.S.map(s => s.arr) };
 }
-function planOrder(N, order, maxR, until) {
+function planOrder(N, order, maxR, until, frei) {
   const n = N.level.trains.length,
     g0 = newGame(N),
     start = g0.S.map(s => s.cells.slice()),
@@ -618,7 +618,8 @@ function planOrder(N, order, maxR, until) {
     plans = new Array(n).fill(null);
   const occ = (j, r, t) => {
     const T = traj[j];
-    if (!T) return start[j];
+    /* frei: noch nicht geplante Züge stehen nicht im Weg – sie prüfen später selbst gegen die geplanten */
+    if (!T) return frei ? [] : start[j];
     if (r < T.length) return T[r][t];
     return T[T.length - 1][4];
   };
@@ -666,6 +667,7 @@ function planTrain(N, i, n, occ, wres, maxR, until) {
     const next_ = [],
       seen = new Set();
     for (const node of layer) {
+      if (now() > until) return null;
       const x = node.g;
       const ks = knotenVorne(N, x, i);
       let combos = [{}];

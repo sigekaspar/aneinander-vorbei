@@ -7,6 +7,8 @@ import { LEVELS, levelOf } from "../levels/bahn.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
+import { openBau } from "./netzbau.js";
+import * as NB from "../engine/netzbau.js";
 
 const KIND = "bahn";
 const TCOL = { "IC 1": "#d8343a", "IC 6": "#e0662e", "R 1": "#2f6fd1", "R 2": "#2f6fd1", "R 3": "#1f9bb0", "R 4": "#2e9d5b", "R 5": "#7b62c9", "G 1": "#8a5a2b", "G 3": "#8a5a2b" };
@@ -24,7 +26,7 @@ const WHY = {
 };
 const STORE = "av5-bahn-sterne";
 
-export function start(root) {
+export function start(root, OPTS = {}) {
   const clk = shell(root, "Bahnwelt");
   document.body.classList.add("bahnwelt");
   addStyle();
@@ -62,10 +64,10 @@ export function start(root) {
     vehicles: () => (L ? L.trains.map(t => ({ person: t.id, label: `${B.TYP[t.typ].name} nach ${t.ziel}` })) : []),
     color: i => col(i),
     sig: () => String(lvl),
-    snapshot: () => ({ name: L.name, lvl, start: L.start, round: g.round, g, plan, turnPlan, finished }),
+    snapshot: () => ({ name: L.name, lvl, eigen, start: L.start, round: g.round, g, plan, turnPlan, finished }),
     apply(m, o = {}) {
       if (!m) return;
-      if (m.lvl !== lvl || !L) load(m.lvl, true);
+      if (m.lvl !== lvl || !L || JSON.stringify(m.eigen || null) !== JSON.stringify(eigen)) load(m.lvl, true, m.eigen || null);
       const keep = plan.slice(),
         keepT = turnPlan.slice(),
         same = g && m.g && m.g.round === g.round;
@@ -110,25 +112,57 @@ export function start(root) {
     }
   };
   const NET = createNet(G);
+  const MEINE = "av5-bahn-meine";
+  let eigen = null; /* Daten des eigenen Netzes, das gerade läuft */
+  const meine = () => {
+    try {
+      return JSON.parse(localStorage.getItem(MEINE) || "[]") || [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const setMeine = m => {
+    try {
+      localStorage.setItem(MEINE, JSON.stringify(m));
+    } catch (e) {
+      /* Speicher voll oder gesperrt */
+    }
+  };
+  function eigenLevel(d) {
+    const { level } = NB.toLevel(d);
+    if (!level) return null;
+    level.trains.forEach(t => (t.wunsch = t.wunsch || 60));
+    return { ...level, netzName: level.name, loesung: null };
+  }
 
   /* ---------- Level ---------- */
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })),
+      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
+      ),
       i => {
         load(i);
         NET.update();
-      }
+      },
+      [["✎ Bauen", () => bauen(), "bauBtn"]]
     );
   }
-  function load(i, quiet) {
+  function load(i, quiet, data) {
     if (demo) {
       clearTimeout(demo.t);
       demo = null;
     }
-    lvl = Math.max(0, Math.min(LEVELS.length - 1, i));
-    L = levelOf(lvl);
+    const own = meine();
+    lvl = i < 0 ? -1 : Math.max(0, Math.min(LEVELS.length + own.length - 1, i));
+    eigen = data || (lvl >= LEVELS.length ? own[lvl - LEVELS.length] : null);
+    L = eigen ? eigenLevel(eigen) : levelOf(Math.max(0, lvl));
+    if (!L) {
+      eigen = null;
+      lvl = 0;
+      L = levelOf(0);
+    }
     N = B.build(L);
     if (N.errors.length) console.warn("Bahnwelt", N.errors);
     g = B.newGame(N);
@@ -670,7 +704,7 @@ export function start(root) {
         say(`So geht es: alle Züge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
         return;
       }
-      if (!best[lvl] || st.n > best[lvl]) {
+      if (!eigen && (!best[lvl] || st.n > best[lvl])) {
         best[lvl] = st.n;
         try {
           localStorage.setItem(STORE, JSON.stringify(best));
@@ -744,6 +778,59 @@ export function start(root) {
       <li>Sterne: je Zug bis zur Wunschzeit (mit allen Halten), einer fürs Stellwerk ohne Zwangsbremsung.</li>
     </ul>`;
   $("people").after(reg);
+  /* ---------- Eigene Netze («Meine») und Bauen ---------- */
+  function bauen() {
+    const slot = $("bauslot");
+    if (slot.innerHTML) {
+      slot.innerHTML = "";
+      return;
+    }
+    const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    openBau({
+      kind: KIND,
+      slot,
+      data: eigen || null,
+      own: own >= 0,
+      TYP: B.TYP,
+      pruefe: level => B.build(level).errors,
+      rechne: async d => {
+        const { level } = NB.toLevel(d),
+          N2 = B.build(level),
+          L0 = 480;
+      const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
+      if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm (dicker Strich) in einen Ast." };
+      const r = B.loese(N2, { until: performance.now() + 6000 });
+      if (!r) return null;
+      const m = r.arr.length === 1 ? 2 : 3;
+      return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
+      },
+      onTest: d => {
+        load(own >= 0 ? lvl : -1, false, d);
+        NET.update();
+        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+      },
+      onSave: d => {
+        const m = meine();
+        if (own >= 0) m[own] = d;
+        else m.push(d);
+        setMeine(m);
+        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+        NET.update();
+        bauen();
+        bauen();
+        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+      },
+      onDelete: () => {
+        const m = meine();
+        m.splice(own, 1);
+        setMeine(m);
+        $("bauslot").innerHTML = "";
+        load(0);
+        NET.update();
+      }
+    });
+  }
+  if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();
 }
 

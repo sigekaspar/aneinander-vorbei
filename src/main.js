@@ -112,7 +112,6 @@ function wahl(el, multi, server) {
   const seg = (k, v, list) =>
     `<div class="wahlseg" role="group" aria-label="${k}">${list.map(([x, t]) => `<button type="button" class="small" data-${k}="${x}" aria-pressed="${v === x}">${t}</button>`).join("")}</div>`;
   const ziel = k => {
-    if ((k === "bahn" || k === "kanal") && was === "bauen") return null; /* Bahn- und Kanalwelt bauen: kommt noch */
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       return server ? `/${r}/allein` : `#${r}`;
@@ -124,7 +123,9 @@ function wahl(el, multi, server) {
       hinueber: "/bauen-hinueber/leitung",
       welt: "/bauen/leitung",
       auftrag: "/bauen-auftrag/leitung",
-      waben: null
+      waben: null,
+      bahn: null,
+      kanal: null
     }[k];
   };
   /* Strasse (Normal, Hinüber) und Kachel (Normal, Aufträge) */
@@ -356,7 +357,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|kanal|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") {
@@ -365,12 +366,12 @@ function route() {
   } else if (r === "hinueber") {
     document.title = "Aneinander vorbei · Hinüber";
     Strasse.start(root, { hinueber: true });
-  } else if (r === "bahn") {
-    document.title = "Aneinander vorbei · Bahnwelt";
-    Bahn.start(root);
-  } else if (r === "kanal") {
-    document.title = "Aneinander vorbei · Kanalwelt";
-    Kanal.start(root);
+  } else if (r === "bahn" || r === "bahn-bauen") {
+    document.title = "Aneinander vorbei · Bahnwelt" + (r === "bahn-bauen" ? " bauen" : "");
+    Bahn.start(root, { bauen: r === "bahn-bauen" });
+  } else if (r === "kanal" || r === "kanal-bauen") {
+    document.title = "Aneinander vorbei · Kanalwelt" + (r === "kanal-bauen" ? " bauen" : "");
+    Kanal.start(root, { bauen: r === "kanal-bauen" });
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);
