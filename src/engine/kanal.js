@@ -1,43 +1,53 @@
 /* Kanalwelt · Engine (ohne Bildschirm, läuft auch in Node).
    Wasserwege aus Feldern, Schleusen mit zwei Toren, Schiffe verschiedener Breite und ein oder mehrere Kontrollschiffe.
-   Regeln (gleich wie in der Druckvorlage «Kanalwelt»):
-   - 1 Runde = 1 Minute. Tempo = Felder pro Runde, pro Runde nur ±1 (wendige Boote: beliebig).
-   - Vier Tempos: Paddelboot 1, Segelboot/Frachtschiff/Flusskreuzer 2, Yacht/Seeschiffe 3, Kontrollschiff 4.
+   Regeln (gleich wie in der Druckvorlage «Kanalwelt»), Stand nach dem ersten Kindertest (3.12.2026):
+   - 1 Runde = 1 Minute. Feine Felder: F = 2 Felder pro früheres Feld (1 Feld ≈ 7,5 mm auf dem Plan).
+   - Tempo = Felder pro Runde (1 Feld pro Runde = 5 km/h). Schneller pro Runde höchstens um 4, bremsen beliebig (bis 0).
+   - Vier Tempos (von den Kindern): gross (Seeschiffe) 20 km/h, klein (Paddel-, Segelboot, Yacht) 30, mittel (Frachtschiff,
+     Flusskreuzer) 40, Kontrollschiff 60.
    - Jedes Feld hat eine Breite (Platz). Alle Schiffe in einem Feld zusammen dürfen nicht breiter sein:
      Kanal 3, Ausweichstelle 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer und Hafen 12, Kammer je nach Schleuse.
      Schiffsbreite: kleine Boote 1, Frachtschiff und Flusskreuzer 2, Seeschiffe 3.
-   - Höchsttempo: Hafen 1, Kammer 1 (hinein), Feld vor der Kammer 2, Kanal und Seekanal 2, Fluss 3 (gegen die Strömung 2), See 3, Meer 4.
+   - Höchsttempo (km/h): Hafen 10, in die Kammer 10, vor der Kammer 20, Kanal und Seekanal 30, Fluss 40 (gegen die Strömung 30), See 50, Meer 60.
    - Schleuse: Wasser unten oder oben. Ein Tor geht nur auf, wenn das Wasser auf seiner Seite steht.
      Wasser wechseln nur mit beiden Toren zu, dauert 2 Runden. Bedienen nur, wenn ein Kontrollschiff an der Schleuse ist
      (im Feld vor oder hinter der Kammer). Offenes Tor = grünes Licht.
    - Kontrollschiffe fahren über die Bootsrampe neben der Schleuse (1 Runde), nie durch die Kammer.
-   - Selbst gesteuerte Schiffe: an geschlossenes Tor oder zu schnell → Notstopp (2 Runden stehen).
-     Kein Platz im Feld → Zusammenstoss, die Runde gilt nicht.
+   - Selbst gesteuerte Schiffe: an geschlossenes Tor oder zu schnell → bremst (bleibt davor stehen, keine Strafminuten,
+     zählt aber gegen den Stern «ohne Bremsen»). Kein Platz im Feld → Zusammenstoss, die Runde gilt nicht.
+   - Zwillingsschleuse: zwei gleichwertige Kammern, jede einzeln bedienbar, beide in beide Richtungen.
+     Ein Schiff fährt in die Kammer, deren Tor auf seiner Seite offen ist (sonst in die, die am schnellsten bereit ist).
    - Schiffe, die selbst fahren: so schnell es geht, halten vor geschlossenen Toren, warten, wenn vorne kein Platz ist,
      und fahren nicht in eine enge Strecke, in der ihnen ein Schiff entgegenkommt, an dem sie nicht vorbeikommen (Begegnungsregel).
    - Ankunft: Tempo 0 im Zielhafen, alle Halte erledigt. Halt: Tempo 0 im Hafen, so viele Minuten wie verlangt. */
 
-export const KMH = 5; /* 1 Feld pro Runde ≈ 5 km/h (nur zur Anzeige) */
+export const F = 2; /* Felder pro früheres Feld (Levels und eigene Netze sind in groben Feldern beschrieben) */
+export const KMH = 5; /* 1 Feld pro Runde = 5 km/h (nur zur Anzeige) */
+/* Tempos wie von den Kindern festgelegt: grosse Schiffe 20 km/h, kleine 30, mittlere 40, Kontrollschiff (Leitung) 60 */
 export const TYP = {
-  Paddelboot: { name: "Paddelboot", b: 1, v: 1, wendig: true, icon: "🛶" },
-  Segelboot: { name: "Segelboot", b: 1, v: 2, icon: "⛵" },
-  Yacht: { name: "Yacht", b: 1, v: 3, icon: "🛥" },
-  Frachtschiff: { name: "Frachtschiff", b: 2, v: 2, icon: "🚢" },
-  Flusskreuzer: { name: "Flusskreuzfahrtschiff", b: 2, v: 2, icon: "🛳" },
-  Containerschiff: { name: "Containerschiff", b: 3, v: 3, icon: "🚢" },
-  Kreuzfahrtschiff: { name: "Kreuzfahrtschiff", b: 3, v: 3, icon: "🛳" },
-  Kontrollschiff: { name: "Kontrollschiff", b: 1, v: 4, wendig: true, ks: true, icon: "🚤" }
+  Paddelboot: { name: "Paddelboot", b: 1, v: 6, wendig: true, icon: "🛶", klasse: "klein" },
+  Segelboot: { name: "Segelboot", b: 1, v: 6, icon: "⛵", klasse: "klein" },
+  Yacht: { name: "Yacht", b: 1, v: 6, icon: "🛥", klasse: "klein" },
+  Frachtschiff: { name: "Frachtschiff", b: 2, v: 8, icon: "🚢", klasse: "mittel" },
+  Flusskreuzer: { name: "Flusskreuzfahrtschiff", b: 2, v: 8, icon: "🛳", klasse: "mittel" },
+  Containerschiff: { name: "Containerschiff", b: 3, v: 4, icon: "🚢", klasse: "gross" },
+  Kreuzfahrtschiff: { name: "Kreuzfahrtschiff", b: 3, v: 4, icon: "🛳", klasse: "gross" },
+  Kontrollschiff: { name: "Kontrollschiff", b: 1, v: 12, wendig: true, ks: true, icon: "🚤", klasse: "Leitung" }
 };
+/* Höchsttempo in Feldern pro Runde (×5 = km/h) */
 export const ART = {
-  kanal: { name: "Kanal", b: 3, lim: 2 },
-  fluss: { name: "Fluss", b: 4, lim: 3 },
-  seekanal: { name: "Seekanal", b: 4, lim: 2 },
-  see: { name: "See", b: 8, lim: 3 },
-  meer: { name: "Meer", b: 12, lim: 4 },
-  hafen: { name: "Hafen", b: 12, lim: 1 },
-  vorhafen: { name: "Vorhafen", b: 5, lim: 2 },
-  kammer: { name: "Schleusenkammer", b: 2, lim: 1 }
+  kanal: { name: "Kanal", b: 3, lim: 6 },
+  fluss: { name: "Fluss", b: 4, lim: 8 },
+  seekanal: { name: "Seekanal", b: 4, lim: 6 },
+  see: { name: "See", b: 8, lim: 10 },
+  meer: { name: "Meer", b: 12, lim: 12 },
+  hafen: { name: "Hafen", b: 12, lim: 2 },
+  vorhafen: { name: "Vorhafen", b: 5, lim: 4 },
+  kammer: { name: "Schleusenkammer", b: 2, lim: 2 }
 };
+export const ANZIEHEN = 4; /* so viel schneller pro Runde (bremsen geht beliebig) */
+export const STROM = 2; /* gegen die Strömung so viel langsamer */
+export const VMAX = Math.max(...Object.values(TYP).map(t => t.v));
 export const FUELL = 2; /* Wasser wechseln: 2 Runden */
 export const NOT = 2; /* Notstopp: 2 Runden stehen */
 export const HALT = 2;
@@ -88,20 +98,21 @@ export function build(level) {
       art = ART[t.art] ? t.art : "kanal";
     if (!ART[t.art]) errors.push(`Weg ${id}: unbekannte Art ${t.art}`);
     T[id] = [];
-    for (let k = 0; k < t.n; k++) {
-      const s0 = (L * k) / t.n,
-        s1 = (L * (k + 1)) / t.n,
+    const n = art === "kammer" ? 1 : t.n * F;
+    for (let k = 0; k < n; k++) {
+      const s0 = (L * k) / n,
+        s1 = (L * (k + 1)) / n,
         mid = at(t.pts, (s0 + s1) / 2);
       let b = t.breite || ART[art].b,
-        lim = t.lim || ART[art].lim,
+        lim = t.lim ? t.lim * F : ART[art].lim,
         aus = false;
       for (const [i0, i1, z] of t.zones || [])
-        if (k >= i0 && k <= i1 && z === "ausweiche") {
+        if (k >= i0 * F && k <= i1 * F + F - 1 && z === "ausweiche") {
           b = art === "seekanal" ? 7 : Math.max(b, 4);
           aus = true;
         }
       if (art === "kammer") b = (t.schleuse && t.schleuse.breite) || ART.kammer.b;
-      const st = t.station && (!t.halt || t.halt.includes(k)) ? t.station : null;
+      const st = t.station && (!t.halt || t.halt.includes(Math.floor(k / F))) ? t.station : null;
       cells.push({ id: cells.length, weg: id, k, art, x: mid.p[0], y: mid.p[1], s0, s1, b, lim, aus, station: st, strom: t.strom || null, nb: [] });
       T[id].push(cells.length - 1);
     }
@@ -158,14 +169,15 @@ export function build(level) {
     cells[c].kammer = id;
     SL[id] = { id, name: t.schleuse.name || id, cell: c, u, o, b: cells[c].b, hoehe: t.schleuse.hoehe || null };
     /* Feld direkt neben der Kammer: höchstens 2 */
-    cells[u].lim = Math.min(cells[u].lim, 2);
-    cells[o].lim = Math.min(cells[o].lim, 2);
+    cells[u].lim = Math.min(cells[u].lim, 4);
+    cells[o].lim = Math.min(cells[o].lim, 4);
     cells[u].an = cells[o].an = id;
   }
-  /* Zwillingsschleusen: zwei Kammern zwischen den gleichen Vorhäfen. Bergauf (von unten) fährt man in die erste, bergab in die zweite. */
+  /* Zwillingsschleusen: zwei Kammern zwischen den gleichen Vorhäfen. Im festen Weg steht bergauf die erste, bergab die zweite;
+     beim Hineinfahren wählt das Schiff die Kammer, die bereit ist (siehe kammerWahl). */
   for (const s of Object.values(SL)) s.zwilling = Object.values(SL).filter(x => x.u === s.u && x.o === s.o).map(x => x.id);
   const stations = [...new Set(cells.filter(c => c.station).map(c => c.station))];
-  const N = { level, cells, T, K, SL, errors, stations, dm: {} };
+  const N = { level, cells, T, K, SL, errors, stations, dm: {}, zw: Object.values(SL).some(s => s.zwilling.length > 1) };
   /* Wege der Schiffe */
   N.routes = (level.schiffe || []).map((s, i) => {
     const typ = TYP[s.typ];
@@ -213,7 +225,7 @@ function startCell(N, start) {
   if (st) return st.id;
   if (N.T[start]) return N.T[start][0];
   const m = /^(.+):(\d+)$/.exec(start || "");
-  if (m && N.T[m[1]]) return N.T[m[1]][+m[2]];
+  if (m && N.T[m[1]]) return N.T[m[1]][Math.min(N.T[m[1]].length - 1, +m[2] * F)];
   return null;
 }
 /* kürzester Weg (Breitensuche), ohne Bootsrampen */
@@ -276,7 +288,7 @@ export function newGame(N) {
     SS = {};
   for (const [id, s] of Object.entries(N.SL)) {
     const w = (L.wasser && L.wasser[id]) || "u";
-    SS[id] = { stand: w, tor: { u: false, o: false }, fuell: 0 };
+    SS[id] = { stand: w, tor: { u: false, o: false }, fuell: 0, seit: -1 };
   }
   const S = (L.schiffe || []).map((s, i) => ({
     c: N.routes[i][0],
@@ -319,7 +331,7 @@ export function limitIn(N, a, b) {
     if (ca.weg === cb.weg) toB = cb.k > ca.k;
     else toB = cb.k === 0;
     const mitStrom = (cb.strom === "b") === toB;
-    if (!mitStrom) lim = Math.max(1, lim - 1);
+    if (!mitStrom) lim = Math.max(1, lim - STROM);
   }
   return lim;
 }
@@ -334,12 +346,43 @@ export function belegt(N, g, c, ohne) {
 export function hatPlatz(N, g, i, c) {
   return belegt(N, g, c, i) + typOf(N, i).b <= N.cells[c].b;
 }
+/* Zwillingsschleuse: in welche der Kammern fährt Schiff i, wenn es von Feld prev aus zur Schleuse kid kommt?
+   Zuerst eine Kammer mit offenem Tor auf seiner Seite, dann eine, in der das Wasser auf seiner Seite steht, sonst die im festen Weg. */
+export function kammerWahl(N, g, i, prev, kid) {
+  const S = N.SL[kid];
+  if (S.zwilling.length < 2) return S.cell;
+  const side = prev === S.u ? "u" : prev === S.o ? "o" : null;
+  if (!side) return S.cell;
+  const b = typOf(N, i).b,
+    z = S.zwilling.filter(id => N.SL[id].b >= b),
+    frei = id => belegt(N, g, N.SL[id].cell, i) + b <= N.SL[id].b,
+    st = id => g.SS[id];
+  const pick =
+    z.find(id => st(id).tor[side] && !st(id).fuell && frei(id)) ||
+    (st(kid).stand === side || st(kid).fuell ? null : z.find(id => id !== kid && st(id).stand === side && !st(id).fuell && frei(id)));
+  return pick ? N.SL[pick].cell : S.cell;
+}
+/* Weg eines Schiffs ab jetzt, mit der Kammerwahl an Zwillingsschleusen */
+export function wegVon(N, g, i) {
+  const r = N.routes[i];
+  if (!N.zw || isKS(N, i)) return r;
+  const s = g.S[i],
+    out = r.slice();
+  out[s.k] = s.c;
+  for (let k = s.k + 1; k < out.length; k++) {
+    const kid = N.cells[out[k]].kammer;
+    if (kid && N.SL[kid].zwilling.length > 1) out[k] = kammerWahl(N, g, i, out[k - 1], kid);
+  }
+  return out;
+}
 /* nächstes Feld eines Schiffs */
 export function naechstes(N, g, i) {
   const s = g.S[i];
   if (isKS(N, i)) return ksNext(N, s.c, s.ziel);
   const r = N.routes[i];
-  return s.k + 1 < r.length ? r[s.k + 1] : null;
+  if (s.k + 1 >= r.length) return null;
+  const kid = N.zw && N.cells[r[s.k + 1]].kammer;
+  return kid ? kammerWahl(N, g, i, s.c, kid) : r[s.k + 1];
 }
 /* Ziel des Halts, der als nächster dran ist (sonst das Ziel) */
 function naechsterHalt(N, g, i) {
@@ -357,15 +400,15 @@ export function allowed(N, g, i) {
     t = typOf(N, i);
   if (s.done || s.zw > 0 || g.round < ab(N, i)) return [0];
   const out = [];
-  const lo = t.wendig ? 0 : Math.max(0, s.v - 1),
-    hi = t.wendig ? t.v : Math.min(t.v, s.v + 1);
+  const lo = 0 /* bremsen geht immer, bis 0 */,
+    hi = t.wendig ? t.v : Math.min(t.v, s.v + ANZIEHEN);
   for (let v = lo; v <= hi; v++) out.push(v);
   return out;
 }
 
 /* Begegnungsregel: fährt Schiff i in die enge Strecke ab Feld route[k+d], in der ihm ein Schiff entgegenkommt? */
 function engeStrecke(N, g, i, d) {
-  const r = N.routes[i],
+  const r = wegVon(N, g, i),
     s = g.S[i],
     bi = typOf(N, i).b;
   for (let j = 0; j < g.S.length; j++) {
@@ -373,11 +416,11 @@ function engeStrecke(N, g, i, d) {
     const sj = g.S[j];
     if (sj.done) continue;
     const bj = typOf(N, j).b,
-      rj = N.routes[j];
+      rj = wegVon(N, g, j);
     /* kommt j durch das Feld, in dem i gerade ist? */
     const vor = rj.slice(sj.k + 1);
     if (!vor.includes(s.c)) continue;
-    for (let x = s.k + d; x < r.length && x < s.k + d + 30; x++) {
+    for (let x = s.k + d; x < r.length && x < s.k + d + 30 * F; x++) {
       const c = N.cells[r[x]];
       if (c.b >= bi + bj) break;
       if (sj.c === r[x]) return j;
@@ -391,12 +434,12 @@ export function fahrer(N, g, i) {
     t = typOf(N, i),
     al = allowed(N, g, i);
   if (al.length === 1) return al[0];
-  const r = N.routes[i],
+  const r = wegVon(N, g, i),
     h = naechsterHalt(N, g, i);
   /* steht im Halt und ist noch nicht fertig */
   if (s.v === 0 && N.cells[s.c].station === h.at && s.haltSt === h.at && s.haltN < h.min && !h.ziel) return 0;
   if (N.cells[s.c].station === h.at && s.v <= 1 && !(s.haltSt === h.at && s.haltN >= h.min)) return 0;
-  const H = 12,
+  const H = 12 * F,
     lim = [],
     wall = { d: H + 1 };
   for (let d = 1; d <= H; d++) {
@@ -430,19 +473,15 @@ export function fahrer(N, g, i) {
       break;
     }
   }
-  const okMove = (p, u) => {
-    for (let d = p + 1; d <= p + u; d++) if (d >= wall.d || (lim[d] || 0) < u) return false;
+  /* Bremsen geht immer bis 0: es reicht, dass diese Runde frei ist */
+  const okMove = u => {
+    for (let d = 1; d <= u; d++) if (d >= wall.d || (lim[d] || 0) < u) return false;
     return true;
-  };
-  const feasible = (p, u) => {
-    if (u <= 1 || t.wendig) return true;
-    for (const u2 of [u - 1, u]) if (okMove(p, u2) && feasible(p + u2, u2)) return true;
-    return false;
   };
   for (let k = al.length - 1; k >= 0; k--) {
     const v = al[k];
     if (v === 0) return 0;
-    if (okMove(0, v) && feasible(v, v)) return v;
+    if (okMove(v)) return v;
   }
   return al[0];
 }
@@ -466,10 +505,18 @@ export function bediene(N, g, ks, id, act) {
     st = g.SS[id];
   if (!S) return { err: "Diese Schleuse gibt es nicht." };
   if (ks == null || !isKS(N, ks) || !anSchleuse(N, g, ks, id)) return { err: `Zuerst muss ein Kontrollschiff zur Schleuse ${S.name} fahren.` };
-  if (st.fuell > 0) return { err: `In der Schleuse ${S.name} läuft das Wasser noch ${st.fuell} Minute${st.fuell > 1 ? "n" : ""}.` };
+  if (st.fuell > 0) {
+    /* in der gleichen Runde (vor «Los» bzw. «Bereit») lässt es sich noch abwählen */
+    if (act === "w" && st.seit === g.round && st.fuell === FUELL) {
+      st.fuell = 0;
+      return { ok: true, ev: "stopp" };
+    }
+    return { err: `In der Schleuse ${S.name} läuft das Wasser noch ${st.fuell} Minute${st.fuell > 1 ? "n" : ""}.` };
+  }
   if (act === "w") {
     if (st.tor.u || st.tor.o) return { err: "Zuerst beide Tore schliessen, dann Wasser wechseln." };
     st.fuell = FUELL;
+    st.seit = g.round;
     return { ok: true, ev: "wasser" };
   }
   const side = act[0],
@@ -519,7 +566,7 @@ export function step(N, g0, plan) {
   const moved = new Array(n).fill(0),
     stop = new Array(n).fill(false),
     rampe = new Array(n).fill(false);
-  for (let tick = 1; tick <= 4; tick++) {
+  for (let tick = 1; tick <= VMAX; tick++) {
     for (const i of order) {
       const s = g.S[i];
       if (stop[i] || v[i] < tick || s.done) continue;
@@ -548,7 +595,7 @@ export function step(N, g0, plan) {
       if (why) {
         stop[i] = true;
         if (self[i]) {
-          s.zw = NOT + 1;
+          /* bremst und bleibt davor stehen – keine Strafminuten, kostet aber den Stern «ohne Bremsen» */
           g.notstopp++;
           ev.push({ type: "not", i, why, cell: s.c, lim: limitIn(N, s.c, nx), tor });
         }
@@ -617,11 +664,11 @@ export function fertig(N, g) {
 }
 
 /* Vorschau für die Schiffskarte: Tempo vorne und Abstand zum geschlossenen Tor */
-export function vorschau(N, g, i, n = 8) {
+export function vorschau(N, g, i, n = 8 * F) {
   const s = g.S[i],
     out = { lim: [], tor: null, eng: null };
   if (isKS(N, i)) return out;
-  const r = N.routes[i];
+  const r = wegVon(N, g, i);
   for (let d = 1; d <= n && s.k + d < r.length; d++) {
     const a = r[s.k + d - 1],
       b = r[s.k + d];
@@ -660,7 +707,7 @@ function wuensche(N, g, P) {
       appr = { u: [], o: [] };
     g.S.forEach((s, j) => {
       if (isKS(N, j) || s.done) return;
-      const r = N.routes[j];
+      const r = wegVon(N, g, j);
       if (s.c === S.cell) {
         const nx = r[s.k + 1];
         inside.push({ j, exit: nx === S.u ? "u" : "o", b: typOf(N, j).b });
@@ -748,7 +795,7 @@ export function meister(N, g, P = {}) {
       const plc = schleusenPlatz(N, g, i, id),
         dd = ksDist(N, plc).get(g.S[i].c);
       if (dd == null) continue;
-      const travel = Math.ceil(dd / 2) + (dd > 0 ? 1 : 0);
+      const travel = Math.ceil(dd / TYP.Kontrollschiff.v) + (dd > 0 ? 1 : 0);
       const pending = w.want && !w.want.later && aktionen(N, g, id, w.want).length > 0;
       const score = Math.max(w.need, travel) + (pending ? 0 : 0.5) + dd * 0.01 + (hier.includes(id) ? -0.3 : 0) - (P.gew || 0) * w.wartend - (P.fern || 0) * travel;
       if (score < bs) {

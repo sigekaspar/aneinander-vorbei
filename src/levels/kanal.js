@@ -234,8 +234,8 @@ export const LEVELS = [
     wasser: { SK: "o" },
     schiffe: [
       S("Rhenus", "Frachtschiff", "Basel", "Ottmarsheim"),
-      S("Basilea", "Frachtschiff", "Ottmarsheim", "Basel", { ab: 1 }),
-      S("Lia", "Paddelboot", "Ottmarsheim", "Basel", { ab: 3 }),
+      S("Basilea", "Frachtschiff", "Ottmarsheim", "Basel"),
+      S("Lia", "Paddelboot", "Ottmarsheim", "Basel"),
       KS("Kontrolle", "VO:1", ["SK"])
     ]
   },
@@ -270,7 +270,7 @@ export const LEVELS = [
       S("Blitz", "Yacht", "Strassburg", "Basel"),
       S("Möwe", "Segelboot", "Breisach", "Mannheim"),
       S("Lia", "Paddelboot", "Basel", "Breisach"),
-      S("Rhenus", "Frachtschiff", "Mannheim", "Basel", { ab: 2 }),
+      S("Rhenus", "Frachtschiff", "Mannheim", "Basel"),
       KS("Kontrolle", "U2:1", ["K1", "K2", "K3", "K3b"])
     ]
   },
@@ -282,10 +282,10 @@ export const LEVELS = [
     wasser: { K1: "u", K2: "o", K3: "u" },
     schiffe: [
       S("Rhenus", "Frachtschiff", "Basel", "Mannheim"),
-      S("Basilea", "Frachtschiff", "Mannheim", "Basel", { ab: 1 }),
-      S("Perle", "Flusskreuzer", "Strassburg", "Basel", { ab: 3, halte: ["Breisach"] }),
-      S("Blitz", "Yacht", "Basel", "Strassburg", { ab: 4 }),
-      S("Möwe", "Segelboot", "Breisach", "Mannheim", { ab: 2 }),
+      S("Basilea", "Frachtschiff", "Mannheim", "Basel"),
+      S("Perle", "Flusskreuzer", "Strassburg", "Basel", { halte: ["Breisach"] }),
+      S("Blitz", "Yacht", "Basel", "Strassburg"),
+      S("Möwe", "Segelboot", "Breisach", "Mannheim"),
       KS("Süd", "U1:0", ["K1", "K2"]),
       KS("Nord", "U3:0", ["K3", "K3b"])
     ]
@@ -316,8 +316,8 @@ export const LEVELS = [
     schiffe: [
       S("Rhenus", "Frachtschiff", "Duisburg", "Hannover"),
       S("Alster", "Frachtschiff", "Hamburg", "Hannover"),
-      S("Möwe", "Segelboot", "Hannover", "Duisburg", { ab: 2 }),
-      S("Blitz", "Yacht", "Hannover", "Hamburg", { ab: 1 }),
+      S("Möwe", "Segelboot", "Hannover", "Duisburg"),
+      S("Blitz", "Yacht", "Hannover", "Hamburg"),
       KS("West", "U1:1", ["K1", "K2"]),
       KS("Ost", "V4:0", ["K3", "K4"])
     ]
@@ -330,10 +330,10 @@ export const LEVELS = [
     wasser: { K1: "o", K2: "u", K3: "o", K4: "u" },
     schiffe: [
       S("Rhenus", "Frachtschiff", "Duisburg", "Hamburg"),
-      S("Alster", "Frachtschiff", "Hamburg", "Duisburg", { ab: 1 }),
-      S("Perle", "Flusskreuzer", "Duisburg", "Hamburg", { ab: 3, halte: ["Hannover"] }),
-      S("Basilea", "Frachtschiff", "Hannover", "Duisburg", { ab: 4 }),
-      S("Möwe", "Segelboot", "Hamburg", "Hannover", { ab: 2 }),
+      S("Alster", "Frachtschiff", "Hamburg", "Duisburg"),
+      S("Perle", "Flusskreuzer", "Duisburg", "Hamburg", { halte: ["Hannover"] }),
+      S("Basilea", "Frachtschiff", "Hannover", "Duisburg"),
+      S("Möwe", "Segelboot", "Hamburg", "Hannover"),
       S("Lia", "Paddelboot", "Hannover", "Hamburg"),
       KS("West", "U1:0", ["K1", "K2"]),
       KS("Ost", "U3:1", ["K3", "K4"])
@@ -344,7 +344,7 @@ export const LEVELS = [
     kap: "Nord-Ostsee-Kanal",
     name: "Nordostsee 1: Grosse Schiffe",
     netz: "nok",
-    story: "Seeschiffe sind breit (3). Brunsbüttel und Kiel haben zwei Kammern nebeneinander: bergauf in Kammer 1, bergab in Kammer 2. Im Kanal kommen zwei Seeschiffe nur an der Weiche aneinander vorbei. Die Hanse fährt von Hamburg nach Kiel.",
+    story: "Seeschiffe sind breit (3). Brunsbüttel und Kiel haben zwei Kammern nebeneinander – jede kann in beide Richtungen schleusen. Im Kanal kommen zwei Seeschiffe nur an der Weiche aneinander vorbei. Die Hanse fährt von Hamburg nach Kiel.",
     wasser: { K1: "o", K2: "o" },
     schiffe: [S("Hanse", "Containerschiff", "Hamburg", "Kiel"), KS("Kontrolle", "VU1:1", ["K1", "K1b", "K2", "K2b"])]
   },
@@ -356,7 +356,7 @@ export const LEVELS = [
     wasser: { K1: "u", K2: "o" },
     schiffe: [
       S("Hanse", "Containerschiff", "Hamburg", "Ostsee"),
-      S("Baltica", "Containerschiff", "Ostsee", "Nordsee", { ab: 2 }),
+      S("Baltica", "Containerschiff", "Ostsee", "Nordsee"),
       S("Blitz", "Yacht", "Kiel", "Hamburg"),
       KS("Kontrolle", "VO1:1", ["K1", "K1b", "K2", "K2b"])
     ]
@@ -370,7 +370,7 @@ export const LEVELS = [
     schiffe: [
       S("Aurora", "Kreuzfahrtschiff", "Kiel", "Hamburg"),
       S("Möwe", "Segelboot", "Hamburg", "Kiel"),
-      S("Rhenus", "Frachtschiff", "Nordsee", "Kiel", { ab: 2 }),
+      S("Rhenus", "Frachtschiff", "Nordsee", "Kiel"),
       KS("Brunsbüttel", "VO1:0", ["K1", "K1b"]),
       KS("Kiel", "VO2:1", ["K2", "K2b"])
     ]
@@ -383,11 +383,11 @@ export const LEVELS = [
     wasser: { K1: "u", K2: "u" },
     schiffe: [
       S("Hanse", "Containerschiff", "Nordsee", "Ostsee"),
-      S("Baltica", "Containerschiff", "Ostsee", "Hamburg", { ab: 1 }),
-      S("Aurora", "Kreuzfahrtschiff", "Hamburg", "Kiel", { ab: 3 }),
+      S("Baltica", "Containerschiff", "Ostsee", "Hamburg"),
+      S("Aurora", "Kreuzfahrtschiff", "Hamburg", "Kiel"),
       S("Alster", "Frachtschiff", "Kiel", "Nordsee"),
-      S("Möwe", "Segelboot", "Hamburg", "Ostsee", { ab: 2 }),
-      S("Blitz", "Yacht", "Ostsee", "Hamburg", { ab: 4 }),
+      S("Möwe", "Segelboot", "Hamburg", "Ostsee"),
+      S("Blitz", "Yacht", "Ostsee", "Hamburg"),
       KS("Brunsbüttel", "VU1:0", ["K1", "K1b"]),
       KS("Kiel", "VO2:0", ["K2", "K2b"])
     ]
@@ -409,7 +409,7 @@ export const LEVELS = [
     wasser: { K1: "o", K2: "u", K3: "u" },
     schiffe: [
       S("Hanse", "Containerschiff", "Colón", "Balboa"),
-      S("Pacifica", "Containerschiff", "Balboa", "Colón", { ab: 1 }),
+      S("Pacifica", "Containerschiff", "Balboa", "Colón"),
       KS("Atlantik", "O1:0", ["K1", "K1b"]),
       KS("Pazifik", "U2:0", ["K2", "K3"])
     ]
@@ -423,7 +423,7 @@ export const LEVELS = [
     schiffe: [
       S("Aurora", "Kreuzfahrtschiff", "Colón", "Balboa", { halte: [{ at: "Gamboa", min: 3 }] }),
       S("Blitz", "Yacht", "Balboa", "Colón"),
-      S("Möwe", "Segelboot", "Colón", "Gamboa", { ab: 2 }),
+      S("Möwe", "Segelboot", "Colón", "Gamboa"),
       KS("Atlantik", "U1:1", ["K1", "K1b"]),
       KS("Pazifik", "U3:0", ["K2", "K3"])
     ]
@@ -437,11 +437,11 @@ export const LEVELS = [
     schiffe: [
       S("Hanse", "Containerschiff", "Colón", "Balboa"),
       S("Pacifica", "Containerschiff", "Balboa", "Colón"),
-      S("Aurora", "Kreuzfahrtschiff", "Colón", "Balboa", { ab: 3, halte: ["Gamboa"] }),
-      S("Baltica", "Containerschiff", "Balboa", "Colón", { ab: 4 }),
-      S("Blitz", "Yacht", "Gamboa", "Colón", { ab: 1 }),
-      S("Möwe", "Segelboot", "Balboa", "Gamboa", { ab: 2 }),
-      S("Alster", "Frachtschiff", "Colón", "Gamboa", { ab: 5 }),
+      S("Aurora", "Kreuzfahrtschiff", "Colón", "Balboa", { halte: ["Gamboa"] }),
+      S("Baltica", "Containerschiff", "Balboa", "Colón"),
+      S("Blitz", "Yacht", "Gamboa", "Colón"),
+      S("Möwe", "Segelboot", "Balboa", "Gamboa"),
+      S("Alster", "Frachtschiff", "Colón", "Gamboa"),
       KS("Gatún", "U1:0", ["K1", "K1b"]),
       KS("Pedro", "O2:0", ["K2"]),
       KS("Miraflores", "U3:0", ["K3"])

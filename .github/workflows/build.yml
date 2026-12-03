@@ -45,6 +45,7 @@ jobs:
           - { os: macos-latest, name: "Aneinander-vorbei-Mac-Intel.zip", kind: macx64 }
           - { os: ubuntu-latest, name: "Aneinander-vorbei-Linux.tar.gz", kind: linux }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -196,8 +197,9 @@ jobs:
 
   release:
     needs: [spiel, desktop, android]
-    # nur veröffentlichen, wenn alle Dateien gebaut sind (sonst bleibt die letzte vollständige Version stehen)
-    if: always() && needs.spiel.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success'
+    # veröffentlichen, wenn Spiel und Android gebaut sind. Fehlt eine Programmdatei (z. B. weil der Mac-Runner nicht
+    # verfügbar war), bleibt die aus der letzten Version stehen – sonst blockiert ein Mac-Ausfall jede neue Version.
+    if: always() && needs.spiel.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
     steps:
@@ -208,6 +210,12 @@ jobs:
           mkdir -p files
           gh release download bau-${{ github.run_number }} -D files
           rm -f files/Emulator-Test-*.apk
+          mkdir -p alt
+          for n in Aneinander-vorbei-Windows.exe Aneinander-vorbei-Mac-Apple-Silicon.zip Aneinander-vorbei-Mac-Intel.zip Aneinander-vorbei-Linux.tar.gz; do
+            if [ ! -f "files/$n" ]; then
+              if gh release download neuste -p "$n" -D alt; then cp "alt/$n" files/; echo "::warning::$n nicht neu gebaut, aus der letzten Version behalten"; else echo "::warning::$n fehlt"; fi
+            fi
+          done
           # feste Namen ohne Leerzeichen: das Spiel verlinkt .../releases/latest/download/Druckvorlage-<Name mit - statt Leerzeichen>
           for f in Druckvorlagen/*.pdf; do b=$(basename "$f"); cp "$f" "files/Druckvorlage-${b// /-}"; done
           ls -la files

@@ -119,8 +119,9 @@ def plan(nid, W=420, H=297, top=22, title=None):
             continue
         L0 = plen(t["pts"])
         ids = net["T"][wid]
-        for k in range(1, t["n"]):
-            (x, y), (dx, dy) = at(t["pts"], L0 * k / t["n"])
+        n = len(ids)
+        for k in range(1, n):
+            (x, y), (dx, dy) = at(t["pts"], L0 * k / n)
             x, y = tp((x, y))
             r = ww(min(cells[ids[k]]["b"], cells[ids[k - 1]]["b"])) / 2
             o.append(f'<line x1="{x-dy*r:.2f}" y1="{y+dx*r:.2f}" x2="{x+dy*r:.2f}" y2="{y-dx*r:.2f}" stroke="#fff" stroke-width="0.8"/>')
@@ -192,7 +193,7 @@ def plan(nid, W=420, H=297, top=22, title=None):
     if title:
         o.append(T(10, 13, title, 10, HAND))
         o.append(T(W - 10, 9, "Breite: Kanal 3 · Ausweichstelle ⇆ 4 · Vorhafen 5 · Fluss 4 · Seekanal 4 · See 8 · Meer und Hafen 12 (Zahl im Kreis)", 3.4, SANS, anchor="end", fill="#555"))
-        o.append(T(W - 10, 14, "Höchsttempo: Hafen 1 · in die Kammer 1 · vor der Kammer 2 · Kanal 2 · Fluss 3 (gegen die Strömung → 2) · See 3 · Meer 4", 3.4, SANS, anchor="end", fill="#555"))
+        o.append(T(W - 10, 14, "Höchsttempo (Felder): Hafen 2 · in die Kammer 2 · vor der Kammer 4 · Kanal 6 · Fluss 8 (gegen die Strömung → 6) · See 10 · Meer 12", 3.4, SANS, anchor="end", fill="#555"))
         o.append(T(W - 10, 19, "Gestrichelte Kreise: Tor-Steine · «Wasser»: Wasserstand-Karte · braune Linie: Bootsrampe für Kontrollschiffe", 3.4, SANS, anchor="end", fill="#555"))
     return "\n".join(o)
 
@@ -239,7 +240,7 @@ def p_titel():
                                    "2. Alle sagen ihr Tempo, dann fahren alle Schiffe gleichzeitig, Feld für Feld.",
                                    "3. Wasser, das läuft, eine Minute weiter. Uhr eine Minute weiter."]),
         ("Ziel", ["Jedes Schiff kommt in seinen Zielhafen (mit allen Halten) – möglichst bis zur Wunschzeit.",
-                  "★ für jedes Schiff bis zur Wunschzeit, ★ wenn es keinen Notstopp gab."]),
+                  "★ für jedes Schiff bis zur Wunschzeit, ★ wenn kein Schiff bremsen musste."]),
     ]
     for head, rows in secs:
         b.append(T(15, y, head, 6.5, HAND))
@@ -253,12 +254,11 @@ def p_regeln():
     b = kopf("So fahren die Schiffe", "Tempo, Platz und Höchsttempo")
     y = 36
     b.append(T(15, y, "Tempo", 6.5, HAND))
-    b.append(lines(15, y + 6.5, ["Tempo = Felder pro Runde. Pro Runde nur 1 schneller oder 1 langsamer.",
-                                 "Paddelboot und Kontrollschiff sind wendig: Sie dürfen sofort anhalten und losfahren."], 4.1, 5.5))
+    b.append(lines(15, y + 6.5, ["Tempo = Felder pro Runde, 1 Feld pro Runde = 5 km/h. Pro Runde höchstens 4 Felder schneller.",
+                                 "Bremsen geht immer, auch sofort bis 0. Paddelboot und Kontrollschiff dürfen auch sofort losfahren."], 4.1, 5.5))
     y += 20
-    rows = [("Paddelboot", 1, 1, "sehr langsam"), ("Segelboot", 1, 2, "langsam"), ("Yacht", 1, 3, "mittel"),
-            ("Frachtschiff", 2, 2, "langsam"), ("Flusskreuzfahrtschiff", 2, 2, "langsam"),
-            ("Containerschiff", 3, 3, "mittel"), ("Kreuzfahrtschiff", 3, 3, "mittel"), ("Kontrollschiff", 1, 4, "schnell")]
+    rows = [(TYP[k]["name"], TYP[k]["b"], TYP[k]["v"], TYP[k]["klasse"]) for k in
+            ("Paddelboot", "Segelboot", "Yacht", "Frachtschiff", "Flusskreuzer", "Containerschiff", "Kreuzfahrtschiff", "Kontrollschiff")]
     b.append(T(32, y, "Schiff", 4, SANS, "bold"))
     b.append(T(105, y, "Breite", 4, SANS, "bold", "middle"))
     b.append(T(130, y, "Tempo", 4, SANS, "bold", "middle"))
@@ -267,12 +267,12 @@ def p_regeln():
         b.append(boat(22, yy - 1.2, (1, 0), br, ORANGE if n == "Kontrollschiff" else XCOL[k % len(XCOL)], ks=n == "Kontrollschiff"))
         b.append(T(32, yy, n, 4))
         b.append(T(105, yy, str(br), 4, anchor="middle"))
-        b.append(T(130, yy, f"{v} ({w})", 4, anchor="middle"))
+        b.append(T(130, yy, f"{v} = {v * 5} km/h ({w})", 4, anchor="middle"))
     y += 7 + len(rows) * 8 + 4
     b.append(T(15, y, "Platz – aneinander vorbei", 6.5, HAND))
     b.append(lines(15, y + 6.5, ["Jedes Feld hat eine Breite (Zahl im Kreis auf dem Plan). Alle Schiffe in einem Feld",
                                  "zusammen dürfen nicht breiter sein. Das gilt auch für Felder, durch die du nur fährst.",
-                                 "Kanal 3 · Ausweichstelle ⇆ 4 · Vorhafen 5 · Fluss 4 · Seekanal 4 · See 8 · Meer und Hafen 12.",
+                                 "Kanal 3 · Ausweichstelle ⇆4 · Vorhafen 5 · Fluss 4 · Seekanal 4 · See 8 · Meer und Hafen 12.",
                                  "Kammer: so breit wie auf dem Plan (meist 2, am Rhein 4, für Seeschiffe 6)."], 4.1, 5.5))
     y += 6.5 + 4 * 5.5 + 6
     # Bilder: Kanal 3
@@ -285,8 +285,8 @@ def p_regeln():
     b.append(T(15, y - 1.5, "Kanal (Breite 3):", 3.6, SANS, fill="#555"))
     y += 30
     b.append(T(15, y, "Höchsttempo", 6.5, HAND))
-    b.append(lines(15, y + 6.5, ["Hafen 1 · in die Kammer hinein 1 · Feld direkt vor oder hinter der Kammer 2 · Kanal und Seekanal 2",
-                                 "Fluss 3, gegen die Strömung (Pfeil) 2 · See 3 · Meer 4.",
+    b.append(lines(15, y + 6.5, ["Hafen 2 · in die Kammer hinein 2 · Feld direkt vor oder hinter der Kammer 4 · Kanal und Seekanal 6",
+                                 "Fluss 8, gegen die Strömung (Pfeil) 6 · See 10 · Meer 12 (Felder pro Runde).",
                                  "Es gilt das kleinere Tempo für jedes Feld, über das du in dieser Runde fährst."], 4.1, 5.5))
     y += 6.5 + 3 * 5.5 + 6
     b.append(T(15, y, "Halten und ankommen", 6.5, HAND))
@@ -298,7 +298,7 @@ def p_regeln():
 def p_schleuse():
     b = kopf("Die Schleuse", "So kommt ein Schiff bergauf – in 5 Schritten")
     steps = [("1", "Wasser unten, unteres Tor auf.", "u", True, False, 0),
-             ("2", "Schiff fährt hinein (Tempo 1).", "u", True, False, 1),
+             ("2", "Schiff fährt hinein (höchstens Tempo 2).", "u", True, False, 1),
              ("3", "Tor zu. Wasser hinein: 2 Minuten.", "w", False, False, 1),
              ("4", "Wasser oben. Oberes Tor auf.", "o", False, True, 1),
              ("5", "Schiff fährt hinaus, oben weiter.", "o", False, True, 2)]
@@ -324,11 +324,12 @@ def p_schleuse():
         b.append(lines(x0 + 96, yy + 9, [t_], 4.2, 5))
     y = 36 + 5 * 27 + 4
     secs = [("Regeln für die Schleuse", ["Ein Tor geht nur auf, wenn das Wasser auf seiner Seite steht (unten oder oben).",
-                                         "Wasser wechseln nur, wenn beide Tore zu sind. Es dauert 2 Runden:",
+                                         "Wasser wechseln nur, wenn beide Tore zu sind. Es dauert 2 Runden (bis «Los» abwählbar):",
                                          "Wasserstand-Karte auf «läuft 2», nach der Runde «läuft 1», dann umdrehen.",
                                          "Offenes Tor = grüner Stein = Fahrt frei. Geschlossenes Tor = roter Stein = Halt.",
                                          "In der Kammer haben nur so viele Schiffe Platz, wie die Breite erlaubt.",
-                                         "Zwillingsschleuse (zwei Kammern nebeneinander): bergauf in Kammer 1, bergab in Kammer 2."]),
+                                         "Zwillingsschleuse: zwei Kammern nebeneinander, jede für sich, beide in beide Richtungen.",
+                                         "Ein Schiff fährt in die Kammer, deren Tor auf seiner Seite offen ist."]),
             ("Das Kontrollschiff", ["Bedient eine Schleuse nur, wenn es direkt vor oder hinter der Kammer steht.",
                                     "Fährt nie durch die Kammer, sondern über die Bootsrampe daneben (braune Linie):",
                                     "eine ganze Runde, danach steht es auf der anderen Seite.",
@@ -347,23 +348,24 @@ def p_schleuse():
 def p_selbst():
     b = kopf("Schiffe, die selbst fahren", "Für Schiffe ohne Kapitän:in – und für das Spiel allein")
     y = 38
-    secs = [("Sie fahren so", ["1. So schnell es geht (Tempo und Höchsttempo beachten, pro Runde ±1).",
+    secs = [("Sie fahren so", ["1. So schnell es geht (Höchsttempo beachten, pro Runde höchstens 4 schneller).",
                                "2. Sie halten rechtzeitig vor einem geschlossenen Tor und warten dort.",
                                "3. Ist vorne kein Platz (Breite!), warten sie.",
                                "4. Begegnungsregel: Sie fahren nicht in eine enge Strecke hinein, in der ihnen ein Schiff",
                                "    entgegenkommt, an dem sie nicht vorbeipassen. Sie warten davor, wo es breit ist.",
                                "5. In einem Hafen mit Halt bleiben sie stehen, bis der Halt erledigt ist."]),
             ("Selbst steuern", ["Wer ein Schiff selbst steuert, sagt jede Runde das Tempo an.",
-                                "Fährst du an ein geschlossenes Tor oder zu schnell: Notstopp – das Schiff steht 2 Runden.",
+                                "Fährst du an ein geschlossenes Tor oder zu schnell: Du musst bremsen und bleibst davor stehen.",
+                                "Keine Strafminuten – aber der Stern «ohne Bremsen» ist weg.",
                                 "Fährst du in ein Feld, in dem kein Platz mehr ist: Zusammenstoss! Die Runde gilt nicht,",
                                 "alle Schiffe zurück auf ihren Platz, neu überlegen."]),
             ("Wer fährt zuerst?", ["Erst fahren die selbst gesteuerten Schiffe, dann die Schiffe, die selbst fahren,",
                                    "dann die Kontrollschiffe. Feld für Feld: alle mit Tempo 1 oder mehr rücken 1 vor,",
                                    "dann alle mit Tempo 2 oder mehr, und so weiter."]),
             ("Sterne", ["★ für jedes Schiff, das bis zur Wunschzeit ankommt (mit allen Halten).",
-                        "★ für alle zusammen, wenn es keinen Notstopp gab.",
+                        "★ für alle zusammen, wenn kein Schiff bremsen musste.",
                         "Die Wunschzeiten sind im Spiel nachgerechnet: So schnell geht es sicher – oft auch schneller."]),
-            ("Eigene Ideen", ["Zeichnet eigene Kanäle! Gleiche Felder (15 mm), Breite mit 4 mm pro Breite.",
+            ("Eigene Ideen", ["Zeichnet eigene Kanäle! Gleiche Felder (7,5 mm), Breite mit 4 mm pro Breite.",
                               "Schleusen brauchen davor und dahinter einen breiten Vorhafen zum Warten.",
                               "Später kommt alles zusammen: Kanalwelt, Bahnwelt und die Stadt."])]
     for head, rows in secs:
@@ -392,7 +394,7 @@ def p_schiffe():
         lst = names.get(typ, [])
         while len(lst) < 4:
             lst.append("")
-        b.append(T(15, y, f'{t["name"]} · Breite {t["b"]} · Tempo bis {t["v"]}', 4.2, SANS, "bold"))
+        b.append(T(15, y, f'{t["name"]} · Breite {t["b"]} · Tempo bis {t["v"]} ({t["v"] * 5} km/h)', 4.2, SANS, "bold"))
         x = 15
         for j, nm in enumerate(lst[:8]):
             w_ = (9 if t.get("ks") else LEN[t["b"]]) + 3

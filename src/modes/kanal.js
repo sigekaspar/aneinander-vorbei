@@ -19,8 +19,8 @@ const WASSER = "#bfe0f5",
   ROT = "#d8343a",
   GRUEN = "#2e9d5b";
 const WHY = {
-  tor: "fuhr an ein geschlossenes Schleusentor",
-  tempo: "war zu schnell"
+  tor: "musste vor dem geschlossenen Schleusentor bremsen",
+  tempo: "musste bremsen, es war zu schnell"
 };
 const STORE = "av5-kanal-sterne";
 const wb = b => Math.min(22, 3.5 + b * 1.9); /* Wasserbreite auf dem Plan (mm) */
@@ -42,7 +42,9 @@ export function start(root, OPTS = {}) {
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
     crashAt = null,
     lastEv = [],
-    pend = [];
+    pend = [],
+    sel = null /* angetipptes Schiff: Pult auf dem Plan, Plan folgt ihm */,
+    shipXY = [];
   let best = {};
   try {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
@@ -170,6 +172,7 @@ export function start(root, OPTS = {}) {
     finished = false;
     crashAt = null;
     lastEv = [];
+    pultZu();
     nav();
     $("lvname").textContent = L.name;
     $("story").textContent = L.story || "";
@@ -258,11 +261,21 @@ export function start(root, OPTS = {}) {
     }
     /* Ausweichstellen markieren */
     for (const c of N.cells)
-      if (c.aus) {
+      if (c.aus && !(N.cells[c.id - 1] && N.cells[c.id - 1].aus && N.cells[c.id - 1].weg === c.weg)) {
         const q = K.at(L.wege[c.weg].pts, (c.s0 + c.s1) / 2),
           o = wb(c.b) / 2 + 2.2;
-        txt(gStat, q.p[0] - q.d[1] * o, q.p[1] + q.d[0] * o + 1.2, "⇆", { size: 3.4, fill: "#3a78a8", cls: "sans" });
+        txt(gStat, q.p[0] - q.d[1] * o, q.p[1] + q.d[0] * o + 1.2, "⇆" + c.b, { size: 3.4, fill: "#3a78a8", cls: "sans" });
       }
+    /* Breite: bei jedem Wegstück einmal angeschrieben, damit man sieht, was aneinander vorbeipasst */
+    for (const [id, t] of Object.entries(L.wege)) {
+      if (t.art === "kammer" || t.art === "hafen" || t.art === "vorhafen") continue;
+      const cs = N.T[id],
+        c = N.cells[cs[Math.floor(cs.length / 2)]];
+      if (c.aus) continue;
+      const q = K.at(t.pts, (c.s0 + c.s1) / 2),
+        o = wb(c.b) / 2 + 2.6;
+      txt(gStat, q.p[0] + q.d[1] * o, q.p[1] - q.d[0] * o + 1, "↔" + c.b, { size: 2.9, cls: "sans", fill: "#3a78a8", halo: 0.7 });
+    }
     /* Bootsrampen */
     for (const s of Object.values(N.SL)) {
       if (s.zwilling[0] !== s.id) continue;
@@ -323,7 +336,7 @@ export function start(root, OPTS = {}) {
         nx = -q.d[1] * ls,
         ny = q.d[0] * ls,
         o = bw / 2 + 4.2;
-      const lab = st.fuell > 0 ? `Wasser läuft ${st.fuell}` : st.stand === "o" ? "Wasser ▲ oben" : "Wasser ▼ unten";
+      const lab = (s.zwilling.length > 1 ? s.name.replace(/^.* (\d+)$/, "Kammer $1 · ") : "") + (st.fuell > 0 ? `Wasser läuft ${st.fuell}` : st.stand === "o" ? "Wasser ▲ oben" : "Wasser ▼ unten");
       const anc = Math.abs(nx) > 0.5 ? (nx > 0 ? "end" : "start") : "middle";
       txt(gDyn, q.p[0] - nx * (anc === "middle" ? o : bw / 2 + 2), q.p[1] - ny * o + 1.2, lab, { size: 3.6, cls: "sans", bold: true, fill: "#2a6a96", halo: 1, anchor: anc });
       /* Tore */
@@ -354,6 +367,28 @@ export function start(root, OPTS = {}) {
         const c = N.cells[g.S[e.i].c];
         txt(gDyn, c.x, c.y - 8, "!", { size: 9, fill: "#cf2059", cls: "sans", bold: true, halo: 2 });
       }
+    /* Spur: wohin jedes Schiff in der nächsten Runde fährt (dick) und danach (gestrichelt) */
+    if (!anim && !finished)
+      L.schiffe.forEach((_, i) => {
+        const s = g.S[i];
+        if (K.isKS(N, i) || s.done) return;
+        const r = K.wegVon(N, g, i),
+          v = naechstesTempo(i),
+          pts = k => [N.cells[r[k]].x, N.cells[r[k]].y];
+        const weit = [];
+        for (let k = s.k; k < r.length && k <= s.k + v + 10; k++) weit.push(pts(k));
+        if (weit.length > 1) el("path", { d: P(weit), fill: "none", stroke: col(i), "stroke-width": 0.7, "stroke-dasharray": "1.6 1.4", opacity: 0.8 }, gDyn);
+        if (v > 0) {
+          const nah = [];
+          for (let k = s.k; k < r.length && k <= s.k + v; k++) nah.push(pts(k));
+          el("path", { d: P(nah), fill: "none", stroke: col(i), "stroke-width": 2.4, "stroke-linecap": "round", opacity: 0.45 }, gDyn);
+          const w = warnung(i, v);
+          if (w) {
+            const e = nah[Math.min(nah.length - 1, w.d)];
+            txt(gDyn, e[0], e[1] - 4, "✋", { size: 5, cls: "sans", halo: 1 });
+          }
+        }
+      });
     /* Ziel der Kontrollschiffe */
     for (const i of ksIdx()) {
       const z = g.S[i].ziel;
@@ -410,15 +445,19 @@ export function start(root, OPTS = {}) {
     for (const [c, list] of by) {
       const tot = list.reduce((a, i) => a + K.typOf(N, i).b, 0);
       let acc = -tot / 2;
+      /* nebeneinander immer zur gleichen Seite des Felds rechnen – auch wenn die Schiffe in verschiedene Richtungen fahren */
+      const cell = N.cells[c],
+        base = cell.weg ? K.at(L.wege[cell.weg].pts, (cell.s0 + cell.s1) / 2).d : dirOf(list[0], c, prevPos ? prevPos[list[0]] : null).d;
       for (const i of list) {
         const t = K.typOf(N, i),
           { p, d } = dirOf(i, c, prevPos ? prevPos[i] : null),
           lat = (acc + t.b / 2) * 2.6;
         acc += t.b;
-        const nx = -d[1],
-          ny = d[0],
+        const nx = -base[1],
+          ny = base[0],
           cx = p[0] + nx * lat,
           cy = p[1] + ny * lat;
+        shipXY[i] = [cx, cy];
         boat(gShip, cx, cy, d, t, col(i), i);
         txt(gShip, cx, cy - t.b * 1.3 - 3.2, L.schiffe[i].id, { size: 3.6, cls: "sans", bold: true, halo: 1.2, fill: col(i) });
       }
@@ -452,10 +491,62 @@ export function start(root, OPTS = {}) {
     } else if (t.name === "Segelboot") {
       el("path", { d: P([P2(-1.5, 0), P2(2.5, 0), P2(-1.5, 2.4)]) + "Z", fill: "#fff", stroke: "#555", "stroke-width": 0.25 }, g_);
     }
-    g_.addEventListener("click", () => {
-      const cd = $("card" + i);
-      if (cd) cd.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
+
+  }
+
+  /* Tempo in der nächsten Runde: selbst gesteuert wie eingestellt, sonst wie das Schiff selbst fahren würde */
+  function naechstesTempo(i) {
+    if (K.isKS(N, i)) return plan[i] || 0;
+    if (selbst[i]) return plan[i] || 0;
+    return K.fahrer(N, g, i);
+  }
+  /* Muss das selbst gesteuerte Schiff mit diesem Tempo bremsen? Gibt an, nach wie vielen Feldern (d) und warum. */
+  function warnung(i, v) {
+    if (!selbst[i] || K.isKS(N, i) || !v) return null;
+    const vs = K.vorschau(N, g, i, v + 1);
+    for (let d = 1; d <= v; d++) {
+      if (vs.tor && vs.tor.d === d) return { d: d - 1, t: "✋ Tor zu – bremst davor" };
+      if (vs.eng === d) return { d: d - 1, t: "✋ kein Platz vorne" };
+      if (vs.lim[d - 1] != null && vs.lim[d - 1] < v) return { d: d - 1, t: `✋ ${v * K.KMH} km/h ist hier zu schnell (höchstens ${vs.lim[d - 1] * K.KMH})` };
+    }
+    return null;
+  }
+
+  /* ---------- Plan folgt dem Schiff, das man antippt (auf dem Plan oder unten in der Steuerleiste) ----------
+     So muss man auf dem Handy nicht hin und her scrollen. Selbst scrollen schaltet das Folgen aus. */
+  const gewaehltesSchiff = () => {
+    const b = document.querySelector('.dchip[aria-pressed="true"]');
+    return b ? +b.dataset.i : null;
+  };
+  document.addEventListener(
+    "pointerdown",
+    e => {
+      if (!document.body.classList.contains("kanalwelt")) return;
+      const r = e.target.closest && e.target.closest(".kship[data-i], .dchip[data-i]");
+      if (r) {
+        sel = +r.dataset.i;
+        setTimeout(() => folgen(true), 60);
+      }
+    },
+    true
+  );
+  for (const ev of ["wheel", "touchmove"]) $("mapwrap").addEventListener(ev, () => (sel = null), { passive: true });
+  function pultZu() {
+    sel = null;
+  }
+  function folgen(weich) {
+    if (sel == null) return;
+    if (gewaehltesSchiff() != null && gewaehltesSchiff() !== sel) sel = gewaehltesSchiff();
+    if (!shipXY[sel] || !L) return;
+    const [x, y] = shipXY[sel],
+      wrap = $("mapwrap"),
+      r = svg.getBoundingClientRect(),
+      sc = r.width / L.size[0];
+    if (wrap.scrollWidth > wrap.clientWidth + 4) wrap.scrollTo({ left: x * sc - wrap.clientWidth / 2, behavior: weich ? "smooth" : "auto" });
+    const dock = $("dock"),
+      sy = r.top + y * sc,
+      frei = innerHeight - (dock && !dock.hidden ? dock.offsetHeight : 0);
+    if (sy < 40 || sy > frei - 30) scrollBy({ top: sy - frei / 2, behavior: weich ? "smooth" : "auto" });
   }
 
   /* ---------- Schleuse bedienen ---------- */
@@ -486,7 +577,8 @@ export function start(root, OPTS = {}) {
     selbst[i] = true;
     lastEv = [];
     crashAt = null;
-    if (r.ev === "wasser") say(`Schleuse ${slName(id)}: Das Wasser läuft – in 2 Minuten steht es ${g.SS[id].stand === "u" ? "oben" : "unten"}.`, "good");
+    if (r.ev === "wasser") say(`Schleuse ${slName(id)}: Das Wasser läuft – in 2 Minuten steht es ${g.SS[id].stand === "u" ? "oben" : "unten"}. Bis «Los» lässt es sich noch abwählen.`, "good");
+    if (r.ev === "stopp") say(`Schleuse ${slName(id)}: Wasser doch nicht gewechselt.`, "good");
     update();
   }
   function setZiel(i, cell, remote) {
@@ -518,8 +610,8 @@ export function start(root, OPTS = {}) {
     const rows = L.schiffe
       .map((s, i) => {
         const t = K.TYP[s.typ];
-        if (t.ks) return `<tr><td><b>${esc(s.id)}</b></td><td>Kontrollschiff, Breite 1, bis ${t.v}</td><td colspan="5">Schleusen: ${esc((s.schleusen || []).map(slName).join(", "))}</td></tr>`;
-        return `<tr><td><b>${esc(s.id)}</b></td><td>${esc(t.name)}, Breite ${t.b}, bis ${t.v}</td><td>${esc(s.start)}</td><td>${fmtT(tm(s.ab || 0))}</td><td>${esc(s.ziel)}</td><td>${esc(hl(s))}</td><td>${fmtT(tm(s.wunsch))}</td></tr>`;
+        if (t.ks) return `<tr><td><b>${esc(s.id)}</b></td><td>Kontrollschiff, Breite 1, bis ${t.v * K.KMH} km/h</td><td colspan="5">Schleusen: ${esc((s.schleusen || []).map(slName).join(", "))}</td></tr>`;
+        return `<tr><td><b>${esc(s.id)}</b></td><td>${esc(t.name)}, Breite ${t.b}, bis ${t.v * K.KMH} km/h</td><td>${esc(s.start)}</td><td>${fmtT(tm(s.ab || 0))}</td><td>${esc(s.ziel)}</td><td>${esc(hl(s))}</td><td>${fmtT(tm(s.wunsch))}</td></tr>`;
       })
       .join("");
     const sl = Object.values(N.SL)
@@ -529,8 +621,8 @@ export function start(root, OPTS = {}) {
       "beforeend",
       `<table><tr><th>Schiff</th><th>Art</th><th>Start</th><th>ab</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
       <p><b>Schleusen am Anfang:</b> ${sl}. Alle Tore zu.</p>
-      <p class="meta">1 Feld = 15 mm. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1 (Paddelboot und Kontrollschiff beliebig). Breite: Kanal 3, Ausweichstelle 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer/Hafen 12.
-      Höchsttempo: Hafen 1, in die Kammer 1, vor der Kammer 2, Kanal/Seekanal 2, Fluss 3 (gegen die Strömung 2), See 3, Meer 4. Wasser wechseln 2 Minuten. Regeln: Druckvorlage «Kanalwelt Spielheft».</p>`
+      <p class="meta">1 Feld = 7,5 mm = 5 km/h pro Runde (1 Runde = 1 Minute). Pro Runde höchstens 4 Felder schneller, bremsen beliebig. Breite: Kanal 3, Ausweichstelle 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer/Hafen 12.
+      Höchsttempo in Feldern: Hafen 2, in die Kammer 2, vor der Kammer 4, Kanal/Seekanal 6, Fluss 8 (gegen die Strömung 6), See 10, Meer 12. Wasser wechseln 2 Minuten. Regeln: Druckvorlage «Kanalwelt Spielheft».</p>`
     );
     document.body.appendChild(d);
     document.body.classList.add("kprint");
@@ -632,7 +724,7 @@ export function start(root, OPTS = {}) {
           .filter(id => N.SL[id].zwilling[0] === id || !(s.schleusen || []).includes(N.SL[id].zwilling[0]))
           .map(id => `<button type="button" class="small kzu" data-sl="${id}" id="zu${i}_${id}" title="Zur Schleuse fahren">➜ ${esc(N.SL[id].zwilling.length > 1 ? slName(id).replace(/ \d+$/, "") : slName(id))}</button>`)
           .join("");
-        extra += `<button type="button" class="small kact" id="kw${i}" hidden>⇄ andere Kammer</button><button type="button" class="small kact" id="tu${i}" hidden></button><button type="button" class="small kact" id="to${i}" hidden></button><button type="button" class="small kact" id="tw${i}" hidden>≈ Wasser wechseln</button>`;
+        extra += `<div class="kbed" id="kb${i}"></div>`;
       } else extra = `<button type="button" class="small" id="self${i}" title="Selbst steuern oder selbst fahren lassen">🎮 Selbst steuern</button>`;
       const v = {
         person: s.id,
@@ -651,22 +743,9 @@ export function start(root, OPTS = {}) {
             if (!NET.canCtl(i)) return;
             setZiel(i, K.schleusenPlatz(N, g, i, id));
           };
-        $("tu" + i).onclick = () => {
-          const id = gewaehlt(i);
-          if (id) act(i, id, "u");
-        };
-        $("to" + i).onclick = () => {
-          const id = gewaehlt(i);
-          if (id) act(i, id, "o");
-        };
-        $("tw" + i).onclick = () => {
-          const id = gewaehlt(i);
-          if (id) act(i, id, "w");
-        };
-        $("kw" + i).onclick = () => {
-          const h_ = K.schleusenHier(N, g, i);
-          wahl[i] = h_[(h_.indexOf(gewaehlt(i)) + 1) % h_.length];
-          update();
+        $("kb" + i).onclick = e => {
+          const b = e.target.closest("button[data-sl]");
+          if (b && !b.disabled) act(i, b.dataset.sl, b.dataset.a);
         };
       } else
         $("self" + i).onclick = () => {
@@ -678,14 +757,28 @@ export function start(root, OPTS = {}) {
         };
       const hp = h("p", { class: "meta khalte", id: "halte" + i });
       c.querySelector(".route").after(hp);
+
     });
   }
-  /* An einer Zwillingsschleuse: welche Kammer bedient dieses Kontrollschiff gerade? */
-  const wahl = {};
+  /* An welcher Schleuse ist das Kontrollschiff gerade? (bei Zwillingsschleusen die erste Kammer) */
   function gewaehlt(i) {
-    const h_ = K.schleusenHier(N, g, i);
-    if (!h_.length) return null;
-    return h_.includes(wahl[i]) ? wahl[i] : h_[0];
+    return K.schleusenHier(N, g, i)[0] || null;
+  }
+  /* Knöpfe für jede Kammer, an der das Kontrollschiff steht – bei Zwillingsschleusen zwei Reihen */
+  function kammerKnoepfe(i, busy) {
+    return K.schleusenHier(N, g, i)
+      .map(id => {
+        const st = g.SS[id],
+          stopp = st.fuell === K.FUELL && st.seit === g.round,
+          vor = N.SL[id].zwilling.length > 1 ? `K${N.SL[id].zwilling.indexOf(id) + 1} ` : "",
+          b = (a, t, dis) => `<button type="button" class="small kact" id="t${a}${i}_${id}" data-sl="${id}" data-a="${a}"${busy || dis ? " disabled" : ""}>${vor}${t}</button>`;
+        return `<div class="krow"><b>${esc(slName(id))}</b> ${b("u", st.tor.u ? "▼ Tor unten zu" : "▼ Tor unten auf", st.fuell > 0 || (!st.tor.u && st.stand !== "u"))}${b(
+          "o",
+          st.tor.o ? "▲ Tor oben zu" : "▲ Tor oben auf",
+          st.fuell > 0 || (!st.tor.o && st.stand !== "o")
+        )}${b("w", stopp ? "✕ Wasser doch nicht" : st.fuell > 0 ? `≈ Wasser läuft (${st.fuell})` : st.stand === "u" ? "≈ Wasser hinein (2 Min.)" : "≈ Wasser hinaus (2 Min.)", (st.fuell > 0 && !stopp) || (!st.fuell && (st.tor.u || st.tor.o)))}</div>`;
+      })
+      .join("");
   }
   function setPlan(i, d) {
     if (!NET.canCtl(i) || anim || finished) return;
@@ -717,16 +810,12 @@ export function start(root, OPTS = {}) {
       return "Wähle eine Schleuse.";
     }
     if (s.done) return `✓ angekommen ${fmtT(tm(s.arr))}${s.arr <= sh.wunsch ? " ★" : " (zu spät)"}`;
-    if (s.zw > 0) return `Notstopp: steht noch ${s.zw} Runde${s.zw > 1 ? "n" : ""}.`;
     if (g.round < (sh.ab || 0)) return `Fährt ab ${fmtT(tm(sh.ab))}.`;
-    const vs = K.vorschau(N, g, i, 8),
+    const vs = K.vorschau(N, g, i),
       parts = [];
-    if (!selbst[i]) parts.push("fährt selbst");
-    const v = selbst[i] ? plan[i] : null;
-    if (v > 0 && vs.lim.slice(0, v).some(x => x < v)) parts.push(`⚠ ${v * K.KMH} km/h ist hier zu schnell`);
-    if (v > 0 && vs.tor && vs.tor.d <= v) parts.push("⚠ Tor zu!");
-    if (v > 0 && vs.eng != null && vs.eng <= v) parts.push("⚠ kein Platz");
-    if (vs.lim.length) parts.push("Vorne: " + vs.lim.slice(0, 6).join(" "));
+    const w = warnung(i, selbst[i] ? plan[i] : 0);
+    if (w) parts.push(w.t);
+    if (vs.lim.length) parts.push("Vorne höchstens " + [...new Set(vs.lim.slice(0, 8).map(x => x * K.KMH))].join("/") + " km/h");
     if (vs.tor) parts.push(`Tor ${slName(vs.tor.id)} zu ${vs.tor.d <= 1 ? "direkt vorne" : "nach " + (vs.tor.d - 1) + " Feld" + (vs.tor.d - 1 === 1 ? "" : "ern")}`);
     const st = N.cells[s.c].station;
     if (st && s.v === 0 && s.haltN > 0) parts.push(`steht in ${st} seit ${s.haltN} Min.`);
@@ -747,36 +836,22 @@ export function start(root, OPTS = {}) {
       if (!a.includes(plan[i])) plan[i] = a.includes(s.v) ? s.v : a[a.length - 1] > s.v ? a[a.length - 1] : a[0];
       const busy = !!anim || finished || s.done || !NET.canCtl(i) || !!demo;
       const shown = t.ks || selbst[i] ? plan[i] : null;
-      $("kmh" + i).textContent = shown == null ? "auto" : shown * K.KMH;
+      /* Tempo schon vor «Los» zeigen – auch bei Schiffen, die selbst fahren */
+      $("kmh" + i).textContent = shown == null ? (s.done ? 0 : naechstesTempo(i) * K.KMH) : shown * K.KMH;
       $("minus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) <= 0);
       $("plus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) >= a.length - 1);
-      $("pips" + i).textContent = shown == null ? "fährt selbst" : plan[i] + " Feld" + (plan[i] === 1 ? "" : "er");
+      $("pips" + i).textContent = (shown == null ? "fährt selbst · " : "") + (shown == null ? naechstesTempo(i) : plan[i]) + " Felder";
       $("note" + i).textContent = noteOf(i);
       $("due" + i).textContent = t.ks ? "" : `Wunsch ${fmtT(tm(sh.wunsch))}`;
       if (t.ks) {
-        const id = gewaehlt(i),
-          st = id && g.SS[id],
-          kw = $("kw" + i);
-        kw.hidden = K.schleusenHier(N, g, i).length < 2;
-        kw.disabled = busy;
-        if (!kw.hidden) kw.textContent = `⇄ ${slName(id)}`;
+        const kb = $("kb" + i),
+          html = kammerKnoepfe(i, busy);
+        if (kb.innerHTML !== html) kb.innerHTML = html;
         for (const sid of sh.schleusen || []) {
           const b = $(`zu${i}_${sid}`);
           if (!b) continue;
           b.disabled = busy;
           b.setAttribute("aria-pressed", s.ziel != null && (s.ziel === N.SL[sid].u || s.ziel === N.SL[sid].o));
-        }
-        const tu = $("tu" + i),
-          to = $("to" + i),
-          tw = $("tw" + i);
-        tu.hidden = to.hidden = tw.hidden = !st;
-        if (st) {
-          tu.textContent = st.tor.u ? "▼ Tor unten schliessen" : "▼ Tor unten öffnen";
-          to.textContent = st.tor.o ? "▲ Tor oben schliessen" : "▲ Tor oben öffnen";
-          tu.disabled = busy || st.fuell > 0 || (!st.tor.u && st.stand !== "u");
-          to.disabled = busy || st.fuell > 0 || (!st.tor.o && st.stand !== "o");
-          tw.disabled = busy || st.fuell > 0 || st.tor.u || st.tor.o;
-          tw.textContent = st.fuell > 0 ? `≈ Wasser läuft (${st.fuell})` : st.stand === "u" ? "≈ Wasser hinein (2 Min.)" : "≈ Wasser hinaus (2 Min.)";
         }
       } else {
         const sb = $("self" + i);
@@ -790,6 +865,7 @@ export function start(root, OPTS = {}) {
       }
       $("card" + i).classList.toggle("done", s.done);
     });
+    if (!anim) folgen(false);
     $("go").disabled = !!anim || finished || !!demo;
     $("undo").disabled = !!anim || !hist.length || NET.mode === "player";
     NET.update();
@@ -810,7 +886,7 @@ export function start(root, OPTS = {}) {
     const start = g.S.map(s => s.c);
     const frames = [],
       pos = start.slice();
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < K.VMAX; k++) {
       let moved = false;
       res.moves.forEach((m, i) => {
         if (m[k] != null) {
@@ -827,9 +903,10 @@ export function start(root, OPTS = {}) {
     const tick = () => {
       if (anim.k < frames.length) {
         drawShips(frames[anim.k], prevF);
+        folgen(false);
         prevF = frames[anim.k];
         anim.k++;
-        anim.t = setTimeout(tick, demo ? 150 : 200);
+        anim.t = setTimeout(tick, demo ? 60 : 85);
         return;
       }
       anim = null;
@@ -876,7 +953,7 @@ export function start(root, OPTS = {}) {
       }
       if (sound.on) fanfare();
       say(
-        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit, einer ohne Notstopp).`,
+        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit, einer ohne Bremsen).`,
         "good",
         lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
       );
@@ -885,7 +962,7 @@ export function start(root, OPTS = {}) {
     if (z.length) {
       if (sound.on) honk();
       say(
-        z.map(e => `Notstopp! ${L.schiffe[e.i].id} ${WHY[e.why]}${e.why === "tempo" && e.lim != null ? ` (hier höchstens ${e.lim})` : ""}.`).join(" ") + ` Das Schiff steht ${K.NOT} Runden.`,
+        z.map(e => `Bremsen! ${L.schiffe[e.i].id} ${WHY[e.why]}${e.why === "tempo" && e.lim != null ? ` (hier höchstens ${e.lim * K.KMH} km/h)` : ""}.`).join(" ") + " Keine Strafminuten – aber der Stern «ohne Bremsen» ist weg.",
         "bad"
       );
       return;
@@ -935,14 +1012,16 @@ export function start(root, OPTS = {}) {
   const reg = h("details", { class: "box kregeln" });
   reg.innerHTML = `<summary class="hand">So fahren die Schiffe</summary>
     <ul>
-      <li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), pro Runde nur 1 schneller oder langsamer. Paddelboot 1, Segelboot, Frachtschiff, Flusskreuzer 2, Yacht und Seeschiffe 3, Kontrollschiff 4. Paddelboot und Kontrollschiff dürfen sofort anhalten.</li>
-      <li><b>Platz:</b> Im gleichen Feld dürfen alle Schiffe zusammen nicht breiter sein als das Wasser. Kanal 3, Ausweichstelle ⇆ 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer und Hafen 12. Schiffe: klein 1, Frachtschiff und Flusskreuzer 2, Seeschiffe 3.</li>
-      <li><b>Höchsttempo:</b> Hafen 1, in die Kammer 1, Feld vor der Kammer 2, Kanal 2, Fluss 3 (gegen die Strömung 2), See 3, Meer 4.</li>
-      <li><b>Schleuse:</b> Ein Tor geht nur auf, wenn das Wasser auf seiner Seite steht. Wasser wechseln nur mit beiden Toren zu, das dauert 2 Minuten. Bedienen kann nur ein Kontrollschiff, das direkt vor oder hinter der Kammer steht. Kontrollschiffe fahren über die Bootsrampe (gestrichelt) neben der Schleuse.</li>
-      <li><b>Zwillingsschleuse:</b> Zwei Kammern nebeneinander. Bergauf (von unten) fahren die Schiffe in Kammer 1, bergab in Kammer 2 – so kommen sie an der Schleuse aneinander vorbei.</li>
+      <li><b>Tempo:</b> grosse Schiffe (Seeschiffe) 20 km/h, kleine (Paddelboot, Segelboot, Yacht) 30, mittlere (Frachtschiff, Flusskreuzer) 40, Kontrollschiff 60. 1 Feld pro Runde = 5 km/h, 1 Runde = 1 Minute. Pro Runde höchstens 20 km/h schneller, bremsen geht immer, auch bis 0.</li>
+      <li><b>Spur:</b> Der dicke Strich zeigt, wie weit jedes Schiff in der nächsten Runde fährt, gestrichelt geht es danach weiter. ✋ heisst: Dort muss es bremsen.</li>
+      <li><b>Platz:</b> Im gleichen Feld dürfen alle Schiffe zusammen nicht breiter sein als das Wasser. Auf dem Plan steht die Breite mit ↔: Kanal 3, Ausweichstelle ⇆4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer und Hafen 12, Kammer meist 2. Schiffe: klein 1, Frachtschiff und Flusskreuzer 2, Seeschiffe 3. Ein Frachtschiff (2) und ein Paddelboot (1) passen nebeneinander in den Kanal (3), zwei Frachtschiffe (4) nicht.</li>
+      <li><b>Höchsttempo:</b> Hafen 10 km/h, in die Kammer 10, Feld vor der Kammer 20, Kanal 30, Fluss 40 (gegen die Strömung 30), See 50, Meer 60.</li>
+      <li><b>Schleuse:</b> Ein Tor geht nur auf, wenn das Wasser auf seiner Seite steht. Wasser wechseln nur mit beiden Toren zu, das dauert 2 Minuten – bis «Los» lässt es sich noch abwählen. Bedienen kann nur ein Kontrollschiff, das direkt vor oder hinter der Kammer steht. Kontrollschiffe fahren über die Bootsrampe (gestrichelt) neben der Schleuse.</li>
+      <li><b>Zwillingsschleuse:</b> Zwei Kammern nebeneinander, jede wird für sich bedient und jede geht in beide Richtungen. Ein Schiff fährt in die Kammer, deren Tor auf seiner Seite offen ist.</li>
+      <li><b>Schiff antippen</b> (auf dem Plan oder unten in der Leiste): Unten erscheinen seine Knöpfe, und der Plan folgt dem Schiff. Selbst scrollen schaltet das Folgen aus.</li>
       <li><b>Selbst fahren:</b> Schiffe ohne 🎮 fahren so schnell sie dürfen, warten vor geschlossenen Toren und fahren nicht in eine enge Strecke, in der ihnen ein Schiff entgegenkommt, das nicht vorbeipasst.</li>
-      <li><b>Notstopp</b> (selbst gesteuert): an ein geschlossenes Tor oder zu schnell – das Schiff steht 2 Runden. Kein Platz: Zusammenstoss, die Runde gilt nicht.</li>
-      <li>Sterne: je Schiff bis zur Wunschzeit (mit allen Halten), einer ohne Notstopp. ⏩ fährt Runden, bis etwas passiert.</li>
+      <li><b>Bremsen</b> (selbst gesteuert): an ein geschlossenes Tor oder zu schnell – das Schiff bleibt davor stehen, ohne Strafminuten. Kein Platz: Zusammenstoss, die Runde gilt nicht.</li>
+      <li>Sterne: je Schiff bis zur Wunschzeit (mit allen Halten), einer ohne Bremsen. ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
@@ -1016,6 +1095,10 @@ function addStyle() {
   .kanalwelt [aria-pressed=true].small{background:#ffd23a}
   .kanalwelt .kact{background:#e8f4ff}
   .kanalwelt .pips{font-size:12px;color:#555}
+  .kanalwelt .kbed{display:flex;flex-direction:column;gap:4px;width:100%}
+  .kanalwelt .krow{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+  .kanalwelt .krow b{font-size:13px;min-width:6.5em}
+
   #kdruck{display:none}
   @media print{
     @page{size:A4 landscape;margin:10mm}
