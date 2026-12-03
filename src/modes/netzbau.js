@@ -94,7 +94,7 @@ export function openBau(opts) {
       el("line", { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: "#7a7a7a", "stroke-width": 9.6, "stroke-linecap": "round" }, svg);
       el("line", { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: a.farbe, "stroke-width": 8.4, "stroke-linecap": "round" }, svg);
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]),
-        n = s.art === "kammer" ? 1 : Math.max(1, Math.round(L / G));
+        n = Math.max(1, Math.round(L / (kind === "kanal" ? G / 2 : G)));
       for (let k = 1; k < n; k++) {
         const t = k / n,
           x = A[0] + (B[0] - A[0]) * t,

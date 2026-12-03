@@ -66,12 +66,12 @@ export const VORLAGE = {
     story: "Ein Hafen, eine Schleuse und ein Kanal. Baue weiter!",
     segs: [
       { a: [0, 2], b: [2, 2], art: "hafen", st: "Unterhafen" },
-      { a: [2, 2], b: [7, 2], art: "fluss", strom: "a" },
-      { a: [7, 2], b: [9, 2], art: "vorhafen" },
-      { a: [9, 2], b: [10, 2], art: "kammer", st: "Schleuse", unten: "a" },
-      { a: [10, 2], b: [12, 2], art: "vorhafen" },
-      { a: [12, 2], b: [20, 2], art: "kanal" },
-      { a: [20, 2], b: [22, 2], art: "hafen", st: "Oberhafen" }
+      { a: [2, 2], b: [6, 2], art: "fluss", strom: "a" },
+      { a: [6, 2], b: [9, 2], art: "vorhafen" },
+      { a: [9, 2], b: [11, 2], art: "kammer", st: "Schleuse", unten: "a" },
+      { a: [11, 2], b: [14, 2], art: "vorhafen" },
+      { a: [14, 2], b: [22, 2], art: "kanal" },
+      { a: [22, 2], b: [24, 2], art: "hafen", st: "Oberhafen" }
     ],
     fz: [
       { id: "Rhenus", typ: "Frachtschiff", start: "Unterhafen", ziel: "Oberhafen", ab: 0, halte: [] },
@@ -193,7 +193,8 @@ export function toLevel(data) {
     if (ends.b && knoten[ends.b]) Bp = [Bp[0] - d[0] * k, Bp[1] - d[1] * k];
     const L = len(sub(Bp, A));
     if (L < 4) errors.push(`Stück ${i + 1} ist zu kurz.`);
-    let n = Math.max(1, Math.round(L / G));
+    /* Kanalwelt: 2 Felder pro Rasterpunkt (1 Feld = 7,5 mm), Kammern so lang wie das Stück */
+    let n = Math.max(1, Math.round(L / (kind === "kanal" ? G / 2 : G)));
     const t = { pts: [A, Bp], n, a: ends.a, b: ends.b };
     if (kind === "bahn") {
       if (s.art === "tunnel") t.zones = [[0, n - 1, "tunnel"]];
@@ -217,7 +218,6 @@ export function toLevel(data) {
         t.station = s.st || "?";
       }
       if (s.art === "kammer") {
-        t.n = n = 1;
         t.schleuse = { name: s.st || "Schleuse " + (i + 1), unten: s.unten || "a", breite: 2 };
       }
     }
