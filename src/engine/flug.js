@@ -302,19 +302,23 @@ function schrittPd(N, a, b, ph, typ, pd) {
 }
 const FREI_ART = { gate: 1, vorfeld: 1, platz: 1 };
 /* Route suchen (Breitensuche über Feld, Phase, erledigte Aufgaben, Stand in der festen Wegfolge) */
-export function route(N, f, c0, seq, verboten) {
+export function route(N, f, c0, seq, verboten, st = null) {
   const typ = TYP[f.typ],
     halte = f.halte || [],
     cells = N.cells,
     L = N.level.wege;
-  const zaehlt = w => w && L[w] && !FREI_ART[L[w].art];
-  const ph0 = startPh(N, f, c0);
+  /* Gates, Vorfeld, Platz und Orte am Rand (Ausflug, Sprungplatz) muss man in der Wegfolge nicht nennen */
+  const zaehlt = w => w && L[w] && !FREI_ART[L[w].art] && !(L[w].art === "strecke" && L[w].station);
+  /* ein Eintrag der Wegfolge ist eine Weg-Id oder eine Liste möglicher Wege (gleicher Name an zwei Orten) */
+  const ist = (e, w) => (Array.isArray(e) ? e.includes(w) : e === w);
+  const ph0 = st ? st.ph : startPh(N, f, c0);
   let q0 = -1;
-  if (seq && zaehlt(cells[c0].weg)) q0 = seq.indexOf(cells[c0].weg);
+  if (seq && zaehlt(cells[c0].weg)) q0 = seq.findIndex(e => ist(e, cells[c0].weg));
   const key = (c, ph, h, q, pd) => c + "|" + ph + "|" + h + "|" + q + "|" + pd;
-  const pd0 = cells[c0].piste ? (f.pd || 1) : 0;
-  const start = { c: c0, ph: ph0, h: 0, q: q0, pd: pd0 };
-  const prev = new Map([[key(c0, ph0, 0, q0, pd0), null]]),
+  const pd0 = st ? st.pd || 0 : cells[c0].piste ? f.pd || 1 : 0;
+  const h0 = st ? st.h : 0;
+  const start = { c: c0, ph: ph0, h: h0, q: q0, pd: pd0 };
+  const prev = new Map([[key(c0, ph0, h0, q0, pd0), null]]),
     Q = [start];
   while (Q.length) {
     const s = Q.shift();
@@ -326,8 +330,8 @@ export function route(N, f, c0, seq, verboten) {
       if (verboten && w && verboten.has(w)) continue;
       let q = s.q;
       if (seq && zaehlt(w) && w !== cells[s.c].weg) {
-        if (seq[q + 1] === w) q++;
-        else if (seq[q] !== w) continue;
+        if (q + 1 < seq.length && ist(seq[q + 1], w)) q++;
+        else if (!(q >= 0 && ist(seq[q], w))) continue;
       }
       let h = s.h;
       if (h < halte.length && cells[n].station === halte[h]) h++;
@@ -355,6 +359,12 @@ export function folge(N, r) {
   }
   return out;
 }
+/* Route zum Eintippen: nur Rollwege, Pisten und Strecken, mit Leerschlag getrennt (z. B. «C 2 1 150») */
+export const routeText = (N, r) =>
+  folge(N, r)
+    .filter(w => !(N.level.wege[w].art === "strecke" && N.level.wege[w].station))
+    .map(w => wegName(N, w))
+    .join(" ");
 export const folgeText = (N, r) => folge(N, r).map(w => wegName(N, w)).join(" · ");
 /* bis zu drei verschiedene Routen (andere Strecken oder Piste) für den Tower */
 function alternativen(N, f, c0, r0) {
@@ -486,7 +496,7 @@ export function allowed(N, g, i) {
     return o.length ? o : [Math.max(t.vmin, Math.min(t.v, Math.round(s.v / 100) * 100))];
   }
   if (m === "platz") return [0, Math.min(100, t.v)];
-  if (m === "schlepp") return range(0, SCHLEPP, 10);
+  if (m === "schlepp") return range(0, Math.min(SCHLEPP, Math.floor((s.v + 20) / 10) * 10), 10);
   if (m === "ausrollen") return [Math.max(0, s.v - 100)];
   if (m === "anrollen") return range(0, Math.floor((s.v + 20) / 20) * 20, 20);
   return range(0, Math.min(ROLL, Math.floor((s.v + 20) / 20) * 20), 20);
@@ -542,6 +552,8 @@ function darf(N, g, i, n, v, rest, self, m0) {
     if (!fr) return luft ? { loop: true, why: "landefreigabe" } : { stop: true, why: "startfreigabe" };
     if (pisteBelegt(N, g, B.weg, i) >= 0) return luft ? { loop: true, why: "piste" } : { stop: true, why: "piste" };
     if (luft && rest - 1 + bremsStriche(v - 100) > B.n * STRICH - 1) return { loop: true, why: "schnell" };
+    /* Landen nur, wenn auf dem Rollweg hinaus niemand zur Piste rollt (sonst kämen beide nie aneinander vorbei) */
+    if (luft && ausgangBesetzt(N, g, i)) return { loop: true, why: "ausgang" };
   }
   /* Platz: höchstens 100 km/h */
   if (B.platz && s.ph === "L" && v > 100) return { loop: true, why: "schnell" };
@@ -728,6 +740,40 @@ export function setRoute(N, g, i, a) {
   if (!kannRoute(N, g, i, a)) return { err: "Diese Route geht nicht mehr: Das Flugzeug ist schon auf einem anderen Weg." };
   g.S[i].r = N.alts[i][a].slice();
   g.S[i].alt = a;
+  return { ok: true };
+}
+/* Tower tippt eine Route ein: Namen wie auf dem Plan (Rollwege, Pisten, Strecken), z. B. «G 3 7 14 150».
+   Sie gilt ab dem Feld, auf dem das Flugzeug gerade ist; das Ziel bleibt. Schon geflogene Wege darf man mittippen. */
+export function wegeZuName(N, wort) {
+  const t = String(wort).trim().toLowerCase();
+  return Object.keys(N.level.wege).filter(w => {
+    const x = N.level.wege[w];
+    if (FREI_ART[x.art]) return false;
+    return String(wegName(N, w)).toLowerCase() === t || w.toLowerCase() === t;
+  });
+}
+export function tippeRoute(N, g, i, text) {
+  const s = g.S[i],
+    f = N.level.flugzeuge[i];
+  if (s.done) return { err: `${f.id} ist schon angekommen.` };
+  const toks = String(text || "")
+    .split(/[\s,;·>→–-]+/)
+    .filter(Boolean);
+  if (!toks.length) return { err: "Bitte eine Route eintippen, z. B. «C 2 1 150»." };
+  const seq = [];
+  for (const t of toks) {
+    const ws = wegeZuName(N, t);
+    if (!ws.length) return { err: `«${t}» gibt es nicht auf dem Plan (Rollwege mit Buchstaben, Pisten und Strecken mit Zahlen).` };
+    seq.push(ws.length === 1 ? ws[0] : ws);
+  }
+  const c = s.r[s.k],
+    cell = N.cells[c];
+  const pd = cell.piste ? richtung(N, s) : 0;
+  /* in der Warteschlaufe oder mitten im Feld: weiter ab dem aktuellen Feld */
+  const r = route(N, f, c, seq, null, { ph: s.ph, h: s.h, pd });
+  if (!r) return { err: `Mit der Route «${toks.join(" ")}» kommt ${f.id} nicht nach ${f.ziel}${(f.halte || []).length ? " (über " + f.halte.join(", ") + ")" : ""}. Die Wege müssen der Reihe nach zusammenhängen.` };
+  s.r = s.r.slice(0, s.k).concat(r);
+  s.alt = -1;
   return { ok: true };
 }
 /* Schlepper: wie viele sind an einem Flughafen frei? (Flugzeuge im Schleppmodus, die diese Runde fahren) */
@@ -1026,6 +1072,7 @@ export function loese(N, opts = {}) {
 export function tue(N, g, act) {
   const [i, a, k] = act;
   if (a === "r") return setRoute(N, g, +i, k);
+  if (a === "t") return tippeRoute(N, g, +i, k);
   if (a === "w") return warteschlaufe(N, g, +i);
   return freigabe(N, g, +i, a);
 }

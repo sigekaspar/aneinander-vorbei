@@ -37,6 +37,58 @@ LEVELS.forEach((lv, i) => {
   ok(r.g.S[0].f + r.g.S[0].k * 10 <= 5 || r.g.S[0].k <= 1, "In einer Runde höchstens 5 Striche weit");
 }
 
+/* Schlepper fährt an: 0 – 20 – 40 – 50 */
+{
+  const N = K.build(levelOf(0));
+  let g = K.newGame(N);
+  const vs = [];
+  for (let r = 0; r < 3; r++) {
+    g = K.step(N, g, [null]).g;
+    vs.push(g.S[0].v);
+  }
+  ok(vs.join() === "20,40,50", "Schlepper fährt an: 20, 40, 50 (" + vs.join() + ")");
+}
+
+/* Tower tippt die Route ein */
+{
+  const i = LEVELS.findIndex(l => /Der erste Start/.test(l.name));
+  const N = K.build(levelOf(i));
+  const g = K.newGame(N);
+  ok(K.tippeRoute(N, g, 0, "C 2 1 150").ok && K.folgeText(N, g.S[0].r).startsWith("C · 2 · 1 · 150"), "Route eintippen: C 2 1 150");
+  ok(K.tippeRoute(N, g, 0, "g 3 7 14 150").ok && K.folgeText(N, g.S[0].r).startsWith("G · 3 · 7 · 14"), "Route eintippen, klein geschrieben: g 3 7 14 150");
+  ok(!!K.tippeRoute(N, g, 0, "C 99").err, "Unbekannte Strecke: Fehlermeldung");
+  ok(!!K.tippeRoute(N, g, 0, "C 2 100").err, "Route, die nicht zum Ziel führt: Fehlermeldung");
+}
+/* Genf–Bern: Pisten heissen an beiden Orten «2» – die Route findet die richtige */
+{
+  const i = LEVELS.findIndex(l => /Der erste Linienflug/.test(l.name));
+  const N = K.build(levelOf(i));
+  const g = K.newGame(N);
+  ok(K.tippeRoute(N, g, 0, "C 2 20 2 R").ok && K.folgeText(N, g.S[0].r).includes("20"), "Route über Strecke 20 mit zwei Pisten «2»");
+}
+
+/* Kein Festfahren: auch mit einem Tower, der Freigaben zufällig gibt, kommen alle an */
+{
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let fest = 0;
+  LEVELS.forEach((lv, i) => {
+    const N = K.build(levelOf(i));
+    for (let t = 0; t < 6; t++) {
+      let g = K.newGame(N);
+      for (let r = 0; r < 260 && !K.fertig(N, g); r++) {
+        g.S.forEach((s, j) => {
+          const b = K.braucht(N, g, j);
+          if (b && !s.frei[b.art] && rnd() < 0.4) K.freigabe(N, g, j, b.art);
+        });
+        g = K.step(N, g, g.S.map(() => null)).g;
+      }
+      if (!K.fertig(N, g)) fest++;
+    }
+  });
+  ok(fest === 0, `Zufälliger Tower: alle Levels kommen an (${fest} hängen)`);
+}
+
 /* Startfreigabe: ohne Freigabe bleibt das Flugzeug vor der Piste stehen */
 {
   const i = LEVELS.findIndex(l => /Abheben/.test(l.name));

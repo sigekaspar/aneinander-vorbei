@@ -30,7 +30,8 @@ const WARUM = {
   gegenueber: "auf dem Rollweg kommt jemand entgegen",
   schnell: "zu schnell zum Landen – durchstarten",
   vorfeld: "wartet auf den Schlepper",
-  abhaengen: "der Schlepper hängt ab"
+  abhaengen: "der Schlepper hängt ab",
+  ausgang: "auf dem Rollweg hinaus rollt jemand zur Piste – erst muss er auf die Piste"
 };
 
 export function start(root, OPTS = {}) {
@@ -49,6 +50,7 @@ export function start(root, OPTS = {}) {
     anim = null,
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
     crashAt = null,
+    fest = 0,
     lastEv = [],
     pend = [];
   let best = {};
@@ -169,6 +171,8 @@ export function start(root, OPTS = {}) {
   }
   function load(i, quiet, data) {
     stopDemo(true);
+    fest = 0;
+    kursMem.length = 0;
     const own = meine();
     lvl = i < 0 ? -1 : Math.max(0, Math.min(LEVELS.length + own.length - 1, i));
     eigen = data || (lvl >= LEVELS.length ? own[lvl - LEVELS.length] : null);
@@ -670,6 +674,28 @@ export function start(root, OPTS = {}) {
     return gg;
   }
   /* Flugzeuge zeichnen. pos[i] = { k, f } (für die Bewegung auch Zwischenwerte) */
+  /* Kurs: in Fahrtrichtung, weich gedreht (höchstens 25° pro Bild), beim Stehen bleibt der letzte Kurs */
+  const kursMem = [];
+  function kurs(i, q) {
+    const m = kursMem[i];
+    const ziel = Math.atan2(q.d[1], q.d[0]);
+    if (!m) {
+      kursMem[i] = { a: ziel, p: q.p };
+      return q.d;
+    }
+    const dx = q.p[0] - m.p[0],
+      dy = q.p[1] - m.p[1];
+    const faehrt = Math.hypot(dx, dy) > 0.4;
+    /* stehend auf einem Weg: genau in Wegrichtung; auf einem Knoten: letzter Kurs */
+    const soll = faehrt ? Math.atan2(dy, dx) : !anim && q.weg ? ziel : m.a;
+    let d = soll - m.a;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const max = anim ? 0.44 : Math.PI;
+    m.a += Math.max(-max, Math.min(max, d));
+    m.p = q.p;
+    return [Math.cos(m.a), Math.sin(m.a)];
+  }
   function drawPlanes(pos) {
     gPlane.innerHTML = "";
     const n = g.S.length;
@@ -688,6 +714,7 @@ export function start(root, OPTS = {}) {
       if (s.done && !N.cells[s.r[s.r.length - 1]].boden && !N.cells[s.r[s.r.length - 1]].platz) continue;
       const q = lage(s.r, pos[i].k, pos[i].f),
         cell = s.r[pos[i].k],
+        dir = kurs(i, { ...q, weg: !!N.cells[s.r[pos[i].k]].weg }),
         nb = proZelle[cell] || [i],
         idx = nb.indexOf(i);
       let [x, y] = q.p;
@@ -706,7 +733,7 @@ export function start(root, OPTS = {}) {
         txt(gPlane, x + 18, y - 12, (s.sprung ? "🪂 " : "⟲ ") + s.loop, { size: 6, cls: "sans", bold: true, fill: col(i), halo: 1.2 });
       }
       const m = K.modus(N, g, i);
-      const gg = drawPlane(gPlane, x, y, q.d, t, col(i), { op: s.done ? 0.35 : !s.aktiv ? 0.6 : 1, schlepper: m === "schlepp" && !s.done });
+      const gg = drawPlane(gPlane, x, y, dir, t, col(i), { op: s.done ? 0.35 : !s.aktiv ? 0.6 : 1, schlepper: m === "schlepp" && !s.done });
       const lab = txt(gPlane, x + nx * (t.span / 2 + 5), y + ny * (t.span / 2 + 5) + 2, (s.done ? "✓ " : "") + nm(i), {
         size: 5.2,
         cls: "sans",
@@ -750,7 +777,7 @@ export function start(root, OPTS = {}) {
         r.an ? "good" : ""
       );
     if (act === "w") say(`⟲ ${nm(j)} fliegt 2 Minuten in die Warteschlaufe.`, "good");
-    if (act === "r") say(`${nm(j)} fliegt jetzt: ${K.folgeText(N, g.S[j].r)}.`, "good");
+    if (act === "r" || act === "t") say(`${nm(j)} fliegt jetzt: ${K.folgeText(N, g.S[j].r.slice(g.S[j].k))}.`, "good");
     update();
   }
 
@@ -856,7 +883,7 @@ export function start(root, OPTS = {}) {
           const b = K.braucht(N, g, i);
           return b && !s.frei[b.art] && naheAnPiste(i);
         });
-        if (n >= 30 || wichtig.length || wartet || crashAt != null) return;
+        if (n >= 30 || wichtig.length || wartet || crashAt != null || fest >= 3) return;
         setTimeout(one, 60);
       });
     };
@@ -916,7 +943,18 @@ export function start(root, OPTS = {}) {
       tb.addEventListener("click", e => {
         const b = e.target.closest("button[data-a]");
         if (!b) return;
+        if (b.dataset.a === "t") {
+          const inp = $("rt" + b.dataset.j);
+          tower(i, +b.dataset.j, "t", inp ? inp.value : "");
+          return;
+        }
         tower(i, +b.dataset.j, b.dataset.a, b.dataset.k != null ? +b.dataset.k : undefined);
+      });
+      tb.addEventListener("keydown", e => {
+        const inp = e.target.closest("input[data-rt]");
+        if (!inp || e.key !== "Enter") return;
+        e.preventDefault();
+        tower(i, +inp.dataset.rt, "t", inp.value);
       });
     });
   }
@@ -987,14 +1025,12 @@ export function start(root, OPTS = {}) {
       if (b && b.art === "s") parts.push(btn("s", s.frei.s ? "🛫 Startfreigabe ✓" : "🛫 Startfreigabe", s.frei.s));
       if (b && b.art === "l") parts.push(btn("l", s.frei.l ? "🛬 Landefreigabe ✓" : "🛬 Landefreigabe", s.frei.l));
       if (s.ph === "L" && s.aktiv && !s.loop && !N.cells[s.r[s.k]].piste) parts.push(btn("w", "⟲ Warteschlaufe"));
-      const alts = N.alts[j] || [];
-      if (alts.length > 1)
-        alts.forEach((r, a) => {
-          if (a === s.alt || !K.kannRoute(N, g, j, a)) return;
-          parts.push(btn("r", "↪ " + esc(K.folgeText(N, r)), false, a));
-        });
-      if (!parts.length) return;
-      rows.push(`<div class="ftwrow"><b style="color:${col(j)}">${esc(f.id)}</b> ${parts.join(" ")}</div>`);
+      /* Route: der Tower tippt die Wege ein (Namen wie auf dem Plan), ab dem Feld, wo das Flugzeug gerade ist */
+      const jetzt = K.routeText(N, s.r.slice(s.k));
+      const eingabe = `<span class="ftwroute"><label>Route <input type="text" id="rt${j}" data-rt="${j}" value="${esc(jetzt)}" autocomplete="off" spellcheck="false" inputmode="text"${darf ? "" : " disabled"}></label>${btn("t", "↪ fliegen", false)}</span>`;
+      rows.push(
+        `<div class="ftwrow"><b style="color:${col(j)}">${esc(f.id)}</b> <span class="meta">nach ${esc(f.ziel)}${(f.halte || []).length ? " über " + esc(f.halte.join(", ")) : ""}</span> ${parts.join(" ")} ${eingabe}</div>`
+      );
     });
     const belegt = Object.values(N.PI)
       .filter(p => p.fh === code)
@@ -1088,6 +1124,7 @@ export function start(root, OPTS = {}) {
       anim = null;
       if (res.crash) {
         g = before;
+        kursMem.length = 0;
         crashAt = res.crash.cell;
         if (sound.on) honk();
         const b = res.crash.b >= 0 ? nm(res.crash.b) : "ein anderes Flugzeug";
@@ -1101,11 +1138,28 @@ export function start(root, OPTS = {}) {
       lastEv = res.ev;
       crashAt = null;
       report(res.ev);
+      festCheck(before);
       update();
       NET.afterAnim();
       if (after) after();
     };
     tick();
+  }
+  /* Festgefahren? Niemand bewegt sich mehr, obwohl niemand auf eine Freigabe oder seine Abflugzeit wartet. */
+  function festCheck(before) {
+    const pos = x => JSON.stringify(x.S.map(s => [s.k, s.f, s.loop, s.done, s.aktiv]));
+    const wartet = g.S.some((s, i) => {
+      const b = K.braucht(N, g, i);
+      return (b && !s.frei[b.art]) || (!s.aktiv && !s.done) || s.loop > 0;
+    });
+    fest = pos(before) === pos(g) && !wartet && !K.fertig(N, g) ? fest + 1 : 0;
+    if (fest >= 3) {
+      const steh = g.S.map((s, i) => i).filter(i => !g.S[i].done);
+      say(
+        `Festgefahren: ${steh.map(nm).join(", ")} kommen nicht mehr aneinander vorbei. Mit «↶ Runde zurück» ein paar Runden zurück und anders planen – zum Beispiel eine Freigabe später geben oder eine Warteschlaufe.`,
+        "bad"
+      );
+    }
   }
   function report(ev) {
     const by = t => ev.filter(e => e.type === t);
@@ -1154,6 +1208,8 @@ export function start(root, OPTS = {}) {
   function undo() {
     if (anim || !hist.length || NET.mode === "player") return;
     g = hist.pop();
+    fest = 0;
+    kursMem.length = 0;
     finished = false;
     lastEv = [];
     crashAt = null;
@@ -1182,12 +1238,12 @@ export function start(root, OPTS = {}) {
   reg.innerHTML = `<summary class="hand">So fliegen die Flugzeuge</summary>
     <ul>
       <li><b>Massstab:</b> 1 Feld = 3 cm. In der Luft ist 1 Feld pro Runde = 100 km/h. Am Boden zählt man Striche: 1 Strich (0,3 cm) pro Runde = 10 km/h. 1 Runde = 1 Minute.</li>
-      <li><b>Schlepper</b> (schraffiertes Vorfeld und Gates): zieht das Flugzeug mit 0 bis 50 km/h. Ein Schlepper pro Flugzeug, Antonov und Beluga brauchen zwei. Er hängt ab, sobald das Flugzeug vom Vorfeld auf den Rollweg zeigt, und holt es nach der Landung am Rand des Vorfelds wieder ab.</li>
+      <li><b>Schlepper</b> (schraffiertes Vorfeld und Gates): zieht das Flugzeug (bis 50 km/h). Ein Schlepper pro Flugzeug, Antonov und Beluga brauchen zwei. Er fährt an wie alle: 0 – 20 – 40 – 50. Er hängt ab, sobald das Flugzeug vom Vorfeld auf den Rollweg zeigt, und holt es nach der Landung am Rand des Vorfelds wieder ab.</li>
       <li><b>Rollen:</b> anfahren 0 – 20 – 40 km/h, bremsen geht immer. Kommt auf einem Rollweg jemand entgegen, wartet man davor.</li>
       <li><b>Start:</b> nur mit 🛫 Startfreigabe und freier Piste. Auf der Piste +20 pro Runde. Kleinflugzeuge heben bei 100 ab, grosse bei 140. Ist die Piste zu Ende: zurück an den Anfang.</li>
       <li><b>Fliegen:</b> nur eine Flughöhe. Tempo in 100er-Schritten, je Runde 100 schneller oder langsamer. Wer in ein besetztes Feld fliegen würde, muss in die <b>Warteschlaufe</b> (2 Minuten). Einspurige Strecke mit Gegenverkehr: auch Warteschlaufe. Zweispurige Strecken haben eine Spur pro Richtung.</li>
-      <li><b>Landen:</b> nur mit 🛬 Landefreigabe und freier Piste. Danach bremst das Flugzeug jede Runde um 100 bis 0 – die Piste muss dafür reichen (steht unter der Piste). Wer zu schnell ist, startet durch (Warteschlaufe).</li>
-      <li><b>Tower:</b> gibt Start- und Landefreigaben, schickt Flugzeuge in die Warteschlaufe und wählt andere Routen (Strecken mit Zahlen, Rollwege mit Buchstaben). Jeder Flughafen hat seinen Tower.</li>
+      <li><b>Landen:</b> nur mit 🛬 Landefreigabe und freier Piste. Danach bremst das Flugzeug jede Runde um 100 bis 0 – die Piste muss dafür reichen (steht unter der Piste). Wer zu schnell ist oder wenn auf dem Rollweg hinaus jemand zur Piste rollt, startet durch (Warteschlaufe).</li>
+      <li><b>Tower:</b> gibt Start- und Landefreigaben, schickt Flugzeuge in die Warteschlaufe und tippt die Route ein: jedes Flugzeug hat ein Ziel, der Tower sagt den Weg, z. B. «C 2 1 150» (Rollwege mit Buchstaben, Pisten und Strecken mit Zahlen; gilt ab dort, wo das Flugzeug gerade ist). Jeder Flughafen hat seinen Tower.</li>
       <li><b>Helikopter und Zeppelin</b> starten und landen auf dem Platz H, ohne Schlepper und ohne Freigabe. <b>Fallschirmspringer:</b> Über dem Sprungplatz dreht das Kleinflugzeug eine Schlaufe (1 Minute).</li>
       <li><b>Selbst steuern 🎮:</b> Du sagst das Tempo. Rollst du am Boden in ein besetztes Feld: Zusammenstoss, die Runde gilt nicht. Sterne: je Flugzeug bis zur Wunschzeit. ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
@@ -1270,6 +1326,8 @@ function addStyle() {
   .flugwelt .ftwrow{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
   .flugwelt .ftwrow button{background:#e8f4ff}
   .flugwelt .ftwrow button.fon{background:#c9f0d4}
+  .flugwelt .ftwroute{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .flugwelt .ftwroute input{width:11em;font:16px/1.2 ui-monospace,monospace;padding:4px 6px;border:1px solid #888;border-radius:6px}
   .flugwelt .pips{font-size:12px;color:#555}
   @media (orientation:landscape) and (min-width:760px){ .flugwelt .story{display:none} .flugwelt .msg{min-height:40px;padding:5px 12px;font-size:18px} }
   #fdruck{display:none}

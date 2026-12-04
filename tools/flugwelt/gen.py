@@ -409,7 +409,7 @@ def p_boden():
     b.append(T(110, y + 21, "← 3 cm = 1 Feld = 100 km/h in der Luft, 1 Strich = 10 km/h", 3.4, SANS, fill="#555"))
     y += 38
     secs = [
-        ("Schlepper (schraffiertes Vorfeld)", ["Auf dem Vorfeld und am Gate zieht ein Schlepper das Flugzeug: 0 bis 50 km/h (5 Striche).",
+        ("Schlepper (schraffiertes Vorfeld)", ["Auf dem Vorfeld und am Gate zieht ein Schlepper das Flugzeug: anfahren 0 – 20 – 40 – 50 km/h (5 Striche).",
                                                "Ein Schlepper zieht immer nur ein Flugzeug. Antonov und Beluga brauchen zwei.",
                                                "Hat der Flughafen keinen freien Schlepper, wartet das Flugzeug am Gate.",
                                                "Er hängt ab, sobald das Flugzeug vom Vorfeld auf den Rollweg zeigt, und holt",
@@ -461,6 +461,7 @@ def p_luft():
                     "Nach dem Aufsetzen bremst das Flugzeug jede Runde um 100 km/h bis 0.",
                     "Die Piste muss dafür reichen: Unter jeder Piste steht, bis zu welchem Tempo man landen darf.",
                     "Wer zu schnell ist oder keine Freigabe hat, startet durch: Warteschlaufe.",
+                    "Auch wenn auf dem Rollweg hinaus jemand zur Piste rollt: erst muss er auf die Piste.",
                     "Danach rollt es zum Vorfeld, dort holt ein Schlepper es zum Gate."]),
     ]
     y = sections(b, y, secs)
@@ -496,8 +497,8 @@ def p_tower():
         ("Der Tower", ["Gibt die Startfreigabe (Karte 🛫 neben das Flugzeug), sobald die Piste sicher frei bleibt.",
                        "Gibt die Landefreigabe (Karte 🛬), wenn das Flugzeug auf der Anflugstrecke ist.",
                        "Schickt Flugzeuge in die Warteschlaufe, damit sich niemand begegnet.",
-                       "Wählt eine andere Route (andere Strecke, anderer Rollweg), solange das Flugzeug noch",
-                       "auf dem gemeinsamen Anfang ist. Weiss, wie viele Schlepper der Flughafen hat."]),
+                       "Sagt jedem Flugzeug die Route zu seinem Ziel, z. B. «C 2 1 150» (Rollweg, Piste, Strecken),",
+                       "und ändert sie, wenn es eng wird. Weiss, wie viele Schlepper der Flughafen hat."]),
         ("Flugzeuge, die selbst fliegen", ["1. Am Boden so schnell wie erlaubt; sie halten vor einem besetzten Feld.",
                                            "2. Vor der Piste warten sie auf die Startfreigabe und eine freie Piste.",
                                            "3. Rollweg mit Gegenverkehr: Sie warten davor.",
@@ -614,7 +615,7 @@ def p_karten():
         b.append(cut(x, y + 4, 88, 34))
         b.append(f'<rect x="{x+2}" y="{y+6}" width="84" height="30" rx="2" fill="#fff7e0" stroke="#f2a000" stroke-width="0.6"/>')
         b.append(T(x + 6, y + 14, "Tower ____________", 5.5, HAND))
-        b.append(lines(x + 6, y + 20, ["Pisten: ______  Schlepper: ___", "Start- und Landefreigaben geben,", "Warteschlaufe, andere Route."], 3.3, 4.4))
+        b.append(lines(x + 6, y + 20, ["Pisten: ______  Schlepper: ___", "Start- und Landefreigaben geben,", "Warteschlaufe, Route ansagen."], 3.3, 4.4))
     y += 44
     b.append(T(15, y, "Tempo-Skala (3 cm = 100 km/h, 1 Strich = 10 km/h)", 5.5, HAND))
     for k in range(2):
