@@ -1,136 +1,144 @@
-# Flugwelt – erstes Konzept (Stand 3.12.2026, mit ersten Antworten)
+# Flugwelt – Konzept (Stand 4.12.2026, nach dem ersten analogen Test)
 
-Neue Welt neben Strasse, Kachel-, Waben-, Bahn- und Kanalwelt. Flugzeuge statt Autos, Züge oder Schiffe. Grundlage sind sieben Notizblätter (Text, Flugplatz-Plan, Massstab, Fahrzeugliste, Symbole, Luftstrassen, Route mit Höhenprofil). Noch kein Code. Alles, was nicht auf den Blättern steht, ist als **Vorschlag** markiert.
+Neue Welt neben Strasse, Kachel-, Waben-, Bahn- und Kanalwelt. Flugzeuge statt Autos, Züge oder Schiffe. Grundlage: sieben Notizblätter (3.12.), der erste analoge Test mit Papierflugzeugen auf einem Flughafenplan (4.12.) und die Antworten danach. Noch kein Code. Alles, was nicht so entschieden wurde, ist als **Vorschlag** markiert.
 
 Grundprinzip wie überall: kooperativ, kein Gewinner. Alle Flugzeuge sollen ihr Ziel erreichen, ohne sich in die Quere zu kommen – am Boden, auf der Piste und in der Luft.
 
 ## 1. Rollen
 
-- **Tower** (aus den Notizen): gibt jedem Flugzeug das Kommando,
-  - welche **Startbahn** und welche **Landebahn** es nimmt – Pisten haben **Buchstaben** (z.B. 2A, 2B, K3),
-  - welche **Route** es fliegt – Routen haben **Zahlen** (z.B. Route 1).
+- **Tower**: gibt jedem Flugzeug das Kommando,
+  - welche **Piste** es nimmt – Pisten haben **Codes** (im Test Piste **2** und **3**, nebeneinander),
+  - über welche **Strecken** es fliegt – jede Strecke hat **von Kreuzung zu Kreuzung eine eigene Zahl** (z.B. 1, 7, 25, 100, 253).
+  - Der Tower **kontrolliert** die Strecken und **passt sie notfalls an** (anderer Weg ab der nächsten Kreuzung, oder Warteschlaufe).
 - **Pilotinnen und Piloten**: fliegen je ein Flugzeug (oder mehrere, je nach Level) und halten sich an das, was der Tower sagt.
 - **Mehrere Tower** (entschieden 3.12.): jeder Flughafen hat seinen eigenen Tower. Ein Flug wird vom Tower am Abflug an den Tower am Ziel übergeben.
-- Vorschlag: Der Tower ist eine eigene Rolle wie das Stellwerk in der Bahnwelt und das Kontrollschiff in der Kanalwelt. Im Mehrspiel kann ein Kind einen Tower übernehmen; allein spielt man alles.
+- Vorschlag: Im Mehrspiel kann ein Kind einen Tower übernehmen (wie Stellwerk und Kontrollschiff); allein spielt man alles.
 
-Frage auf dem ersten Blatt: *«Wie passen die Schwierigkeiten aneinander vorbei?»* – siehe Abschnitt 7, Punkt 1.
+## 2. Massstab
 
-## 2. Drei Phasen
+Entschieden im Test, für alle Welten gleich gezeichnet (1 Feld = 3 cm):
 
-Ein Flug hat drei Phasen mit je eigenem Massstab. Die Karte wechselt zwischen **Flugplatz** (gross, Boden) und **Luftraum** (klein, Land).
+| Welt | 3 cm entsprechen |
+|---|---|
+| Flugwelt (Luft) | 100 km/h |
+| Bahnwelt | 20 km/h |
+| Kanalwelt | 5 km/h |
 
-### 2.1 Rollen am Boden (Flugplatz)
+Auf dem Flughafenplan ist daneben eine feine Skala mit einem **Strich alle 10 km/h** (0,3 cm) für das Anfahren und Bremsen.
 
-Aus dem Plan auf Blatt 2:
-- Gebäude mit **Gates** (zwei Finger oben), davor das Vorfeld.
-- **Rollwege** führen zu den Pisten. Schilder mit Höchsttempo, z.B. «MAX 200 km/h» auf dem langen Rollweg und «MAX 50 km/h» beim Gebäude.
-- Pisten **2A/2B** (lang, quer), **1** (schräg) und **K3** (kurz, senkrecht). Am Ende von 2A eine **Wendeschlaufe**.
-- Farbige Linien zeigen Wege einzelner Flugzeuge: Rot vom Gate über die Wendeschlaufe auf 2A zum Start, Dunkelblau auf Piste 1, Hellblau auf K3. Die roten Pfeile mit X zeigen eine verbotene Abkürzung.
-- Wo sich Linien kreuzen, muss man aneinander vorbei – wie an einer Kreuzung.
+## 3. Flughafen und Boden
 
-Vorschlag für die Regeln:
-- Tempo am Boden in Schritten wie Bahn- und Kanalwelt: ±1 Feld pro Runde.
-- **Breite** wie in den anderen Welten: Rollwege haben eine Breite, Flugzeuge auch. Ein grosses Flugzeug (A380, Antonov/Beluga) passt nur auf breite Rollwege und an bestimmte Gates. So kommt das «Aneinander vorbei» auch am Flugplatz ins Spiel.
-- Eine Piste darf immer nur ein Flugzeug gleichzeitig benutzen. Wer eine Piste kreuzen will, braucht das Okay vom Tower.
-- Wartepunkt (×) vor jeder Piste: dort hält man, bis der Tower die Piste freigibt.
+So sah der Plan im Test aus:
+- **Vorfeld** (schraffierte Fläche) mit den **Gates A und B**.
+- Zwei **Rollwege** vom Vorfeld zu den Pisten. Auf dem Plan hiessen sie «30» und «70». Damit man sie nicht mit einem Tempo oder einer Streckennummer verwechselt, bekommen sie Buchstaben: **Rollweg C** (bisher 30) und **Rollweg G** (bisher 70).
+- **Pisten 2 und 3** nebeneinander. Von den Pisten aus gehen die Strecken in die Luft.
+- **Spannweite** gemessen: **A380 4 cm**, **A320 3,6 cm**. Rollwege und Gates müssen breit genug für die grossen Flugzeuge sein.
 
-### 2.2 Start (Piste)
+Regeln:
+- **Schlepper**: Auf dem Vorfeld (schraffierte Fläche) zieht ein Schlepper das Flugzeug mit **bis zu 50 km/h**. Ein Schlepper zieht immer nur **ein Flugzeug**. Die **Antonov braucht zwei Schlepper**.
+- Der Schlepper **hängt ab, sobald das Flugzeug nach vorne gedreht ist**. Ab dort fährt das Flugzeug selbst an (siehe 4).
+- Vorschlag: Eine Piste darf immer nur ein Flugzeug gleichzeitig benutzen. Wer eine Piste kreuzen will, braucht das Okay vom Tower.
 
-Aus den Notizen (Blatt 3 und 4):
-- Pro Runde **+20 km/h** schneller: 0 – 20 – 40 – 60 – 80 – 100 – 120 – 140.
-- Ab **140 km/h** kann das Flugzeug **abheben**.
-- Wird **zu spät abgehoben** (Piste zu Ende), kommt man **zurück an den Start**.
+## 4. Start
 
-Vorschlag:
-- Die Piste ist als **Leiste mit 8 Feldern** gezeichnet (0 bis 140). Pro Runde ein Feld weiter. Lange Pisten haben mehr Felder; auf einer kurzen Piste (z.B. K3) muss man genau rechtzeitig abheben.
-- Abheben kostet eine Runde. Wer vergisst oder nicht darf (Luftstrasse oben besetzt), rollt weiter. Ist die Piste zu Ende: zurück ans Pistenende, Wartepunkt.
+Entschieden:
+- Nach dem Schlepper fährt das Flugzeug in **20er-Schritten** an: 0 – 20 – 40 – 60 – 80 – 100 – 120 – 140.
+- **Kleinflugzeuge heben bei 100 km/h ab**, **grosse Flugzeuge bei 140 km/h**.
+- Die Piste ist **so lang, wie sie sein muss**, damit das grösste Flugzeug, das dort fliegt, starten und landen kann. Kleine Pisten reichen für Kleinflugzeuge.
+- Wird zu spät abgehoben (Piste zu Ende), kommt man zurück an den Start (3.12.).
 
-Entschieden (3.12.):
-- **Landen** umgekehrt: pro Runde **−20 km/h** bis zum Stillstand, dann auf den Rollweg.
-- **Ohne Piste**: Helikopter, Zeppelin und Deltasegler starten und landen auf einem **eigenen Platz neben den Pisten**. Vorschlag: Der fächerförmige Platz oben rechts im Plan ist so ein Platz.
+Auf dem Notizblatt steht «0, 20, 40, 80, 100, 140» – das sind die wichtigen Marken; gefahren wird jeder 20er-Schritt.
 
-### 2.3 Fliegen (Luftraum)
+## 5. Fliegen
 
-Aus den Notizen (Blatt 4, 6 und 7):
-- **1 Feld = 100 km/h** (wer 600 km/h fliegt, kommt 6 Felder pro Runde weit).
-- Normale Flugzeuge fliegen **zwischen 160 und 1000 km/h**.
-- Tempo in **100er-Schritten** verstellbar.
-- **Luftstrassen** mit **1, 2, 3 oder 4 Spuren**. Bei 2 Spuren kann jede Richtung eine eigene Spur haben (Pfeile in beide Richtungen). Wo eine einspurige Luftstrasse in eine andere mündet, ist eine Stelle mit **«100 km/h»** und ein **X** für eine Begegnung, die nicht geht.
-- **Routen mit Wegpunkten**, z.B. **GVA → BRN** (Genf nach Bern). Die Route kreuzt andere Luftstrassen und führt an Gebieten (Kreise) vorbei.
-- **Höhenprofil**: Steigen nach dem Start, Reiseflug oben, Sinken vor der Landung. Mehrere Kurven übereinander zeigen verschiedene Höhen.
-- Blatt 3: Massstab mit 100er-Schritten (200 … 800) und den Tempos von Kampfjet (2000), normalen Flugzeugen (1000) und Blackbird (3600).
+Entschieden:
+- **Nur eine Flughöhe.** Niemand fliegt über oder unter einem anderen durch. (Damit fallen die drei Höhen aus dem ersten Konzept weg.)
+- **1 Feld (3 cm) = 100 km/h**, Tempo in **100er-Schritten**, normale Flugzeuge bis 1000 km/h.
+- **Strecken** haben von Kreuzung zu Kreuzung eine eigene Zahl. Manche sind **zweispurig** (eine Spur pro Richtung), manche einspurig.
+- **Einspurige Strecke, einer kommt entgegen: verboten.** Der Tower muss das vorher verhindern.
+- **Zwei Flugzeuge wollen aufs gleiche Feld:** einer muss in die **Warteschlaufe**.
+- **Warteschlaufe**: Das Flugzeug fliegt eine Schlaufe und **wartet 2 Minuten**, dann geht es weiter.
 
-Vorschlag:
-- Tempo ändern: höchstens ±100 km/h pro Runde (wie ±1 in den anderen Welten). 160 km/h zählt als 2 Felder pro Runde (gerundet), damit es aufgeht.
-- In einer Spur darf in einem Feld nur ein Flugzeug sein. Überholen nur in einer zweiten Spur derselben Richtung.
+Eine Route ist eine **Zahlenfolge**: Rollweg, Piste, Strecken, Rollweg am Ziel. Aus dem Test (mit den neuen Buchstaben):
 
-## 3. Flugzeuge
+| Flugzeug | Route im Test | Lesart |
+|---|---|---|
+| A320 | 30, 2, 1, 25, 100, 7, 253, 70 | Rollweg C → Piste 2 → Strecken 1, 25, 100, 7, 253 → Rollweg G |
+| A380 | 30, 2, 7, 150 | Rollweg C → Piste 2 → Strecken 7, 150 |
+| Propellerflugzeug | 70, 3, 7, 70 | Rollweg G → Piste 3 → Strecke 7 und zurück → Rollweg G |
 
-Aus der Liste (Blatt 4) mit den Symbolen (Blatt 5 und 7):
+Vorschlag: Tempo ändern höchstens ±100 km/h pro Runde (wie ±1 in den anderen Welten).
 
-| Flugzeug | Tempo (km/h) | Wie viele pro Plan | Felder pro Runde |
-|---|---|---|---|
-| Deltasegler | 30 | max. 2 | – (siehe 7.1) |
-| Helikopter | 100 | max. 10 | 1 |
-| Propellerflugzeug | 200 | max. 10 | 2 |
-| Zeppelin | 300 | max. 6 | 3 |
-| Airbus A320 / A350 | 1000 | beliebig viele («max. 1000») | bis 10 |
-| Airbus A380 | 1000 | max. 6 | bis 10 |
-| Antonov / Beluga | 1000 | je 1 | bis 10 |
-| Kampfjet | bis 2000 | max. 10 | bis 20 |
-| Blackbird | 3600 | max. 1 | 36 |
+## 6. Landen
 
-Jedes Flugzeug hat ein eigenes Symbol zum Zeichnen auf dem Plan (Blatt 5). Der A380 hat zwei Stockwerke («2 Tür»).
+Entschieden (ersetzt «−20 km/h pro Runde» vom 3.12.):
+- Die Landebahn ist so lang, dass man **mit 1000 km/h landen** kann.
+- Gebremst wird in **100-km/h-Schritten** bis zum Stillstand.
 
-Vorschlag für die Breite (am Boden und auf dem Gate): Helikopter, Deltasegler, Propellerflugzeug 1 · A320/A350, Kampfjet, Blackbird 2 · A380, Antonov/Beluga, Zeppelin 3.
+## 7. Flugzeuge
 
-## 4. Karten und Levels (Vorschlag)
+| Flugzeug | Tempo (km/h) | Wie viele pro Plan | Abheben bei | Am Boden |
+|---|---|---|---|---|
+| Helikopter | 100 | max. 10 | eigener Platz | – |
+| Propellerflugzeug (Kleinflugzeug) | 200 | max. 10 | 100 | 1 Schlepper |
+| Zeppelin | 300 | max. 6 | eigener Platz | – |
+| Airbus A320 / A350 | 1000 | beliebig viele | 140 | 1 Schlepper, Spannweite 3,6 cm |
+| Airbus A380 | 1000 | max. 6 | 140 | 1 Schlepper, Spannweite 4 cm |
+| Antonov / Beluga | 1000 | je 1 | 140 | **2 Schlepper** |
 
-Vorschlag für die Reihenfolge, von leicht nach schwer:
-1. **Am Flugplatz**: nur Rollen, Gates und Pisten, ein Tower. Flugzeuge rollen vom Gate zur Piste und zurück, ohne zu fliegen.
-2. **Erster Start**: Startleiste mit 8 Feldern, Abheben bei 140, Landen.
-3. **Kleine Flieger**: Helikopter, Propellerflugzeuge, Zeppelin auf einer Regionalkarte. Luftstrassen mit 1 und 2 Spuren.
-4. **GVA → BRN**: Linienflüge (A320) auf einer Schweiz-Karte mit Routen, Wegpunkten und Höhenprofil, ein Tower pro Flughafen.
-5. **Grosse und schnelle**: A380 und Beluga (breite Rollwege), Kampfjets und am Schluss der Blackbird.
+**Vorerst weggelassen:** Deltasegler, Blackbird und Kampfjet. (Damit ist die Frage gelöst, wie Tempos von 30 bis 3600 km/h auf eine Karte passen.) Auf dem Notizblatt steht für später: Kampfjet und Blackbird fahren 0 – 100 – 200 an und heben dann ab.
 
-Echte Orte wie in der Kanalwelt: Genf (GVA), Bern-Belp (BRN), später Zürich, Basel.
+Helikopter und Zeppelin starten und landen auf einem **eigenen Platz neben den Pisten** (3.12.).
 
-## 5. Analog
+## 8. Kleine Flughäfen und Fallschirmspringer
 
-Wie die Kanalwelt: Spielheft (Regeln, Flugzeuge 1:1 zum Ausschneiden mit Symbol, Startleiste 0–140, eine Tower-Karte pro Flughafen mit Buchstaben und Zahlen) und Pläne A3 (Flugplatz gross, Luftraum klein). Vorschlag für die Höhe: farbige Steine oder Karten unter dem Flugzeug (z.B. grün tief, gelb mittel, rot hoch).
+- Es gibt **kleine und grosse Flughäfen**. Ein kleiner ist so gross, wie er sein muss; **am besten ist er in einen grossen integriert** (eigene kleine Piste für Kleinflugzeuge).
+- **Fallschirmspringer** sind eine **Aufgabe für die Kleinflugzeuge**, wie der Pizzabote in der Kachelwelt: ein Kleinflugzeug startet, fliegt zu einem Ort, setzt die Springer ab und landet wieder. Im Test war das die Propeller-Route G → 3 → 7 → zurück. Laut Notiz dauert das Abwerfen **1 Minute**.
 
-## 6. Digital (später)
+## 9. Karten und Levels (Vorschlag)
 
-Vorschlag in Anlehnung an die Kanalwelt: `src/engine/flug.js`, `src/levels/flug.js`, `src/modes/flug.js`, `test/flug.test.mjs`. Route `#flug`, `/flug`, `/flug/leitung`; Startseite Gruppe «Flug» → «Flugwelt»; Mehrspiel mit den Towern als eigenen Rollen. Bauen später, wie in Bahn- und Kanalwelt auf dem Punktraster.
+1. **Am Flughafen**: Schlepper, Gates, Rollwege C und G, Pisten. Flugzeuge rollen vom Gate zur Piste, ohne zu fliegen.
+2. **Erster Start und Landung**: Anfahren in 20er-Schritten, Abheben bei 100 oder 140, Landen mit Bremsen in 100er-Schritten.
+3. **Fallschirmspringer**: Kleinflugzeuge mit Aufgaben, einfache Strecken.
+4. **Linienflüge**: A320 auf Strecken mit Zahlen, zweispurige und einspurige Strecken, Warteschlaufe, ein Tower pro Flughafen. Echte Orte wie GVA → BRN.
+5. **Die Grossen**: A380 und Antonov (breite Rollwege, zwei Schlepper).
 
-## 7. Offene Punkte mit Vorschlag
+## 10. Analog
 
-### 7.1 Tempos von 30 bis 3600 km/h auf einer Karte
-Mit 1 Feld = 100 km/h fliegt der Deltasegler 0,3 Felder pro Runde und der Blackbird 36 – auf derselben Karte passt das nicht.
+Wie die Kanalwelt: Spielheft (Regeln, Flugzeuge 1:1 zum Ausschneiden, Skala 3 cm = 100 km/h mit 10er-Strichen, Tower-Karte pro Flughafen) und Pläne A3. Im Test bewährt: aneinandergeklebte A4-Blätter, Papierflugzeuge in echter Spannweite, kleine Zettel für Gates (A, B), eine Lernuhr für die Zeit.
 
-**Vorschlag:**
-- **Stufen**: Die ersten Levels haben nur langsame Flieger (Helikopter, Propeller, Zeppelin), Linienflugzeuge kommen später, Kampfjets und Blackbird erst am Schluss (Abschnitt 4).
-- **Deltasegler**: fliegt nur in Levels mit eigener Nahkarte (z.B. am Hang neben dem Flugplatz) oder kommt alle 3 Runden 1 Feld weit.
-- **Kampfjet und Blackbird**: fliegen ganz oben in einer eigenen Höhe und begegnen den anderen nur beim Start und bei der Landung. Dort wird es spannend: der Blackbird braucht die längste Piste, und der Tower muss alles andere freihalten.
+## 11. Digital (später)
 
-### 7.2 Höhe als zweite Ebene
-Das Höhenprofil (Blatt 7) und die Luftstrassen, die sich kreuzen, deuten darauf hin.
+Vorschlag in Anlehnung an die Kanalwelt: `src/engine/flug.js`, `src/levels/flug.js`, `src/modes/flug.js`, `test/flug.test.mjs`. Route `#flug`, `/flug`, `/flug/leitung`; Startseite Gruppe «Flug» → «Flugwelt»; Mehrspiel mit den Towern als eigenen Rollen.
 
-**Vorschlag:** drei Flughöhen – **tief, mittel, hoch**. Zwei Luftstrassen dürfen sich kreuzen, wenn die Flugzeuge in verschiedener Höhe sind. Steigen oder Sinken um eine Höhe dauert eine Runde (grosse Flugzeuge zwei). Helikopter, Deltasegler und Zeppelin fliegen nur tief, Propellerflugzeuge tief oder mittel, Linienflugzeuge mittel oder hoch, Kampfjet und Blackbird hoch. Der Tower sagt, welche Höhe.
+## 12. Noch offen
 
-### 7.3 Weitere Fragen
-- Massstab am Boden: Gilt für das Rollen die gleiche Rechnung wie in der Bahnwelt (1 Feld pro Runde = 50 km/h) oder eine eigene?
-- Wie viele Felder hat die längste Piste, und wie viele die kurze K3?
-- Was passiert bei einem Konflikt in der Luft: Zusammenstoss (Runde gilt nicht) wie in der Bahnwelt oder Warteschlaufe (Kreise auf Blatt 7)?
-- Begegnung auf einer einspurigen Luftstrasse (X auf Blatt 6): ganz verboten, oder erlaubt in verschiedener Höhe?
+1. **«Bersweg in der Luft»** (Notizblatt 2): Was ist damit gemeint? Ein **Bremsweg** in der Luft (wie lange man zum Langsamerwerden braucht), ein **Bergweg** (Umweg um einen Berg) oder etwas anderes?
+2. **Wie lange ist eine Runde?** Die Warteschlaufe dauert 2 Minuten, das Abwerfen 1 Minute, und auf dem Plan steht «Beschleunigung 100 pro Min». Ist eine Runde = 1 Minute?
+3. **Nach der Landung**: Rollt das Flugzeug selbst über den Rollweg zurück, oder holt es ein Schlepper ab?
+4. Was bedeuten auf dem Plan die blaue **20** auf dem Vorfeld und das rosa **«IKBI / P»** neben Rollweg G?
 
-## Entschieden am 3.12.2026
-- Landen: −20 km/h pro Runde.
-- Helikopter, Zeppelin und Deltasegler: eigener Platz neben den Pisten.
+## Entschieden
+
+**3.12.2026**
+- Helikopter, Zeppelin (und Deltasegler): eigener Platz neben den Pisten.
 - Mehrere Tower, einer pro Flughafen.
 - «Laden» und «1 Tag» fallen weg.
 
+**4.12.2026 (analoger Test und Antworten)**
+- Nur eine Flughöhe.
+- Massstab 3 cm = 100 km/h (Zug 20, Schiff 5).
+- Schlepper auf dem Vorfeld, 50 km/h, hängt ab, sobald das Flugzeug nach vorne zeigt; Antonov braucht zwei.
+- Anfahren in 20er-Schritten; Kleinflugzeuge heben bei 100 ab, grosse bei 140.
+- Landen mit bis zu 1000 km/h, Bremsen in 100er-Schritten (ersetzt −20 pro Runde).
+- Pisten so lang wie nötig; Pisten haben Codes, Strecken Zahlen von Kreuzung zu Kreuzung, teils zweispurig.
+- Gleiches Feld in der Luft → einer in die Warteschlaufe (2 Minuten). Gegenverkehr auf einspuriger Strecke verboten.
+- Tower kontrolliert und ändert notfalls die Strecke.
+- Rollwege mit Buchstaben (C statt 30, G statt 70).
+- Deltasegler, Blackbird und Kampfjet vorerst weg.
+- Kleiner Flughafen am besten in den grossen integriert; Fallschirmspringer als Aufgabe für Kleinflugzeuge.
+
 ## Nächste Schritte
-1. Die offenen Punkte mit dem Kind durchgehen (Fragebogen).
-2. Einen Flugplatz-Plan (Blatt 2) analog mit Massen aufzeichnen und mit Papierflugzeugen ausprobieren.
-3. Danach erste digitale Stufe «Am Flugplatz».
+1. Die offenen Punkte (Abschnitt 12) mit dem Kind klären.
+2. Flughafenplan mit Rollwegen C und G, Pisten 2 und 3 und Skala sauber für das Spielheft zeichnen.
+3. Danach erste digitale Stufe «Am Flughafen».
