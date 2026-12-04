@@ -440,12 +440,19 @@ export function start(root, OPTS = {}) {
       while (taken.some(([a, e]) => s0 < e && s0 + b > a)) s0++;
       slot[i] = s0;
     }
+    /* Gruppen von Schiffen, die sich (auch über Dritte) Felder teilen: alle gleich zentrieren, sonst liegen sie übereinander */
+    const grp = {};
+    const wurzel = i => (grp[i] === i ? i : (grp[i] = wurzel(grp[i])));
+    for (const i of vis) grp[i] = i;
+    for (const i of vis)
+      for (const j of vis)
+        if (i < j && cellsOf[i].some(c => cellsOf[j].includes(c))) grp[wurzel(i)] = wurzel(j);
+    const breiteVon = {};
+    for (const i of vis) breiteVon[wurzel(i)] = Math.max(breiteVon[wurzel(i)] || 0, slot[i] + K.typOf(N, i).b);
     for (const i of vis) {
       const t = K.typOf(N, i),
-        cs = cellsOf[i],
-        mine = new Set(cs);
-      const group = vis.filter(j => cellsOf[j].some(c => mine.has(c)));
-      const W = Math.max(...group.map(j => slot[j] + K.typOf(N, j).b));
+        cs = cellsOf[i];
+      const W = breiteVon[wurzel(i)];
       const lat = (slot[i] + t.b / 2 - W / 2) * 2.3;
       /* Mittellinie von hinten nach vorne */
       const s = g.S[i],
@@ -477,14 +484,16 @@ export function start(root, OPTS = {}) {
           return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
         })() : dh;
       const back = [tail[0] - dt[0] * half, tail[1] - dt[1] * half];
-      const line = [back, ...pts, front].filter((p, k, a) => k === 0 || Math.hypot(p[0] - a[k - 1][0], p[1] - a[k - 1][1]) > 0.3);
-      /* seitlich verschieben */
-      const off = line.map((p, k) => {
-        const a = line[Math.max(0, k - 1)],
-          b = line[Math.min(line.length - 1, k + 1)],
-          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        return [p[0] - ((b[1] - a[1]) / l) * lat, p[1] + ((b[0] - a[0]) / l) * lat];
-      });
+      /* Schiffe sind starr: gerade von hinten nach vorne, auch in Kurven und an Zwillingsschleusen (nie verbogen) */
+      const cl = Math.hypot(front[0] - back[0], front[1] - back[1]) || 1,
+        cd = [(front[0] - back[0]) / cl, (front[1] - back[1]) / cl],
+        bug = Math.min(2.4, cl * 0.35),
+        line = [back, [front[0] - cd[0] * bug, front[1] - cd[1] * bug], front];
+      /* seitlich verschieben: immer zur gleichen Seite des Wasserwegs, egal in welche Richtung das Schiff fährt */
+      const mc = cs[Math.floor(cs.length / 2)],
+        wd = dirAt(mc, null),
+        nq = [-wd[1], wd[0]];
+      const off = line.map(p => [p[0] + nq[0] * lat, p[1] + nq[1] * lat]);
       const w = t.b * 2.3 - 0.4;
       const gg = el("g", { class: "kship hit", "data-i": i }, gShip);
       el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: "#1d1d1d", "stroke-width": w + 0.9, "stroke-linejoin": "round" }, gg);

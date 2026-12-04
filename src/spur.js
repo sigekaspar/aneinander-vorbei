@@ -176,6 +176,9 @@ export async function senden(beacon) {
   if (!q.length) return;
   if (!spurAn()) return put(LS_Q, []);
   busy = true;
+  /* Beim Verlassen der Seite kommt die Antwort nie an: Versuche sofort aus der Warteschlange nehmen, sonst gehen sie beim
+     nächsten Start ein zweites Mal weg (doppelte Einträge) */
+  if (beacon) put(LS_Q, get(LS_Q, []).slice(q.length));
   try {
     const r = await fetch(SAMMLUNG_URL.replace(/\/karten$/, "/rpc/spur_senden"), {
       method: "POST",
@@ -183,7 +186,7 @@ export async function senden(beacon) {
       headers: { apikey: SAMMLUNG_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ d: q })
     });
-    if (r.ok) put(LS_Q, get(LS_Q, []).slice(q.length));
+    if (r.ok && !beacon) put(LS_Q, get(LS_Q, []).slice(q.length));
   } catch (e) {
     /* später nochmals */
   }
