@@ -67,7 +67,9 @@ Eine Route ist eine **Zahlenfolge**: Rollweg, Piste, Strecken, Rollweg am Ziel. 
 | A380 | 30, 2, 7, 150 | Rollweg C → Piste 2 → Strecken 7, 150 |
 | Propellerflugzeug | 70, 3, 7, 70 | Rollweg G → Piste 3 → Strecke 7 und zurück → Rollweg G |
 
-Vorschlag: Tempo ändern höchstens ±100 km/h pro Runde (wie ±1 in den anderen Welten).
+- **Bremsweg in der Luft** (Notizblatt 2): Auch in der Luft braucht ein Flugzeug Platz, um langsamer zu werden. Wie lang er ist, ist noch offen.
+
+Vorschlag: Tempo ändern höchstens ±100 km/h pro Runde (wie ±1 in den anderen Welten). Dann wäre der Bremsweg einfach die Summe der Felder, die man beim Langsamerwerden noch fliegt (z.B. von 600 auf 300: 5 + 4 + 3 = 12 Felder).
 
 ## 6. Landen
 
@@ -113,7 +115,7 @@ Vorschlag in Anlehnung an die Kanalwelt: `src/engine/flug.js`, `src/levels/flug.
 
 ## 12. Noch offen
 
-1. **«Bersweg in der Luft»** (Notizblatt 2): Was ist damit gemeint? Ein **Bremsweg** in der Luft (wie lange man zum Langsamerwerden braucht), ein **Bergweg** (Umweg um einen Berg) oder etwas anderes?
+1. **Bremsweg in der Luft**: Wie lang ist er? Gilt der Vorschlag aus Abschnitt 5 (−100 km/h pro Runde)?
 2. **Wie lange ist eine Runde?** Die Warteschlaufe dauert 2 Minuten, das Abwerfen 1 Minute, und auf dem Plan steht «Beschleunigung 100 pro Min». Ist eine Runde = 1 Minute?
 3. **Nach der Landung**: Rollt das Flugzeug selbst über den Rollweg zurück, oder holt es ein Schlepper ab?
 4. Was bedeuten auf dem Plan die blaue **20** auf dem Vorfeld und das rosa **«IKBI / P»** neben Rollweg G?
@@ -127,6 +129,7 @@ Vorschlag in Anlehnung an die Kanalwelt: `src/engine/flug.js`, `src/levels/flug.
 
 **4.12.2026 (analoger Test und Antworten)**
 - Nur eine Flughöhe.
+- Es gibt einen Bremsweg in der Luft (Länge noch offen).
 - Massstab 3 cm = 100 km/h (Zug 20, Schiff 5).
 - Schlepper auf dem Vorfeld, 50 km/h, hängt ab, sobald das Flugzeug nach vorne zeigt; Antonov braucht zwei.
 - Anfahren in 20er-Schritten; Kleinflugzeuge heben bei 100 ab, grosse bei 140.
