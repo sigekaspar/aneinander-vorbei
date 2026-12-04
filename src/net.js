@@ -613,7 +613,7 @@ export function createNet(G) {
     }
     if (d.kind !== G.kind) {
       G.say(
-        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt" }[d.kind] || d.kind}».`,
+        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt" }[d.kind] || d.kind}».`,
         "bad"
       );
       return;

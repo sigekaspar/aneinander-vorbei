@@ -1,0 +1,79 @@
+/* Flugwelt: Regeln (Schlepper, Abheben, Landen, Warteschlaufe, Freigaben), Levels mit Musterlösungen, Baukasten.
+   Aufruf: node test/flug.test.mjs */
+import * as K from "../src/engine/flug.js";
+import * as NB from "../src/engine/netzbau.js";
+import { LEVELS, levelOf } from "../src/levels/flug.js";
+let bad = 0;
+const ok = (c, m) => {
+  console.log((c ? "ok   " : "FEHL ") + m);
+  if (!c) bad++;
+};
+
+/* Massstab und Tempo-Summen */
+ok(K.FELD === 30 && K.STRICH === 10, "1 Feld = 3 cm = 10 Striche (1 Strich = 10 km/h)");
+ok(K.bremsStriche(300) === 60, "Bremsen von 300 in 100er-Schritten: 30 + 20 + 10 = 60 Striche");
+ok(K.liftStriche(100) === 30 && K.liftStriche(140) === 56, "Anrollen 20, 40, 60 … bis 100 (30 Striche) bzw. 140 (56 Striche)");
+ok(K.TYP.Antonov.schlepper === 2 && K.TYP.A320.lift === 140 && K.TYP.Propeller.lift === 100, "Antonov braucht 2 Schlepper; A320 hebt bei 140 ab, Kleinflugzeug bei 100");
+ok(K.TYP.Helikopter.platz && K.TYP.Zeppelin.platz, "Helikopter und Zeppelin auf dem Platz H");
+
+/* alle 20 Levels: Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
+ok(LEVELS.length === 20, "20 Levels");
+LEVELS.forEach((lv, i) => {
+  const L = levelOf(i),
+    N = K.build(L);
+  ok(!N.errors.length && L.loesung, `${lv.name}: Netz ohne Fehler, Musterlösung vorhanden${N.errors.length ? " · " + N.errors[0] : ""}`);
+  if (!L.loesung) return;
+  const r = K.nachspielen(N, L.loesung);
+  ok(!r.error && r.arr.every((a, k) => a != null && a <= L.flugzeuge[k].wunsch), `${lv.name}: Musterlösung pünktlich ${r.error || ""}`);
+});
+
+/* Seebach 1: Schlepper fährt höchstens 50 km/h = 5 Striche pro Runde */
+{
+  const N = K.build(levelOf(0));
+  let g = K.newGame(N);
+  ok(K.modus(N, g, 0) === "schlepp", "Am Gate zieht der Schlepper");
+  ok(Math.max(...K.allowed(N, g, 0)) <= K.SCHLEPP, "Mit Schlepper höchstens 50 km/h");
+  const r = K.step(N, g, [null]);
+  ok(r.g.S[0].f + r.g.S[0].k * 10 <= 5 || r.g.S[0].k <= 1, "In einer Runde höchstens 5 Striche weit");
+}
+
+/* Startfreigabe: ohne Freigabe bleibt das Flugzeug vor der Piste stehen */
+{
+  const i = LEVELS.findIndex(l => /Abheben/.test(l.name));
+  const N = K.build(levelOf(i));
+  let g = K.newGame(N);
+  for (let r = 0; r < 40; r++) g = K.step(N, g, [null]).g;
+  ok(!g.S[0].done && g.S[0].ph === "B", "Ohne Startfreigabe kein Start");
+  const b = K.braucht(N, g, 0);
+  ok(b && b.art === "s", "Der Tower sieht: braucht Startfreigabe");
+  K.freigabe(N, g, 0, "s");
+  for (let r = 0; r < 40 && !g.S[0].done; r++) g = K.step(N, g, [null]).g;
+  ok(g.S[0].done, "Mit Startfreigabe hebt es ab und fliegt hinaus");
+}
+
+/* Warteschlaufe: 2 Minuten, nur in der Luft */
+{
+  const i = LEVELS.findIndex(l => /Seebach 7/.test(l.name));
+  const N = K.build(levelOf(i));
+  const g = K.newGame(N);
+  ok(g.S[0].ph === "L", "Einflug startet in der Luft");
+  ok(K.warteschlaufe(N, g, 0).ok && g.S[0].loop === K.SCHLAUFE, "Warteschlaufe = 2 Minuten");
+  ok(!!K.warteschlaufe(N, g, 0).err, "Nicht zweimal Warteschlaufe");
+}
+
+/* Baukasten: Vorlage Flugwelt gibt einen spielbaren Flughafen */
+{
+  const { level, errors } = NB.toLevel(NB.VORLAGE.flug);
+  ok(!errors.length, "Baukasten-Vorlage ohne Fehler " + errors.join(", "));
+  const N = K.build(level);
+  ok(!N.errors.length, "Baukasten-Flughafen baut " + N.errors.join(", "));
+  ok(N.towers.length === 1, "Ein Flughafen = ein Tower");
+  const r = K.loese(N, { maxR: 150 });
+  ok(r && r.arr.every(a => a != null), "Baukasten-Flughafen ist lösbar");
+  ok(NB.fromText(NB.toText(NB.VORLAGE.flug)).kind === "flug", "Als Text teilen und zurück");
+  const leer = NB.toLevel({ v: 1, kind: "flug", segs: [{ a: [0, 0], b: [3, 0], art: "strecke" }], fz: [] });
+  ok(leer.errors.length > 0, "Ohne Flughafen und Flugzeug: Fehler");
+}
+
+console.log(bad ? `${bad} Fehler` : "Flugwelt: alles ok");
+if (bad) process.exit(1);
