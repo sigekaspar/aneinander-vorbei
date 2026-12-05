@@ -138,9 +138,10 @@ export function gleis(parent, pts, o = {}) {
     w = o.breite || 8.4,
     tunnel = bett === TUNNEL;
   if (!o.ohneBett) {
-    el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": w + 0.8, "stroke-linejoin": "round" }, parent);
+    if (!o.ohneRand) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": w + 0.8, "stroke-linejoin": "round" }, parent);
     el("path", { d: P(pts), fill: "none", stroke: bett, "stroke-width": w, "stroke-linejoin": "round" }, parent);
   }
+  if (o.nurBett) return;
   const g = el("g", {}, parent),
     n = Math.max(1, Math.round(L0 / 2.4));
   let d = "";
@@ -174,12 +175,22 @@ export function grenze(parent, q, farbe = "#2a2a2a") {
 /* Ganzes Netz zeichnen (ohne Signale/Weichen): Bögen zu den Knoten, Gleise mit Feldgrenzen, Zonen, Tunnelportale, Prellböcke */
 export function netz(parent, L, F, o = {}) {
   const farbe = z => (z === "tunnel" ? TUNNEL : z === "stadt" ? STADT : KURVE);
-  for (const [kid, a] of Object.entries(F.arm)) for (const [r, pts] of Object.entries(a)) if (!L.knoten[r] || kid < r) gleis(parent, pts);
+  /* Erst alle Schotterbetten (Rand, dann Fläche), dann alle Schienen: So liegen an Weichen und Kreuzungen
+     die Schienen beider Wege sichtbar übereinander, statt dass ein Bett das andere Gleis zudeckt. */
+  const wege = [];
+  for (const [kid, a] of Object.entries(F.arm)) for (const [r, pts] of Object.entries(a)) if (!L.knoten[r] || kid < r) wege.push(pts);
+  for (const tid of Object.keys(L.tracks)) wege.push(F.sp[tid]);
+  for (const pts of wege) if (B.plen(pts) >= 0.5) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": 9.2, "stroke-linejoin": "round" }, parent);
+  for (const pts of wege) gleis(parent, pts, { nurBett: true, ohneRand: true });
+  for (const [tid, t] of Object.entries(L.tracks)) {
+    const L0 = B.plen(t.pts);
+    for (const [i0, i1, z] of t.zones || []) gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z), nurBett: true, ohneRand: true });
+  }
+  for (const pts of wege) gleis(parent, pts, { ohneBett: true });
   for (const [tid, t] of Object.entries(L.tracks)) {
     const pts = F.sp[tid],
       L0 = B.plen(t.pts);
-    gleis(parent, pts);
-    for (const [i0, i1, z] of t.zones || []) gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z) });
+    for (const [i0, i1, z] of t.zones || []) if (z === "tunnel") gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: TUNNEL, ohneBett: true });
     for (let k = 1; k < t.n; k++) grenze(parent, F.at(tid, (L0 * k) / t.n));
     for (const [i0, i1, z] of t.zones || [])
       if (z === "tunnel")
@@ -259,4 +270,52 @@ export function zug(parent, wagen, farbe, o = {}) {
       parent
     );
   });
+}
+
+/* Kachel- oder Wabenraster unter den Gleisen (Formen «kachel» und «waben»): jede belegte Kachel/Wabe hell mit Rand,
+   dazu die leeren Nachbarn ganz blass, damit man das Raster sieht. Bei «strecke» ein Wiesenband. */
+export function raster(parent, L, mitte, K) {
+  if (!L.kacheln || !L.form) return;
+  if (L.form === "strecke") return;
+  const H = Math.sqrt(3) / 2,
+    belegt = new Set(L.kacheln.map(t => t.x + "," + t.y)),
+    form = L.form;
+  const umriss = t => {
+    const [cx, cy] = mitte(form, t);
+    if (form === "waben") {
+      const r = K / 2 / H;
+      return Array.from({ length: 6 }, (_, k) => {
+        const a = (Math.PI / 3) * k + Math.PI / 6;
+        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      });
+    }
+    return [
+      [cx - K / 2, cy - K / 2],
+      [cx + K / 2, cy - K / 2],
+      [cx + K / 2, cy + K / 2],
+      [cx - K / 2, cy + K / 2]
+    ];
+  };
+  const xs = L.kacheln.map(t => t.x),
+    ys = L.kacheln.map(t => t.y);
+  for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++)
+    for (let x = Math.min(...xs) - 2; x <= Math.max(...xs) + 1; x++) {
+      const t = { x, y },
+        c = mitte(form, t);
+      const o = L.origin || [0, 0];
+      if (c[0] < o[0] - K || c[1] < o[1] - K || c[0] > o[0] + L.size[0] + K || c[1] > o[1] + L.size[1] + K) continue;
+      const on = belegt.has(x + "," + y);
+      el(
+        "polygon",
+        {
+          points: umriss(t)
+            .map(p => p.map(v => v.toFixed(1)).join(","))
+            .join(" "),
+          fill: on ? "#fbfaf6" : "none",
+          stroke: on ? "#cfc8b8" : "#ece8df",
+          "stroke-width": on ? 0.7 : 0.5
+        },
+        parent
+      );
+    }
 }

@@ -397,7 +397,7 @@ export function openBau(opts) {
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function addStyle() {
+export function addStyle() {
   if (document.getElementById("nbstyle")) return;
   const s = document.createElement("style");
   s.id = "nbstyle";

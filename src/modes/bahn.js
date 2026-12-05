@@ -25,8 +25,11 @@ import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
-import { openNetzkarte } from "./bahn-netzkarte.js";
+import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
+import * as FB from "../engine/bahnformbau.js";
+import { openFormBau } from "./bahn-formbau.js";
+import { FORM_LEVELS } from "../levels/bahn-formen.js";
 
 const KIND = "bahn";
 const TCOL = {
@@ -72,6 +75,12 @@ export function start(root, OPTS = {}) {
   let best = {};
   try {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
+    /* Seit Dezember 2026 gibt es nur noch die Levels in den Formen (Strecke, Kachel, Waben): alte Sterne weg */
+    if (best.formen !== 2) {
+      const neu = { formen: 2 };
+      if (best.formen === 1) for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k) && +k < LEVELS.length) neu[k] = v;
+      best = neu;
+    }
   } catch (e) {
     best = {};
   }
@@ -165,7 +174,15 @@ export function start(root, OPTS = {}) {
       /* Speicher voll oder gesperrt */
     }
   };
+  /* Eigene Bahn → Level: neue Formen (Strecke/Kachel/Waben) oder ältere freie Netze */
+  const istForm = d => d && d.kind === "bahnform";
   function eigenLevel(d) {
+    if (istForm(d)) {
+      const L0 = formLevel(FB.alsLevel(d));
+      if (L0.errors.length) return null;
+      L0.trains.forEach(t => (t.wunsch = t.wunsch || 60));
+      return { ...L0, kap: "Meine", netzName: d.name || "Eigene Bahn", loesung: null };
+    }
     const { level } = NB.toLevel(d);
     if (!level) return null;
     level.trains.forEach(t => (t.wunsch = t.wunsch || 60));
@@ -212,18 +229,6 @@ export function start(root, OPTS = {}) {
         NET.update();
       },
       [
-        [
-          "🗺 Netzkarte",
-          () =>
-            openNetzkarte({
-              best,
-              onPick: i => {
-                load(i);
-                NET.update();
-              }
-            }),
-          "netzBtn"
-        ],
         ["✎ Bauen", () => bauen(), "bauBtn"]
       ]
     );
@@ -232,6 +237,10 @@ export function start(root, OPTS = {}) {
     if (demo) {
       clearTimeout(demo.t);
       demo = null;
+    }
+    if (anim) {
+      clearTimeout(anim.t);
+      anim = null;
     }
     const own = meine();
     lvl = i < 0 ? -1 : Math.max(0, Math.min(LEVELS.length + own.length - 1, i));
@@ -257,6 +266,7 @@ export function start(root, OPTS = {}) {
     $("story").textContent = L.story || "";
     buildMap();
     buildCards();
+    if (typeof regelnText === "function") regelnText();
     fit();
     if (!quiet)
       say(lvl === 0 ? L.story : "Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
@@ -268,7 +278,7 @@ export function start(root, OPTS = {}) {
   let gStat, gDyn, gTrain, gHit;
   function fit() {
     const [w, hh] = L.size;
-    svg.setAttribute("viewBox", `0 0 ${w} ${hh}`);
+    svg.setAttribute("viewBox", `${(L.origin || [0, 0]).join(" ")} ${w} ${hh}`);
     const box = $("mapwrap").clientWidth || 900;
     svg.setAttribute("width", Math.round(box * zoom) - 6);
     svg.setAttribute("height", Math.round(((box * zoom - 6) * hh) / w));
@@ -283,9 +293,10 @@ export function start(root, OPTS = {}) {
   function buildMap() {
     svg.innerHTML = "";
     F = GL.form(L);
-    el("rect", { width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
+    el("rect", { x: (L.origin || [0, 0])[0], y: (L.origin || [0, 0])[1], width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
     gStat = el("g", {}, svg);
     const D = L.deco || {};
+    GL.raster(gStat, L, kachelMitte, KACHEL);
     if (D.fluss) el("path", { d: D.fluss, fill: "none", stroke: "#cfe6f6", "stroke-width": 16, "stroke-linecap": "round" }, gStat);
     for (const [cx, cy, rx, ry] of D.huegel || []) {
       el("ellipse", { cx, cy, rx, ry, fill: "#eadfca" }, gStat);
@@ -358,10 +369,13 @@ export function start(root, OPTS = {}) {
       a.addEventListener("click", () => stell("kn", d.id));
     });
   }
+  /* Signal etwas vor dem Gleisende (vom Knoten weg), damit es die Weiche nicht verdeckt */
+  const sigFuss = s => (L.form ? [s.p[0] - s.dir[0] * 7, s.p[1] - s.dir[1] * 7] : s.p);
   const sigPos = s => {
     const nx = -s.dir[1] * s.side,
-      ny = s.dir[0] * s.side;
-    return [s.p[0] + nx * 10, s.p[1] + ny * 10];
+      ny = s.dir[0] * s.side,
+      p = sigFuss(s);
+    return [p[0] + nx * 10, p[1] + ny * 10];
   };
   function drawDyn() {
     gDyn.innerHTML = "";
@@ -375,21 +389,19 @@ export function start(root, OPTS = {}) {
         continue;
       }
       const ber = mehrStw() ? L.bereiche.find(b => b[0] === BER.kn[d.id]) : (L.bereiche || []).find(b => b[2].includes(d.id));
-      el(
-        "circle",
-        { cx: x, cy: y, r: 9.5, fill: "#fff", "fill-opacity": 0.6, stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.8 : 0.9 },
-        gDyn
-      );
+      /* nur ein dünner Ring: Die Schienen der Weiche bleiben sichtbar */
+      el("circle", { cx: x, cy: y, r: 10.5, fill: "none", stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.4 : 0.5, "stroke-dasharray": ber ? null : "1.6 1.2" }, gDyn);
       /* Weichenstellung auf den Bögen: befahrener Weg dunkel, der andere Zweig grau gestrichelt */
       const stueck = c => {
         const a = arm(d.id, c);
-        return a ? B.subpath(a, 0, Math.min(8.5, B.plen(a))) : [[x, y]];
+        return a ? B.subpath(a, 0, Math.min(11, B.plen(a))) : [[x, y]];
       };
       const sa = stueck(d.stem),
         sb = stueck(d.branches[g.W[d.id]]);
+      /* Stellung: befahrener Weg als Strich zwischen den Schienen, der andere Ast dünn gestrichelt */
       d.branches.forEach((c, k) => {
         if (k === g.W[d.id]) return;
-        el("path", { d: P(stueck(c)), fill: "none", stroke: "#9a9a9a", "stroke-width": 1.3, "stroke-dasharray": "1.6 1.2" }, gDyn);
+        el("path", { d: P(stueck(c)), fill: "none", stroke: "#8a8a8a", "stroke-width": 0.8, "stroke-dasharray": "1.4 1.1" }, gDyn);
       });
       el(
         "path",
@@ -397,14 +409,15 @@ export function start(root, OPTS = {}) {
           d: P(sa.slice().reverse().concat(sb.slice(1))),
           fill: "none",
           stroke: occ ? "#999" : "#1d1d1d",
-          "stroke-width": 2.6,
+          "stroke-width": 1.1,
+          "stroke-opacity": 0.85,
           "stroke-linecap": "round",
           "stroke-linejoin": "round"
         },
         gDyn
       );
       const e = sb[sb.length - 1],
-        b = [(e[0] - x) / 8.5, (e[1] - y) / 8.5];
+        b = [(e[0] - x) / 11, (e[1] - y) / 11];
       const lab = (d.names || [])[g.W[d.id]] || "";
       el(
         "circle",
@@ -421,7 +434,7 @@ export function start(root, OPTS = {}) {
         ny = s.dir[0] * s.side;
       el(
         "line",
-        { x1: s.p[0] + nx * 4.8, y1: s.p[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 },
+        { x1: sigFuss(s)[0] + nx * 4.8, y1: sigFuss(s)[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 },
         gDyn
       );
       if (mehrStw()) el("circle", { cx, cy, r: 7, fill: "none", stroke: farbeVon(BER.sig[s.key]) || "#999", "stroke-width": 1.3 }, gDyn);
@@ -494,7 +507,14 @@ export function start(root, OPTS = {}) {
           seg = seg.slice().reverse();
         return seg;
       });
-      GL.zug(grp, wagen, c);
+      /* feiner Massstab: 5 Felder (1 Kachel) sind ein Wagen */
+      const proWagen = N.R.halbe ? 1 : 5,
+        wg = [];
+      wagen.forEach((pts, k) => {
+        if (k % proWagen === 0) wg.push(pts.slice());
+        else wg[wg.length - 1] = wg[wg.length - 1].concat(pts.slice(1));
+      });
+      GL.zug(grp, wg, c);
       const f = hh
         ? { x: (N.cells[cells[0]].x + N.cells[cells[1]].x) / 2, y: (N.cells[cells[0]].y + N.cells[cells[1]].y) / 2 }
         : N.cells[cells[0]];
@@ -542,14 +562,18 @@ export function start(root, OPTS = {}) {
     const rows = L.trains
       .map(
         t =>
-          `<tr><td><b>${esc(t.id)}</b></td><td>${esc(B.TYP[t.typ].name)}, ${t.len} Feld${t.len > 1 ? "er" : ""}, bis ${B.TYP[t.typ].vmax}</td><td>${esc(stationStart(t))}</td><td>${fmtT(tm(t.ab || 0))}</td><td>${esc(t.ziel)}</td><td>${esc(hl(t))}</td><td>${fmtT(tm(t.wunsch))}</td></tr>`
+          `<tr><td><b>${esc(t.id)}</b></td><td>${esc(B.TYP[t.typ].name)}, ${t.len} Feld${t.len > 1 ? "er" : ""}, bis ${B.vmaxOf(N, t.typ)}</td><td>${esc(stationStart(t))}</td><td>${fmtT(tm(t.ab || 0))}</td><td>${esc(t.ziel)}</td><td>${esc(hl(t))}</td><td>${fmtT(tm(t.wunsch))}</td></tr>`
       )
       .join("");
     d.insertAdjacentHTML(
       "beforeend",
       `<table><tr><th>Zug</th><th>Art</th><th>Start</th><th>ab</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
-      <p class="meta">1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder. Strecke 3, Kurve 2, Tunnel 4, Bahnhof/Weiche/Feld daneben 2, abzweigen 1.
-      Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Regeln, Steine und Zugkarten: Druckvorlage «Bahnwelt Talbahn».</p>`
+      <p class="meta">${
+        N.R.halbe
+          ? "1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder."
+          : `1 Kachel/Wabe = 5 Felder (3 cm), 1 Feld pro Runde = ${N.R.kmh} km/h (1 Runde = 1 Minute), pro Runde ±${N.R.schritt}.`
+      } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof/Weiche ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
+      Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Kacheln, Waben und Zugkarten: Druckvorlage «18 Zugwelt Kacheln und Waben».</p>`
     );
     document.body.appendChild(d);
     document.body.classList.add("bprint");
@@ -664,7 +688,7 @@ export function start(root, OPTS = {}) {
     L.trains.forEach((t, i) => {
       const v = {
         person: t.id,
-        label: `${B.TYP[t.typ].name} · ${t.len} Feld${t.len > 1 ? "er" : ""} · bis ${B.TYP[t.typ].vmax * B.KMH} km/h`,
+        label: `${B.TYP[t.typ].name} · ${t.len} Feld${t.len > 1 ? "er" : ""} · bis ${B.vmaxOf(N, t.typ) * N.R.kmh} km/h`,
         from: stationStart(t),
         to: t.ziel
       };
@@ -716,7 +740,7 @@ export function start(root, OPTS = {}) {
       v = turnPlan[i] ? 0 : plan[i],
       e = B.eintritte(v, s.h);
     if (s.h) parts.push("steht zwischen zwei Feldern");
-    if (v > 0 && vs.lim.slice(0, e).some(x => x < v)) parts.push(`⚠ ${B.kmh(v)} km/h ist hier zu schnell`);
+    if (v > 0 && vs.lim.slice(0, e).some(x => x < v)) parts.push(`⚠ ${B.kmh(v, N)} km/h ist hier zu schnell`);
     if (e > 0 && ((vs.rot != null && vs.rot <= e) || (vs.weiche != null && vs.weiche <= e) || (vs.ende != null && vs.ende <= e)))
       parts.push(
         vs.rot != null && vs.rot <= e ? "⚠ rotes Signal" : vs.weiche != null && vs.weiche <= e ? "⚠ Weiche falsch" : "⚠ Gleisende"
@@ -742,7 +766,7 @@ export function start(root, OPTS = {}) {
         a = turnPlan[i] ? [0] : B.allowed(N, g, i);
       if (!a.includes(plan[i])) plan[i] = a.includes(s.v) ? s.v : a[a.length - 1] > s.v ? a[a.length - 1] : a[0];
       const busy = !!anim || finished || s.done || !NET.canCtl(i);
-      $("kmh" + i).textContent = B.kmh(plan[i]);
+      $("kmh" + i).textContent = B.kmh(plan[i], N);
       $("minus" + i).disabled = busy || a.indexOf(plan[i]) <= 0;
       $("plus" + i).disabled = busy || a.indexOf(plan[i]) >= a.length - 1;
       const tb = $("turn" + i);
@@ -900,17 +924,30 @@ export function start(root, OPTS = {}) {
   addEventListener("resize", () => L && fit());
   $("people").open = true;
   /* Kurzregeln unter der Karte */
-  const reg = h("details", { class: "box bregeln" });
-  reg.innerHTML = `<summary class="hand">So fährt die Bahn</summary>
+  const reg = h("details", { class: "box bregeln", id: "bregeln" });
+  function regelnText() {
+    const R = (N && N.R) || B.REGELN.klassisch,
+      l = R.lim,
+      fein = !R.halbe,
+      v = R.vmax;
+    const kmh = x => x * R.kmh;
+    reg.innerHTML = `<summary class="hand">So fährt die Bahn</summary>
     <ul>
       <li><b>Goldene Regel:</b> Ein Signal nur grün stellen, wenn bis zum nächsten Signal alles frei ist und kein Zug entgegenkommt. Hinter dem Zug fällt es von selbst auf Rot.</li>
-      <li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), auch halbe Felder (25 km/h). Pro Runde höchstens 1 Feld schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
-      <li><b>Halbe Felder:</b> Fährt ein Zug z. B. 1½, steht er danach zwischen zwei Feldern – vorne halb im neuen, hinten halb im alten. Er belegt dann beide Abschnitte. Steht er halb auf einer Weiche, lässt sie sich nicht umstellen.</li>
-      <li><b>Strecke:</b> <span class="bsw" style="background:${GLEIS}"></span> 3 · <span class="bsw" style="background:${KURVE}"></span> Kurve 2 · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel 4 · Bahnhof, Weiche und Feld daneben 2 · abzweigen 1.</li>
-      <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Umkehren: 1 Runde stehen.</li>
+      ${
+        fein
+          ? `<li><b>Massstab</b> wie bei den Autos: 1 ${L && L.form === "waben" ? "Wabe" : "Kachel"} = 15 cm = 5 Felder. 1 Feld pro Runde = ${R.kmh} km/h (1 Runde = 1 Minute).</li>
+      <li><b>Tempo</b> = Felder pro Runde. Pro Runde höchstens ${R.schritt} Felder schneller oder langsamer. IC bis ${v.IC} (${kmh(v.IC)} km/h), Regio ${v.Regio} (${kmh(v.Regio)}), Güterzug ${v.Güterzug} (${kmh(v.Güterzug)}).</li>`
+          : `<li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), auch halbe Felder (25 km/h). Pro Runde höchstens 1 Feld schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
+      <li><b>Halbe Felder:</b> Fährt ein Zug z. B. 1½, steht er danach zwischen zwei Feldern – vorne halb im neuen, hinten halb im alten. Er belegt dann beide Abschnitte. Steht er halb auf einer Weiche, lässt sie sich nicht umstellen.</li>`
+      }
+      <li><b>Höchsttempo:</b> <span class="bsw" style="background:${GLEIS}"></span> Strecke ${l.strecke} · <span class="bsw" style="background:${KURVE}"></span> Kurve ${l.kurve} · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel ${l.tunnel} · Bahnhof, Weiche und Feld daneben ${l.bahnhof === l.knoten ? l.knoten : l.bahnhof + "/" + l.knoten} · abzweigen ${l.ab}.</li>
+      <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Der ganze Zug muss am Bahnsteig stehen. Umkehren: 1 Runde stehen.</li>
       <li><b>Zwangsbremsung</b> bei rotem Signal, zu schnell, falscher Weiche oder Gleisende: der Zug steht 2 Runden.</li>
       <li>Sterne: je Zug bis zur Wunschzeit (mit allen Halten), einer fürs Stellwerk ohne Zwangsbremsung.</li>
     </ul>`;
+  }
+  regelnText();
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
   function bauen() {
@@ -920,6 +957,22 @@ export function start(root, OPTS = {}) {
       return;
     }
     const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
+    if (!eigen || istForm(eigen)) {
+      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
+      openFormBau({
+        slot,
+        data: vorlage,
+        own: own >= 0,
+        TYP: B.TYP,
+        pruefe: level => B.build(level).errors,
+        rechne: async d => wunschRechnen(eigenLevel(d)),
+        onTest,
+        onSave,
+        onDelete
+      });
+      return;
+    }
     openBau({
       kind: KIND,
       slot,
@@ -927,42 +980,47 @@ export function start(root, OPTS = {}) {
       own: own >= 0,
       TYP: B.TYP,
       pruefe: level => B.build(level).errors,
-      rechne: async d => {
-        const { level } = NB.toLevel(d),
-          N2 = B.build(level),
-          L0 = 480;
-        const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
-        if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm (dicker Strich) in einen Ast." };
-        const r = B.loese(N2, { until: performance.now() + 6000 });
-        if (!r) return null;
-        const m = r.arr.length === 1 ? 2 : 3;
-        return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
-      },
-      onTest: d => {
-        load(own >= 0 ? lvl : -1, false, d);
-        NET.update();
-        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-      },
-      onSave: d => {
-        const m = meine();
-        if (own >= 0) m[own] = d;
-        else m.push(d);
-        setMeine(m);
-        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-        NET.update();
-        bauen();
-        bauen();
-        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
-      },
-      onDelete: () => {
-        const m = meine();
-        m.splice(own, 1);
-        setMeine(m);
-        $("bauslot").innerHTML = "";
-        load(0);
-        NET.update();
-      }
+      rechne: async d => wunschRechnen(NB.toLevel(d).level),
+      onTest,
+      onSave,
+      onDelete
     });
+    function onTest(d) {
+      load(own >= 0 ? lvl : -1, false, d);
+      NET.update();
+      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function onSave(d) {
+      const m = meine();
+      if (own >= 0) m[own] = d;
+      else m.push(d);
+      setMeine(m);
+      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+      NET.update();
+      bauen();
+      bauen();
+      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+    }
+    function onDelete() {
+      const m = meine();
+      m.splice(own, 1);
+      setMeine(m);
+      $("bauslot").innerHTML = "";
+      load(0);
+      NET.update();
+    }
+  }
+  /* Wunschzeiten: Löser sucht eine Fahrt, in der alle ankommen; Wunsch = Ankunft + 2–3 Minuten Reserve */
+  function wunschRechnen(level) {
+    if (!level) return { fehler: "Das Netz ist noch nicht fertig." };
+    const N2 = B.build(level),
+      L0 = 480;
+    const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
+    if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm in einen Ast." };
+    const r = B.loese(N2, { until: performance.now() + 6000 });
+    if (!r) return null;
+    const m = r.arr.length === 1 ? 2 : 3;
+    return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();

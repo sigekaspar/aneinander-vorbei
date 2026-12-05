@@ -78,9 +78,7 @@ const DRUCK_COLS = [
   [
     "Bahnwelt",
     [
-      ["8 Bahnwelt Talbahn.pdf", "Talbahn"],
-      ["9 Bahnwelt Talbahn 2.pdf", "Talbahn 2"],
-      ["10 Bahnwelt Baukasten.pdf", "Baukasten"]
+      ["18 Zugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Zugkarten"]
     ]
   ],
   [
