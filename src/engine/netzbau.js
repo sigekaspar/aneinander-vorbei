@@ -1,9 +1,9 @@
-/* Netz-Baukasten für Bahnwelt und Kanalwelt (ohne Bildschirm, läuft auch in Node).
+/* Netz-Baukasten für Bahnwelt, Kanalwelt und Flugwelt (ohne Bildschirm, läuft auch in Node).
    Ein eigenes Netz besteht aus geraden Stücken zwischen Rasterpunkten (1 Raster = 1 Feld).
    Wo sich zwei Stücke treffen, gehen sie ineinander über (Bahn: mit Signalen dazwischen).
    Wo sich drei oder mehr treffen, entsteht ein Knoten (Bahn: Weiche oder Kreuzung).
    Daten (so werden sie gespeichert):
-   { v: 1, kind: "bahn"|"kanal", name, story,
+   { v: 1, kind: "bahn"|"kanal"|"flug", name, story,
      segs: [{ a: [x, y], b: [x, y], art, st?: Name, unten?: "a"|"b", strom?: "a"|"b" }],
      fz: [{ id, typ, start: Bahnhof/Hafen-Name oder Stück-Nummer, ziel, ab, halte: [Name], richtung?: "a"|"b", wunsch? }],
      wasser: { [Stück-Nummer]: "u"|"o" } } */
@@ -26,10 +26,23 @@ export const ARTEN = {
     { id: "vorhafen", name: "Vorhafen", farbe: "#a6d4ef" },
     { id: "kammer", name: "Schleuse", farbe: "#1f5f8f", schleuse: true },
     { id: "hafen", name: "Hafen", farbe: "#e9c94f", ort: true }
+  ],
+  /* Flugwelt: 1 Kästchen = 1 Feld = 3 cm. Boden: Gate, Vorfeld, Rollweg, Piste, Platz. Luft: Strecken und Orte am Rand. */
+  flug: [
+    { id: "gate", name: "Gate", farbe: "#e9c94f", ort: true, boden: true, frage: "Name des Gates (z. B. «Seebach A»; das erste Wort ist der Flughafen):" },
+    { id: "vorfeld", name: "Vorfeld (Schlepper)", farbe: "#d6d6d6", boden: true },
+    { id: "rollweg", name: "Rollweg", farbe: "#bdbdbd", boden: true, nm: "Buchstabe des Rollwegs:" },
+    { id: "rollbreit", name: "Rollweg breit", farbe: "#a3a3a3", boden: true, nm: "Buchstabe des Rollwegs:" },
+    { id: "piste", name: "Piste", farbe: "#6f6f6f", boden: true, nm: "Code der Piste (z. B. 2):" },
+    { id: "platz", name: "Platz H", farbe: "#f3b0a8", ort: true, boden: true, frage: "Name des Platzes (z. B. «Seebach H»):" },
+    { id: "strecke", name: "Strecke", farbe: "#a9d0ee", nm: "Nummer der Strecke:" },
+    { id: "strecke2", name: "Strecke zweispurig", farbe: "#7db7e3", nm: "Nummer der Strecke:" },
+    { id: "sprung", name: "Sprungplatz", farbe: "#c8e6a0", ort: true, frage: "Name des Sprungplatzes:" },
+    { id: "ausflug", name: "Ausflug (Rand)", farbe: "#f0e6a8", ort: true, frage: "Name (z. B. «Ausflug Ost»):" }
   ]
 };
-export const RASTER = { bahn: 16, kanal: 15 };
-const KURZ = { bahn: 9, kanal: 8 };
+export const RASTER = { bahn: 16, kanal: 15, flug: 30 };
+const KURZ = { bahn: 9, kanal: 8, flug: 15 };
 const RAND = 30;
 
 export const VORLAGE = {
@@ -78,8 +91,32 @@ export const VORLAGE = {
       { id: "Kontrolle", typ: "Kontrollschiff", start: 4, ziel: "", ab: 0, halte: [] }
     ],
     wasser: { 3: "u" }
+  },
+  flug: {
+    v: 1,
+    kind: "flug",
+    name: "Mein Flughafen",
+    story: "Ein Flughafen mit zwei Gates, einer Piste und einer Strecke hinaus. Baue weiter!",
+    segs: [
+      { a: [1, 5], b: [1, 4], art: "gate", st: "Seedorf A" },
+      { a: [4, 5], b: [4, 4], art: "gate", st: "Seedorf B" },
+      { a: [1, 4], b: [4, 4], art: "vorfeld" },
+      { a: [1, 4], b: [1, 1], art: "rollweg", st: "C" },
+      { a: [1, 1], b: [9, 1], art: "piste", st: "2" },
+      { a: [9, 1], b: [9, 4], art: "rollweg", st: "R" },
+      { a: [9, 4], b: [4, 4], art: "vorfeld" },
+      { a: [9, 1], b: [13, 1], art: "strecke", st: "1" },
+      { a: [13, 1], b: [14, 1], art: "ausflug", st: "Ausflug Ost" }
+    ],
+    fz: [
+      { id: "Säntis", typ: "A320", start: "Seedorf A", ziel: "Ausflug Ost", ab: 0, halte: [] },
+      { id: "Pilatus", typ: "A320", start: "Ausflug Ost", ziel: "Seedorf B", ab: 2, halte: [] }
+    ],
+    wasser: {}
   }
 };
+const ORT = new Set(Object.values(ARTEN).flatMap(l => l.filter(a => a.ort).map(a => a.id)));
+const BODEN = new Set(ARTEN.flug.filter(a => a.boden).map(a => a.id));
 
 const key = p => p[0] + "," + p[1];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -106,7 +143,7 @@ export function treffpunkte(data) {
 export function orte(data) {
   const out = {};
   data.segs.forEach((s, i) => {
-    if (s.st && (s.art === "bahnhof" || s.art === "halt" || s.art === "hafen")) (out[s.st] = out[s.st] || []).push(i);
+    if (s.st && ORT.has(s.art)) (out[s.st] = out[s.st] || []).push(i);
   });
   return out;
 }
@@ -118,6 +155,7 @@ export function toLevel(data) {
     errors = [],
     segs = data.segs || [];
   if (!segs.length) return { level: null, errors: ["Noch kein Stück gebaut."] };
+  if (kind === "flug") return flugLevel(data);
   const xs = segs.flatMap(s => [s.a[0], s.b[0]]),
     ys = segs.flatMap(s => [s.a[1], s.b[1]]);
   const x0 = Math.min(...xs),
@@ -296,8 +334,140 @@ export function toText(data) {
 }
 export function fromText(txt) {
   const d = JSON.parse(txt);
-  if (!d || !Array.isArray(d.segs) || !["bahn", "kanal"].includes(d.kind)) throw new Error("Das ist kein Netz aus dem Baukasten.");
+  if (!d || !Array.isArray(d.segs) || !["bahn", "kanal", "flug"].includes(d.kind)) throw new Error("Das ist kein Netz aus dem Baukasten.");
   d.fz = d.fz || [];
   d.wasser = d.wasser || {};
   return d;
+}
+
+/* Flugwelt: Stücke → Wege, Knoten, Flughäfen (zusammenhängende Bodenstücke = ein Flughafen mit eigenem Tower). */
+function flugLevel(data) {
+  const G = RASTER.flug,
+    errors = [],
+    segs = data.segs;
+  const xs = segs.flatMap(s => [s.a[0], s.b[0]]),
+    ys = segs.flatMap(s => [s.a[1], s.b[1]]);
+  const x0 = Math.min(...xs),
+    y0 = Math.min(...ys),
+    x1 = Math.max(...xs),
+    y1 = Math.max(...ys);
+  const mm = p => [RAND + (p[0] - x0) * G, RAND + 10 + (p[1] - y0) * G];
+  const size = [Math.max(200, RAND * 2 + (x1 - x0) * G), Math.max(110, RAND * 2 + 20 + (y1 - y0) * G)];
+  const P = treffpunkte(data),
+    id = i => "F" + (i + 1),
+    boden = i => BODEN.has(segs[i].art);
+  /* Flughäfen: Bodenstücke, die sich an einem Punkt treffen (ohne Piste–Luft), gehören zusammen */
+  const up = segs.map((_, i) => i),
+    find = i => (up[i] === i ? i : (up[i] = find(up[i])));
+  for (const [, pt] of P) {
+    const b = pt.ends.filter(e => boden(e.i));
+    for (let k = 1; k < b.length; k++) up[find(b[k].i)] = find(b[0].i);
+  }
+  const comp = {};
+  segs.forEach((s, i) => boden(i) && s.art !== "platz" && (comp[find(i)] = comp[find(i)] || []).push(i));
+  const fhOf = {},
+    flughaefen = {};
+  let nf = 0;
+  for (const list of Object.values(comp)) {
+    const gate = list.map(i => segs[i]).find(s => s.art === "gate" && s.st);
+    const name = gate ? gate.st.split(/\s+/)[0] : "Flughafen " + (nf + 1);
+    let code = name.replace(/[^A-Za-zÄÖÜäöü]/g, "").slice(0, 3).toUpperCase() || "F" + (nf + 1);
+    while (flughaefen[code]) code += nf;
+    nf++;
+    flughaefen[code] = { name, schlepper: 2 };
+    list.forEach(i => (fhOf[i] = code));
+    if (!list.some(i => segs[i].art === "piste") && list.some(i => segs[i].art === "gate")) errors.push(`Flughafen ${name}: Es fehlt eine Piste.`);
+  }
+  /* Platz H gehört zum nächsten Flughafen */
+  segs.forEach((s, i) => {
+    if (s.art !== "platz") return;
+    let best = null;
+    segs.forEach((o, j) => {
+      if (fhOf[j] == null) return;
+      const d = Math.hypot(o.a[0] - s.a[0], o.a[1] - s.a[1]);
+      if (!best || d < best.d) best = { d, fh: fhOf[j] };
+    });
+    if (best) fhOf[i] = best.fh;
+    else {
+      flughaefen.H = flughaefen.H || { name: s.st || "Platz", schlepper: 0 };
+      fhOf[i] = "H";
+    }
+  });
+  /* Knoten: wo drei oder mehr Stücke zusammenkommen, ausser an einem Pistenende (dort geht alles direkt auf die Piste) */
+  const knoten = {},
+    kAt = new Map(),
+    direkt = new Map();
+  let kn = 0;
+  for (const [k, pt] of P) {
+    if (pt.ends.length < 3) continue;
+    const pe = pt.ends.find(e => segs[e.i].art === "piste");
+    if (pe) {
+      direkt.set(k, pe);
+      continue;
+    }
+    const kid = "K" + ++kn;
+    kAt.set(k, kid);
+    const arten = pt.ends.map(e => segs[e.i].art);
+    const bo = pt.ends.find(e => boden(e.i));
+    knoten[kid] = { pos: mm(pt.p), art: arten.includes("vorfeld") ? "vorfeld" : bo ? "boden" : "luft" };
+    if (bo) knoten[kid].fh = fhOf[bo.i];
+    if (arten.includes("rollbreit")) knoten[kid].breit = true;
+  }
+  const wege = {};
+  segs.forEach((s, i) => {
+    const ends = {};
+    let A = mm(s.a),
+      Bp = mm(s.b);
+    const d = norm(sub(Bp, A));
+    for (const e of ["a", "b"]) {
+      const k = key(s[e]),
+        pt = P.get(k),
+        others = pt.ends.filter(x => !(x.i === i && x.e === e));
+      const pe = direkt.get(k);
+      if (!others.length) ends[e] = null;
+      else if (pe && pe.i === i) ends[e] = others.map(o => id(o.i) + "." + o.e);
+      else if (pe) ends[e] = id(pe.i) + "." + pe.e;
+      else if (others.length === 1) ends[e] = id(others[0].i) + "." + others[0].e;
+      else ends[e] = kAt.get(k);
+    }
+    if (ends.a && knoten[ends.a]) A = [A[0] + d[0] * KURZ.flug, A[1] + d[1] * KURZ.flug];
+    if (ends.b && knoten[ends.b]) Bp = [Bp[0] - d[0] * KURZ.flug, Bp[1] - d[1] * KURZ.flug];
+    const L = len(sub(Bp, A));
+    if (L < 4) errors.push(`Stück ${i + 1} ist zu kurz.`);
+    const n = Math.max(1, Math.round(L / G));
+    const art = { rollbreit: "rollweg", strecke2: "strecke", sprung: "strecke", ausflug: "strecke" }[s.art] || s.art;
+    const t = { pts: [A, Bp], n, a: ends.a, b: ends.b, art };
+    if (fhOf[i]) t.fh = fhOf[i];
+    if (s.art === "rollbreit") t.breit = true;
+    if (s.art === "strecke2") t.spur = 2;
+    if (s.st && !ORT.has(s.art)) t.name = s.st;
+    else if (art === "strecke" && !ORT.has(s.art)) t.name = String(i + 1);
+    if (art === "piste" && !t.name) t.name = String(i + 1);
+    if (ORT.has(s.art)) {
+      if (!s.st) errors.push(`Stück ${i + 1}: ${s.art === "gate" ? "Gate" : "Ort"} ohne Namen.`);
+      t.station = s.st || "?";
+      if (s.art === "sprung") t.sprung = true;
+      if (s.art === "gate" && (ends.a == null) === (ends.b == null)) errors.push(`Gate ${s.st || i + 1}: Ein Ende muss frei sein, das andere am Vorfeld.`);
+    }
+    if (s.art === "platz") t.name = "H";
+    wege[id(i)] = t;
+  });
+  const namen = Object.entries(orte(data)).map(([nm, list]) => {
+    const pts = list.flatMap(i => [mm(segs[i].a), mm(segs[i].b)]);
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length,
+      cy = Math.min(...pts.map(p => p[1])) - 13;
+    return [nm, cx, Math.max(10, cy), 6];
+  });
+  const alle = Object.keys(orte(data));
+  const flugzeuge = (data.fz || []).map((f, k) => {
+    const fz = { id: f.id || "Flug " + (k + 1), typ: f.typ || "A320", start: f.start, ziel: f.ziel, ab: +f.ab || 0, halte: (f.halte || []).slice() };
+    if (!alle.includes(f.start)) errors.push(`${fz.id}: Start «${f.start || "–"}» fehlt.`);
+    if (!alle.includes(f.ziel)) errors.push(`${fz.id}: Ziel «${f.ziel || "–"}» fehlt.`);
+    if (f.wunsch) fz.wunsch = +f.wunsch;
+    return fz;
+  });
+  if (!flugzeuge.length) errors.push("Noch kein Flugzeug.");
+  if (!nf) errors.push("Noch kein Flughafen (Gate, Vorfeld, Rollweg, Piste).");
+  const level = { id: "eigen", name: data.name || "Eigener Flughafen", size, knoten, wege, flughaefen, flugzeuge, deco: { namen }, story: data.story || "", start: 480, eigen: true };
+  return { level, errors };
 }

@@ -10,6 +10,7 @@ import * as Waben from "./modes/waben.js";
 import * as Bahn from "./modes/bahn.js";
 import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
+import * as Flug from "./modes/flug.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -40,7 +41,8 @@ const MODI = [
   ["auftrag", "Aufträge"],
   ["waben", "Die Wabenwelt"],
   ["bahn", "Bahnwelt"],
-  ["kanal", "Kanalwelt"]
+  ["kanal", "Kanalwelt"],
+  ["flug", "Flugwelt"]
 ];
 /* Druckvorlagen: immer online, immer die neuste Version (Download-Seite, Release «neuste» ist «latest») */
 const DL = "https://github.com/sigekaspar/aneinander-vorbei-download/releases/latest/download/";
@@ -89,6 +91,13 @@ const DRUCK_COLS = [
     ]
   ],
   [
+    "Flugwelt",
+    [
+      ["16 Spielheft Flugwelt.pdf", "Spielanleitung"],
+      ["17 Flugwelt Plaene.pdf", "Pläne A3"]
+    ]
+  ],
+  [
     "Fahrzeuge",
     [
       ["3 Fahrzeuge und Karten zum Ausschneiden.pdf", "Flach"],
@@ -102,7 +111,7 @@ const druckBox = extra =>
       ([h, l]) =>
         `<div><h3>${h}</h3>${l.map(([f, t]) => (f ? `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>` : `<span class="druck aus" title="Gibt es noch nicht">${t} <i>(kommt noch)</i></span>`)).join("")}</div>`
     ).join("")}</div>
-    <p class="meta">PDF, A4 (Bahn- und Kanalwelt-Pläne A3) · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
+    <p class="meta">PDF, A4 (Bahn-, Kanal- und Flugwelt-Pläne A3) · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
 
 /* Auswahl in drei Schritten, alle Möglichkeiten sichtbar: Einzel- oder Mehrspiel → Spielen oder Bauen → Spielart.
    multi: "leitung" (Server-Gerät), "mitspielen" (andere Geräte: laufende Spiele), "aus" (Spiel als Datei, ohne Server) */
@@ -125,7 +134,8 @@ function wahl(el, multi, server) {
       auftrag: "/bauen-auftrag/leitung",
       waben: null,
       bahn: null,
-      kanal: null
+      kanal: null,
+      flug: null
     }[k];
   };
   /* Strasse (Normal, Hinüber) und Kachel (Normal, Aufträge) */
@@ -146,7 +156,8 @@ function wahl(el, multi, server) {
     ],
     ["Waben", [["waben", "Normal"]]],
     ["Bahn", [["bahn", "Bahnwelt"]]],
-    ["Schiff", [["kanal", "Kanalwelt"]]]
+    ["Schiff", [["kanal", "Kanalwelt"]]],
+    ["Flug", [["flug", "Flugwelt"]]]
   ];
   const draw = () => {
     let unten;
@@ -241,6 +252,7 @@ function leitung(p) {
     auftrag: "Aufträge",
     bahn: "Bahnwelt",
     kanal: "Kanalwelt",
+    flug: "Flugwelt",
     bauen: "Kachelwelt bauen",
     bauens: "Strasse bauen",
     waben: "Wabenwelt"
@@ -293,6 +305,7 @@ const SPIEL = {
   auftrag: ["Aufträge", "/auftrag", "mitspielen"],
   bahn: ["Bahnwelt", "/bahn", "mitspielen"],
   kanal: ["Kanalwelt", "/kanal", "mitspielen"],
+  flug: ["Flugwelt", "/flug", "mitspielen"],
   bauens: ["Strasse bauen", "/bauen-strasse", "mitbauen"],
   bauenh: ["Hinüber bauen", "/bauen-hinueber", "mitbauen"],
   bauen: ["Kachelwelt bauen", "/bauen", "mitbauen"],
@@ -357,7 +370,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   const r = m ? m[1] : location.hash.slice(1);
   if (r === "strasse") {
@@ -372,6 +385,9 @@ function route() {
   } else if (r === "kanal" || r === "kanal-bauen") {
     document.title = "Aneinander vorbei · Kanalwelt" + (r === "kanal-bauen" ? " bauen" : "");
     Kanal.start(root, { bauen: r === "kanal-bauen" });
+  } else if (r === "flug" || r === "flug-bauen") {
+    document.title = "Aneinander vorbei · Flugwelt" + (r === "flug-bauen" ? " bauen" : "");
+    Flug.start(root, { bauen: r === "flug-bauen" });
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);
