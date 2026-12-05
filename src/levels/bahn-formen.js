@@ -347,7 +347,11 @@ export const FORM_LEVELS = [
       ["strecke", 2],
       ["bahnhof", "Talstadt", 2, 2]
     ],
-    zuege: [Z("R 1", "Regio", "Seedorf", "Talstadt"), Z("R 2", "Regio", "Talstadt", "Seedorf"), Z("R 3", "Regio", "Talstadt", "Seedorf", { ab: 2 })]
+    zuege: [
+      Z("R 1", "Regio", "Seedorf", "Talstadt"),
+      Z("R 2", "Regio", "Talstadt", "Seedorf"),
+      Z("R 3", "Regio", "Talstadt", "Seedorf", { ab: 2 })
+    ]
   },
   {
     kap: "Doppelspur",
