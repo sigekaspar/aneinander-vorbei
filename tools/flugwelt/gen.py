@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Flugwelt · Druckvorlagen. Liest daten.json (node tools/flugwelt/export.mjs) und schreibt
-   Druckvorlagen/16 Spielheft Flugwelt.pdf (A4) und Druckvorlagen/17 Flugwelt Plaene.pdf (A3, Pläne 1:1 zum Zusammenkleben).
+   Druckvorlagen/16 Spielheft Flugwelt.pdf (A4). Die Kacheln und Waben zum Bauen sind in Druckvorlage 20 (formen.py).
    Aufruf: node tools/flugwelt/export.mjs && python3 tools/flugwelt/gen.py
    Braucht rsvg-convert, qpdf und die Schriften Patrick Hand und Atkinson Hyperlegible."""
 import json, math, os, random, subprocess, sys
@@ -256,82 +256,6 @@ def netz(nid):
     return "\n".join(o)
 
 
-# ---------- Pläne: Übersicht + 1:1 in Blättern zum Zusammenkleben ----------
-LEG = ("1 Feld = 3 cm · in der Luft: 1 Feld pro Runde = 100 km/h · am Boden: 1 Strich (3 mm) pro Runde = 10 km/h · "
-       "schraffiert: Vorfeld mit Schlepper (bis 50 km/h) · Rollwege mit Buchstaben, Strecken mit Zahlen, Pisten mit Codes")
-
-
-def uebersicht(nid, k):
-    net = NETZE[nid]
-    W0, H0 = net["size"]
-    W, H, top = 420, 297, 34
-    s = min((W - 20) / W0, (H - top - 12) / H0)
-    ox, oy = (W - W0 * s) / 2, top + (H - top - 12 - H0 * s) / 2
-    b = [T(10, 13, f'Flugwelt · Plan {k}: {net["name"]} – Übersicht', 10, HAND),
-         lines(10, 19, wrap(LEG, 150) + ["Die folgenden Blätter zeigen den Plan in echter Grösse (1:1). Den grauen Rand «kleben» unter das Nachbarblatt legen."], 3.3, 4.3, fill="#555"),
-         f'<g transform="translate({ox:.2f},{oy:.2f}) scale({s:.4f})">{netz(nid)}</g>',
-         f'<rect x="{ox:.2f}" y="{oy:.2f}" width="{W0*s:.2f}" height="{H0*s:.2f}" fill="none" stroke="#aaa" stroke-width="0.3"/>']
-    # Blätter einzeichnen
-    tl = kacheln(nid)
-    for (r, c, x0, y0, w, h, _) in tl["list"]:
-        b.append(f'<rect x="{ox+x0*s:.2f}" y="{oy+y0*s:.2f}" width="{w*s:.2f}" height="{h*s:.2f}" fill="none" stroke="{BLAU}" stroke-width="0.4" stroke-dasharray="2 1.5"/>')
-        b.append(T(ox + (x0 + 6) * s, oy + (y0 + 14) * s, f"Blatt {r*tl['cols']+c+1}", 4, SANS, "bold", fill=BLAU))
-    return page(W, H, "\n".join(b))
-
-
-M = 5  # Rand der Planblätter in mm
-
-
-def kacheln(nid):
-    W0, H0 = NETZE[nid]["size"]
-    best = None
-    for (pw, ph) in ((420, 297), (297, 420)):
-        cw, chh = pw - 2 * M, ph - M - 17  # Inhalt je Blatt (Rand 5 mm, unten Platz für Beschriftung)
-        ov = 8  # Klebefläche
-        cols = max(1, math.ceil((W0 - ov) / (cw - ov)))
-        rows = max(1, math.ceil((H0 - ov) / (chh - ov)))
-        if not best or cols * rows < best["cols"] * best["rows"]:
-            best = {"pw": pw, "ph": ph, "cw": cw, "ch": chh, "ov": ov, "cols": cols, "rows": rows}
-    lst = []
-    for r in range(best["rows"]):
-        for c in range(best["cols"]):
-            x0 = c * (best["cw"] - best["ov"])
-            y0 = r * (best["ch"] - best["ov"])
-            lst.append((r, c, x0, y0, best["cw"], best["ch"], (best["pw"], best["ph"])))
-    best["list"] = lst
-    return best
-
-
-def blaetter(nid, k):
-    tl = kacheln(nid)
-    net = NETZE[nid]
-    karte = netz(nid)
-    out = []
-    n = len(tl["list"])
-    for (r, c, x0, y0, w, h, (pw, ph)) in tl["list"]:
-        idx = r * tl["cols"] + c + 1
-        cid = f"clip{nid}{idx}"
-        b = [f'<defs><clipPath id="{cid}"><rect x="{M}" y="{M}" width="{w}" height="{h}"/></clipPath></defs>',
-             f'<g clip-path="url(#{cid})"><g transform="translate({M-x0},{M-y0})">{karte}</g></g>',
-             f'<rect x="{M}" y="{M}" width="{w}" height="{h}" fill="none" stroke="#999" stroke-width="0.25"/>']
-        if c > 0:
-            b.append(f'<rect x="{M}" y="{M}" width="{tl["ov"]}" height="{h}" fill="#000" fill-opacity="0.06"/>')
-            b.append(T(M + 5, M + h / 2, "kleben", 3.4, SANS, anchor="middle", fill="#666", extra=f'transform="rotate(-90 {M+5} {M+h/2:.1f})"'))
-        if r > 0:
-            b.append(f'<rect x="{M}" y="{M}" width="{w}" height="{tl["ov"]}" fill="#000" fill-opacity="0.06"/>')
-            b.append(T(M + w / 2, M + 6, "kleben", 3.4, SANS, anchor="middle", fill="#666"))
-        yb = M + h + 6
-        b.append(T(M, yb, f'Flugwelt · {net["name"]} · Blatt {idx} von {n} (Reihe {r+1}, Spalte {c+1}) · 1:1', 4.2, SANS, "bold"))
-        b.append(f'<line x1="{pw-48}" y1="{yb-1.2}" x2="{pw-18}" y2="{yb-1.2}" stroke="#1d1d1d" stroke-width="0.8"/>')
-        for xx in (pw - 48, pw - 18):
-            b.append(f'<line x1="{xx}" y1="{yb-3}" x2="{xx}" y2="{yb+0.6}" stroke="#1d1d1d" stroke-width="0.5"/>')
-        b.append(T(pw - 50, yb, "Prüfen: 3 cm", 3.4, SANS, anchor="end", fill="#555"))
-        b.append(T(pw - M, yb + 5, "In 100 % drucken (nicht «an Seite anpassen»).", 3, SANS, anchor="end", fill="#777"))
-        out.append((f"plan-{k}-{nid}-{idx:02d}", page(pw, ph, "\n".join(b))))
-    return out
-
-
-# ---------- Spielheft A4 ----------
 def kopf(t, sub=None):
     o = [T(15, 20, t, 12, HAND)]
     if sub:
@@ -369,7 +293,7 @@ def p_titel():
                                   "Der Tower sagt, wer starten und landen darf – zusammen findet ihr den Weg."], 4.3, 5.4))
     y = 136
     secs = [
-        ("Das braucht ihr", ["Einen Plan aus «Flugwelt Pläne» (A3, 1:1 zum Zusammenkleben) – oder ein Level mit «🖨 Drucken».",
+        ("Das braucht ihr", ["Kacheln oder Waben aus «20 Flugwelt Kacheln und Waben» (1:1) – oder ein Level mit «🖨 Drucken».",
                              "Die Flugzeuge, Schlepper und Karten zum Ausschneiden (Seiten 6 und 7).",
                              "Eine Uhr (oder einen Zettel): Das Spiel beginnt um 8:00, jede Runde ist 1 Minute."]),
         ("Rollen", ["Tower (1 pro Flughafen): gibt Start- und Landefreigaben, schickt in die Warteschlaufe.",
@@ -660,9 +584,8 @@ def p_levels():
             kap = lv["kap"]
             b.append(T(15, y, "Kapitel: " + kap, 7, HAND, fill=BLAU))
             y += 8
-        net = NETZE[lv["netz"]]
         b.append(T(15, y, lv["name"], 5.8, HAND))
-        b.append(T(195, y, "Plan: " + net["name"], 3.4, SANS, anchor="end", fill="#555"))
+        b.append(T(195, y, {"strecke": "mit Kacheln in einer Reihe", "kachel": "mit Kacheln", "waben": "mit Waben"}.get(lv.get("form"), ""), 3.4, SANS, anchor="end", fill="#555"))
         b.append(lines(15, y + 5.5, st, 3.5, 4.4))
         y += 5.5 + len(st) * 4.4 + 1
         fh = lv.get("flughaefen") or {}
@@ -708,8 +631,3 @@ if __name__ == "__main__":
     for k, pg in enumerate(p_levels()):
         heft.append((f"{8+k:02d}-levels", pg))
     render(heft, "16 Spielheft Flugwelt.pdf", TMP)
-    plaene = []
-    for k, nid in enumerate(NETZE):
-        plaene.append((f"plan-{k+1}-{nid}-00", uebersicht(nid, k + 1)))
-        plaene += blaetter(nid, k + 1)
-    render(plaene, "17 Flugwelt Plaene.pdf", TMP)
