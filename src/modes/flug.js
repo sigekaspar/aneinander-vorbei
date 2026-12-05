@@ -3,11 +3,15 @@
    Mehrspiel: jedes Kind ein Flugzeug oder einen Tower (einer pro Flughafen). */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
-import { LEVELS, levelOf } from "../levels/flug.js";
+import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
+import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
+import { openFlugFormBau } from "./flug-formbau.js";
+import * as FFB from "../engine/flugformbau.js";
+import { FORM_LEVELS } from "../levels/flug-formen.js";
 import * as NB from "../engine/netzbau.js";
 
 const KIND = "flug";
@@ -59,6 +63,17 @@ export function start(root, OPTS = {}) {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
   } catch (e) {
     best = {};
+  }
+  /* Formen-Levels kamen vor die bisherigen Karten: alte Sterne einmal verschieben */
+  if (best.formen !== 1) {
+    const neu = { formen: 1 };
+    for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k)) neu[+k + FORM_ANZAHL] = v;
+    best = neu;
+    try {
+      localStorage.setItem(STORE, JSON.stringify(best));
+    } catch (e) {
+      /* egal */
+    }
   }
   const nP = () => (L ? L.flugzeuge.length : 0);
   const isTower = i => i >= nP();
@@ -145,6 +160,12 @@ export function start(root, OPTS = {}) {
     }
   };
   function eigenLevel(d) {
+    if (FFB.istForm(d)) {
+      const L0 = formLevel(FFB.alsLevel(d));
+      if (L0.errors.length) return null;
+      L0.flugzeuge.forEach(t => (t.wunsch = t.wunsch || 90));
+      return { ...L0, kap: "Meine", start: 480, netzName: d.name || "Eigener Flughafen", loesung: null };
+    }
     const { level } = NB.toLevel(d);
     if (!level) return null;
     level.flugzeuge.forEach(t => (t.wunsch = t.wunsch || 90));
@@ -283,6 +304,28 @@ export function start(root, OPTS = {}) {
     el("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "#9a9a9a", "stroke-width": 1.1 }, pat);
     el("rect", { width: L.size[0], height: L.size[1], fill: LAND }, svg);
     const gS = el("g", {}, svg);
+    /* Formen: Kacheln bzw. Waben als feine Linien (wie bei Strasse, Bahn und Schiff), Boden-Kacheln grün */
+    for (const t of L.kacheln || []) {
+      const [cx, cy] = t.c,
+        r = KACHEL / 2,
+        pts =
+          L.form === "waben"
+            ? [30, 90, 150, 210, 270, 330].map(a => [
+                cx + (r / 0.866) * Math.cos((a * Math.PI) / 180),
+                cy + (r / 0.866) * Math.sin((a * Math.PI) / 180)
+              ])
+            : [
+                [cx - r, cy - r],
+                [cx + r, cy - r],
+                [cx + r, cy + r],
+                [cx - r, cy + r]
+              ];
+      el(
+        "polygon",
+        { points: pts.map(p => p.join(",")).join(" "), fill: t.boden ? GRAS : "#fbfaf4", stroke: "#e3dccb", "stroke-width": 0.6 },
+        gS
+      );
+    }
     for (const [x, y, w, hh] of D.gras || []) el("rect", { x, y, width: w, height: hh, rx: 6, fill: GRAS }, gS);
     for (const d of D.see || []) el("path", { d, fill: "#bfe0f5", stroke: "#7fb3d5", "stroke-width": 0.6 }, gS);
     let seed = 7;
@@ -1269,6 +1312,22 @@ export function start(root, OPTS = {}) {
       return;
     }
     const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
+    if (!eigen || FFB.istForm(eigen)) {
+      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
+      openFlugFormBau({
+        slot,
+        data: vorlage,
+        own: own >= 0,
+        TYP: K.TYP,
+        pruefe: level => K.build(level).errors,
+        rechne: async d => rechne(eigenLevel(d)),
+        onTest,
+        onSave,
+        onDelete
+      });
+      return;
+    }
     openBau({
       kind: KIND,
       slot,
@@ -1276,46 +1335,50 @@ export function start(root, OPTS = {}) {
       own: own >= 0,
       TYP: K.TYP,
       pruefe: level => K.build(level).errors,
-      rechne: async d => {
-        const { level } = NB.toLevel(d),
-          N2 = K.build(level),
-          L0 = 480;
-        const r = K.loese(N2, { maxR: 150 });
-        if (!r) return { fehler: "Nicht alle Flugzeuge kommen an. Fehlt eine Piste, ein Rollweg, ein Gate oder eine Strecke?" };
-        const m = level.flugzeuge.length === 1 ? 2 : 3;
-        return {
-          wunsch: r.arr.map(a => (a == null ? null : a + m)),
-          text: level.flugzeuge
-            .map((f, k) => (r.arr[k] == null ? null : `${f.id} ${fmtT(L0 + r.arr[k] + m)}`))
-            .filter(Boolean)
-            .join(" · ")
-        };
-      },
-      onTest: d => {
-        load(own >= 0 ? lvl : -1, false, d);
-        NET.update();
-        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-      },
-      onSave: d => {
-        const m = meine();
-        if (own >= 0) m[own] = d;
-        else m.push(d);
-        setMeine(m);
-        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-        NET.update();
-        bauen();
-        bauen();
-        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
-      },
-      onDelete: () => {
-        const m = meine();
-        m.splice(own, 1);
-        setMeine(m);
-        $("bauslot").innerHTML = "";
-        load(0);
-        NET.update();
-      }
+      rechne: async d => rechne(NB.toLevel(d).level),
+      onTest,
+      onSave,
+      onDelete
     });
+    function rechne(level) {
+      if (!level) return { fehler: "Die Flugwelt ist noch nicht fertig." };
+      const N2 = K.build(level),
+        L0 = 480;
+      const r = K.loese(N2, { maxR: 150 });
+      if (!r) return { fehler: "Nicht alle Flugzeuge kommen an. Fehlt eine Piste, ein Rollweg, ein Gate oder eine Strecke?" };
+      const m = level.flugzeuge.length === 1 ? 2 : 3;
+      return {
+        wunsch: r.arr.map(a => (a == null ? null : a + m)),
+        text: level.flugzeuge
+          .map((f, k) => (r.arr[k] == null ? null : `${f.id} ${fmtT(L0 + r.arr[k] + m)}`))
+          .filter(Boolean)
+          .join(" · ")
+      };
+    }
+    function onTest(d) {
+      load(own >= 0 ? lvl : -1, false, d);
+      NET.update();
+      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function onSave(d) {
+      const m = meine();
+      if (own >= 0) m[own] = d;
+      else m.push(d);
+      setMeine(m);
+      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+      NET.update();
+      bauen();
+      bauen();
+      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+    }
+    function onDelete() {
+      const m = meine();
+      m.splice(own, 1);
+      setMeine(m);
+      $("bauslot").innerHTML = "";
+      load(0);
+      NET.update();
+    }
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();
