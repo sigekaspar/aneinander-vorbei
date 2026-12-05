@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Schiffswelt · Kacheln und Waben (Druckvorlage 19).
 Jede Kachel/Wabe in echter Grösse: 15 cm = 5 Felder zu 3 cm, wie die Strassen-, Zug-Kacheln und -Waben.
-Wasser so breit wie im Spiel (Breite 1 = 7 mm). Teile und Zahlen kommen aus den Spieldaten
+Wasser so breit wie im Spiel (Breite 1 = 6 mm). Teile und Zahlen kommen aus den Spieldaten
 (node tools/schiffwelt/daten.mjs). Aufruf: python3 tools/schiffwelt/formen.py"""
 import json, math, os, subprocess, sys
 
@@ -24,7 +24,7 @@ ART = D["art"]
 
 
 def wb(b):
-    return min(22, 3.5 + b * 1.9)
+    return min(22, 0.8 + 1.7 * b)  # wie wasserBreite in src/engine/kanalform.js
 
 
 def umriss(form):
@@ -66,15 +66,18 @@ def teil_svg(t):
         for k in range(1, w["n"]):
             o.append(quer(pts, L * k / w["n"], b / 2))
         if w["art"] == "kammer":
+            # Tor-Steine und «oben/unten» auf der Aussenseite (bei der Doppelschleuse weg von der anderen Kammer)
+            (mx, my), (mdx, mdy) = at(pts, L / 2)
+            aus = -1 if (-mdy * mx + mdx * my) < -0.5 else 1
             for s, e in ((0.01, "a"), (L - 0.01, "b")):
                 o.append(quer(pts, s, b / 2 + 0.6, ROT, 1.2))
                 (x, y), (dx, dy) = at(pts, s)
                 inn = 1 if e == "a" else -1
                 # Kreis für den Tor-Stein (offen/zu) und «unten»/«oben»
-                cx, cy = x + dx * inn * 3.2 - dy * (b / 2 + 3.2), y + dy * inn * 3.2 + dx * (b / 2 + 3.2)
+                cx, cy = x + dx * inn * 3.2 - dy * aus * (b / 2 + 3.2), y + dy * inn * 3.2 + dx * aus * (b / 2 + 3.2)
                 o.append(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="1.6" fill="#fff" stroke="{ROT}" stroke-width="0.15"/>')
                 lab = "unten" if w["unten"] == e else "oben"
-                o.append(T(x + dx * inn * 3.2 + dy * (b / 2 + 2.6), y + dy * inn * 3.2 - dx * (b / 2 + 2.6) + 0.4, lab, 1.2, SANS, "normal", "middle", fill="#2a6a96"))
+                o.append(T(x + dx * inn * 7 - dy * aus * (b / 2 + 3.2), y + dy * inn * 7 + dx * aus * (b / 2 + 3.2) + 0.4, lab, 1.2, SANS, "normal", "middle", fill="#2a6a96"))
         if w["strom"]:
             a, z = (pts[0], pts[-1]) if w["strom"] == "b" else (pts[-1], pts[0])
             m = at(pts, L / 2)[0]
@@ -208,11 +211,11 @@ FARBEN = ["#c0392b", "#2f6fb2", "#2a9d5b", "#8e5a2b", "#7b4fa0", "#d4880f", "#16
 
 def schiffe():
     b = [T(15, 22, "Schiffe zum Ausschneiden", 12, HAND),
-         T(15, 30, "In echter Grösse: Länge in Feldern zu 3 cm, Breite 1 = 7 mm. Ausschneiden und auf Karton kleben.", 3.8, SANS, fill="#555")]
+         T(15, 30, "In echter Grösse: Länge in Feldern zu 3 cm, Breite 1 = 6 mm. Ausschneiden und auf Karton kleben.", 3.8, SANS, fill="#555")]
     y = 42
     for i, (k, t) in enumerate(D["typ"].items()):
         c = FARBEN[i % len(FARBEN)]
-        L, B = t["l"] * 30, t["b"] * 7.1
+        L, B = t["l"] * 30, t["b"] * 6
         b.append(f'<rect x="15" y="{y}" width="{L:.1f}" height="{B:.1f}" rx="{min(B/2, 3):.1f}" fill="{c}" opacity="0.85" stroke="#333" stroke-width="0.3"/>')
         for q in range(1, t["l"]):
             b.append(f'<line x1="{15+q*30}" y1="{y}" x2="{15+q*30}" y2="{y+B:.1f}" stroke="#fff" stroke-width="0.3" stroke-dasharray="1 1"/>')

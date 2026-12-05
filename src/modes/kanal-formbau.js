@@ -3,7 +3,7 @@
    Nochmals antippen dreht es weiter. Mit den Werkzeugen Namen geben, Wasserart wechseln, Ausweichstelle,
    Strömung / untere Seite umdrehen. Strecke: Abschnitte von links nach rechts zusammenstellen. */
 import * as FB from "../engine/kanalformbau.js";
-import { formLevel, netzAusKacheln, streckeZuKacheln, KACHEL } from "../engine/kanalform.js";
+import { formLevel, netzAusKacheln, streckeZuKacheln, KACHEL, wasserBreite as wb } from "../engine/kanalform.js";
 import { mitte, kante } from "../engine/bahnform.js";
 import { ART } from "../engine/kanal.js";
 import { $, h, esc, say } from "../ui.js";
@@ -14,7 +14,6 @@ const K = KACHEL,
   HX = Math.sqrt(3) / 2,
   WASSER = "#bfe0f5",
   UFER = "#7fb3d5";
-const wb = b => Math.min(22, 3.5 + b * 1.9);
 const FORMEN = [
   ["strecke", "Strecke", "ein Wasserweg, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],

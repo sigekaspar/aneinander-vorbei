@@ -13,10 +13,24 @@
    ausweiche: true = Ausweichstelle (breiter). strom: Arm, zu dem das Wasser fliesst (nur Fluss).
    hafen: Name des Hafens (bei «wasser»: Anlegestelle unterwegs). schleuse: Name; unten: Arm auf der unteren Seite.
    Arme Kachel: N O S W. Arme Wabe: O NO NW W SW SO. */
-import { KACHEL, FELDER, GEGEN, kante, mitte, weg, EINHEIT, SPUR } from "./bahnform.js";
+import { KACHEL, FELDER, GEGEN, kante, mitte, weg, EINHEIT } from "./bahnform.js";
 
 export { KACHEL, FELDER };
 export const KMH = 5; /* 1 Feld (3 cm) pro Runde = 5 km/h */
+/* Zeichnen: Wasser und Schiffe pro Breite (Spiel-Einheiten, 40 pro Kachel). Kanal (3) ≈ 2,2 cm auf der 15-cm-Kachel. */
+export const SCHIFF_B = 1.6;
+export const wasserBreite = b => Math.min(22, 0.8 + 1.7 * b);
+/* Linie seitlich verschieben (für die zwei Kammern der Doppelschleuse) */
+function versetzt(pts, off) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)],
+      b = pts[Math.min(pts.length - 1, i + 1)],
+      dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      l = Math.hypot(dx, dy) || 1;
+    return [p[0] - (dy / l) * off, p[1] + (dx / l) * off];
+  });
+}
 const WASSER = ["kanal", "fluss", "seekanal", "see", "meer"];
 const ARM = 2; /* Felder pro Arm an Abzweig und Kreuzung (2 + Knoten + 2 = 5) */
 const key = t => t.x + "," + t.y;
@@ -77,11 +91,14 @@ export function netzAusKacheln(form, kacheln) {
         rand(t, b, id(t) + ".b");
       } else {
         /* zwei Kammern nebeneinander, beide mit den gleichen Nachbarn */
+        /* ohne Lücke: die Mauern der beiden Kammern liegen aneinander */
+        const off = wasserBreite(breite) / 2 + 1.5,
+          mitte0 = weg(form, t, a, b);
         [
-          ["", "+", "-", " links"],
-          ["b", "-", "+", " rechts"]
-        ].forEach(([s, sa, sb, zusatz]) => {
-          const pts = weg(form, t, a + sa, b + sb);
+          ["", -1, " links"],
+          ["b", 1, " rechts"]
+        ].forEach(([s, seite, zusatz]) => {
+          const pts = versetzt(mitte0, seite * off);
           wege[id(t, s)] = { pts, n: FELDER, art: "kammer", a: null, b: null, schleuse: { name: name + zusatz, unten, breite } };
           rand(t, a, id(t, s) + ".a");
           rand(t, b, id(t, s) + ".b");
@@ -100,7 +117,6 @@ export function netzAusKacheln(form, kacheln) {
         rand(t, d, id(t, d) + ".a");
       }
     } else errors.push(`Kachel ${key(t)}: unbekannte Art ${art}`);
-    void SPUR;
   }
   /* Verbinden: jedes Ende mit dem Gegenstück beim Nachbarn */
   for (const [ende, t, d] of offen) {

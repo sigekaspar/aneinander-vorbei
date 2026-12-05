@@ -4,7 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
-import { KACHEL, formLevel } from "../engine/kanalform.js";
+import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
 import { openKanalFormBau } from "./kanal-formbau.js";
 import { FORM_LEVELS } from "../levels/kanal-formen.js";
@@ -23,7 +23,10 @@ const WASSER = "#bfe0f5",
   ROT = "#d8343a",
   GRUEN = "#2e9d5b";
 const STORE = "av5-kanal-sterne";
-const wb = b => Math.min(22, 3.5 + b * 1.9); /* Wasserbreite auf dem Plan (mm) */
+/* Wasserbreite auf dem Plan: Formen-Levels schmaler (wie die Kacheln), eigene ältere Netze wie früher */
+let FORM = false;
+const wb = b => (FORM ? wasserBreite(b) : Math.min(22, 3.5 + b * 1.9));
+const SB = () => (FORM ? SCHIFF_B : 2.3); /* Schiff: Breite pro Einheit */
 
 export function start(root, OPTS = {}) {
   const clk = shell(root, "Kanalwelt");
@@ -49,10 +52,10 @@ export function start(root, OPTS = {}) {
   } catch (e) {
     best = {};
   }
-  /* Formen-Levels kamen vor die bisherigen Karten: alte Sterne einmal verschieben */
-  if (best.formen !== 1) {
-    const neu = { formen: 1 };
-    for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k)) neu[+k + FORM_ANZAHL] = v;
+  /* Seit 5.12.2026 nur noch die Formen-Levels: Sterne der früheren Karten fallen weg */
+  if (best.formen !== 2) {
+    const neu = { formen: 2 };
+    if (best.formen === 1) for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k) && +k < FORM_ANZAHL) neu[k] = v;
     best = neu;
     try {
       localStorage.setItem(STORE, JSON.stringify(best));
@@ -181,6 +184,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    FORM = !!L.form;
     N = K.build(L);
     if (N.errors.length) console.warn("Kanalwelt", N.errors);
     g = K.newGame(N);
@@ -375,7 +379,7 @@ export function start(root, OPTS = {}) {
         b = N.cells[s.o],
         kp = L.wege[N.cells[s.cells[0]].weg].pts,
         q = K.at(kp, K.plen(kp) / 2),
-        off = wb(Math.max(a.b, b.b)) / 2 + 4 + (s.zwilling.length > 1 ? 8 : 0);
+        off = wb(Math.max(a.b, b.b)) / 2 + 4 + (s.zwilling.length > 1 ? wb(s.b) + 1.5 : 0);
       const px = -q.d[1] * off,
         py = q.d[0] * off;
       el(
@@ -598,7 +602,7 @@ export function start(root, OPTS = {}) {
       const t = K.typOf(N, i),
         cs = cellsOf[i];
       const W = breiteVon[wurzel(i)];
-      const lat = (slot[i] + t.b / 2 - W / 2) * 2.3;
+      const lat = (slot[i] + t.b / 2 - W / 2) * SB();
       /* Mittellinie von hinten nach vorne */
       const s = g.S[i],
         r = K.isKS(N, i) ? null : s.r;
@@ -645,7 +649,7 @@ export function start(root, OPTS = {}) {
         wd = dirAt(mc, null),
         nq = [-wd[1], wd[0]];
       const off = line.map(p => [p[0] + nq[0] * lat, p[1] + nq[1] * lat]);
-      const w = t.b * 2.3 - 0.4;
+      const w = t.b * SB() - 0.4;
       const gg = el("g", { class: "kship hit", "data-i": i }, gShip);
       el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: "#1d1d1d", "stroke-width": w + 0.9, "stroke-linejoin": "round" }, gg);
       el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: col(i), "stroke-width": w, "stroke-linejoin": "round" }, gg);
@@ -785,7 +789,7 @@ export function start(root, OPTS = {}) {
       `<table><tr><th>Schiff</th><th>Art</th><th>Start (8:00)</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
       <p><b>Schleusen am Anfang:</b> ${sl}. Alle Tore zu.</p>
       <p class="meta">1 Feld = 7,5 mm. Tempo = Felder pro Runde (1 Runde = 1 Minute), bremsen bis 0 jederzeit, schneller +4 pro Runde. Breite: Kanal 3, Ausweichstelle 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer/Hafen 12.
-      Höchsttempo: Hafen 2, in die Kammer 2, vor der Kammer 4, Vorhafen 6, Kanal/Seekanal 8, Fluss 10 (gegen die Strömung 8), See 10, Meer 12. Wasser wechseln 2 Minuten. Regeln: Druckvorlage «Kanalwelt Spielheft».</p>`
+      Höchsttempo: Hafen 2, in die Kammer 2, vor der Kammer 4, Vorhafen 6, Kanal/Seekanal 8, Fluss 10 (gegen die Strömung 8), See 10, Meer 12. Wasser wechseln 2 Minuten. Kacheln, Waben und Schiffe zum Ausdrucken: Druckvorlage «19 Schiffswelt Kacheln und Waben».</p>`
     );
     document.body.appendChild(d);
     document.body.classList.add("kprint");
