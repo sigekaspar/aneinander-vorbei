@@ -372,8 +372,8 @@ def p_titel():
         ("Das braucht ihr", ["Einen Plan aus «Flugwelt Pläne» (A3, 1:1 zum Zusammenkleben) – oder ein Level mit «🖨 Drucken».",
                              "Die Flugzeuge, Schlepper und Karten zum Ausschneiden (Seiten 6 und 7).",
                              "Eine Uhr (oder einen Zettel): Das Spiel beginnt um 8:00, jede Runde ist 1 Minute."]),
-        ("Rollen", ["Tower (1 pro Flughafen): gibt Start- und Landefreigaben, schickt in die Warteschlaufe, wählt Routen.",
-                    "Pilot:innen (je 1 Flugzeug): sagen jede Runde ihr Tempo und fliegen ihr Flugzeug.",
+        ("Rollen", ["Tower (1 pro Flughafen): gibt Start- und Landefreigaben, schickt in die Warteschlaufe.",
+                    "Pilot:innen (je 1 Flugzeug): wählen ihre Route Strecke für Strecke, sagen ihr Tempo und fliegen.",
                     "Flugzeuge ohne Pilot:in fliegen selbst nach festen Regeln (Seite 4).",
                     "Allein spielen: Du bist der Tower, alle Flugzeuge fliegen selbst."]),
         ("Eine Runde = 1 Minute", ["1. Der Tower gibt Freigaben (Karten neben das Flugzeug legen) oder schickt in die Warteschlaufe.",
@@ -451,7 +451,7 @@ def p_luft():
     secs = [
         ("Fliegen", ["Es gibt nur eine Flughöhe: Niemand fliegt über oder unter einem anderen durch.",
                      "Tempo in 100er-Schritten: je Runde 100 km/h schneller oder langsamer (1 Feld).",
-                     "Strecken haben von Kreuzung zu Kreuzung eine Zahl. Eine Route ist eine Folge: C · 2 · 1 · 150.",
+                     "Strecken haben von Kreuzung zu Kreuzung eine Zahl. Die Pilot:in wählt an jeder Kreuzung die nächste.",
                      "Zweispurige Strecken haben eine Spur pro Richtung. Einspurig mit Gegenverkehr: verboten!"]),
         ("Warteschlaufe (2 Minuten)", ["Wer in ein besetztes Feld fliegen würde, muss in die Warteschlaufe.",
                                        "Auch wer auf einer einspurigen Strecke Gegenverkehr hätte.",
@@ -497,8 +497,8 @@ def p_tower():
         ("Der Tower", ["Gibt die Startfreigabe (Karte 🛫 neben das Flugzeug), sobald die Piste sicher frei bleibt.",
                        "Gibt die Landefreigabe (Karte 🛬), wenn das Flugzeug auf der Anflugstrecke ist.",
                        "Schickt Flugzeuge in die Warteschlaufe, damit sich niemand begegnet.",
-                       "Sagt jedem Flugzeug die Route zu seinem Ziel, z. B. «C 2 1 150» (Rollweg, Piste, Strecken),",
-                       "und ändert sie, wenn es eng wird. Weiss, wie viele Schlepper der Flughafen hat."]),
+                       "Sieht, welche Route jedes Flugzeug fliegen will, und warnt, wenn es eng wird.",
+                       "Die Route wählt die Pilot:in selbst. Der Tower weiss, wie viele Schlepper der Flughafen hat."]),
         ("Flugzeuge, die selbst fliegen", ["1. Am Boden so schnell wie erlaubt; sie halten vor einem besetzten Feld.",
                                            "2. Vor der Piste warten sie auf die Startfreigabe und eine freie Piste.",
                                            "3. Rollweg mit Gegenverkehr: Sie warten davor.",
@@ -615,7 +615,7 @@ def p_karten():
         b.append(cut(x, y + 4, 88, 34))
         b.append(f'<rect x="{x+2}" y="{y+6}" width="84" height="30" rx="2" fill="#fff7e0" stroke="#f2a000" stroke-width="0.6"/>')
         b.append(T(x + 6, y + 14, "Tower ____________", 5.5, HAND))
-        b.append(lines(x + 6, y + 20, ["Pisten: ______  Schlepper: ___", "Start- und Landefreigaben geben,", "Warteschlaufe, Route ansagen."], 3.3, 4.4))
+        b.append(lines(x + 6, y + 20, ["Pisten: ______  Schlepper: ___", "Start- und Landefreigaben geben,", "Warteschlaufe ansagen."], 3.3, 4.4))
     y += 44
     b.append(T(15, y, "Tempo-Skala (3 cm = 100 km/h, 1 Strich = 10 km/h)", 5.5, HAND))
     for k in range(2):

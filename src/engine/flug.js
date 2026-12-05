@@ -302,7 +302,7 @@ function schrittPd(N, a, b, ph, typ, pd) {
 }
 const FREI_ART = { gate: 1, vorfeld: 1, platz: 1 };
 /* Route suchen (Breitensuche über Feld, Phase, erledigte Aufgaben, Stand in der festen Wegfolge) */
-export function route(N, f, c0, seq, verboten, st = null) {
+export function route(N, f, c0, seq, verboten, st = null, anfang = false) {
   const typ = TYP[f.typ],
     halte = f.halte || [],
     cells = N.cells,
@@ -330,8 +330,13 @@ export function route(N, f, c0, seq, verboten, st = null) {
       if (verboten && w && verboten.has(w)) continue;
       let q = s.q;
       if (seq && zaehlt(w) && w !== cells[s.c].weg) {
-        if (q + 1 < seq.length && ist(seq[q + 1], w)) q++;
-        else if (!(q >= 0 && ist(seq[q], w))) continue;
+        if (q >= seq.length) {
+          /* anfang: nach der Wegfolge frei weiter */
+        } else if (q + 1 < seq.length && ist(seq[q + 1], w)) q++;
+        else if (q >= 0 && ist(seq[q], w)) {
+          /* gleicher Weg wie vorher */
+        } else if (anfang && q === seq.length - 1) q = seq.length;
+        else continue;
       }
       let h = s.h;
       if (h < halte.length && cells[n].station === halte[h]) h++;
@@ -339,7 +344,7 @@ export function route(N, f, c0, seq, verboten, st = null) {
       if (prev.has(k)) continue;
       prev.set(k, s);
       const ns = { c: n, ph, h, q, pd };
-      if (cells[n].station === f.ziel && h === halte.length && (!seq || q === seq.length - 1)) {
+      if (cells[n].station === f.ziel && h === halte.length && (!seq || q >= seq.length - 1)) {
         const out = [];
         for (let y = ns; y; y = prev.get(key(y.c, y.ph, y.h, y.q, y.pd))) out.unshift(y.c);
         return out;
@@ -390,7 +395,7 @@ function alternativen(N, f, c0, r0) {
 /* ---------- Spielstand ----------
    S[i]: { r (Route: Felder), k (Index des Bugs in r), f (Strich im Feld 0–9), v (km/h), ph, loop (Runden in der Schlaufe),
            neu (Schlaufe erst in dieser Runde begonnen), h (erledigte Aufgaben), frei: { s, l }, aktiv, done, arr, alt (Route-Nummer) } */
-export function newGame(N) {
+export function newGame(N, opts = {}) {
   const L = N.level;
   const S = (L.flugzeuge || []).map((f, i) => {
     const r = N.routes[i] || [];
@@ -415,6 +420,16 @@ export function newGame(N) {
     };
   });
   const g = { S, round: 0 };
+  /* Selbst planen: die Pilot:innen wählen Teilstrecke für Teilstrecke; am Anfang nur bis zur ersten Wahl */
+  if (opts.manuell)
+    S.forEach((s, i) => {
+      if (!s.r.length || N.level.flugzeuge[i].feste) return;
+      s.man = true;
+      s.r = [s.r[0]];
+      s.ext = [];
+      verlaengere(N, g, i, []);
+      s.ext = [];
+    });
   /* Einflug zur Zeit 0 sofort zeigen */
   aktivieren(N, g);
   return g;
@@ -776,6 +791,87 @@ export function tippeRoute(N, g, i, text) {
   s.alt = -1;
   return { ok: true };
 }
+/* ---------- Selbst planen: nächste Teilstrecke wählen ---------- */
+const amZiel = (N, s, f) => N.cells[s.r[s.k]].station === f.ziel && s.h >= (f.halte || []).length;
+const zaehltW = (N, w) => {
+  const t = w && N.level.wege[w];
+  return !!t && !FREI_ART[t.art] && !(t.art === "strecke" && t.station);
+};
+/* Zustand (Phase, erledigte Halte, Pistenrichtung) am Ende der geplanten Route */
+function zustandEnde(N, g, i) {
+  const s = g.S[i],
+    f = N.level.flugzeuge[i],
+    typ = TYP[f.typ],
+    halte = f.halte || [];
+  let ph = s.ph,
+    h = s.h,
+    pd = N.cells[s.r[s.k]].piste ? richtung(N, s) : 0;
+  for (let x = s.k; x < s.r.length - 1; x++) {
+    const st = schrittPd(N, s.r[x], s.r[x + 1], ph, typ, pd);
+    if (!st) break;
+    [ph, pd] = st;
+    if (h < halte.length && N.cells[s.r[x + 1]].station === halte[h]) h++;
+  }
+  return { ph, h, pd };
+}
+/* Route verlängern um die Wege ws (Liste von Weg-Ids): bis zum Ende der gewählten Wege, oder bis ins Ziel,
+   wenn danach keine Wahl mehr nötig ist (Vorfeld, Gate, Ausflug). */
+function verlaengere(N, g, i, ws) {
+  const s = g.S[i],
+    f = N.level.flugzeuge[i],
+    last = s.r[s.r.length - 1],
+    lw = N.cells[last].weg;
+  const seq = zaehltW(N, lw) ? [lw, ...ws] : ws;
+  const p = route(N, f, last, seq.length ? seq : null, null, zustandEnde(N, g, i), true);
+  if (!p) return false;
+  const gew = new Set(seq);
+  let x = 1;
+  while (x < p.length && !(zaehltW(N, N.cells[p[x]].weg) && !gew.has(N.cells[p[x]].weg))) x++;
+  if (x < p.length) while (x > 1 && !zaehltW(N, N.cells[p[x - 1]].weg)) x--;
+  if (x <= 1 && !ws.length) return true;
+  s.ext.push(s.r.length);
+  s.r = s.r.concat(p.slice(1, x));
+  return true;
+}
+/* Welche Teilstrecken kann man als nächste wählen (nur solche, mit denen man noch ans Ziel kommt)?
+   Eine Piste kommt immer zusammen mit dem Weg danach (auf der Piste kann man nicht anhalten). */
+export function optionen(N, g, i) {
+  const s = g.S[i],
+    f = N.level.flugzeuge[i];
+  if (!s.man || s.done) return [];
+  const last = s.r[s.r.length - 1];
+  if (N.cells[last].station === f.ziel && zustandEnde(N, g, i).h >= (f.halte || []).length) return [];
+  const st = zustandEnde(N, g, i),
+    lw = N.cells[last].weg,
+    vor = zaehltW(N, lw) ? [lw] : [];
+  const W = Object.keys(N.level.wege).filter(w => zaehltW(N, w));
+  const geht = ws => !!route(N, f, last, vor.concat(ws), null, st, true);
+  const out = [];
+  for (const w of W) {
+    if (w === lw || !geht([w])) continue;
+    if (N.level.wege[w].art === "piste") {
+      for (const w2 of W) if (w2 !== w && geht([w, w2])) out.push([w, w2]);
+    } else out.push([w]);
+  }
+  return out.map(ws => ({ ws, key: ws.join("|"), text: ws.map(w => wegName(N, w)).join(" · ") }));
+}
+export function waehle(N, g, i, key) {
+  const s = g.S[i];
+  if (!s.man || s.done) return { err: "Hier gibt es nichts zu wählen." };
+  const o = optionen(N, g, i).find(x => x.key === key);
+  if (!o) return { err: "Diese Strecke geht von hier aus nicht." };
+  return verlaengere(N, g, i, o.ws) ? { ok: true, text: o.text } : { err: "Diese Strecke geht von hier aus nicht." };
+}
+/* letzte Wahl zurücknehmen, solange das Flugzeug noch nicht dort ist */
+export function waehleZurueck(N, g, i) {
+  const s = g.S[i];
+  const from = s.ext && s.ext[s.ext.length - 1];
+  if (!s.man || from == null || s.k >= from) return { err: "Diese Strecke fliegt das Flugzeug schon." };
+  s.r = s.r.slice(0, from);
+  s.ext.pop();
+  return { ok: true };
+}
+export const geplant = (N, g, i) => routeText(N, g.S[i].r.slice(g.S[i].k));
 /* Schlepper: wie viele sind an einem Flughafen frei? (Flugzeuge im Schleppmodus, die diese Runde fahren) */
 function flughafen(N, g, i) {
   const s = g.S[i];
@@ -833,6 +929,12 @@ export function step(N, g0, plan) {
       const nx = s.r[s.k + 1];
       if (nx == null) {
         stop[i] = true;
+        /* in der Luft am Ende der gewählten Strecken: kreisen, bis die nächste Strecke gewählt ist */
+        if (s.ph === "L" && !amZiel(N, s, L.flugzeuge[i]) && !N.cells[s.r[s.k]].piste) {
+          s.loop = SCHLAUFE;
+          s.neu = true;
+          ev.push({ type: "schlaufe", i, why: "route" });
+        }
         continue;
       }
       const rest = v[i] / 10 - moved[i];
@@ -925,7 +1027,7 @@ export function step(N, g0, plan) {
     /* Schlepper hängt ab oder an: Tempo wieder 0 */
     if ((m0[i] === "schlepp") !== (mm === "schlepp")) s.v = 0;
     const f = L.flugzeuge[i];
-    if (s.k === s.r.length - 1 && s.h >= (f.halte || []).length) {
+    if (s.k === s.r.length - 1 && amZiel(N, s, f)) {
       s.done = true;
       s.arr = g.round;
       ev.push({ type: "ziel", i, round: g.round });
@@ -1073,6 +1175,8 @@ export function tue(N, g, act) {
   const [i, a, k] = act;
   if (a === "r") return setRoute(N, g, +i, k);
   if (a === "t") return tippeRoute(N, g, +i, k);
+  if (a === "n") return waehle(N, g, +i, k);
+  if (a === "u") return waehleZurueck(N, g, +i);
   if (a === "w") return warteschlaufe(N, g, +i);
   return freigabe(N, g, +i, a);
 }

@@ -13,7 +13,10 @@ const ok = (c, m) => {
 ok(K.FELD === 30 && K.STRICH === 10, "1 Feld = 3 cm = 10 Striche (1 Strich = 10 km/h)");
 ok(K.bremsStriche(300) === 60, "Bremsen von 300 in 100er-Schritten: 30 + 20 + 10 = 60 Striche");
 ok(K.liftStriche(100) === 30 && K.liftStriche(140) === 56, "Anrollen 20, 40, 60 … bis 100 (30 Striche) bzw. 140 (56 Striche)");
-ok(K.TYP.Antonov.schlepper === 2 && K.TYP.A320.lift === 140 && K.TYP.Propeller.lift === 100, "Antonov braucht 2 Schlepper; A320 hebt bei 140 ab, Kleinflugzeug bei 100");
+ok(
+  K.TYP.Antonov.schlepper === 2 && K.TYP.A320.lift === 140 && K.TYP.Propeller.lift === 100,
+  "Antonov braucht 2 Schlepper; A320 hebt bei 140 ab, Kleinflugzeug bei 100"
+);
 ok(K.TYP.Helikopter.platz && K.TYP.Zeppelin.platz, "Helikopter und Zeppelin auf dem Platz H");
 
 /* alle 20 Levels: Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
@@ -55,7 +58,10 @@ LEVELS.forEach((lv, i) => {
   const N = K.build(levelOf(i));
   const g = K.newGame(N);
   ok(K.tippeRoute(N, g, 0, "C 2 1 150").ok && K.folgeText(N, g.S[0].r).startsWith("C · 2 · 1 · 150"), "Route eintippen: C 2 1 150");
-  ok(K.tippeRoute(N, g, 0, "g 3 7 14 150").ok && K.folgeText(N, g.S[0].r).startsWith("G · 3 · 7 · 14"), "Route eintippen, klein geschrieben: g 3 7 14 150");
+  ok(
+    K.tippeRoute(N, g, 0, "g 3 7 14 150").ok && K.folgeText(N, g.S[0].r).startsWith("G · 3 · 7 · 14"),
+    "Route eintippen, klein geschrieben: g 3 7 14 150"
+  );
   ok(!!K.tippeRoute(N, g, 0, "C 99").err, "Unbekannte Strecke: Fehlermeldung");
   ok(!!K.tippeRoute(N, g, 0, "C 2 100").err, "Route, die nicht zum Ziel führt: Fehlermeldung");
 }
@@ -81,7 +87,11 @@ LEVELS.forEach((lv, i) => {
           const b = K.braucht(N, g, j);
           if (b && !s.frei[b.art] && rnd() < 0.4) K.freigabe(N, g, j, b.art);
         });
-        g = K.step(N, g, g.S.map(() => null)).g;
+        g = K.step(
+          N,
+          g,
+          g.S.map(() => null)
+        ).g;
       }
       if (!K.fertig(N, g)) fest++;
     }
@@ -125,6 +135,48 @@ LEVELS.forEach((lv, i) => {
   ok(NB.fromText(NB.toText(NB.VORLAGE.flug)).kind === "flug", "Als Text teilen und zurück");
   const leer = NB.toLevel({ v: 1, kind: "flug", segs: [{ a: [0, 0], b: [3, 0], art: "strecke" }], fz: [] });
   ok(leer.errors.length > 0, "Ohne Flughafen und Flugzeug: Fehler");
+}
+
+/* Route selbst wählen: Knöpfe mit den nächsten Teilstrecken; wer die Strecken der Lösung wählt, kommt in allen Levels ans Ziel */
+{
+  const ohneOrt = (N, ws) => ws.filter(w => !(N.level.wege[w].art === "strecke" && N.level.wege[w].station));
+  let alle = true;
+  for (let li = 0; li < LEVELS.length; li++) {
+    const L = levelOf(li),
+      N = K.build(L);
+    const fol = N.routes.map(rt => ohneOrt(N, K.folge(N, rt)));
+    let g = K.newGame(N, { manuell: true });
+    for (let r = 0; r < 300 && !K.fertig(N, g); r++) {
+      g.S.forEach((s, j) => {
+        const o = K.optionen(N, g, j);
+        if (!o.length || s.r.length - s.k > 6) return;
+        const nxt = fol[j].slice(ohneOrt(N, K.folge(N, s.r)).length);
+        const pick = o.find(x => x.ws.every((w, q) => nxt[q] === w)) || o[0];
+        if (K.waehle(N, g, j, pick.key).err) alle = false;
+      });
+      g.S.forEach((s, j) => {
+        const b = K.braucht(N, g, j);
+        if (b && !s.frei[b.art]) K.freigabe(N, g, j, b.art);
+      });
+      const res = K.step(
+        N,
+        g,
+        g.S.map(() => null)
+      );
+      if (res.crash) break;
+      g = res.g;
+    }
+    if (!K.fertig(N, g)) alle = false;
+  }
+  ok(alle, "Route selbst wählen: alle 20 Levels kommen ans Ziel");
+  const N = K.build(levelOf(1)),
+    g = K.newGame(N, { manuell: true });
+  const o = K.optionen(N, g, 0);
+  ok(o.length > 0 && o.every(x => x.text), "Knöpfe für die nächste Teilstrecke");
+  const vorher = g.S[0].r.length;
+  ok(!K.waehle(N, g, 0, o[0].key).err && g.S[0].r.length > vorher, "Wahl verlängert die Route");
+  ok(!K.waehleZurueck(N, g, 0).err && g.S[0].r.length === vorher, "↶ nimmt die Wahl zurück");
+  ok(!!K.waehle(N, g, 0, "gibtsnicht").err, "Falsche Strecke wird abgelehnt");
 }
 
 console.log(bad ? `${bad} Fehler` : "Flugwelt: alles ok");

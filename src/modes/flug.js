@@ -1,4 +1,4 @@
-/* Flugwelt · Spielart: Flugzeuge rollen, starten, fliegen und landen; der Tower gibt Freigaben und Routen.
+/* Flugwelt · Spielart: Flugzeuge rollen, starten, fliegen und landen; der Tower gibt Freigaben, die Spielenden wählen ihre Route selbst.
    Einzelspiel: eine Person macht alles (Flugzeuge fliegen selbst oder werden selbst gesteuert, man ist der Tower).
    Mehrspiel: jedes Kind ein Flugzeug oder einen Tower (einer pro Flughafen). */
 import { SPUR } from "../spur.js";
@@ -31,7 +31,8 @@ const WARUM = {
   schnell: "zu schnell zum Landen – durchstarten",
   vorfeld: "wartet auf den Schlepper",
   abhaengen: "der Schlepper hängt ab",
-  ausgang: "auf dem Rollweg hinaus rollt jemand zur Piste – erst muss er auf die Piste"
+  ausgang: "auf dem Rollweg hinaus rollt jemand zur Piste – erst muss er auf die Piste",
+  route: "keine nächste Strecke gewählt – wähle unten die nächste Teilstrecke"
 };
 
 export function start(root, OPTS = {}) {
@@ -82,7 +83,7 @@ export function start(root, OPTS = {}) {
       L
         ? L.flugzeuge
             .map(f => ({ person: f.id, label: `${K.TYP[f.typ].name} nach ${f.ziel}` }))
-            .concat(N.towers.map(c => ({ person: "Tower " + fhName(c), label: "Tower: Freigaben und Routen" })))
+            .concat(N.towers.map(c => ({ person: "Tower " + fhName(c), label: "Tower: Freigaben und Warteschlaufen" })))
         : [],
     color: i => col(i),
     sig: () => String(lvl),
@@ -184,7 +185,7 @@ export function start(root, OPTS = {}) {
     }
     N = K.build(L);
     if (N.errors.length) console.warn("Flugwelt", N.errors);
-    g = K.newGame(N);
+    g = K.newGame(N, { manuell: true });
     plan = L.flugzeuge.map(() => 0);
     selbst = L.flugzeuge.map(() => false);
     hist = [];
@@ -777,6 +778,8 @@ export function start(root, OPTS = {}) {
         r.an ? "good" : ""
       );
     if (act === "w") say(`⟲ ${nm(j)} fliegt 2 Minuten in die Warteschlaufe.`, "good");
+    if (act === "n") say(`${nm(j)} fliegt weiter: ${r.text}.`, "good");
+    if (act === "u") say(`${nm(j)}: letzte Strecke zurückgenommen.`, "");
     if (act === "r" || act === "t") say(`${nm(j)} fliegt jetzt: ${K.folgeText(N, g.S[j].r.slice(g.S[j].k))}.`, "good");
     update();
   }
@@ -839,6 +842,7 @@ export function start(root, OPTS = {}) {
   function startDemo() {
     if (!L.loesung || anim) return;
     load(lvl, true);
+    g = K.newGame(N);
     demo = { k: 0 };
     showBtns();
     say("So könnte es gehen: Schau, wann der Tower die Freigaben gibt.", "good");
@@ -924,13 +928,22 @@ export function start(root, OPTS = {}) {
       };
       const hp = h("p", { class: "meta froute", id: "route" + i });
       c.querySelector(".route").after(hp);
+      /* Fluganweisung: die Spielenden wählen die nächste Teilstrecke selbst */
+      const wb = h("div", { class: "fwahl", id: "wahl" + i });
+      hp.after(wb);
+      wb.addEventListener("click", e => {
+        const b = e.target.closest("button[data-n]");
+        if (!b || b.disabled) return;
+        if (b.dataset.n === "↶") tower(i, i, "u");
+        else tower(i, i, "n", b.dataset.n);
+      });
     });
     N.towers.forEach((code, k) => {
       const i = nP() + k;
       const c = playerCard(
         box,
         i,
-        { person: "Tower " + fhName(code), label: `Freigaben und Routen · ${N.fhs[code].schlepper} Schlepper`, from: "", to: "" },
+        { person: "Tower " + fhName(code), label: `Freigaben und Warteschlaufen · ${N.fhs[code].schlepper} Schlepper`, from: "", to: "" },
         col(i),
         ""
       );
@@ -943,18 +956,7 @@ export function start(root, OPTS = {}) {
       tb.addEventListener("click", e => {
         const b = e.target.closest("button[data-a]");
         if (!b) return;
-        if (b.dataset.a === "t") {
-          const inp = $("rt" + b.dataset.j);
-          tower(i, +b.dataset.j, "t", inp ? inp.value : "");
-          return;
-        }
         tower(i, +b.dataset.j, b.dataset.a, b.dataset.k != null ? +b.dataset.k : undefined);
-      });
-      tb.addEventListener("keydown", e => {
-        const inp = e.target.closest("input[data-rt]");
-        if (!inp || e.key !== "Enter") return;
-        e.preventDefault();
-        tower(i, +inp.dataset.rt, "t", inp.value);
       });
     });
   }
@@ -1007,6 +1009,7 @@ export function start(root, OPTS = {}) {
     if (lastEv.some(e => e.i === i && e.type === "schlepper")) parts.push("⚠ kein Schlepper frei");
     const c = N.cells[s.r[s.k]];
     if (c.station && s.v === 0 && c.boden) parts.push(c.station);
+    if (s.man && s.k >= s.r.length - 1 && K.optionen(N, g, i).length) parts.push("👉 wähle die nächste Strecke");
     return parts.filter(Boolean).join(" · ");
   }
   function towerHtml(k) {
@@ -1025,11 +1028,8 @@ export function start(root, OPTS = {}) {
       if (b && b.art === "s") parts.push(btn("s", s.frei.s ? "🛫 Startfreigabe ✓" : "🛫 Startfreigabe", s.frei.s));
       if (b && b.art === "l") parts.push(btn("l", s.frei.l ? "🛬 Landefreigabe ✓" : "🛬 Landefreigabe", s.frei.l));
       if (s.ph === "L" && s.aktiv && !s.loop && !N.cells[s.r[s.k]].piste) parts.push(btn("w", "⟲ Warteschlaufe"));
-      /* Route: der Tower tippt die Wege ein (Namen wie auf dem Plan), ab dem Feld, wo das Flugzeug gerade ist */
-      const jetzt = K.routeText(N, s.r.slice(s.k));
-      const eingabe = `<span class="ftwroute"><label>Route <input type="text" id="rt${j}" data-rt="${j}" value="${esc(jetzt)}" autocomplete="off" spellcheck="false" inputmode="text"${darf ? "" : " disabled"}></label>${btn("t", "↪ fliegen", false)}</span>`;
       rows.push(
-        `<div class="ftwrow"><b style="color:${col(j)}">${esc(f.id)}</b> <span class="meta">nach ${esc(f.ziel)}${(f.halte || []).length ? " über " + esc(f.halte.join(", ")) : ""}</span> ${parts.join(" ")} ${eingabe}</div>`
+        `<div class="ftwrow"><b style="color:${col(j)}">${esc(f.id)}</b> <span class="meta">nach ${esc(f.ziel)}${(f.halte || []).length ? " über " + esc(f.halte.join(", ")) : ""}</span> ${parts.join(" ")} <span class="meta">· ${esc(K.geplant(N, g, j) || "–")}</span></div>`
       );
     });
     const belegt = Object.values(N.PI)
@@ -1066,10 +1066,21 @@ export function start(root, OPTS = {}) {
             : `${plan[i] / 10} Strich${plan[i] === 10 ? "" : "e"}`;
       $("note" + i).textContent = noteOf(i);
       $("due" + i).textContent = `Wunsch ${fmtT(tm(f.wunsch))}`;
+      const opt = s.man ? K.optionen(N, g, i) : [];
+      const gep = K.geplant(N, g, i);
       $("route" + i).textContent =
-        "Route: " +
-        (K.folgeText(N, s.r) || "nur Vorfeld") +
+        (s.man ? "Geplant: " + (gep || "nur Vorfeld") : "Route: " + (K.folgeText(N, s.r) || "nur Vorfeld")) +
         ((f.halte || []).length ? ` · Aufgabe: ${f.halte.join(", ")}${s.h >= f.halte.length ? " ✓" : ""}` : "");
+      const wb = $("wahl" + i);
+      if (wb) {
+        const zu = s.man && s.ext && s.ext.length && s.k < s.ext[s.ext.length - 1];
+        const off = busy ? " disabled" : "";
+        wb.hidden = s.done || (!opt.length && !zu);
+        wb.innerHTML =
+          (opt.length ? `<span class="meta">Nächste Strecke:</span> ` : `<span class="meta">Route bis ans Ziel geplant.</span> `) +
+          opt.map(o => `<button type="button" class="small fopt" data-n="${esc(o.key)}"${off}>${esc(o.text)}</button>`).join(" ") +
+          (zu ? ` <button type="button" class="small" data-n="↶" title="Letzte Wahl zurücknehmen"${off}>↶</button>` : "");
+      }
       const sb = $("self" + i);
       sb.setAttribute("aria-pressed", !!selbst[i]);
       sb.disabled = busy;
@@ -1243,7 +1254,8 @@ export function start(root, OPTS = {}) {
       <li><b>Start:</b> nur mit 🛫 Startfreigabe und freier Piste. Auf der Piste +20 pro Runde. Kleinflugzeuge heben bei 100 ab, grosse bei 140. Ist die Piste zu Ende: zurück an den Anfang.</li>
       <li><b>Fliegen:</b> nur eine Flughöhe. Tempo in 100er-Schritten, je Runde 100 schneller oder langsamer. Wer in ein besetztes Feld fliegen würde, muss in die <b>Warteschlaufe</b> (2 Minuten). Einspurige Strecke mit Gegenverkehr: auch Warteschlaufe. Zweispurige Strecken haben eine Spur pro Richtung.</li>
       <li><b>Landen:</b> nur mit 🛬 Landefreigabe und freier Piste. Danach bremst das Flugzeug jede Runde um 100 bis 0 – die Piste muss dafür reichen (steht unter der Piste). Wer zu schnell ist oder wenn auf dem Rollweg hinaus jemand zur Piste rollt, startet durch (Warteschlaufe).</li>
-      <li><b>Tower:</b> gibt Start- und Landefreigaben, schickt Flugzeuge in die Warteschlaufe und tippt die Route ein: jedes Flugzeug hat ein Ziel, der Tower sagt den Weg, z. B. «C 2 1 150» (Rollwege mit Buchstaben, Pisten und Strecken mit Zahlen; gilt ab dort, wo das Flugzeug gerade ist). Jeder Flughafen hat seinen Tower.</li>
+      <li><b>Route:</b> Jedes Flugzeug hat ein Ziel. Wer es fliegt, wählt den Weg selbst, Teilstrecke für Teilstrecke: unter dem Flugzeug stehen Knöpfe mit den Strecken, die von hier aus weiterführen (Rollwege mit Buchstaben, Pisten und Strecken mit Zahlen). ↶ nimmt die letzte Wahl zurück, solange man noch nicht dort ist. Ohne nächste Strecke wartet man am Boden; in der Luft kreist man in der Warteschlaufe.</li>
+      <li><b>Tower:</b> gibt Start- und Landefreigaben und schickt Flugzeuge in die Warteschlaufe. Er sieht, welche Route jedes Flugzeug geplant hat. Jeder Flughafen hat seinen Tower.</li>
       <li><b>Helikopter und Zeppelin</b> starten und landen auf dem Platz H, ohne Schlepper und ohne Freigabe. <b>Fallschirmspringer:</b> Über dem Sprungplatz dreht das Kleinflugzeug eine Schlaufe (1 Minute).</li>
       <li><b>Selbst steuern 🎮:</b> Du sagst das Tempo. Rollst du am Boden in ein besetztes Feld: Zusammenstoss, die Runde gilt nicht. Sterne: je Flugzeug bis zur Wunschzeit. ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
@@ -1326,7 +1338,8 @@ function addStyle() {
   .flugwelt .ftwrow{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
   .flugwelt .ftwrow button{background:#e8f4ff}
   .flugwelt .ftwrow button.fon{background:#c9f0d4}
-  .flugwelt .ftwroute{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .flugwelt .fwahl{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:3px 0}
+  .flugwelt .fwahl .fopt{font-weight:600}
   .flugwelt .ftwroute input{width:11em;font:16px/1.2 ui-monospace,monospace;padding:4px 6px;border:1px solid #888;border-radius:6px}
   .flugwelt .pips{font-size:12px;color:#555}
   @media (orientation:landscape) and (min-width:760px){ .flugwelt .story{display:none} .flugwelt .msg{min-height:40px;padding:5px 12px;font-size:18px} }
