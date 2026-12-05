@@ -3,7 +3,11 @@
    Mehrspiel: jedes Kind ein Schiff oder ein Kontrollschiff. Schleusen bedient nur, wer ein Kontrollschiff an der Schleuse hat. */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
-import { LEVELS, levelOf } from "../levels/kanal.js";
+import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
+import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
+import * as KFB from "../engine/kanalformbau.js";
+import { openKanalFormBau } from "./kanal-formbau.js";
+import { FORM_LEVELS } from "../levels/kanal-formen.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
@@ -19,7 +23,10 @@ const WASSER = "#bfe0f5",
   ROT = "#d8343a",
   GRUEN = "#2e9d5b";
 const STORE = "av5-kanal-sterne";
-const wb = b => Math.min(22, 3.5 + b * 1.9); /* Wasserbreite auf dem Plan (mm) */
+/* Wasserbreite auf dem Plan: Formen-Levels schmaler (wie die Kacheln), eigene ältere Netze wie früher */
+let FORM = false;
+const wb = b => (FORM ? wasserBreite(b) : Math.min(22, 3.5 + b * 1.9));
+const SB = () => (FORM ? SCHIFF_B : 2.3); /* Schiff: Breite pro Einheit */
 
 export function start(root, OPTS = {}) {
   const clk = shell(root, "Kanalwelt");
@@ -45,6 +52,18 @@ export function start(root, OPTS = {}) {
   } catch (e) {
     best = {};
   }
+  /* Seit 5.12.2026 nur noch die Formen-Levels: Sterne der früheren Karten fallen weg */
+  if (best.formen !== 2) {
+    const neu = { formen: 2 };
+    if (best.formen === 1) for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k) && +k < FORM_ANZAHL) neu[k] = v;
+    best = neu;
+    try {
+      localStorage.setItem(STORE, JSON.stringify(best));
+    } catch (e) {
+      /* egal */
+    }
+  }
+  const KMH = () => (L && L.kmh) || K.KMH;
   const ksIdx = () => L.schiffe.map((_, i) => i).filter(i => K.isKS(N, i));
   const col = i => (K.isKS(N, i) ? KSCOL[ksIdx().indexOf(i) % KSCOL.length] : XCOL[i % XCOL.length]);
   const say = (t, k, b) => {
@@ -60,7 +79,8 @@ export function start(root, OPTS = {}) {
   /* ---------- Mehrspiel ---------- */
   const G = {
     kind: KIND,
-    vehicles: () => (L ? L.schiffe.map(s => ({ person: s.id, label: K.TYP[s.typ].ks ? "Kontrollschiff" : `${K.TYP[s.typ].name} nach ${s.ziel}` })) : []),
+    vehicles: () =>
+      L ? L.schiffe.map(s => ({ person: s.id, label: K.TYP[s.typ].ks ? "Kontrollschiff" : `${K.TYP[s.typ].name} nach ${s.ziel}` })) : [],
     color: i => col(i),
     sig: () => String(lvl),
     snapshot: () => ({ name: L.name, lvl, eigen, start: L.start, round: g.round, g, plan, selbst, finished }),
@@ -122,6 +142,12 @@ export function start(root, OPTS = {}) {
     }
   };
   function eigenLevel(d) {
+    if (KFB.istForm(d)) {
+      const L0 = formLevel(KFB.alsLevel(d));
+      if (L0.errors.length) return null;
+      L0.schiffe.forEach(t => (t.wunsch = t.wunsch || 90));
+      return { ...L0, kap: "Meine", start: 480, netzName: d.name || "Eigener Kanal", loesung: null };
+    }
     const { level } = NB.toLevel(d);
     if (!level) return null;
     level.schiffe.forEach(t => (t.wunsch = t.wunsch || 90));
@@ -158,6 +184,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    FORM = !!L.form;
     N = K.build(L);
     if (N.errors.length) console.warn("Kanalwelt", N.errors);
     g = K.newGame(N);
@@ -210,14 +237,35 @@ export function start(root, OPTS = {}) {
     svg.innerHTML = "";
     el("rect", { width: L.size[0], height: L.size[1], fill: LAND }, svg);
     gStat = el("g", {}, svg);
+    /* Formen: Kacheln bzw. Waben als feine Linien (wie bei Strasse und Bahn) */
+    for (const t of L.kacheln || []) {
+      const [cx, cy] = t.c,
+        r = KACHEL / 2,
+        pts =
+          L.form === "waben"
+            ? [30, 90, 150, 210, 270, 330].map(a => [
+                cx + (r / 0.866) * Math.cos((a * Math.PI) / 180),
+                cy + (r / 0.866) * Math.sin((a * Math.PI) / 180)
+              ])
+            : [
+                [cx - r, cy - r],
+                [cx + r, cy - r],
+                [cx + r, cy + r],
+                [cx - r, cy + r]
+              ];
+      el("polygon", { points: pts.map(p => p.join(",")).join(" "), fill: "#fbfaf4", stroke: "#e3dccb", "stroke-width": 0.4 }, gStat);
+    }
     const D = L.deco || {};
     for (const d of D.meer || []) el("path", { d, fill: WASSER, stroke: UFER, "stroke-width": 0.5 }, gStat);
     for (const d of D.see || []) el("path", { d, fill: WASSER, stroke: UFER, "stroke-width": 0.5 }, gStat);
     if (D.rhein) el("path", { d: D.rhein, fill: "none", stroke: "#d7ebf7", "stroke-width": 12, "stroke-linecap": "round" }, gStat);
     let seed = 7;
     const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280) * 2 - 1;
-    for (const [cx, cy, s] of D.wald || []) for (let k = 0; k < 7; k++) el("circle", { cx: cx + rnd() * 14 * s, cy: cy + rnd() * 9 * s, r: (6.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gStat);
-    for (const [x, y, w, hh] of D.haeuser || []) el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gStat);
+    for (const [cx, cy, s] of D.wald || [])
+      for (let k = 0; k < 7; k++)
+        el("circle", { cx: cx + rnd() * 14 * s, cy: cy + rnd() * 9 * s, r: (6.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gStat);
+    for (const [x, y, w, hh] of D.haeuser || [])
+      el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gStat);
     /* Wasser: jedes Feld so breit, wie es Platz hat */
     const gW = el("g", {}, gStat),
       gW2 = el("g", {}, gStat);
@@ -230,8 +278,30 @@ export function start(root, OPTS = {}) {
         el("circle", { cx: c.x, cy: c.y, r: bw / 2, fill: WASSER }, gW2);
         continue;
       }
-      el("path", { d: P(pts), fill: "none", stroke: UFER, "stroke-width": bw + 1.2, "stroke-linejoin": "round", "stroke-linecap": c.art === "hafen" ? "square" : "round" }, gW);
-      el("path", { d: P(pts), fill: "none", stroke: WASSER, "stroke-width": bw, "stroke-linejoin": "round", "stroke-linecap": c.art === "hafen" ? "square" : "round" }, gW2);
+      el(
+        "path",
+        {
+          d: P(pts),
+          fill: "none",
+          stroke: UFER,
+          "stroke-width": bw + 1.2,
+          "stroke-linejoin": "round",
+          "stroke-linecap": c.art === "hafen" ? "square" : "round"
+        },
+        gW
+      );
+      el(
+        "path",
+        {
+          d: P(pts),
+          fill: "none",
+          stroke: WASSER,
+          "stroke-width": bw,
+          "stroke-linejoin": "round",
+          "stroke-linecap": c.art === "hafen" ? "square" : "round"
+        },
+        gW2
+      );
     }
     /* Verbindungen zu Knoten */
     for (const [id, t] of Object.entries(L.wege))
@@ -255,7 +325,11 @@ export function start(root, OPTS = {}) {
           ny = q.d[0],
           c = N.cells[N.T[id][k]],
           r = wb(Math.min(c.b, N.cells[N.T[id][k - 1]].b)) / 2;
-        el("line", { x1: q.p[0] + nx * r, y1: q.p[1] + ny * r, x2: q.p[0] - nx * r, y2: q.p[1] - ny * r, stroke: "#fff", "stroke-width": 0.7 }, gStat);
+        el(
+          "line",
+          { x1: q.p[0] + nx * r, y1: q.p[1] + ny * r, x2: q.p[0] - nx * r, y2: q.p[1] - ny * r, stroke: "#fff", "stroke-width": 0.7 },
+          gStat
+        );
       }
       /* Strömung */
       if (t.strom) {
@@ -263,7 +337,16 @@ export function start(root, OPTS = {}) {
           dd = t.strom === "b" ? q.d : [-q.d[0], -q.d[1]];
         const x = q.p[0] - q.d[1] * (wb(N.cells[N.T[id][0]].b) / 2 + 3.5),
           y = q.p[1] + q.d[0] * (wb(N.cells[N.T[id][0]].b) / 2 + 3.5);
-        el("path", { d: `M${x - dd[0] * 4},${y - dd[1] * 4} L${x + dd[0] * 4},${y + dd[1] * 4} M${x + dd[0] * 4 - dd[0] * 2 - dd[1] * 1.5},${y + dd[1] * 4 - dd[1] * 2 + dd[0] * 1.5} L${x + dd[0] * 4},${y + dd[1] * 4} L${x + dd[0] * 4 - dd[0] * 2 + dd[1] * 1.5},${y + dd[1] * 4 - dd[1] * 2 - dd[0] * 1.5}`, stroke: "#5b9cc8", "stroke-width": 0.7, fill: "none" }, gStat);
+        el(
+          "path",
+          {
+            d: `M${x - dd[0] * 4},${y - dd[1] * 4} L${x + dd[0] * 4},${y + dd[1] * 4} M${x + dd[0] * 4 - dd[0] * 2 - dd[1] * 1.5},${y + dd[1] * 4 - dd[1] * 2 + dd[0] * 1.5} L${x + dd[0] * 4},${y + dd[1] * 4} L${x + dd[0] * 4 - dd[0] * 2 + dd[1] * 1.5},${y + dd[1] * 4 - dd[1] * 2 - dd[0] * 1.5}`,
+            stroke: "#5b9cc8",
+            "stroke-width": 0.7,
+            fill: "none"
+          },
+          gStat
+        );
       }
     }
     /* Ausweichstellen markieren */
@@ -296,12 +379,23 @@ export function start(root, OPTS = {}) {
         b = N.cells[s.o],
         kp = L.wege[N.cells[s.cells[0]].weg].pts,
         q = K.at(kp, K.plen(kp) / 2),
-        off = wb(Math.max(a.b, b.b)) / 2 + 4 + (s.zwilling.length > 1 ? 8 : 0);
+        off = wb(Math.max(a.b, b.b)) / 2 + 4 + (s.zwilling.length > 1 ? wb(s.b) + 1.5 : 0);
       const px = -q.d[1] * off,
         py = q.d[0] * off;
-      el("path", { d: `M${a.x},${a.y} Q${q.p[0] + px * 1.6},${q.p[1] + py * 1.6} ${b.x},${b.y}`, fill: "none", stroke: "#b08a5a", "stroke-width": 0.8, "stroke-dasharray": "1.5 1.2" }, gStat);
+      el(
+        "path",
+        {
+          d: `M${a.x},${a.y} Q${q.p[0] + px * 1.6},${q.p[1] + py * 1.6} ${b.x},${b.y}`,
+          fill: "none",
+          stroke: "#b08a5a",
+          "stroke-width": 0.8,
+          "stroke-dasharray": "1.5 1.2"
+        },
+        gStat
+      );
     }
-    for (const [name, x, y, size, anchor, fill] of D.namen || []) txt(gStat, x, y, name, { size, anchor: anchor || "middle", fill: fill || "#333" });
+    for (const [name, x, y, size, anchor, fill] of D.namen || [])
+      txt(gStat, x, y, name, { size, anchor: anchor || "middle", fill: fill || "#333" });
     gDyn = el("g", {}, svg);
     gShip = el("g", {}, svg);
     gHit = el("g", {}, svg);
@@ -344,13 +438,34 @@ export function start(root, OPTS = {}) {
         bw = wb(s.b);
       /* Kammer: Mauern, Wasser hell (unten) oder dunkel (oben) */
       el("path", { d: P(pts), fill: "none", stroke: "#8c8c8c", "stroke-width": bw + 3, "stroke-linecap": "butt" }, gDyn);
-      el("path", { d: P(pts), fill: "none", stroke: st.fuell > 0 ? "#aad6f2" : st.stand === "o" ? "#7cc0ea" : "#dff0fa", "stroke-width": bw, "stroke-linecap": "butt" }, gDyn);
+      el(
+        "path",
+        {
+          d: P(pts),
+          fill: "none",
+          stroke: st.fuell > 0 ? "#aad6f2" : st.stand === "o" ? "#7cc0ea" : "#dff0fa",
+          "stroke-width": bw,
+          "stroke-linecap": "butt"
+        },
+        gDyn
+      );
       /* Feldgrenzen in der Kammer */
       const L0 = K.plen(pts);
       for (let k = 1; k < s.len; k++) {
         const q = K.at(pts, (L0 * k) / s.len),
           r = bw / 2;
-        el("line", { x1: q.p[0] - q.d[1] * r, y1: q.p[1] + q.d[0] * r, x2: q.p[0] + q.d[1] * r, y2: q.p[1] - q.d[0] * r, stroke: "#fff", "stroke-width": 0.5 }, gDyn);
+        el(
+          "line",
+          {
+            x1: q.p[0] - q.d[1] * r,
+            y1: q.p[1] + q.d[0] * r,
+            x2: q.p[0] + q.d[1] * r,
+            y2: q.p[1] - q.d[0] * r,
+            stroke: "#fff",
+            "stroke-width": 0.5
+          },
+          gDyn
+        );
       }
       const zi = s.zwilling.length > 1 ? s.zwilling.indexOf(s.id) : -1,
         ls = zi === 1 ? -1 : 1,
@@ -361,7 +476,14 @@ export function start(root, OPTS = {}) {
         o = bw / 2 + 3.2;
       const lab = (st.fuell > 0 ? `≈ läuft ${st.fuell}` : st.stand === "o" ? "▲ oben" : "▼ unten") + ` · ${s.b} breit · ${s.len} lang`;
       const anc = Math.abs(nx) > 0.5 ? (nx > 0 ? "end" : "start") : "middle";
-      txt(gDyn, q.p[0] - nx * (anc === "middle" ? o : bw / 2 + 2), q.p[1] - ny * o + 1.1, lab, { size: 3.1, cls: "sans", bold: true, fill: "#2a6a96", halo: 1, anchor: anc });
+      txt(gDyn, q.p[0] - nx * (anc === "middle" ? o : bw / 2 + 2), q.p[1] - ny * o + 1.1, lab, {
+        size: 3.1,
+        cls: "sans",
+        bold: true,
+        fill: "#2a6a96",
+        halo: 1,
+        anchor: anc
+      });
       /* Tore: rote Linie = zu, grüner Punkt = offen */
       for (const side of ["u", "o"]) {
         const p = torPos(s, side),
@@ -369,8 +491,25 @@ export function start(root, OPTS = {}) {
           py = p.d[0] * ds,
           r = bw / 2 + 0.6,
           auf = st.tor[side];
-        if (!auf) el("line", { x1: p.x + px * r, y1: p.y + py * r, x2: p.x - px * r, y2: p.y - py * r, stroke: ROT, "stroke-width": 1.7, "stroke-linecap": "round" }, gDyn);
-        el("circle", { cx: p.x + px * (r + 2.6), cy: p.y + py * (r + 2.6), r: 1.9, fill: auf ? GRUEN : ROT, stroke: "#fff", "stroke-width": 0.4 }, gDyn);
+        if (!auf)
+          el(
+            "line",
+            {
+              x1: p.x + px * r,
+              y1: p.y + py * r,
+              x2: p.x - px * r,
+              y2: p.y - py * r,
+              stroke: ROT,
+              "stroke-width": 1.7,
+              "stroke-linecap": "round"
+            },
+            gDyn
+          );
+        el(
+          "circle",
+          { cx: p.x + px * (r + 2.6), cy: p.y + py * (r + 2.6), r: 1.9, fill: auf ? GRUEN : ROT, stroke: "#fff", "stroke-width": 0.4 },
+          gDyn
+        );
         const ox = p.x + p.d[0] * p.aus * 5 + p.d[1] * ls * (r + 1.5),
           oy = p.y + p.d[1] * p.aus * 5 - p.d[0] * ls * (r + 1.5);
         txt(gDyn, ox, oy + 1, side === "u" ? "unten" : "oben", { size: 2.5, cls: "sans", fill: "#555", halo: 0.6 });
@@ -396,7 +535,19 @@ export function start(root, OPTS = {}) {
         const sp = K.spur(N, g, i, v);
         if (!sp.length) return;
         const pts = [mid(s.c), ...sp.map(mid)];
-        el("path", { d: P(pts), fill: "none", stroke: col(i), "stroke-width": 1.4, "stroke-dasharray": "2 1.4", "stroke-linecap": "round", opacity: 0.9 }, gDyn);
+        el(
+          "path",
+          {
+            d: P(pts),
+            fill: "none",
+            stroke: col(i),
+            "stroke-width": 1.4,
+            "stroke-dasharray": "2 1.4",
+            "stroke-linecap": "round",
+            opacity: 0.9
+          },
+          gDyn
+        );
         const e = pts[pts.length - 1];
         el("circle", { cx: e[0], cy: e[1], r: 1.6, fill: "#fff", stroke: col(i), "stroke-width": 0.9 }, gDyn);
       });
@@ -444,16 +595,14 @@ export function start(root, OPTS = {}) {
     const grp = {};
     const wurzel = i => (grp[i] === i ? i : (grp[i] = wurzel(grp[i])));
     for (const i of vis) grp[i] = i;
-    for (const i of vis)
-      for (const j of vis)
-        if (i < j && cellsOf[i].some(c => cellsOf[j].includes(c))) grp[wurzel(i)] = wurzel(j);
+    for (const i of vis) for (const j of vis) if (i < j && cellsOf[i].some(c => cellsOf[j].includes(c))) grp[wurzel(i)] = wurzel(j);
     const breiteVon = {};
     for (const i of vis) breiteVon[wurzel(i)] = Math.max(breiteVon[wurzel(i)] || 0, slot[i] + K.typOf(N, i).b);
     for (const i of vis) {
       const t = K.typOf(N, i),
         cs = cellsOf[i];
       const W = breiteVon[wurzel(i)];
-      const lat = (slot[i] + t.b / 2 - W / 2) * 2.3;
+      const lat = (slot[i] + t.b / 2 - W / 2) * SB();
       /* Mittellinie von hinten nach vorne */
       const s = g.S[i],
         r = K.isKS(N, i) ? null : s.r;
@@ -463,12 +612,15 @@ export function start(root, OPTS = {}) {
         const k = r.indexOf(head);
         nach = k >= 0 && k + 1 < r.length ? r[k + 1] : null;
       }
-      const dh = cs.length > 1 ? (() => {
-        const a = mid(cs[1]),
-          b = mid(head),
-          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-      })() : dirAt(head, nach);
+      const dh =
+        cs.length > 1
+          ? (() => {
+              const a = mid(cs[1]),
+                b = mid(head),
+                l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+              return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+            })()
+          : dirAt(head, nach);
       const pts = cs
         .slice()
         .reverse()
@@ -477,12 +629,15 @@ export function start(root, OPTS = {}) {
       const hp = mid(head),
         front = [hp[0] + dh[0] * half, hp[1] + dh[1] * half];
       const tail = pts[0],
-        dt = cs.length > 1 ? (() => {
-          const a = mid(cs[cs.length - 1]),
-            b = mid(cs[cs.length - 2]),
-            l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-          return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-        })() : dh;
+        dt =
+          cs.length > 1
+            ? (() => {
+                const a = mid(cs[cs.length - 1]),
+                  b = mid(cs[cs.length - 2]),
+                  l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+                return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+              })()
+            : dh;
       const back = [tail[0] - dt[0] * half, tail[1] - dt[1] * half];
       /* Schiffe sind starr: gerade von hinten nach vorne, auch in Kurven und an Zwillingsschleusen (nie verbogen) */
       const cl = Math.hypot(front[0] - back[0], front[1] - back[1]) || 1,
@@ -494,7 +649,7 @@ export function start(root, OPTS = {}) {
         wd = dirAt(mc, null),
         nq = [-wd[1], wd[0]];
       const off = line.map(p => [p[0] + nq[0] * lat, p[1] + nq[1] * lat]);
-      const w = t.b * 2.3 - 0.4;
+      const w = t.b * SB() - 0.4;
       const gg = el("g", { class: "kship hit", "data-i": i }, gShip);
       el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: "#1d1d1d", "stroke-width": w + 0.9, "stroke-linejoin": "round" }, gg);
       el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: col(i), "stroke-width": w, "stroke-linejoin": "round" }, gg);
@@ -504,11 +659,31 @@ export function start(root, OPTS = {}) {
         l = Math.hypot(f[0] - f0[0], f[1] - f0[1]) || 1,
         dx = (f[0] - f0[0]) / l,
         dy = (f[1] - f0[1]) / l;
-      el("path", { d: P([[f0[0] - dy * (w / 2 + 0.45), f0[1] + dx * (w / 2 + 0.45)], [f[0] + dx * 1.2, f[1] + dy * 1.2], [f0[0] + dy * (w / 2 + 0.45), f0[1] - dx * (w / 2 + 0.45)]]) + "Z", fill: col(i), stroke: "#1d1d1d", "stroke-width": 0.45, "stroke-linejoin": "round" }, gg);
+      el(
+        "path",
+        {
+          d:
+            P([
+              [f0[0] - dy * (w / 2 + 0.45), f0[1] + dx * (w / 2 + 0.45)],
+              [f[0] + dx * 1.2, f[1] + dy * 1.2],
+              [f0[0] + dy * (w / 2 + 0.45), f0[1] - dx * (w / 2 + 0.45)]
+            ]) + "Z",
+          fill: col(i),
+          stroke: "#1d1d1d",
+          "stroke-width": 0.45,
+          "stroke-linejoin": "round"
+        },
+        gg
+      );
       if (t.ks) el("circle", { cx: f0[0], cy: f0[1], r: 0.9, fill: "#fff" }, gg);
       else {
         const m = off[Math.floor(off.length / 2)];
-        txt(gg, m[0], m[1] + Math.min(1.1, w * 0.35), String(t.b), { size: Math.min(3.2, w * 0.95), cls: "sans", bold: true, fill: "#fff" });
+        txt(gg, m[0], m[1] + Math.min(1.1, w * 0.35), String(t.b), {
+          size: Math.min(3.2, w * 0.95),
+          cls: "sans",
+          bold: true,
+          fill: "#fff"
+        });
       }
       /* Name neben das Schiff, auf der Seite seiner Spur (nicht über ein anderes Schiff) */
       const mm = off[Math.floor(off.length / 2)],
@@ -519,7 +694,13 @@ export function start(root, OPTS = {}) {
         nyl = (mb[0] - ma[0]) / ml,
         sg = lat > 0.01 ? 1 : lat < -0.01 ? -1 : nyl > 0 ? -1 : 1,
         lo = w / 2 + 2.4;
-      txt(gShip, mm[0] + nxl * sg * lo, mm[1] + nyl * sg * lo + 1.1, L.schiffe[i].id, { size: 3.1, cls: "sans", bold: true, halo: 1.1, fill: col(i) });
+      txt(gShip, mm[0] + nxl * sg * lo, mm[1] + nyl * sg * lo + 1.1, L.schiffe[i].id, {
+        size: 3.1,
+        cls: "sans",
+        bold: true,
+        halo: 1.1,
+        fill: col(i)
+      });
       gg.addEventListener("click", () => {
         const cd = $("card" + i);
         if (cd) cd.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -562,7 +743,8 @@ export function start(root, OPTS = {}) {
     lastEv = [];
     crashAt = null;
     if (r.ev === "wasser-ab") say(`${slTitel(id)}: Wasser abgewählt – die Kammer bleibt, wie sie ist.`);
-    if (r.ev === "wasser") say(`${slTitel(id)}: Das Wasser läuft – in 2 Minuten steht es ${g.SS[id].stand === "u" ? "oben" : "unten"}.`, "good");
+    if (r.ev === "wasser")
+      say(`${slTitel(id)}: Das Wasser läuft – in 2 Minuten steht es ${g.SS[id].stand === "u" ? "oben" : "unten"}.`, "good");
     update();
   }
   function setZiel(i, cell, remote) {
@@ -594,7 +776,8 @@ export function start(root, OPTS = {}) {
     const rows = L.schiffe
       .map((s, i) => {
         const t = K.TYP[s.typ];
-        if (t.ks) return `<tr><td><b>${esc(s.id)}</b></td><td>Kontrollschiff, Breite 1, bis ${t.v}</td><td colspan="4">Schleusen: ${esc((s.schleusen || []).map(slName).join(", "))}</td></tr>`;
+        if (t.ks)
+          return `<tr><td><b>${esc(s.id)}</b></td><td>Kontrollschiff, Breite 1, bis ${t.v}</td><td colspan="4">Schleusen: ${esc((s.schleusen || []).map(slName).join(", "))}</td></tr>`;
         return `<tr><td><b>${esc(s.id)}</b></td><td>${esc(t.name)}, Breite ${t.b}, Länge ${t.l}, bis ${t.v}</td><td>${esc(s.start)}</td><td>${esc(s.ziel)}</td><td>${esc(hl(s))}</td><td>${fmtT(tm(s.wunsch))}</td></tr>`;
       })
       .join("");
@@ -606,7 +789,7 @@ export function start(root, OPTS = {}) {
       `<table><tr><th>Schiff</th><th>Art</th><th>Start (8:00)</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
       <p><b>Schleusen am Anfang:</b> ${sl}. Alle Tore zu.</p>
       <p class="meta">1 Feld = 7,5 mm. Tempo = Felder pro Runde (1 Runde = 1 Minute), bremsen bis 0 jederzeit, schneller +4 pro Runde. Breite: Kanal 3, Ausweichstelle 4, Vorhafen 5, Fluss 4, Seekanal 4, See 8, Meer/Hafen 12.
-      Höchsttempo: Hafen 2, in die Kammer 2, vor der Kammer 4, Vorhafen 6, Kanal/Seekanal 8, Fluss 10 (gegen die Strömung 8), See 10, Meer 12. Wasser wechseln 2 Minuten. Regeln: Druckvorlage «Kanalwelt Spielheft».</p>`
+      Höchsttempo: Hafen 2, in die Kammer 2, vor der Kammer 4, Vorhafen 6, Kanal/Seekanal 8, Fluss 10 (gegen die Strömung 8), See 10, Meer 12. Wasser wechseln 2 Minuten. Kacheln, Waben und Schiffe zum Ausdrucken: Druckvorlage «19 Schiffswelt Kacheln und Waben».</p>`
     );
     document.body.appendChild(d);
     document.body.classList.add("kprint");
@@ -713,17 +896,23 @@ export function start(root, OPTS = {}) {
         const sls = s.schleusen || [];
         extra = sls
           .filter(id => N.SL[id].zwilling[0] === id || !sls.includes(N.SL[id].zwilling[0]))
-          .map(id => `<button type="button" class="small kzu" id="zu${i}_${id}" title="Zur Schleuse fahren">➜ ${esc(N.SL[id].zwilling.length > 1 ? slName(id).replace(/ \S+$/, "") : slName(id))}</button>`)
+          .map(
+            id =>
+              `<button type="button" class="small kzu" id="zu${i}_${id}" title="Zur Schleuse fahren">➜ ${esc(N.SL[id].zwilling.length > 1 ? slName(id).replace(/ \S+$/, "") : slName(id))}</button>`
+          )
           .join("");
         /* Bedienknöpfe für jede Kammer (sichtbar, wenn das Kontrollschiff dort ist) */
         for (const id of sls) {
           const kz = kurzName(id);
           extra += `<span class="kgrp" id="grp${i}_${id}" hidden>${kz ? `<b class="kkam">${esc(kz)}:</b>` : ""}<button type="button" class="small kact" id="tu${i}_${id}"></button><button type="button" class="small kact" id="to${i}_${id}"></button><button type="button" class="small kact" id="tw${i}_${id}"></button></span>`;
         }
-      } else extra = `<button type="button" class="small" id="self${i}" title="Selbst steuern oder selbst fahren lassen">🎮 Selbst steuern</button>`;
+      } else
+        extra = `<button type="button" class="small" id="self${i}" title="Selbst steuern oder selbst fahren lassen">🎮 Selbst steuern</button>`;
       const v = {
         person: s.id,
-        label: t.ks ? `Kontrollschiff · bis ${t.v * K.KMH} km/h · bedient ${[...new Set((s.schleusen || []).map(id => slName(id).replace(/ (links|rechts|\d)$/, "")))].join(", ")}` : `${t.name} · Breite ${t.b} · Länge ${t.l} · bis ${t.v * K.KMH} km/h`,
+        label: t.ks
+          ? `Kontrollschiff · bis ${t.v * KMH()} km/h · bedient ${[...new Set((s.schleusen || []).map(id => slName(id).replace(/ (links|rechts|\d)$/, "")))].join(", ")}`
+          : `${t.name} · Breite ${t.b} · Länge ${t.l} · bis ${t.v * KMH()} km/h`,
         from: t.ks ? "" : s.start,
         to: t.ks ? "" : s.ziel
       };
@@ -798,7 +987,8 @@ export function start(root, OPTS = {}) {
     if (v > 0 && vs.lim.slice(0, v).some((x, k) => x < k + 1)) parts.push(`⚠ so schnell geht es hier nicht`);
     if (v > 0 && vs.tor && vs.tor.d <= v) parts.push("⚠ Tor zu – das Schiff hält davor");
     if (v > 0 && vs.eng != null && vs.eng <= v) parts.push("⚠ vorne kein Platz – Zusammenstoss!");
-    if (vs.tor) parts.push(`Tor zu ${vs.tor.d <= 1 ? "direkt vorne" : "in " + (vs.tor.d - 1) + " Feld" + (vs.tor.d - 1 === 1 ? "" : "ern")}`);
+    if (vs.tor)
+      parts.push(`Tor zu ${vs.tor.d <= 1 ? "direkt vorne" : "in " + (vs.tor.d - 1) + " Feld" + (vs.tor.d - 1 === 1 ? "" : "ern")}`);
     const st = N.cells[s.c].station;
     if (st && s.v === 0 && s.haltN > 0) parts.push(`steht in ${st} seit ${s.haltN} Min.`);
     if (N.cells[s.c].kammer) parts.push(`in der ${slTitel(N.cells[s.c].kammer)}`);
@@ -818,7 +1008,7 @@ export function start(root, OPTS = {}) {
       if (!a.includes(plan[i])) plan[i] = a.filter(x => x <= plan[i]).pop() || 0;
       const busy = !!anim || finished || s.done || !NET.canCtl(i) || !!demo;
       const shown = t.ks || selbst[i] ? plan[i] : null;
-      $("kmh" + i).textContent = shown == null ? "auto" : shown * K.KMH;
+      $("kmh" + i).textContent = shown == null ? "auto" : shown * KMH();
       $("minus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) <= 0);
       $("plus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) >= a.length - 1);
       $("pips" + i).textContent = shown == null ? "fährt selbst" : plan[i] + " Feld" + (plan[i] === 1 ? "" : "er");
@@ -847,7 +1037,13 @@ export function start(root, OPTS = {}) {
           to.disabled = busy || st.fuell > 0 || (!st.tor.o && st.stand !== "o");
           const ab = st.fuell > 0 && st.seit === g.round;
           tw.disabled = busy || (st.fuell > 0 && !ab) || st.tor.u || st.tor.o;
-          tw.textContent = ab ? `${kz}≈ Wasser abwählen` : st.fuell > 0 ? `${kz}≈ Wasser läuft (${st.fuell})` : st.stand === "u" ? `${kz}≈ Wasser hinein` : `${kz}≈ Wasser hinaus`;
+          tw.textContent = ab
+            ? `${kz}≈ Wasser abwählen`
+            : st.fuell > 0
+              ? `${kz}≈ Wasser läuft (${st.fuell})`
+              : st.stand === "u"
+                ? `${kz}≈ Wasser hinein`
+                : `${kz}≈ Wasser hinaus`;
         }
       } else {
         const sb = $("self" + i);
@@ -907,7 +1103,10 @@ export function start(root, OPTS = {}) {
         crashAt = res.crash.cell;
         if (sound.on) honk();
         const b = res.crash.b >= 0 ? L.schiffe[res.crash.b].id : "ein anderes Schiff";
-        say(`Zusammenstoss! ${L.schiffe[res.crash.a].id} hat neben ${b} keinen Platz (Breite!). Die Runde gilt nicht – langsamer fahren oder warten.`, "bad");
+        say(
+          `Zusammenstoss! ${L.schiffe[res.crash.a].id} hat neben ${b} keinen Platz (Breite!). Die Runde gilt nicht – langsamer fahren oder warten.`,
+          "bad"
+        );
         update();
         NET.afterAnim();
         return;
@@ -1021,6 +1220,22 @@ export function start(root, OPTS = {}) {
       return;
     }
     const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
+    if (!eigen || KFB.istForm(eigen)) {
+      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
+      openKanalFormBau({
+        slot,
+        data: vorlage,
+        own: own >= 0,
+        TYP: K.TYP,
+        pruefe: level => K.build(level).errors,
+        rechne: async d => rechne(eigenLevel(d)),
+        onTest,
+        onSave,
+        onDelete
+      });
+      return;
+    }
     openBau({
       kind: KIND,
       slot,
@@ -1028,43 +1243,50 @@ export function start(root, OPTS = {}) {
       own: own >= 0,
       TYP: K.TYP,
       pruefe: level => K.build(level).errors,
-      rechne: async d => {
-        const { level } = NB.toLevel(d),
-          N2 = K.build(level),
-          L0 = 480;
+      rechne: async d => rechne(NB.toLevel(d).level),
+      onTest,
+      onSave,
+      onDelete
+    });
+    function rechne(level) {
+      if (!level) return { fehler: "Das Netz ist noch nicht fertig." };
+      const N2 = K.build(level),
+        L0 = 480;
       const r = K.loese(N2);
       if (!r) return { fehler: "Nicht alle Schiffe kommen an. Fehlt eine Verbindung, ein Hafen oder ein Kontrollschiff bei der Schleuse?" };
       const m = level.schiffe.filter(s => !K.TYP[s.typ].ks).length === 1 ? 2 : 3;
       return {
         wunsch: r.arr.map((a, k) => (K.TYP[level.schiffe[k].typ].ks || a == null ? null : a + m)),
-        text: level.schiffe.map((s, k) => (K.TYP[s.typ].ks || r.arr[k] == null ? null : `${s.id} ${fmtT(L0 + r.arr[k] + m)}`)).filter(Boolean).join(" · ")
+        text: level.schiffe
+          .map((s, k) => (K.TYP[s.typ].ks || r.arr[k] == null ? null : `${s.id} ${fmtT(L0 + r.arr[k] + m)}`))
+          .filter(Boolean)
+          .join(" · ")
       };
-      },
-      onTest: d => {
-        load(own >= 0 ? lvl : -1, false, d);
-        NET.update();
-        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-      },
-      onSave: d => {
-        const m = meine();
-        if (own >= 0) m[own] = d;
-        else m.push(d);
-        setMeine(m);
-        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-        NET.update();
-        bauen();
-        bauen();
-        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
-      },
-      onDelete: () => {
-        const m = meine();
-        m.splice(own, 1);
-        setMeine(m);
-        $("bauslot").innerHTML = "";
-        load(0);
-        NET.update();
-      }
-    });
+    }
+    function onTest(d) {
+      load(own >= 0 ? lvl : -1, false, d);
+      NET.update();
+      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function onSave(d) {
+      const m = meine();
+      if (own >= 0) m[own] = d;
+      else m.push(d);
+      setMeine(m);
+      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+      NET.update();
+      bauen();
+      bauen();
+      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+    }
+    function onDelete() {
+      const m = meine();
+      m.splice(own, 1);
+      setMeine(m);
+      $("bauslot").innerHTML = "";
+      load(0);
+      NET.update();
+    }
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();

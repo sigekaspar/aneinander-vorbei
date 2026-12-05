@@ -75,19 +75,8 @@ const DRUCK_COLS = [
       ["13 Waben-Sortiment.pdf", "Druckvorlage"]
     ]
   ],
-  [
-    "Bahnwelt",
-    [
-      ["18 Zugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Zugkarten"]
-    ]
-  ],
-  [
-    "Kanalwelt",
-    [
-      ["14 Spielheft Kanalwelt.pdf", "Spielanleitung"],
-      ["15 Kanalwelt Plaene.pdf", "Pläne A3"]
-    ]
-  ],
+  ["Bahnwelt", [["18 Zugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Zugkarten"]]],
+  ["Kanalwelt", [["19 Schiffswelt Kacheln und Waben.pdf", "Kacheln, Waben und Schiffe 1:1"]]],
   [
     "Flugwelt",
     [
