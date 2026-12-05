@@ -25,7 +25,6 @@ import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
-import { openNetzkarte } from "./bahn-netzkarte.js";
 import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
 import * as FB from "../engine/bahnformbau.js";
@@ -76,11 +75,11 @@ export function start(root, OPTS = {}) {
   let best = {};
   try {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
-    /* Seit den Formen (Strecke, Kachel, Waben) stehen 15 neue Levels vorne: alte Sterne verschieben */
-    if (!best.formen) {
-      const alt = best;
-      best = { formen: 1 };
-      for (const [k, v] of Object.entries(alt)) if (/^\d+$/.test(k)) best[+k + 15] = v;
+    /* Seit Dezember 2026 gibt es nur noch die Levels in den Formen (Strecke, Kachel, Waben): alte Sterne weg */
+    if (best.formen !== 2) {
+      const neu = { formen: 2 };
+      if (best.formen === 1) for (const [k, v] of Object.entries(best)) if (/^\d+$/.test(k) && +k < LEVELS.length) neu[k] = v;
+      best = neu;
     }
   } catch (e) {
     best = {};
@@ -230,18 +229,6 @@ export function start(root, OPTS = {}) {
         NET.update();
       },
       [
-        [
-          "🗺 Netzkarte",
-          () =>
-            openNetzkarte({
-              best,
-              onPick: i => {
-                load(i);
-                NET.update();
-              }
-            }),
-          "netzBtn"
-        ],
         ["✎ Bauen", () => bauen(), "bauBtn"]
       ]
     );
@@ -584,7 +571,7 @@ export function start(root, OPTS = {}) {
           ? "1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder."
           : `1 Kachel/Wabe = 5 Felder (3 cm), 1 Feld pro Runde = ${N.R.kmh} km/h (1 Runde = 1 Minute), pro Runde ±${N.R.schritt}.`
       } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof/Weiche ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
-      Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Regeln, Steine und Zugkarten: Druckvorlage «Bahnwelt Talbahn».</p>`
+      Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Kacheln, Waben und Zugkarten: Druckvorlage «18 Zugwelt Kacheln und Waben».</p>`
     );
     document.body.appendChild(d);
     document.body.classList.add("bprint");

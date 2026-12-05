@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bahnwelt · Talbahn – erster Analog-Test. Erzeugt SVG-Seiten (mm) -> PDF."""
+"""Bahnwelt · gemeinsame Zeichen-Bausteine für die Druckvorlagen (SVG in mm -> PDF)."""
 import math, os, subprocess
 
 OUT = os.path.dirname(os.path.abspath(__file__))
