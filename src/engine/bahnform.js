@@ -19,7 +19,7 @@ const RICHT = {
   kachel: { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] },
   waben: { O: [1, 0], NO: [1, -1], NW: [0, -1], W: [-1, 0], SW: [-1, 1], SO: [0, 1] }
 };
-const GEGEN = { N: "S", S: "N", O: "W", W: "O", NO: "SW", SW: "NO", NW: "SO", SO: "NW" };
+export const GEGEN = { N: "S", S: "N", O: "W", W: "O", NO: "SW", SW: "NO", NW: "SO", SO: "NW" };
 const H = Math.sqrt(3) / 2;
 const EINHEIT = {
   N: [0, -1],
@@ -37,13 +37,13 @@ export function mitte(form, t) {
   if (form === "waben") return [KACHEL * (t.x + t.y / 2) + KACHEL, KACHEL * H * t.y + KACHEL];
   return [KACHEL * t.x + KACHEL / 2, KACHEL * t.y + KACHEL / 2];
 }
-const kante = (form, t, d) => {
+export const kante = (form, t, d) => {
   const c = mitte(form, t),
     u = EINHEIT[d];
   return [c[0] + (u[0] * KACHEL) / 2, c[1] + (u[1] * KACHEL) / 2];
 };
 /* Weg durch eine Kachel von Kante a nach Kante b: gerade oder weicher Bogen (Bezier über die Mitte) */
-function weg(form, t, a, b) {
+export function weg(form, t, a, b) {
   const A = kante(form, t, a),
     B = kante(form, t, b),
     C = mitte(form, t);

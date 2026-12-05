@@ -26,8 +26,11 @@ import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import { openNetzkarte } from "./bahn-netzkarte.js";
-import { mitte as kachelMitte, KACHEL } from "../engine/bahnform.js";
+import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
+import * as FB from "../engine/bahnformbau.js";
+import { openFormBau } from "./bahn-formbau.js";
+import { FORM_LEVELS } from "../levels/bahn-formen.js";
 
 const KIND = "bahn";
 const TCOL = {
@@ -172,7 +175,15 @@ export function start(root, OPTS = {}) {
       /* Speicher voll oder gesperrt */
     }
   };
+  /* Eigene Bahn → Level: neue Formen (Strecke/Kachel/Waben) oder ältere freie Netze */
+  const istForm = d => d && d.kind === "bahnform";
   function eigenLevel(d) {
+    if (istForm(d)) {
+      const L0 = formLevel(FB.alsLevel(d));
+      if (L0.errors.length) return null;
+      L0.trains.forEach(t => (t.wunsch = t.wunsch || 60));
+      return { ...L0, kap: "Meine", netzName: d.name || "Eigene Bahn", loesung: null };
+    }
     const { level } = NB.toLevel(d);
     if (!level) return null;
     level.trains.forEach(t => (t.wunsch = t.wunsch || 60));
@@ -957,6 +968,22 @@ export function start(root, OPTS = {}) {
       return;
     }
     const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
+    if (!eigen || istForm(eigen)) {
+      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
+      openFormBau({
+        slot,
+        data: vorlage,
+        own: own >= 0,
+        TYP: B.TYP,
+        pruefe: level => B.build(level).errors,
+        rechne: async d => wunschRechnen(eigenLevel(d)),
+        onTest,
+        onSave,
+        onDelete
+      });
+      return;
+    }
     openBau({
       kind: KIND,
       slot,
@@ -964,42 +991,47 @@ export function start(root, OPTS = {}) {
       own: own >= 0,
       TYP: B.TYP,
       pruefe: level => B.build(level).errors,
-      rechne: async d => {
-        const { level } = NB.toLevel(d),
-          N2 = B.build(level),
-          L0 = 480;
-        const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
-        if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm (dicker Strich) in einen Ast." };
-        const r = B.loese(N2, { until: performance.now() + 6000 });
-        if (!r) return null;
-        const m = r.arr.length === 1 ? 2 : 3;
-        return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
-      },
-      onTest: d => {
-        load(own >= 0 ? lvl : -1, false, d);
-        NET.update();
-        $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-      },
-      onSave: d => {
-        const m = meine();
-        if (own >= 0) m[own] = d;
-        else m.push(d);
-        setMeine(m);
-        load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-        NET.update();
-        bauen();
-        bauen();
-        say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
-      },
-      onDelete: () => {
-        const m = meine();
-        m.splice(own, 1);
-        setMeine(m);
-        $("bauslot").innerHTML = "";
-        load(0);
-        NET.update();
-      }
+      rechne: async d => wunschRechnen(NB.toLevel(d).level),
+      onTest,
+      onSave,
+      onDelete
     });
+    function onTest(d) {
+      load(own >= 0 ? lvl : -1, false, d);
+      NET.update();
+      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function onSave(d) {
+      const m = meine();
+      if (own >= 0) m[own] = d;
+      else m.push(d);
+      setMeine(m);
+      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
+      NET.update();
+      bauen();
+      bauen();
+      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+    }
+    function onDelete() {
+      const m = meine();
+      m.splice(own, 1);
+      setMeine(m);
+      $("bauslot").innerHTML = "";
+      load(0);
+      NET.update();
+    }
+  }
+  /* Wunschzeiten: Löser sucht eine Fahrt, in der alle ankommen; Wunsch = Ankunft + 2–3 Minuten Reserve */
+  function wunschRechnen(level) {
+    if (!level) return { fehler: "Das Netz ist noch nicht fertig." };
+    const N2 = B.build(level),
+      L0 = 480;
+    const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
+    if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm in einen Ast." };
+    const r = B.loese(N2, { until: performance.now() + 6000 });
+    if (!r) return null;
+    const m = r.arr.length === 1 ? 2 : 3;
+    return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
   NET.boot();

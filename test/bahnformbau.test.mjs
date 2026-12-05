@@ -1,0 +1,44 @@
+// Bahnwelt bauen in Strecke, Kachel und Waben: Teile legen, drehen, als Level spielen
+import * as FB from "../src/engine/bahnformbau.js";
+import { formLevel } from "../src/engine/bahnform.js";
+import * as B from "../src/engine/bahn.js";
+import { FORM_LEVELS } from "../src/levels/bahn-formen.js";
+let bad = 0;
+const ok = (n, c, x = "") => (c ? console.log("ok  ", n) : (bad++, console.log("FEHL", n, x)));
+
+/* Jedes eingebaute Form-Level lässt sich als Kopie weiterbauen und bleibt spielbar */
+for (const lv of FORM_LEVELS) {
+  const L = formLevel(FB.alsLevel(FB.ausLevel(lv))),
+    N = B.build(L);
+  const fremd = (lv.kacheln || []).filter(t => !FB.erkenne(lv.form, t));
+  ok(`${lv.name}: Kopie spielbar, alle Teile erkannt`, !L.errors.length && !N.errors.length && !fremd.length && L.trains.every((t, k) => B.allein(N, k) != null));
+}
+/* Vorlagen */
+for (const f of ["strecke", "kachel", "waben"]) {
+  const d = FB.vorlage(f),
+    L = formLevel(FB.alsLevel(d));
+  ok(`Vorlage ${f} ohne Fehler`, !L.errors.length, L.errors.join("; "));
+  ok(`Vorlage ${f} als Text und zurück`, JSON.stringify(FB.fromText(FB.toText(d))) === JSON.stringify(d));
+}
+/* Teile legen: dreht sich von selbst passend */
+for (const f of ["kachel", "waben"]) {
+  const T = Object.fromEntries(FB.TEILE[f].map(t => [t.id, t]));
+  let k = FB.lege(f, [], 0, 0, T.ende);
+  for (let x = 1; x < 4; x++) k = FB.lege(f, k, x, 0, T.gerade);
+  k = FB.lege(f, k, 4, 0, T.ende);
+  ok(`${f}: Reihe ohne offene Enden`, k.every(t => !FB.offen(f, k, t).length), JSON.stringify(k));
+  k.forEach(t => (t.x < 2 ? (t.bahnhof = "A") : t.x > 2 && (t.bahnhof = "B")));
+  const L = formLevel(FB.alsLevel({ v: 2, kind: "bahnform", form: f, kacheln: k, zuege: [{ id: "R 1", typ: "Regio", start: "A", ziel: "B", ab: 0, halte: [] }] }));
+  ok(`${f}: selbst gebaut spielbar`, !L.errors.length && B.allein(B.build(L), 0) != null, L.errors.join("; "));
+  const d1 = FB.drehe(f, [{ x: 0, y: 0, art: "gleis", arme: f === "kachel" ? ["W", "O"] : ["W", "NO"] }], 0, 0)[0];
+  ok(`${f}: drehen ändert die Lage`, d1.arme.join() !== (f === "kachel" ? "W,O" : "W,NO") && !!FB.erkenne(f, d1));
+}
+/* Zwei parallele Bahnhofgleise bekommen verschiedene Nummern */
+{
+  const lv = FORM_LEVELS.find(l => l.name.startsWith("Kachel 2"));
+  const k = FB.gleiseNummerieren("kachel", JSON.parse(JSON.stringify(lv.kacheln)));
+  const nr = new Set(k.filter(t => t.bahnhof === "Bergli").map(t => t.gleis));
+  ok("Gleisnummern in Bergli: 2 verschiedene", nr.size === 2, [...nr].join());
+}
+console.log(bad ? `${bad} FEHLER` : "alles gut");
+process.exit(bad ? 1 : 0);
