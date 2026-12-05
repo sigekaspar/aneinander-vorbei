@@ -2,7 +2,7 @@
    Aufruf: node test/flug.test.mjs */
 import * as K from "../src/engine/flug.js";
 import * as NB from "../src/engine/netzbau.js";
-import { LEVELS, levelOf } from "../src/levels/flug.js";
+import { LEVELS, levelOf, FORM_ANZAHL } from "../src/levels/flug.js";
 let bad = 0;
 const ok = (c, m) => {
   console.log((c ? "ok   " : "FEHL ") + m);
@@ -19,8 +19,8 @@ ok(
 );
 ok(K.TYP.Helikopter.platz && K.TYP.Zeppelin.platz, "Helikopter und Zeppelin auf dem Platz H");
 
-/* alle 20 Levels: Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
-ok(LEVELS.length === 20, "20 Levels");
+/* alle Levels (15 in den Formen, 20 Karten): Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
+ok(LEVELS.length === 35 && FORM_ANZAHL === 15, "35 Levels (15 in den Formen)");
 LEVELS.forEach((lv, i) => {
   const L = levelOf(i),
     N = K.build(L);
@@ -54,7 +54,7 @@ LEVELS.forEach((lv, i) => {
 
 /* Tower tippt die Route ein */
 {
-  const i = LEVELS.findIndex(l => /Der erste Start/.test(l.name));
+  const i = LEVELS.findIndex(l => /Seebach 5: Der erste Start/.test(l.name));
   const N = K.build(levelOf(i));
   const g = K.newGame(N);
   ok(K.tippeRoute(N, g, 0, "C 2 1 150").ok && K.folgeText(N, g.S[0].r).startsWith("C · 2 · 1 · 150"), "Route eintippen: C 2 1 150");
@@ -166,9 +166,12 @@ LEVELS.forEach((lv, i) => {
       if (res.crash) break;
       g = res.g;
     }
-    if (!K.fertig(N, g)) alle = false;
+    if (!K.fertig(N, g)) {
+      alle = false;
+      console.log("     nicht am Ziel: " + LEVELS[li].name);
+    }
   }
-  ok(alle, "Route selbst wählen: alle 20 Levels kommen ans Ziel");
+  ok(alle, "Route selbst wählen: alle Levels kommen ans Ziel");
   const N = K.build(levelOf(1)),
     g = K.newGame(N, { manuell: true });
   const o = K.optionen(N, g, 0);

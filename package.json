@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "levels": "node tools/levels-check.mjs",
-    "test": "eslint src && node test/netzbau.test.mjs && node test/engine.test.js && node test/sammlung.test.mjs && node test/waben.test.mjs && node test/kanal.test.mjs && node test/bahn-neu.test.mjs && node test/flug.test.mjs && node test/bahnformbau.test.mjs && node test/kanalform.test.mjs",
+    "test": "eslint src && node test/netzbau.test.mjs && node test/engine.test.js && node test/sammlung.test.mjs && node test/waben.test.mjs && node test/kanal.test.mjs && node test/bahn-neu.test.mjs && node test/flug.test.mjs && node test/bahnformbau.test.mjs && node test/kanalform.test.mjs && node test/flugform.test.mjs",
     "test:geraete": "vite build && python3 test/ui-test.py",
     "druck": "vite build && python3 tools/karten.py && vite build --config vite.druck.config.js && python3 tools/druck.py && python3 tools/leerkachel.py",
     "affinity": "vite build --config vite.druck.config.js && python3 tools/affinity.py",

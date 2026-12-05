@@ -850,7 +850,10 @@ export function optionen(N, g, i) {
   for (const w of W) {
     if (w === lw || !geht([w])) continue;
     if (N.level.wege[w].art === "piste") {
+      const n0 = out.length;
       for (const w2 of W) if (w2 !== w && geht([w, w2])) out.push([w, w2]);
+      /* direkt nach der Piste der Ausflug (Kartenrand): die Piste allein */
+      if (out.length === n0) out.push([w]);
     } else out.push([w]);
   }
   return out.map(ws => ({ ws, key: ws.join("|"), text: ws.map(w => wegName(N, w)).join(" · ") }));
