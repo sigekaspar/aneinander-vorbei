@@ -25,6 +25,7 @@ import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
+import { openNetzkarte } from "./bahn-netzkarte.js";
 import * as NB from "../engine/netzbau.js";
 
 const KIND = "bahn";
@@ -210,7 +211,21 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      [["✎ Bauen", () => bauen(), "bauBtn"]]
+      [
+        [
+          "🗺 Netzkarte",
+          () =>
+            openNetzkarte({
+              best,
+              onPick: i => {
+                load(i);
+                NET.update();
+              }
+            }),
+          "netzBtn"
+        ],
+        ["✎ Bauen", () => bauen(), "bauBtn"]
+      ]
     );
   }
   function load(i, quiet, data) {
