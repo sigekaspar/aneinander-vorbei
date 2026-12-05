@@ -9,7 +9,7 @@ F = 15  # 1 Bahnfeld = 15 mm = 1 Kachel/Wabe
 
 COL = {
     "IC 1": "#d8343a", "R 2": "#2f6fd1", "G 3": "#8a5a2b", "R 4": "#2e9d5b",
-    "rot": "#d8343a", "gleis": "#d6d6d6", "rand": "#7a7a7a", "perron": "#efe3b8",
+    "rot": "#d8343a", "gleis": "#e6e0d3", "rand": "#7a7a7a", "perron": "#efe3b8",
     "fluss": "#cfe6f6", "wald": "#dcefd2", "haus": "#e6e6e6", "text": "#222",
     "grau": "#8a8a8a", "gruen": "#2e9d5b",
 }
@@ -494,6 +494,7 @@ def ausschneiden():
 
 
 from lib import huegel, zone, gruener_stein, tempo_legende, zugkarte2, stellwerkkarte, tafel
+from lib import band, connector, prellbock  # Gleise wie im Spiel (Schwellen, Schienen, Bögen)
 pages = [("1-spielplan", spielplan()), ("2-stellwerk", stellwerk()), ("3-regeln", regeln()),
          ("4-szenarien", szenarien()), ("5-bildfahrplan", bildfahrplan()), ("6-ausschneiden", ausschneiden())]
 os.makedirs(f"{OUT}/svg", exist_ok=True)

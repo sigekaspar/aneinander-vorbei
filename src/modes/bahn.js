@@ -22,8 +22,10 @@ import {
   zoomKeep
 } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
+import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
+import { openNetzkarte } from "./bahn-netzkarte.js";
 import * as NB from "../engine/netzbau.js";
 
 const KIND = "bahn";
@@ -39,10 +41,8 @@ const TCOL = {
   "G 3": "#8a5a2b"
 };
 const XCOL = ["#d8343a", "#2f6fd1", "#8a5a2b", "#2e9d5b", "#e08a2e", "#7b62c9"];
-const KURVE = "#f6d29a",
-  TUNNEL = "#6a6a6a",
-  GLEIS = "#d6d6d6",
-  ROT = "#d8343a",
+const { KURVE, TUNNEL, SCHOTTER: GLEIS } = GL;
+const ROT = "#d8343a",
   GRUEN = "#2e9d5b";
 const WHY = {
   signal: "fuhr auf ein rotes Signal zu",
@@ -211,7 +211,21 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      [["✎ Bauen", () => bauen(), "bauBtn"]]
+      [
+        [
+          "🗺 Netzkarte",
+          () =>
+            openNetzkarte({
+              best,
+              onPick: i => {
+                load(i);
+                NET.update();
+              }
+            }),
+          "netzBtn"
+        ],
+        ["✎ Bauen", () => bauen(), "bauBtn"]
+      ]
     );
   }
   function load(i, quiet, data) {
@@ -259,34 +273,16 @@ export function start(root, OPTS = {}) {
     svg.setAttribute("width", Math.round(box * zoom) - 6);
     svg.setAttribute("height", Math.round(((box * zoom - 6) * hh) / w));
   }
-  const P = pts => "M" + pts.map(p => p[0].toFixed(2) + "," + p[1].toFixed(2)).join(" L");
-  function band(parent, pts, n, colr) {
-    el("path", { d: P(pts), fill: "none", stroke: "#7a7a7a", "stroke-width": 9.9, "stroke-linejoin": "round" }, parent);
-    el("path", { d: P(pts), fill: "none", stroke: colr || GLEIS, "stroke-width": 9, "stroke-linejoin": "round" }, parent);
-    if (n) {
-      const L0 = B.plen(pts);
-      for (let k = 1; k < n; k++) {
-        const q = B.at(pts, (L0 * k) / n),
-          nx = -q.d[1],
-          ny = q.d[0];
-        el(
-          "line",
-          {
-            x1: q.p[0] + nx * 4.5,
-            y1: q.p[1] + ny * 4.5,
-            x2: q.p[0] - nx * 4.5,
-            y2: q.p[1] - ny * 4.5,
-            stroke: "#fff",
-            "stroke-width": 0.9
-          },
-          parent
-        );
-      }
-    }
-    el("path", { d: P(pts), fill: "none", stroke: "#9a9a9a", "stroke-width": 0.35, "stroke-dasharray": "1.2 1.6" }, parent);
-  }
+  const P = GL.P;
+  let F = null; /* gezeichnete Form: gerundete Gleise und Weichenbögen */
+  /* Bogen vom Knoten kid zur Nachbarzelle c (Gleis oder Knoten) */
+  const arm = (kid, c) => {
+    const z = N.cells[c];
+    return F.arm[kid] && F.arm[kid][z.knoten || z.track];
+  };
   function buildMap() {
     svg.innerHTML = "";
+    F = GL.form(L);
     el("rect", { width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
     gStat = el("g", {}, svg);
     const D = L.deco || {};
@@ -306,8 +302,33 @@ export function start(root, OPTS = {}) {
       el("rect", { x, y, width: w, height: hh, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.4 }, gStat);
       if (name) txt(gStat, x + w / 2, y - 2, name, { size: 5 });
     }
+    /* Brücken: entlang des (gerundeten) Gleises, das der Brücke am nächsten liegt */
     for (const b of D.bruecken || []) {
-      if (b.length === 4) el("line", { x1: b[0], y1: b[1], x2: b[2], y2: b[3], stroke: "#e7dac2", "stroke-width": 18 }, gStat);
+      if (b.length !== 4) continue;
+      const m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+        len = Math.hypot(b[2] - b[0], b[3] - b[1]);
+      let best = null;
+      for (const [tid, pts] of Object.entries(F.sp)) {
+        const L0 = B.plen(pts);
+        for (let s0 = 0; s0 <= L0; s0 += 1) {
+          const q = B.at(pts, s0),
+            d = Math.hypot(q.p[0] - m[0], q.p[1] - m[1]);
+          if (!best || d < best.d) best = { d, tid, s: s0, L0 };
+        }
+      }
+      if (!best || best.d > 15) continue;
+      const pts = B.subpath(F.sp[best.tid], Math.max(0, best.s - len / 2 - 3), Math.min(best.L0, best.s + len / 2 + 3));
+      el("path", { d: P(pts), fill: "none", stroke: "#e7dac2", "stroke-width": 16, "stroke-linejoin": "round" }, gStat);
+      for (const o of [-7.6, 7.6]) {
+        const L1 = B.plen(pts),
+          n = Math.max(2, Math.ceil(L1 / 1.2)),
+          rp = [];
+        for (let k = 0; k <= n; k++) {
+          const q = B.at(pts, Math.min((L1 * k) / n, L1 - 0.001));
+          rp.push([q.p[0] - q.d[1] * o, q.p[1] + q.d[0] * o]);
+        }
+        el("path", { d: P(rp), fill: "none", stroke: "#6b5d45", "stroke-width": 1.1, "stroke-linecap": "round" }, gStat);
+      }
     }
     if (D.perrons)
       for (const [x1, x2, y] of D.perrons)
@@ -317,97 +338,9 @@ export function start(root, OPTS = {}) {
           gStat
         );
     else autoPerrons();
-    /* Verbindungen zu den Knoten */
-    const kpos = id => L.knoten[id].pos;
-    for (const [tid, t] of Object.entries(L.tracks))
-      for (const [e, nb] of [
-        ["a", t.a],
-        ["b", t.b]
-      ])
-        if (nb && L.knoten[nb]) {
-          const p = e === "a" ? t.pts[0] : t.pts[t.pts.length - 1];
-          band(gStat, [kpos(nb), p], 0, "#e4e4e4");
-        }
-    for (const [kid, k] of Object.entries(L.knoten))
-      for (const r of k.pairs ? k.pairs.flat() : [k.stem, ...k.branches])
-        if (L.knoten[r] && kid < r) band(gStat, [k.pos, kpos(r)], 0, "#e4e4e4");
-    /* Gleise mit Feldern, Kurven, Tunnel */
-    for (const t of Object.values(L.tracks)) band(gStat, t.pts, t.n);
-    for (const t of Object.values(L.tracks))
-      for (const [i0, i1, z] of t.zones || []) {
-        const L0 = B.plen(t.pts),
-          sp = B.subpath(t.pts, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n);
-        el(
-          "path",
-          { d: P(sp), fill: "none", stroke: z === "tunnel" ? TUNNEL : KURVE, "stroke-width": 9, "stroke-linejoin": "round" },
-          gStat
-        );
-        for (let k = i0 + 1; k <= i1; k++) {
-          const q = B.at(t.pts, (L0 * k) / t.n),
-            nx = -q.d[1],
-            ny = q.d[0];
-          el(
-            "line",
-            {
-              x1: q.p[0] + nx * 4.5,
-              y1: q.p[1] + ny * 4.5,
-              x2: q.p[0] - nx * 4.5,
-              y2: q.p[1] - ny * 4.5,
-              stroke: z === "tunnel" ? "#9a9a9a" : "#fff",
-              "stroke-width": 0.9
-            },
-            gStat
-          );
-        }
-        if (z === "tunnel")
-          for (const s of [(L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n]) {
-            const q = B.at(t.pts, Math.min(Math.max(s, 0.01), L0 - 0.01)),
-              nx = -q.d[1],
-              ny = q.d[0];
-            el(
-              "line",
-              {
-                x1: q.p[0] + nx * 7,
-                y1: q.p[1] + ny * 7,
-                x2: q.p[0] - nx * 7,
-                y2: q.p[1] - ny * 7,
-                stroke: "#3a3a3a",
-                "stroke-width": 2.4,
-                "stroke-linecap": "round"
-              },
-              gStat
-            );
-          }
-      }
-    for (const t of Object.values(L.tracks))
-      for (const [e, nb] of [
-        ["a", t.a],
-        ["b", t.b]
-      ])
-        if (nb === null) {
-          const pts = e === "a" ? t.pts : t.pts.slice().reverse(),
-            q = B.at(pts, 0.01),
-            nx = -q.d[1],
-            ny = q.d[0],
-            p = pts[0];
-          el(
-            "line",
-            {
-              x1: p[0] + nx * 5.5,
-              y1: p[1] + ny * 5.5,
-              x2: p[0] - nx * 5.5,
-              y2: p[1] - ny * 5.5,
-              stroke: "#333",
-              "stroke-width": 2.2,
-              "stroke-linecap": "round"
-            },
-            gStat
-          );
-          if (t.gleis) {
-            const lp = [p[0] - q.d[0] * 6, p[1] - q.d[1] * 6];
-            txt(gStat, lp[0], lp[1] + 1.8, t.gleis, { size: 5, fill: "#555", cls: "sans", bold: true });
-          }
-        }
+    GL.netz(gStat, L, F, {
+      gleisNr: (p, d, nr) => txt(gStat, p[0] - d[0] * 6.5, p[1] - d[1] * 6.5 + 1.8, nr, { size: 5, fill: "#555", cls: "sans", bold: true })
+    });
     for (const [x, y] of D.bloecke || []) el("line", { x1: x, y1: y - 6.5, x2: x, y2: y + 6.5, stroke: ROT, "stroke-width": 1 }, gStat);
     for (const [name, x, y, size, anchor] of D.namen || []) txt(gStat, x, y, name, { size, anchor: anchor || "middle" });
     gDyn = el("g", {}, svg);
@@ -442,20 +375,26 @@ export function start(root, OPTS = {}) {
         continue;
       }
       const ber = mehrStw() ? L.bereiche.find(b => b[0] === BER.kn[d.id]) : (L.bereiche || []).find(b => b[2].includes(d.id));
-      el("circle", { cx: x, cy: y, r: 9, fill: "#fff", stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.8 : 1.1 }, gDyn);
-      const dirTo = c => {
-        const cc = N.cells[c],
-          dx = cc.x - x,
-          dy = cc.y - y,
-          l = Math.hypot(dx, dy) || 1;
-        return [dx / l, dy / l];
+      el(
+        "circle",
+        { cx: x, cy: y, r: 9.5, fill: "#fff", "fill-opacity": 0.6, stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.8 : 0.9 },
+        gDyn
+      );
+      /* Weichenstellung auf den Bögen: befahrener Weg dunkel, der andere Zweig grau gestrichelt */
+      const stueck = c => {
+        const a = arm(d.id, c);
+        return a ? B.subpath(a, 0, Math.min(8.5, B.plen(a))) : [[x, y]];
       };
-      const a = dirTo(d.stem),
-        b = dirTo(d.branches[g.W[d.id]]);
+      const sa = stueck(d.stem),
+        sb = stueck(d.branches[g.W[d.id]]);
+      d.branches.forEach((c, k) => {
+        if (k === g.W[d.id]) return;
+        el("path", { d: P(stueck(c)), fill: "none", stroke: "#9a9a9a", "stroke-width": 1.3, "stroke-dasharray": "1.6 1.2" }, gDyn);
+      });
       el(
         "path",
         {
-          d: `M${x + a[0] * 7},${y + a[1] * 7} L${x},${y} L${x + b[0] * 7},${y + b[1] * 7}`,
+          d: P(sa.slice().reverse().concat(sb.slice(1))),
           fill: "none",
           stroke: occ ? "#999" : "#1d1d1d",
           "stroke-width": 2.6,
@@ -464,15 +403,8 @@ export function start(root, OPTS = {}) {
         },
         gDyn
       );
-      d.branches.forEach((c, k) => {
-        if (k === g.W[d.id]) return;
-        const q = dirTo(c);
-        el(
-          "line",
-          { x1: x, y1: y, x2: x + q[0] * 6, y2: y + q[1] * 6, stroke: "#c8c8c8", "stroke-width": 1.2, "stroke-dasharray": "1.5 1" },
-          gDyn
-        );
-      });
+      const e = sb[sb.length - 1],
+        b = [(e[0] - x) / 8.5, (e[1] - y) / 8.5];
       const lab = (d.names || [])[g.W[d.id]] || "";
       el(
         "circle",
@@ -522,16 +454,21 @@ export function start(root, OPTS = {}) {
   function cellSeg(c, prevC, nextC, half) {
     const cell = N.cells[c];
     if (!cell.knoten) {
-      const t = L.tracks[cell.track],
-        mid = (cell.s0 + cell.s1) / 2;
-      if (half != null)
-        return cell.A === half && cell.B !== half ? B.subpath(t.pts, cell.s0 + 0.6, mid) : B.subpath(t.pts, mid, cell.s1 - 0.6);
-      return B.subpath(t.pts, cell.s0 + 0.6, cell.s1 - 0.6);
+      const mid = (cell.s0 + cell.s1) / 2;
+      if (half != null) return cell.A === half && cell.B !== half ? F.sub(cell.track, cell.s0, mid) : F.sub(cell.track, mid, cell.s1);
+      return F.sub(cell.track, cell.s0, cell.s1);
     }
-    const m = o => (o == null ? [cell.x, cell.y] : [(cell.x + N.cells[o].x) / 2, (cell.y + N.cells[o].y) / 2]);
-    if (half != null) return [m(half), [cell.x, cell.y]];
-    return [m(prevC), [cell.x, cell.y], m(nextC)];
+    /* Knoten: auf den Bögen; zu einem Nachbarknoten nur bis zur Mitte */
+    const zu = o => {
+      if (o == null) return [[cell.x, cell.y]];
+      const a = arm(cell.knoten, o);
+      if (!a) return [[cell.x, cell.y]];
+      return N.cells[o].knoten ? B.subpath(a, 0, B.plen(a) / 2) : a;
+    };
+    if (half != null) return zu(half).slice().reverse();
+    return zu(prevC).slice().reverse().concat(zu(nextC).slice(1));
   }
+  const nah = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
   function drawTrains(pos) {
     gTrain.innerHTML = "";
     pos.forEach((p, i) => {
@@ -541,21 +478,23 @@ export function start(root, OPTS = {}) {
       const s = g.S[i],
         c = col(i),
         grp = el("g", { class: "btrain" + (s.done ? " done" : "") }, gTrain);
-      cells.forEach((cc, k) => {
+      const wagen = cells.map((cc, k) => {
         const half = hh && k === 0 ? cells[1] : hh && k === cells.length - 1 ? cells[k - 1] : null;
-        const seg = cellSeg(cc, cells[k - 1], cells[k + 1], half);
-        el(
-          "path",
-          { d: P(seg), fill: "none", stroke: "#1d1d1d", "stroke-width": 7.6, "stroke-linecap": "round", "stroke-linejoin": "round" },
-          grp
-        );
-        el("path", { d: P(seg), fill: "none", stroke: c, "stroke-width": 6.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, grp);
-        el(
-          "path",
-          { d: P(seg), fill: "none", stroke: "#fff", "stroke-width": 1.6, "stroke-opacity": 0.7, "stroke-dasharray": "3 2.5" },
-          grp
-        );
+        let seg = cellSeg(cc, cells[k - 1], cells[k + 1], half);
+        /* in Fahrtrichtung drehen: Anfang = vorne */
+        const vorne = cells[k - 1] != null ? N.cells[cells[k - 1]] : null,
+          hinten = cells[k + 1] != null ? N.cells[cells[k + 1]] : s.prev != null && s.prev !== cc ? N.cells[s.prev] : null,
+          a = seg[0],
+          e = seg[seg.length - 1];
+        if (
+          vorne
+            ? nah(e, [vorne.x, vorne.y]) < nah(a, [vorne.x, vorne.y])
+            : hinten && nah(a, [hinten.x, hinten.y]) < nah(e, [hinten.x, hinten.y])
+        )
+          seg = seg.slice().reverse();
+        return seg;
       });
+      GL.zug(grp, wagen, c);
       const f = hh
         ? { x: (N.cells[cells[0]].x + N.cells[cells[1]].x) / 2, y: (N.cells[cells[0]].y + N.cells[cells[1]].y) / 2 }
         : N.cells[cells[0]];

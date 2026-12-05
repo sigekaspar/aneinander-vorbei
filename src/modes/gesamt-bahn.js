@@ -4,6 +4,7 @@
 import * as B from "../engine/bahn.js";
 import * as GZ from "../engine/gesamt.js";
 import { el, txt } from "../draw/pen.js";
+import * as GL from "../draw/gleis.js";
 import { h, esc } from "../ui.js";
 
 const FARBEN = ["#d64545", "#3f7fd6", "#3fa36a", "#c58a1a", "#8a5bd0", "#d0609a"];
@@ -14,6 +15,7 @@ export function bahnPanel(vor, G, hooks) {
   /* G: Eintrag aus GESAMT. hooks: { say, update, kannStellen(), kannFahren(i) } */
   const L = { ...G.netz, name: G.name, story: G.story, start: 480, trains: G.trains.map(t => ({ ...t })) };
   const N = B.build(L);
+  const F = GL.form(L);
   let g = B.newGame(N),
     plan = L.trains.map(() => 0),
     turn = L.trains.map(() => false),
@@ -35,15 +37,24 @@ export function bahnPanel(vor, G, hooks) {
     gZug = el("g", {}, svg);
   const col = i => FARBEN[i % FARBEN.length];
 
-  function seg(c, half) {
+  /* Wagen eines Felds als Linienzug auf den gerundeten Gleisen bzw. Weichenbögen */
+  function seg(c, prevC, nextC, half) {
     const x = N.cells[c];
-    if (x.knoten) return [[x.x, x.y]];
-    const t = L.tracks[x.track],
-      mid = (x.s0 + x.s1) / 2;
-    if (half != null) return x.A === half && x.B !== half ? B.subpath(t.pts, x.s0 + 0.6, mid) : B.subpath(t.pts, mid, x.s1 - 0.6);
-    return B.subpath(t.pts, x.s0 + 0.6, x.s1 - 0.6);
+    if (!x.knoten) {
+      const mid = (x.s0 + x.s1) / 2;
+      if (half != null) return x.A === half && x.B !== half ? F.sub(x.track, x.s0, mid) : F.sub(x.track, mid, x.s1);
+      return F.sub(x.track, x.s0, x.s1);
+    }
+    const zu = o => {
+      if (o == null) return [[x.x, x.y]];
+      const z = N.cells[o],
+        a = F.arm[x.knoten] && F.arm[x.knoten][z.knoten || z.track];
+      if (!a) return [[x.x, x.y]];
+      return z.knoten ? B.subpath(a, 0, B.plen(a) / 2) : a;
+    };
+    if (half != null) return zu(half).slice().reverse();
+    return zu(prevC).slice().reverse().concat(zu(nextC).slice(1));
   }
-  const pl = p => p.map(q => q.join(",")).join(" ");
   function base() {
     gBase.innerHTML = "";
     const D = L.deco || {};
@@ -63,10 +74,7 @@ export function bahnPanel(vor, G, hooks) {
         gBase
       );
     (D.perrons || []).forEach(([x0, x1, y]) => el("rect", { x: x0, y: y - 2, width: x1 - x0, height: 4, rx: 2, fill: "#efe2b0" }, gBase));
-    Object.values(L.tracks).forEach(t => {
-      el("polyline", { points: pl(t.pts), fill: "none", stroke: "#cfcfcf", "stroke-width": 9, "stroke-linecap": "round" }, gBase);
-      el("polyline", { points: pl(t.pts), fill: "none", stroke: "#888", "stroke-width": 1, "stroke-dasharray": "2 3" }, gBase);
-    });
+    GL.netz(gBase, L, F);
     (D.namen || []).forEach(([n, x, y, s]) => txt(gBase, x, y, n, { size: s, anchor: "middle" }));
   }
   function dyn() {
@@ -76,12 +84,23 @@ export function bahnPanel(vor, G, hooks) {
         cy = d.pos[1],
         w = g.W[d.id] || 0,
         b = el("g", { class: "hit", style: "cursor:pointer" }, gDyn);
-      el("circle", { cx, cy, r: 10, fill: "#fff", stroke: "#333", "stroke-width": 1.5 }, b);
+      el("circle", { cx, cy, r: 10, fill: "#fff", "fill-opacity": 0.6, stroke: "#333", "stroke-width": 1.2 }, b);
       if (d.branches) {
-        const z = N.cells[d.branches[w]],
-          st = N.cells[d.stem];
-        el("line", { x1: cx + (st.x - cx) * 0.5, y1: cy + (st.y - cy) * 0.5, x2: cx, y2: cy, stroke: "#111", "stroke-width": 3 }, b);
-        el("line", { x1: cx, y1: cy, x2: cx + (z.x - cx) * 0.5, y2: cy + (z.y - cy) * 0.5, stroke: "#111", "stroke-width": 3 }, b);
+        const stueck = c => {
+          const z = N.cells[c],
+            a = F.arm[d.id] && F.arm[d.id][z.knoten || z.track];
+          return a ? B.subpath(a, 0, Math.min(9, B.plen(a))) : [[cx, cy]];
+        };
+        d.branches.forEach((c, k) => {
+          if (k !== w)
+            el("path", { d: GL.P(stueck(c)), fill: "none", stroke: "#9a9a9a", "stroke-width": 1.4, "stroke-dasharray": "1.6 1.2" }, b);
+        });
+        const weg = stueck(d.stem).slice().reverse().concat(stueck(d.branches[w]).slice(1));
+        el(
+          "path",
+          { d: GL.P(weg), fill: "none", stroke: "#111", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" },
+          b
+        );
       }
       b.addEventListener("click", e => (e.stopPropagation(), stellen("kn", d.id)));
     });
@@ -99,23 +118,20 @@ export function bahnPanel(vor, G, hooks) {
     stand.forEach((p, i) => {
       const cs = p.cells,
         hh = p.h && cs.length > 1;
-      cs.forEach((c, k) => {
+      const s = g.S[i],
+        nah = (a, b) => Math.hypot(a[0] - b.x, a[1] - b.y);
+      const wagen = cs.map((c, k) => {
         const half = hh && k === 0 ? cs[1] : hh && k === cs.length - 1 ? cs[k - 1] : null;
-        const pts = seg(c, half);
-        if (pts.length > 1)
-          el(
-            "polyline",
-            {
-              points: pl(pts),
-              fill: "none",
-              stroke: col(i),
-              "stroke-width": 7,
-              "stroke-linecap": "round",
-              opacity: g.S[i].done ? 0.45 : 1
-            },
-            gZug
-          );
+        let pts = seg(c, cs[k - 1], cs[k + 1], half);
+        const vorne = cs[k - 1] != null ? N.cells[cs[k - 1]] : null,
+          hinten = cs[k + 1] != null ? N.cells[cs[k + 1]] : s.prev != null && s.prev !== c ? N.cells[s.prev] : null,
+          a = pts[0],
+          e = pts[pts.length - 1];
+        if (vorne ? nah(e, vorne) < nah(a, vorne) : hinten && nah(a, hinten) < nah(e, hinten)) pts = pts.slice().reverse();
+        return pts;
       });
+      const grp = el("g", { opacity: s.done ? 0.45 : 1 }, gZug);
+      GL.zug(grp, wagen, col(i));
       const f = N.cells[cs[0]];
       txt(gZug, f.x, f.y - 9, L.trains[i].id, { size: 7.5, fill: col(i), halo: 2 });
     });

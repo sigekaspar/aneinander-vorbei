@@ -9,7 +9,7 @@ F = 15  # 1 Bahnfeld = 15 mm = 1 Kachel/Wabe
 
 COL = {
     "IC 1": "#d8343a", "R 2": "#2f6fd1", "G 3": "#8a5a2b", "R 4": "#2e9d5b",
-    "rot": "#d8343a", "gleis": "#d6d6d6", "rand": "#7a7a7a", "perron": "#efe3b8",
+    "rot": "#d8343a", "gleis": "#e6e0d3", "rand": "#7a7a7a", "perron": "#efe3b8",
     "fluss": "#cfe6f6", "wald": "#dcefd2", "haus": "#e6e6e6", "text": "#222",
     "grau": "#8a8a8a", "gruen": "#2e9d5b",
 }
@@ -69,31 +69,100 @@ def ppath(pts):
     return "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in pts)
 
 
-def band(pts, n=0, w=9, color=None):
-    color = color or COL["gleis"]
-    o = [f'<path d="{ppath(pts)}" fill="none" stroke="{COL["rand"]}" stroke-width="{w+0.9}" stroke-linejoin="round"/>',
-         f'<path d="{ppath(pts)}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linejoin="round"/>']
-    if n:
-        L = plen(pts)
-        for k in range(1, n):
-            (x, y), (dx, dy) = at(pts, L * k / n)
-            nx, ny = -dy, dx
-            o.append(f'<line x1="{x+nx*w/2:.2f}" y1="{y+ny*w/2:.2f}" x2="{x-nx*w/2:.2f}" y2="{y-ny*w/2:.2f}" '
-                     f'stroke="#fff" stroke-width="0.9"/>')
-    # Schienen (dünn)
-    o.append(f'<path d="{ppath(pts)}" fill="none" stroke="#9a9a9a" stroke-width="0.35" stroke-dasharray="1.2 1.6"/>')
+SCHOTTER = "#e6e0d3"  # wie im Spiel: Schotterbett, Schwellen, zwei Schienen
+
+
+def versetzt(pts, off, step=1.2):
+    L = plen(pts)
+    n = max(1, math.ceil(L / step))
+    out = []
+    for k in range(n + 1):
+        (x, y), (dx, dy) = at(pts, min(L * k / n, L - 0.001))
+        out.append((x - dy * off, y + dx * off))
+    return out
+
+
+def schienen(pts, tunnel=False):
+    """Schwellen und zwei Schienen auf einem Linienzug"""
+    L = plen(pts)
+    n = max(1, round(L / 2.4))
+    d = ""
+    for k in range(n):
+        (x, y), (dx, dy) = at(pts, L * (k + 0.5) / n)
+        nx, ny = -dy * 3.4, dx * 3.4
+        d += f"M{x+nx:.2f},{y+ny:.2f} L{x-nx:.2f},{y-ny:.2f}"
+    o = [f'<path d="{d}" stroke="{"#8a8a8a" if tunnel else "#a8957a"}" stroke-width="0.9"/>']
+    for off in (-1.9, 1.9):
+        o.append(f'<path d="{ppath(versetzt(pts, off))}" fill="none" stroke="{"#cfcfcf" if tunnel else "#3a3a3a"}" stroke-width="0.6"/>')
     return "\n".join(o)
 
 
+def grenze(pts, s):
+    """Feldgrenze: Strich quer über das Gleis"""
+    (x, y), (dx, dy) = at(pts, s)
+    nx, ny = -dy, dx
+    xy = f'x1="{x+nx*5.6:.2f}" y1="{y+ny*5.6:.2f}" x2="{x-nx*5.6:.2f}" y2="{y-ny*5.6:.2f}"'
+    return f'<line {xy} stroke="#fff" stroke-width="1.6"/><line {xy} stroke="#2a2a2a" stroke-width="0.5"/>'
+
+
+def band(pts, n=0, w=8.4, color=None):
+    color = color or SCHOTTER
+    if len(pts) > 2:
+        pts = rund(pts)
+    o = [f'<path d="{ppath(pts)}" fill="none" stroke="#b9ad97" stroke-width="{w+0.8}" stroke-linejoin="round"/>',
+         f'<path d="{ppath(pts)}" fill="none" stroke="{color}" stroke-width="{w}" stroke-linejoin="round"/>',
+         schienen(pts)]
+    if n:
+        L = plen(pts)
+        for k in range(1, n):
+            o.append(grenze(pts, L * k / n))
+    return "\n".join(o)
+
+
+def rund(pts, r=7):
+    """Ecken eines Linienzugs abrunden"""
+    out = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        a, b, c = pts[i - 1], pts[i], pts[i + 1]
+        la, lc = math.dist(a, b), math.dist(b, c)
+        k = min(r, la / 2, lc / 2)
+        p0 = (b[0] + (a[0] - b[0]) * k / la, b[1] + (a[1] - b[1]) * k / la)
+        p1 = (b[0] + (c[0] - b[0]) * k / lc, b[1] + (c[1] - b[1]) * k / lc)
+        for s in range(9):
+            t = s / 8
+            u = 1 - t
+            out.append((u * u * p0[0] + 2 * u * t * b[0] + t * t * p1[0], u * u * p0[1] + 2 * u * t * b[1] + t * t * p1[1]))
+    out.append(pts[-1])
+    return out
+
+
+def bogen(a, b, steps=16):
+    """Weichenbogen von a nach b: beginnt und endet in der Hauptrichtung (waagrecht oder senkrecht)"""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    if abs(dx) >= abs(dy) * 0.5 and dx:
+        c0, c1 = (a[0] + dx / 2, a[1]), (b[0] - dx / 2, b[1])
+    else:
+        c0, c1 = (a[0], a[1] + dy / 2), (b[0], b[1] - dy / 2)
+    out = []
+    for s in range(steps + 1):
+        t = s / steps
+        u = 1 - t
+        out.append((u**3 * a[0] + 3 * u * u * t * c0[0] + 3 * u * t * t * c1[0] + t**3 * b[0],
+                    u**3 * a[1] + 3 * u * u * t * c0[1] + 3 * u * t * t * c1[1] + t**3 * b[1]))
+    return out
+
+
 def connector(a, b):
-    return band([a, b], 0, 7, "#e4e4e4")
+    pts = bogen(a, b)
+    return (f'<path d="{ppath(pts)}" fill="none" stroke="#b9ad97" stroke-width="9.2" stroke-linejoin="round"/>'
+            f'<path d="{ppath(pts)}" fill="none" stroke="{SCHOTTER}" stroke-width="8.4" stroke-linejoin="round"/>' + schienen(pts))
 
 
 def prellbock(p, d):
     x, y = p
     nx, ny = -d[1], d[0]
     return (f'<line x1="{x+nx*5.5:.2f}" y1="{y+ny*5.5:.2f}" x2="{x-nx*5.5:.2f}" y2="{y-ny*5.5:.2f}" '
-            f'stroke="#333" stroke-width="2.2" stroke-linecap="round"/>')
+            f'stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/>')
 
 
 def signal(p, d, off=11, r=6):
@@ -219,6 +288,7 @@ def render(pages, outpdf):
         pdf = f"{OUT}/svg/{name}.pdf"
         subprocess.run(["rsvg-convert", "-f", "pdf", "-o", pdf, p], check=True)
         pdfs.append(pdf)
+    os.makedirs(os.path.dirname(outpdf), exist_ok=True)
     subprocess.run(["qpdf", "--empty", "--pages", *pdfs, "--", outpdf], check=True)
 
 
@@ -278,17 +348,17 @@ def subpath(pts, s0, s1):
 
 def zone(pts, n, i0, i1, kind):
     """Felder i0..i1 (inkl.) eines Gleises als Kurve (2) oder Tunnel (frei) markieren."""
+    if len(pts) > 2:
+        pts = rund(pts)
     L = plen(pts)
     s0, s1 = L * i0 / n, L * (i1 + 1) / n
     sp = subpath(pts, s0, s1)
     col = KURVE_C if kind == "kurve" else TUNNEL_C
     sep = "#fff" if kind == "kurve" else "#9a9a9a"
-    o = [f'<path d="{ppath(sp)}" fill="none" stroke="{col}" stroke-width="9" stroke-linejoin="round"/>']
+    o = [f'<path d="{ppath(sp)}" fill="none" stroke="{col}" stroke-width="8.4" stroke-linejoin="round"/>', schienen(sp, kind == "tunnel")]
     for k in range(i0, i1 + 2):
         if 0 < k < n:
-            (x, y), (dx, dy) = at(pts, L * k / n)
-            nx, ny = -dy, dx
-            o.append(f'<line x1="{x+nx*4.5:.2f}" y1="{y+ny*4.5:.2f}" x2="{x-nx*4.5:.2f}" y2="{y-ny*4.5:.2f}" stroke="{sep}" stroke-width="0.9"/>')
+            o.append(grenze(pts, L * k / n))
     if kind == "tunnel":
         for s in (s0, s1):
             (x, y), (dx, dy) = at(pts, min(max(s, 0.01), L - 0.01))
