@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Zugwelt · Kacheln und Waben (Druckvorlage 18).
+Jede Kachel/Wabe in echter Grösse: 15 cm = 5 Felder zu 3 cm, wie die Strassen-Kacheln und -Waben.
+Zeichnung wie im Spiel (Schotterbett, Schwellen, Schienen). Zählt die Teile pro Level aus den Spieldaten
+(node tools/bahnwelt/formen-zaehlen.mjs). Aufruf: python3 tools/bahnwelt/formen.py"""
+import json, math, os, subprocess
+from lib import T, SANS, HAND, COL, page, plen, at, ppath, schienen, render, OUT, SCHOTTER
+
+K = 40                      # Spiel-Einheiten pro Kachel/Wabe
+S = 150 / K                 # mm pro Spiel-Einheit (15 cm pro Kachel)
+H = math.sqrt(3) / 2
+KURVE_C, TUNNEL_C, PERRON = "#f6d29a", "#6a6a6a", "#efe3b8"
+E = {"N": (0, -1), "S": (0, 1), "O": (1, 0), "W": (-1, 0), "NO": (0.5, -H), "NW": (-0.5, -H), "SO": (0.5, H), "SW": (-0.5, H)}
+GEG = {"N": "S", "S": "N", "O": "W", "W": "O", "NO": "SW", "SW": "NO", "NW": "SO", "SO": "NW"}
+# Höchsttempo in Feldern pro Runde (Regeln «fein», src/engine/bahn.js)
+LIM = {"strecke": 7, "kurve": 5, "tunnel": 10, "bahnhof": 4, "knoten": 4, "ab": 2}
+KMH = 20
+ROOT = os.path.abspath(os.path.join(OUT, "..", ".."))
+
+
+def kante(d):
+    return (E[d][0] * K / 2, E[d][1] * K / 2)
+
+
+def bez(a, c, b, n=32):
+    return [((1 - q) ** 2 * a[0] + 2 * (1 - q) * q * c[0] + q * q * b[0], (1 - q) ** 2 * a[1] + 2 * (1 - q) * q * c[1] + q * q * b[1])
+            for q in [i / n for i in range(n + 1)]]
+
+
+def weg(a, b):
+    return [kante(a), kante(b)] if GEG[a] == b else bez(kante(a), (0, 0), kante(b))
+
+
+def bett(pts, farbe=SCHOTTER, tunnel=False):
+    return (f'<path d="{ppath(pts)}" fill="none" stroke="#b9ad97" stroke-width="9.2" stroke-linejoin="round"/>'
+            f'<path d="{ppath(pts)}" fill="none" stroke="{farbe}" stroke-width="8.4" stroke-linejoin="round"/>' + schienen(pts, tunnel))
+
+
+def grenze(pts, s):
+    """Feldgrenze, dünner als im Spiel (die Kachel ist 3,75-mal grösser)"""
+    (x, y), (dx, dy) = at(pts, s)
+    nx, ny = -dy, dx
+    xy = f'x1="{x+nx*5.8:.2f}" y1="{y+ny*5.8:.2f}" x2="{x-nx*5.8:.2f}" y2="{y-ny*5.8:.2f}"'
+    return f'<line {xy} stroke="#fff" stroke-width="0.7"/><line {xy} stroke="#2a2a2a" stroke-width="0.3"/>'
+
+
+def felder(pts, n):
+    L = plen(pts)
+    return "".join(grenze(pts, L * k / n) for k in range(1, n))
+
+
+def versetzt(pts, off):
+    out = []
+    for i, p in enumerate(pts):
+        a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(dx, dy) or 1
+        out.append((p[0] - dy / l * off, p[1] + dx / l * off))
+    return out
+
+
+def perron(pts, seite=1):
+    p = versetzt(pts, seite * 9.5)
+    L = plen(p)
+    # etwas kürzer als die Kachel, damit benachbarte Bahnsteige sichtbar getrennt bleiben
+    sp = [at(p, s)[0] for s in [L * (0.04 + 0.92 * i / 30) for i in range(31)]]
+    return f'<path d="{ppath(sp)}" fill="none" stroke="{PERRON}" stroke-width="3.6" stroke-linecap="round"/>' \
+           f'<path d="{ppath(sp)}" fill="none" stroke="#d8c890" stroke-width="0.25" stroke-dasharray="1 0.8"/>'
+
+
+def prellbock(pts):
+    (x, y), (dx, dy) = at(pts, plen(pts) - 1.2)
+    nx, ny = -dy, dx
+    return (f'<line x1="{x+nx*4.6:.2f}" y1="{y+ny*4.6:.2f}" x2="{x-nx*4.6:.2f}" y2="{y-ny*4.6:.2f}" '
+            f'stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/>')
+
+
+def knotenpunkt(r=4.2):
+    return f'<circle cx="0" cy="0" r="{r}" fill="#fff" stroke="#1d1d1d" stroke-width="0.4"/>'
+
+
+def umriss(form):
+    if form == "waben":
+        r = K / 2 / H
+        return [(r * math.cos(math.pi / 3 * k + math.pi / 6), r * math.sin(math.pi / 3 * k + math.pi / 6)) for k in range(6)]
+    return [(-K / 2, -K / 2), (K / 2, -K / 2), (K / 2, K / 2), (-K / 2, K / 2)]
+
+
+def arm_pfade(stamm, gerade, ab):
+    """Weiche wie im Spiel: Stamm bis kurz vor die Mitte, Äste beginnen in Gegenrichtung des Stamms."""
+    s = E[GEG[stamm]]
+    innen_s, innen_a = (-s[0] * 5, -s[1] * 5), (s[0] * 5, s[1] * 5)
+    stamm_p = [kante(stamm), innen_s]
+    ger = [innen_a, kante(gerade)]
+    abz = bez(innen_a, (s[0] * K * 0.3, s[1] * K * 0.3), kante(ab))
+    return stamm_p, ger, abz
+
+
+# ---------- Teile ----------
+def teil(form, art):
+    """SVG in Spiel-Einheiten um (0,0) und Beschriftung"""
+    o = []
+    D = ["W", "O"]
+    if art in ("gerade", "tunnel", "bahnhof"):
+        p = weg(*D)
+        tun = art == "tunnel"
+        o.append(bett(p, TUNNEL_C if tun else SCHOTTER, tun) + felder(p, 5))
+        if tun:
+            for x in (-K / 2 + 0.8, K / 2 - 0.8):
+                o.append(f'<line x1="{x}" y1="-6.5" x2="{x}" y2="6.5" stroke="#3a3a3a" stroke-width="0.9" stroke-linecap="round"/>')
+        if art == "bahnhof":
+            o.append(perron(p, -1))
+        lim = {"gerade": "strecke", "tunnel": "tunnel", "bahnhof": "bahnhof"}[art]
+        return "".join(o), f"5 Felder · höchstens {LIM[lim]} pro Runde ({LIM[lim]*KMH} km/h)"
+    if art in ("kurve", "bahnhofkurve"):
+        p = weg("W", "N" if form == "kachel" else "NO")
+        o.append(bett(p, KURVE_C) + felder(p, 5))
+        if art == "bahnhofkurve":
+            o.append(perron(p, -1))
+            return "".join(o), f"5 Felder · im Bahnhof höchstens {LIM['bahnhof']} pro Runde ({LIM['bahnhof']*KMH} km/h)"
+        return "".join(o), f"5 Felder · höchstens {LIM['kurve']} pro Runde ({LIM['kurve']*KMH} km/h)"
+    if art == "bahnhofende":
+        p = [kante("O"), kante("W")]
+        o.append(bett(p) + felder(p, 5) + prellbock(p) + perron(p, 1))
+        return "".join(o), f"5 Felder · Prellbock · höchstens {LIM['bahnhof']} pro Runde ({LIM['bahnhof']*KMH} km/h)"
+    if art in ("weicheR", "weicheL"):
+        if form == "kachel":
+            ab = "S" if art == "weicheR" else "N"
+        else:
+            ab = "SO" if art == "weicheR" else "NO"
+        st, ger, abz = arm_pfade("W", "O", ab)
+        o.append(bett(abz) + bett([st[0], st[1], ger[0], ger[1]]))
+        for pth in (st, ger, abz):
+            o.append(felder(pth, 2))
+        o.append(knotenpunkt())
+        for d, dick in (("W", True), ("O", False), (ab, False)):
+            u = E[d]
+            o.append(f'<line x1="0" y1="0" x2="{u[0]*3.6:.2f}" y2="{u[1]*3.6:.2f}" stroke="{"#1d1d1d" if dick else "#9a9a9a"}" '
+                     f'stroke-width="{1.3 if dick else 0.6}" stroke-linecap="round"/>')
+        return "".join(o), f"Stamm 2 + Weiche + je 2 Felder · gerade {LIM['knoten']}, abzweigen {LIM['ab']} pro Runde"
+    if art == "kreuzung":
+        b = ("N", "S") if form == "kachel" else ("NW", "SO")
+        for a1, a2 in (b, ("W", "O")):
+            p = weg(a1, a2)
+            o.append(bett(p))
+        for a1, a2 in (b, ("W", "O")):
+            for d in (a1, a2):
+                arm = [kante(d), (E[d][0] * 5, E[d][1] * 5)]
+                o.append(felder(arm, 2))
+        o.append(knotenpunkt())
+        return "".join(o), f"je 2 + Kreuzung + 2 Felder · höchstens {LIM['knoten']} pro Runde ({LIM['knoten']*KMH} km/h)"
+    raise ValueError(art)
+
+
+NAMEN = {"gerade": "Gleis gerade", "kurve": "Kurve", "weicheR": "Weiche rechts", "weicheL": "Weiche links", "kreuzung": "Kreuzung",
+         "tunnel": "Tunnel", "bahnhof": "Bahnhof", "bahnhofende": "Bahnhof mit Prellbock", "bahnhofkurve": "Bahnhof in der Kurve"}
+KACHEL_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende"]
+WABEN_TEILE = KACHEL_TEILE + ["bahnhofkurve"]
+
+
+def fuss(nr, txt):
+    return (T(15, 287, f"Aneinander vorbei · 18 Zugwelt · {txt}", 3, SANS, fill="#888") +
+            '<line x1="110" y1="285.5" x2="200" y2="285.5" stroke="#1d1d1d" stroke-width="0.5"/>'
+            '<line x1="110" y1="284" x2="110" y2="287" stroke="#1d1d1d" stroke-width="0.5"/><line x1="200" y1="284" x2="200" y2="287" stroke="#1d1d1d" stroke-width="0.5"/>'
+            + T(155, 289.8, "9 cm – bitte nachmessen", 2.6, SANS, anchor="middle", fill="#888") + T(200, 281.5, str(nr), 3.6, SANS, anchor="end"))
+
+
+def kachelseite(form, art, nr):
+    svg, info = teil(form, art)
+    cx, cy = 105, 152
+    pts = " ".join(f"{cx+x*S:.2f},{cy+y*S:.2f}" for x, y in umriss(form))
+    b = [T(15, 20, f"{'Kachel' if form == 'kachel' else 'Wabe'} · {NAMEN[art]}", 9, HAND),
+         T(15, 27, info, 3.8, SANS, fill="#555"),
+         f'<polygon points="{pts}" fill="#fbfaf6" stroke="#999" stroke-width="0.35" stroke-dasharray="2 1.4"/>',
+         f'<g transform="translate({cx},{cy}) scale({S})">{svg}</g>',
+         T(cx, cy + (K / 2 / (H if form == "waben" else 1)) * S + 8, "✂ Gestrichelt ausschneiden. Striche quer über das Gleis = Felder (3 cm).", 3.2, SANS, anchor="middle", fill="#888")]
+    if art.startswith("bahnhof"):
+        b.append(T(cx, cy - (K / 2 / (H if form == "waben" else 1)) * S - 5, "Bahnhof: ____________________   Gleis: ____", 4, SANS, anchor="middle"))
+    b.append(fuss(nr, f"{'Kachel' if form == 'kachel' else 'Wabe'} {NAMEN[art]}"))
+    return page(210, 297, "\n".join(b))
+
+
+# ---------- Übersicht ----------
+def uebersicht(levels):
+    b = [T(15, 22, "Zugwelt · Kacheln und Waben", 12, HAND),
+         T(15, 30, "Züge fahren auf Kacheln und Waben in echter Grösse – wie die Strassen. Jede Seite ist eine Kachel oder Wabe.", 4, SANS, fill="#555")]
+    y = 42
+    b.append(f'<rect x="15" y="{y-6}" width="180" height="22" rx="3" fill="#fdecec" stroke="{COL["rot"]}" stroke-width="0.8"/>')
+    b.append(T(20, y + 1, "Massstab wie bei den Autos", 6, HAND, fill=COL["rot"]))
+    b.append(T(20, y + 8, "1 Kachel oder Wabe = 15 cm = 5 Felder zu 3 cm. Ein Zug, der 1 Feld pro Runde fährt, fährt 20 km/h.", 3.8))
+    b.append(T(20, y + 13.5, "1 Runde = 1 Minute. Gleiches Mass für Schiffe (5 km/h pro Feld) und Flugzeuge (100 km/h pro Feld).", 3.8))
+    y += 28
+    b.append(T(15, y, "So fahrt ihr", 7, HAND)); y += 7
+    regeln = ["1  Jeder Zug hat ein Tempo in Feldern pro Runde. Pro Runde geht es höchstens 2 Felder hinauf oder hinunter.",
+              "2  Signale stehen vor jeder Weiche, vor jeder Kreuzung und an jedem Bahnhofsende.",
+              "    Ein Signal wird nur grün, wenn bis zum nächsten Signal alles frei ist.",
+              "3  An einer Weiche geht es nur vom Stamm (dicker Strich) in einen Ast – nie von Ast zu Ast.",
+              "4  Halt im Bahnhof: 2 Minuten. Das Ziel ist ein Bahnhof – dort ganz anhalten.",
+              "5  Kooperativ: Alle Züge sollen pünktlich ankommen. Sprecht euch ab, wer wartet."]
+    for r in regeln:
+        b.append(T(15, y, r, 3.8)); y += 6
+    y += 4
+    b.append(T(15, y, "Höchsttempo (Felder pro Runde)", 7, HAND)); y += 4
+    rows = [("Strecke", LIM["strecke"], SCHOTTER), ("Kurve (orange)", LIM["kurve"], KURVE_C), ("Tunnel (dunkel)", LIM["tunnel"], TUNNEL_C),
+            ("Bahnhof, Weiche, Kreuzung", LIM["knoten"], PERRON), ("abzweigen (in den Ast der Weiche)", LIM["ab"], SCHOTTER)]
+    for name, v, c in rows:
+        y += 7
+        b.append(f'<rect x="15" y="{y-4}" width="12" height="5" fill="{c}" stroke="#b9ad97" stroke-width="0.4"/>')
+        b.append(T(31, y, name, 3.9) + T(120, y, f"{v} Felder = {v*KMH} km/h", 3.9, SANS, "bold"))
+    y += 12
+    b.append(T(15, y, "Züge", 7, HAND)); y += 4
+    for name, typ, lang, vmax, c in [("IC", "Intercity", 10, 10, COL["IC 1"]), ("R", "Regio", 5, 7, COL["R 2"]), ("G", "Güterzug", 15, 5, COL["G 3"])]:
+        y += 7
+        b.append(f'<rect x="15" y="{y-4}" width="12" height="5" rx="1.5" fill="{c}"/>')
+        b.append(T(31, y, typ, 3.9, SANS, "bold") + T(62, y, f"{lang} Felder lang ({lang*3} cm) · höchstens {vmax} Felder pro Runde ({vmax*KMH} km/h)", 3.9))
+    y += 13
+    b.append(T(15, y, "Was in dieser Vorlage ist", 7, HAND)); y += 7
+    b.append(T(15, y, "Seite 3: Zugkarten · Seiten 4–11: Kacheln · Seiten 12–20: Waben. Die Strecke («hin und her») baut ihr mit den Kacheln.", 3.8)); y += 6
+    b.append(T(15, y, "Druckt die Teile so oft, wie ihr sie braucht (Liste auf Seite 2). In 100 % drucken, nicht an die Seite anpassen.", 3.8)); y += 6
+    b.append(T(15, y, "Weiche rechts und links sind verschieden: Eine Weiche dreht ihr, aber ihr könnt sie nicht umdrehen.", 3.8))
+    b.append(fuss(1, "Übersicht"))
+    return page(210, 297, "\n".join(b))
+
+
+def liste(levels):
+    b = [T(15, 22, "So viele Teile braucht ihr", 12, HAND),
+         T(15, 30, "Für jedes Level aus dem Spiel. «Bahnhof» zählt auch die Bahnhof-Teile mit Prellbock und in der Kurve.", 4, SANS, fill="#555")]
+    cols = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"]
+    kurz = ["Gleis", "Kurve", "W. re", "W. li", "Kreuz.", "Tunnel", "Bhf", "Bhf ▌", "Bhf ⌒"]
+    y = 42
+    x0 = 15
+    b.append(T(x0, y, "Level", 3.6, SANS, "bold"))
+    for i, k in enumerate(kurz):
+        b.append(T(92 + i * 11.5, y, k, 3.2, SANS, "bold", "middle"))
+    for lv in levels:
+        y += 6.2
+        if lv["name"].endswith("1: Grünes Licht") or lv["name"].startswith(("Kachel 1", "Waben 1")):
+            y += 3
+            form = {"strecke": "Strecke (mit Kacheln)", "kachel": "Kachel", "waben": "Waben"}[lv["form"]]
+            b.append(T(x0, y, form, 5.2, HAND)); y += 6.2
+        b.append(T(x0, y, lv["name"].split(": ", 1)[1], 3.6))
+        for i, c in enumerate(cols):
+            v = lv["n"].get(c, 0)
+            if v:
+                b.append(T(92 + i * 11.5, y, str(v), 3.6, SANS, "bold", "middle"))
+            else:
+                b.append(T(92 + i * 11.5, y, "·", 3.6, SANS, "normal", "middle", fill="#bbb"))
+        b.append(f'<line x1="{x0}" y1="{y+2}" x2="195" y2="{y+2}" stroke="#eee" stroke-width="0.3"/>')
+    y += 12
+    b.append(T(15, y, "Züge in den Levels", 7, HAND)); y += 3
+    for lv in levels:
+        y += 4.6
+        if y > 278:
+            break
+        b.append(T(15, y, lv["name"] + ": " + " · ".join(lv["zuege"]), 2.8, SANS, fill="#444"))
+    b.append(fuss(2, "Teile pro Level"))
+    return page(210, 297, "\n".join(b))
+
+
+def zugkarten():
+    b = [T(15, 22, "Zugkarten", 12, HAND),
+         T(15, 30, "Eine Karte pro Zug. Tempo mit einer Büroklammer oder einem Stein anzeigen. Pro Runde höchstens 2 weiter oder zurück.", 3.8, SANS, fill="#555")]
+    y = 40
+    for name, typ, lang, vmax, c in [("IC", "Intercity", 10, 10, COL["IC 1"]), ("R", "Regio", 5, 7, COL["R 2"]), ("G", "Güterzug", 15, 5, COL["G 3"])]:
+        h = 74
+        b.append(f'<rect x="15" y="{y}" width="180" height="{h}" rx="3" fill="#fff" stroke="#999" stroke-width="0.4" stroke-dasharray="1.5 1"/>')
+        b.append(f'<rect x="15" y="{y}" width="180" height="11" rx="3" fill="{c}"/>')
+        b.append(T(20, y + 8, f"{typ}", 6, SANS, "bold", fill="#fff") + T(190, y + 8, "Name: ____________", 4.2, SANS, anchor="end", fill="#fff"))
+        b.append(T(20, y + 19, f"{lang} Felder lang = {lang*3} cm = {lang/5:g} {'Kachel' if lang == 5 else 'Kacheln'} · höchstens {vmax} Felder pro Runde ({vmax*KMH} km/h)", 3.8))
+        b.append(T(20, y + 26, "von ______________  nach ______________  hält in ______________  ab Minute ____", 3.8))
+        b.append(T(20, y + 36, "Tempo:", 4, SANS, "bold"))
+        for i in range(vmax + 1):
+            cx = 40 + i * 14
+            b.append(f'<circle cx="{cx}" cy="{y+40}" r="5.6" fill="#fff" stroke="{c}" stroke-width="0.9"/>')
+            b.append(T(cx, y + 41.6, str(i), 4.6, SANS, "bold", "middle"))
+            b.append(T(cx, y + 50, f"{i*KMH}", 2.8, SANS, "normal", "middle", fill="#777"))
+        b.append(T(20, y + 50, "km/h", 2.8, SANS, fill="#777"))
+        # Zug in Originallänge (gekürzt auf die Kartenbreite)
+        b.append(T(20, y + 62, f"Wagen: {lang} Felder – baut den Zug aus {lang} Teilen zu 3 cm (oder aus Holzklötzen).", 3.4, SANS, fill="#555"))
+        x = 20
+        for k in range(lang):
+            b.append(f'<rect x="{x:.1f}" y="{y+65}" width="9.4" height="4.6" rx="{2.2 if k == 0 else 0.6}" fill="{c}" opacity="{1 if k == 0 else 0.75}"/>')
+            x += 10.6
+        y += h + 8
+    b.append(fuss(3, "Zugkarten"))
+    return page(210, 297, "\n".join(b))
+
+
+if __name__ == "__main__":
+    levels = json.loads(subprocess.run(["node", os.path.join(OUT, "formen-zaehlen.mjs")], capture_output=True, text=True, check=True, cwd=ROOT).stdout)
+    seiten = [("fz-1", uebersicht(levels)), ("fz-2", liste(levels)), ("fz-3", zugkarten())]
+    nr = 4
+    for form, teile in (("kachel", KACHEL_TEILE), ("waben", WABEN_TEILE)):
+        for art in teile:
+            seiten.append((f"fz-{nr:02d}-{form}-{art}", kachelseite(form, art, nr)))
+            nr += 1
+    render(seiten, f"{OUT}/out/Zugwelt - Kacheln und Waben.pdf")
+    print("ok", len(seiten), "Seiten")

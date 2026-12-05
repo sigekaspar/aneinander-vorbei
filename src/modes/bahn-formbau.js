@@ -167,13 +167,13 @@ export function openFormBau(opts) {
     const bett = t.tunnel ? GL.TUNNEL : undefined;
     if (t.art === "gleis") GL.gleis(parent, weg(f, t, t.arme[0], t.arme[1]), { bett });
     else if (t.art === "ende") {
+      /* wie im Spiel: Gleis über die ganze Kachel, Prellbock an der geschlossenen Seite */
       const E = kante(f, t, t.arme[0]),
         c = mitte(f, t),
-        d = [E[0] - c[0], E[1] - c[1]],
-        l = Math.hypot(d[0], d[1]),
-        p = [c[0] - (d[0] / l) * K * 0.3, c[1] - (d[1] / l) * K * 0.3];
-      GL.gleis(parent, [p, E]);
-      el("line", { x1: p[0] - (d[1] / l) * 4.6, y1: p[1] + (d[0] / l) * 4.6, x2: p[0] + (d[1] / l) * 4.6, y2: p[1] - (d[0] / l) * 4.6, stroke: "#c0392b", "stroke-width": 2.4, "stroke-linecap": "round" }, parent);
+        d = [(E[0] - c[0]) / (K / 2), (E[1] - c[1]) / (K / 2)],
+        p = [c[0] - d[0] * (K / 2 - 1.5), c[1] - d[1] * (K / 2 - 1.5)];
+      GL.gleis(parent, [[c[0] - d[0] * (K / 2), c[1] - d[1] * (K / 2)], E], { bett });
+      el("line", { x1: p[0] - d[1] * 4.6, y1: p[1] + d[0] * 4.6, x2: p[0] + d[1] * 4.6, y2: p[1] - d[0] * 4.6, stroke: "#c0392b", "stroke-width": 2.4, "stroke-linecap": "round" }, parent);
     } else if (t.art === "weiche") {
       GL.gleis(parent, weg(f, t, t.arme[0], t.arme[1]));
       GL.gleis(parent, weg(f, t, t.arme[0], t.arme[2]));
