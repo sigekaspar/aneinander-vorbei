@@ -17,6 +17,9 @@ import BLOES from "../src/levels/bahn-loesungen.js";
 import * as Kn from "../src/engine/kanal.js";
 import { LEVELS as LK, levelOf as kanalLevel, levelKey as kanalKey } from "../src/levels/kanal.js";
 import KLOES from "../src/levels/kanal-loesungen.js";
+import * as Fl from "../src/engine/flug.js";
+import { LEVELS as LF, levelOf as flugLevel, levelKey as flugKey } from "../src/levels/flug.js";
+import FLOES from "../src/levels/flug-loesungen.js";
 
 /* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026; Seebach 6 nach dem Umbau der Orte am 15.11.2026 neu nachgewiesen: alle vor der Frist) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1 };
@@ -72,6 +75,18 @@ LK.forEach((lv, i) => {
   const r = Kn.nachspielen(N, sol.replay);
   if (r.error) bad.push(`${nm}: Musterlösung geht nicht (${r.error})`);
   else if (r.arr.some((a, k) => !Kn.TYP[L.schiffe[k].typ].ks && a > L.schiffe[k].wunsch)) bad.push(`${nm}: Musterlösung zu spät`);
+  else ok++;
+});
+/* Flugwelt: Netz ohne Fehler, Musterlösung nachspielen (alle bis zur Wunschzeit), jedes Flugzeug allein schaffbar */
+LF.forEach((lv, i) => {
+  const L = flugLevel(i), N = Fl.build(L), nm = `flug «${lv.name}»`;
+  if (N.errors.length) { bad.push(`${nm}: ${N.errors[0]}`); return; }
+  const sol = FLOES[lv.name];
+  if (!sol || sol.key !== flugKey(i)) { bad.push(`${nm}: keine aktuelle Musterlösung (node tools/flug-loesen.mjs ${i + 1})`); return; }
+  L.flugzeuge.forEach((f, k) => { const a = Fl.allein(N, k); if (a == null || a > f.wunsch) bad.push(`${nm}: ${f.id} schafft die Wunschzeit allein nicht`); });
+  const r = Fl.nachspielen(N, sol.replay);
+  if (r.error) bad.push(`${nm}: Musterlösung geht nicht (${r.error})`);
+  else if (r.arr.some((a, k) => a > L.flugzeuge[k].wunsch)) bad.push(`${nm}: Musterlösung zu spät`);
   else ok++;
 });
 console.log(`Levels geprüft: ${ok} sicher lösbar, ${warn.length} Warnungen, ${bad.length} Fehler.`);

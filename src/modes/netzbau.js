@@ -1,4 +1,4 @@
-/* Netz-Baukasten (Oberfläche) für Bahnwelt und Kanalwelt.
+/* Netz-Baukasten (Oberfläche) für Bahnwelt, Kanalwelt und Flugwelt.
    Rasterpunkte antippen: erster Punkt, zweiter Punkt → ein gerades Stück in der gewählten Art.
    Treffen sich drei Stücke, entsteht ein Knoten (Bahn: Weiche oder Kreuzung). */
 import * as NB from "../engine/netzbau.js";
@@ -21,10 +21,19 @@ export function openBau(opts) {
     tool = "bau",
     sel = null,
     lastName = "";
-  const wort = kind === "bahn" ? { titel: "Eigene Bahnwelt", fz: "Zug", fzn: "Züge", ort: "Bahnhof" } : { titel: "Eigene Kanalwelt", fz: "Schiff", fzn: "Schiffe", ort: "Hafen" };
+  const wort = {
+    bahn: { titel: "Eigene Bahnwelt", fz: "Zug", fzn: "Züge", ort: "Bahnhof" },
+    kanal: { titel: "Eigene Kanalwelt", fz: "Schiff", fzn: "Schiffe", ort: "Hafen" },
+    flug: { titel: "Eigener Flughafen", fz: "Flugzeug", fzn: "Flugzeuge", ort: "Gate" }
+  }[kind];
+  const hilfe = {
+    bahn: "Wo sich drei Stücke treffen, entsteht eine Weiche: Der dicke Strich im Kreis ist der Stamm, von dort geht es in einen der Äste (nie von Ast zu Ast). Bei vier geraden Stücken entsteht eine Kreuzung. Signale kommen von selbst an jedes Ende.",
+    kanal: "Wo sich drei Stücke treffen, entsteht eine Verzweigung. Eine Schleuse ist genau 1 Feld lang, davor und dahinter am besten ein Vorhafen.",
+    flug: "Ein Flughafen: Gates (ein Ende frei) am Vorfeld, vom Vorfeld ein Rollweg zur Piste, von der Piste ein Rollweg zurück. An den Pistenenden gehen Strecken in die Luft. Alles, was am Boden zusammenhängt, ist ein Flughafen mit eigenem Tower; das erste Wort im Gate-Namen ist sein Name. Am Rand ein «Ausflug», damit Flugzeuge weg- und herfliegen können. Die Piste muss lang genug sein (A320: mindestens 5 Felder)."
+  }[kind];
   slot.innerHTML = `<section class="box netzbau"><h2 class="hand">${wort.titel}</h2>
     <p class="meta">Tippe auf zwei Punkte im Raster: Dazwischen entsteht ein gerades Stück. 1 Kästchen = 1 Feld.
-    ${kind === "bahn" ? "Wo sich drei Stücke treffen, entsteht eine Weiche: Der dicke Strich im Kreis ist der Stamm, von dort geht es in einen der Äste (nie von Ast zu Ast). Bei vier geraden Stücken entsteht eine Kreuzung. Signale kommen von selbst an jedes Ende." : "Wo sich drei Stücke treffen, entsteht eine Verzweigung. Eine Schleuse ist genau 1 Feld lang, davor und dahinter am besten ein Vorhafen."}</p>
+    ${hilfe}</p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>
     <div class="nbtools" id="nbtools"></div>
     <div class="nbwrap"><svg id="nbsvg" role="img" aria-label="Baufläche"></svg></div>
@@ -80,7 +89,7 @@ export function openBau(opts) {
     svg.innerHTML = "";
     const W = OFF * 2 + (COLS - 1) * G,
       H = OFF * 2 + (ROWS - 1) * G;
-    el("rect", { width: W, height: H, fill: kind === "kanal" ? "#eef3e6" : "#fff" }, svg);
+    el("rect", { width: W, height: H, fill: kind === "kanal" ? "#eef3e6" : kind === "flug" ? "#f6f8f1" : "#fff" }, svg);
     for (let x = 0; x < COLS; x++)
       for (let y = 0; y < ROWS; y++) {
         const [px, py] = P([x, y]);
@@ -109,6 +118,7 @@ export function openBau(opts) {
         const u = P(s[s.unten || "a"]);
         txt(svg, (u[0] + mx) / 2, (u[1] + my) / 2 + 1.5, "▼", { size: 4.5, fill: "#fff" });
       }
+      if (s.st && kind === "flug" && !a.ort) txt(svg, mx, my + 1.6, s.st, { size: 4.6, fill: a.id === "piste" ? "#fff" : "#1d1d1d" });
       if (s.art === "fluss") {
         const to = P(s[s.strom || "b"]);
         txt(svg, (to[0] + mx) / 2, (to[1] + my) / 2 + 1.4, "→", { size: 4, fill: "#1f5f8f" });
@@ -186,8 +196,13 @@ export function openBau(opts) {
         return;
       }
       const s = { a: sel, b: p, art };
+      if (a.nm) {
+        const nm = prompt(a.nm, a.id === "piste" ? "2" : a.id.startsWith("roll") ? "C" : "");
+        if (nm === null) return;
+        if (nm.trim()) s.st = nm.trim();
+      }
       if (a.ort || a.schleuse) {
-        const nm = prompt(a.schleuse ? "Name der Schleuse:" : `Name des ${a.ort && kind === "kanal" ? "Hafens" : art === "halt" ? "Halts" : "Bahnhofs"}:`, a.schleuse ? "Schleuse" : lastName || "");
+        const nm = prompt(a.frage || (a.schleuse ? "Name der Schleuse:" : `Name des ${a.ort && kind === "kanal" ? "Hafens" : art === "halt" ? "Halts" : "Bahnhofs"}:`), a.schleuse ? "Schleuse" : lastName || "");
         if (nm === null) return;
         s.st = nm.trim() || (a.schleuse ? "Schleuse" : "Ort");
         if (!a.schleuse) lastName = s.st;
@@ -223,8 +238,8 @@ export function openBau(opts) {
     }
     if (tool === "edit") {
       const a = ARTS.find(x => x.id === s.art) || ARTS[0];
-      if (a.ort || a.schleuse) {
-        const nm = prompt("Name:", s.st || "");
+      if (a.ort || a.schleuse || a.nm) {
+        const nm = prompt(a.nm || "Name:", s.st || "");
         if (nm !== null) s.st = nm.trim() || s.st;
       }
       if (a.schleuse) {
@@ -232,7 +247,7 @@ export function openBau(opts) {
         data.wasser[best.i] = confirm("Steht das Wasser am Anfang oben? (OK = oben, Abbrechen = unten)") ? "o" : "u";
       }
       if (a.strom) s.strom = s.strom === "a" ? "b" : "a";
-      if (!a.ort && !a.schleuse && !a.strom) {
+      if (!a.ort && !a.schleuse && !a.strom && !a.nm) {
         s.art = art;
         if (ARTS.find(x => x.id === art).ort) s.st = prompt("Name:", lastName) || "Ort";
       }
@@ -292,7 +307,9 @@ export function openBau(opts) {
     data.fz.push(
       kind === "bahn"
         ? { id: "R " + n, typ: "Regio", start: orte[0] || "", ziel: orte[orte.length - 1] || "", ab: 0, halte: [] }
-        : { id: "Schiff " + n, typ: "Frachtschiff", start: orte[0] || "", ziel: orte[orte.length - 1] || "", ab: 0, halte: [] }
+        : kind === "flug"
+          ? { id: "Flug " + n, typ: "A320", start: orte[0] || "", ziel: orte[orte.length - 1] || "", ab: 0, halte: [] }
+          : { id: "Schiff " + n, typ: "Frachtschiff", start: orte[0] || "", ziel: orte[orte.length - 1] || "", ab: 0, halte: [] }
     );
     fzList();
     check();
@@ -341,7 +358,7 @@ export function openBau(opts) {
     opts.onTest(JSON.parse(JSON.stringify(data)));
   };
   $("nbsave").onclick = async () => {
-    if (!data.name) data.name = kind === "bahn" ? "Meine Bahn" : "Mein Kanal";
+    if (!data.name) data.name = { bahn: "Meine Bahn", kanal: "Mein Kanal", flug: "Mein Flughafen" }[kind];
     if (check() && data.fz.some(f => !(opts.TYP[f.typ] || {}).ks && !f.wunsch)) await zeiten(true);
     opts.onSave(JSON.parse(JSON.stringify(data)));
   };
@@ -353,7 +370,7 @@ export function openBau(opts) {
   $("nbtxtok").onclick = () => {
     try {
       const d = NB.fromText($("nbtxt").value);
-      if (d.kind !== kind) throw new Error(`Das ist ein Netz für die ${d.kind === "bahn" ? "Bahnwelt" : "Kanalwelt"}.`);
+      if (d.kind !== kind) throw new Error(`Das ist ein Netz für die ${{ bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt" }[d.kind]}.`);
       data = d;
       $("nbname").value = data.name || "";
       $("nbstory").value = data.story || "";
