@@ -191,6 +191,8 @@ export function formLevel(lv) {
     if (!n || gesehen.has(n)) continue;
     gesehen.add(n);
     if (t.art === "hafen" && !["O", "W"].includes(t.arme[0])) namen.push([n, c[0] + 14, c[1] + 2, 6, "start"]);
+    else if (t.art !== "hafen" && t.art !== "wasser" && !(t.arme.includes("O") && t.arme.includes("W")))
+      namen.push([n, c[0] + KACHEL / 2 + 2, c[1] - KACHEL / 2 + 5, 4.6, "start"]);
     else namen.push([n, c[0], c[1] - KACHEL / 2 + (t.art === "hafen" ? 6 : 3), t.art === "hafen" ? 6 : 4.6]);
   }
   const tiles = kacheln.map(t => ({ x: t.x, y: t.y, c: sh(mitte(form, t)) }));

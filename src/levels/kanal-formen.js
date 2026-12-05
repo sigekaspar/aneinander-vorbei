@@ -166,7 +166,7 @@ export const FORM_LEVELS = [
       H(0, 0, "O", "Strassburg", { wasser: "fluss" }),
       F(1, 0, "W", "O"),
       F(2, 0, "W", "S"),
-      DS(2, 1, "N", "S", "Iffezheim", "N"),
+      DS(2, 1, "N", "S", "Iffezheim", "S"),
       F(2, 2, "N", "O"),
       F(3, 2, "W", "O"),
       H(4, 2, "W", "Mannheim", { wasser: "fluss" })

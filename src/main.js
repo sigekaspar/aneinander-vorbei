@@ -85,7 +85,8 @@ const DRUCK_COLS = [
     "Kanalwelt",
     [
       ["14 Spielheft Kanalwelt.pdf", "Spielanleitung"],
-      ["15 Kanalwelt Plaene.pdf", "Pläne A3"]
+      ["15 Kanalwelt Plaene.pdf", "Pläne A3"],
+      ["19 Schiffswelt Kacheln und Waben.pdf", "Kacheln, Waben und Schiffe 1:1"]
     ]
   ],
   [
