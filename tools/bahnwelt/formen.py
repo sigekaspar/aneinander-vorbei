@@ -302,32 +302,33 @@ def uebersicht(levels):
 
 def liste(levels):
     b = [T(15, 22, "So viele Teile braucht ihr", 12, HAND),
-         T(15, 30, "Für jedes Level aus dem Spiel. «Bahnhof» zählt auch die Bahnhof-Teile mit Prellbock und in der Kurve.", 4, SANS, fill="#555")]
-    cols = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"]
-    kurz = ["Gleis", "Kurve", "W. re", "W. li", "Kreuz.", "Tunnel", "Bhf", "Bhf ▌", "Bhf ⌒"]
+         T(15, 30, "Für jedes Level aus dem Spiel. «2 Gl.» = Doppelspur (zwei Gleise), «Y» = Weiche zur Doppelspur.", 4, SANS, fill="#555")]
+    cols = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"] + DOPPEL_TEILE
+    kurz = ["Gleis", "Kurve", "W. re", "W. li", "Kreuz.", "Tunnel", "Bhf", "Bhf ▌", "Bhf ⌒", "2 Gl.", "2 ⌒", "Y", "Wechs.", "2 ▌"]
     y = 42
     x0 = 15
+    CX = lambda i: 84 + i * 8.1
     b.append(T(x0, y, "Level", 3.6, SANS, "bold"))
     for i, k in enumerate(kurz):
-        b.append(T(92 + i * 11.5, y, k, 3.2, SANS, "bold", "middle"))
+        b.append(T(CX(i), y, k, 2.5, SANS, "bold", "middle"))
     for lv in levels:
         y += 6.2
-        if lv["name"].endswith("1: Grünes Licht") or lv["name"].startswith(("Kachel 1", "Waben 1")):
+        if lv["name"].endswith("1: Grünes Licht") or lv["name"].startswith(("Kachel 1", "Waben 1", "Doppelspur 1")):
             y += 3
-            form = {"strecke": "Strecke (mit Kacheln)", "kachel": "Kachel", "waben": "Waben"}[lv["form"]]
+            form = "Doppelspur (Strecke, Kachel, Waben)" if lv["name"].startswith("Doppelspur") else {"strecke": "Strecke (mit Kacheln)", "kachel": "Kachel", "waben": "Waben"}[lv["form"]]
             b.append(T(x0, y, form, 5.2, HAND)); y += 6.2
         b.append(T(x0, y, lv["name"].split(": ", 1)[1], 3.6))
         for i, c in enumerate(cols):
             v = lv["n"].get(c, 0)
             if v:
-                b.append(T(92 + i * 11.5, y, str(v), 3.6, SANS, "bold", "middle"))
+                b.append(T(CX(i), y, str(v), 3.4, SANS, "bold", "middle"))
             else:
-                b.append(T(92 + i * 11.5, y, "·", 3.6, SANS, "normal", "middle", fill="#bbb"))
+                b.append(T(CX(i), y, "·", 3.4, SANS, "normal", "middle", fill="#bbb"))
         b.append(f'<line x1="{x0}" y1="{y+2}" x2="195" y2="{y+2}" stroke="#eee" stroke-width="0.3"/>')
-    y += 12
-    b.append(T(15, y, "Züge in den Levels", 7, HAND)); y += 3
+    y += 10
+    b.append(T(15, y, "Züge in den Levels", 7, HAND)); y += 2
     for lv in levels:
-        y += 4.6
+        y += 4.0
         if y > 278:
             break
         b.append(T(15, y, lv["name"] + ": " + " · ".join(lv["zuege"]), 2.8, SANS, fill="#444"))

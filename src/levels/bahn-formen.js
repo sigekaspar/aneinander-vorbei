@@ -9,6 +9,27 @@ const X = (x, y, a, b, c, d) => ({ x, y, art: "kreuzung", arme: [a, b, c, d] });
 const reihe = (x0, x1, y, o = {}) => Array.from({ length: x1 - x0 + 1 }, (_, k) => G(x0 + k, y, "W", "O", o));
 const bhf = (name, gleis = "1") => ({ bahnhof: name, gleis });
 const Z = (id, typ, start, ziel, o = {}) => ({ id, typ, start, ziel, halte: [], ab: 0, ...o });
+/* Doppelspur: zwei Gleise pro Kachel/Wabe (Anschlüsse «O+» / «O-»), Weiche zur Doppelspur, Spurwechsel */
+const D = (x, y, a, b, o = {}) => ({
+  x,
+  y,
+  teile: [
+    { art: "gleis", arme: [a + "+", b + "-"], ...(o.bahnhof ? { gleis: "2" } : {}) },
+    { art: "gleis", arme: [a + "-", b + "+"], ...(o.bahnhof ? { gleis: "1" } : {}) }
+  ],
+  ...o
+});
+const Y = (x, y, stamm, doppel) => ({ x, y, art: "weiche", arme: [stamm, doppel + "-", doppel + "+"] });
+const DE = (x, y, a, name, plus = a === "W" ? "2" : "1") => ({
+  x,
+  y,
+  teile: [
+    { art: "ende", arme: [a + "+"], gleis: plus },
+    { art: "ende", arme: [a + "-"], gleis: plus === "1" ? "2" : "1" }
+  ],
+  bahnhof: name
+});
+const SPW = (x, y) => ({ x, y, art: "spurwechsel", arme: ["W+", "O-", "O+", "W-"] });
 
 export const FORM_LEVELS = [
   /* ---------- Eine Strecke: hin und her ---------- */
@@ -310,5 +331,69 @@ export const FORM_LEVELS = [
       E(11, 2, "W", bhf("Talstadt"))
     ],
     zuege: [Z("G 1", "Güterzug", "Seedorf", "Kieswerk"), Z("R 2", "Regio", "Talstadt", "Seedorf", { halte: ["Bergli"] })]
+  },
+
+  /* ---------- Doppelspur: zwei Gleise nebeneinander ---------- */
+  {
+    kap: "Doppelspur",
+    form: "strecke",
+    name: "Doppelspur 1: Zwei Gleise",
+    story:
+      "Zwischen Seedorf und Talstadt liegen auf einem Stück zwei Gleise nebeneinander. Dort können sich Züge begegnen, ohne anzuhalten. Wer fährt auf welchem Gleis?",
+    abschnitte: [
+      ["bahnhof", "Seedorf", 2, 2],
+      ["strecke", 2],
+      ["doppelspur", 6],
+      ["strecke", 2],
+      ["bahnhof", "Talstadt", 2, 2]
+    ],
+    zuege: [Z("R 1", "Regio", "Seedorf", "Talstadt"), Z("R 2", "Regio", "Talstadt", "Seedorf"), Z("R 3", "Regio", "Talstadt", "Seedorf", { ab: 2 })]
+  },
+  {
+    kap: "Doppelspur",
+    form: "kachel",
+    name: "Doppelspur 2: Überholen",
+    story:
+      "Hinter Seedorf beginnt die Doppelspur: zwei Gleise nebeneinander, um die Kurve bis nach Talstadt. Der langsame Güterzug fährt voraus, der schnelle IC fährt eine Minute später ab. Stelle die Weiche zur Doppelspur so, dass der IC auf dem anderen Gleis überholen kann.",
+    kacheln: [
+      E(0, 3, "O", bhf("Seedorf")),
+      G(1, 3, "W", "O", bhf("Seedorf")),
+      E(0, 2, "O", bhf("Seedorf", "2")),
+      G(1, 2, "W", "O", bhf("Seedorf", "2")),
+      G(2, 2, "W", "S"),
+      W(2, 3, "O", "W", "N"),
+      Y(3, 3, "W", "O"),
+      D(4, 3, "W", "N"),
+      D(4, 2, "N", "S"),
+      D(4, 1, "O", "S"),
+      D(5, 1, "W", "O"),
+      D(6, 1, "W", "O", { bahnhof: "Talstadt" }),
+      D(7, 1, "W", "O", { bahnhof: "Talstadt" }),
+      DE(8, 1, "W", "Talstadt")
+    ],
+    zuege: [Z("G 1", "Güterzug", "Seedorf", "Talstadt"), Z("IC 2", "IC", "Seedorf", "Talstadt", { ab: 1 })]
+  },
+  {
+    kap: "Doppelspur",
+    form: "waben",
+    name: "Doppelspur 3: Begegnung in Bergli",
+    story:
+      "Von Seedorf bis Talstadt liegen zwei Gleise nebeneinander. Beide Regios stehen am Anfang auf Gleis 1 und halten in Bergli 2 Minuten. Damit sie sich nicht treffen, muss einer beim Spurwechsel hinter Bergli auf das andere Gleis.",
+    kacheln: [
+      DE(0, 2, "O", "Seedorf"),
+      D(1, 2, "W", "O", { bahnhof: "Seedorf" }),
+      D(2, 2, "W", "O"),
+      D(3, 2, "W", "O", { bahnhof: "Bergli" }),
+      D(4, 2, "W", "O", { bahnhof: "Bergli" }),
+      D(5, 2, "W", "NO"),
+      D(6, 1, "O", "SW"),
+      SPW(7, 1),
+      D(8, 1, "W", "O", { bahnhof: "Talstadt" }),
+      DE(9, 1, "W", "Talstadt")
+    ],
+    zuege: [
+      Z("R 1", "Regio", "Seedorf", "Talstadt", { gleis: "1", halte: ["Bergli"] }),
+      Z("R 2", "Regio", "Talstadt", "Seedorf", { gleis: "1", halte: ["Bergli"] })
+    ]
   }
 ];
