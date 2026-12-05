@@ -260,3 +260,51 @@ export function zug(parent, wagen, farbe, o = {}) {
     );
   });
 }
+
+/* Kachel- oder Wabenraster unter den Gleisen (Formen «kachel» und «waben»): jede belegte Kachel/Wabe hell mit Rand,
+   dazu die leeren Nachbarn ganz blass, damit man das Raster sieht. Bei «strecke» ein Wiesenband. */
+export function raster(parent, L, mitte, K) {
+  if (!L.kacheln || !L.form) return;
+  if (L.form === "strecke") return;
+  const H = Math.sqrt(3) / 2,
+    belegt = new Set(L.kacheln.map(t => t.x + "," + t.y)),
+    form = L.form;
+  const umriss = t => {
+    const [cx, cy] = mitte(form, t);
+    if (form === "waben") {
+      const r = K / 2 / H;
+      return Array.from({ length: 6 }, (_, k) => {
+        const a = (Math.PI / 3) * k + Math.PI / 6;
+        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      });
+    }
+    return [
+      [cx - K / 2, cy - K / 2],
+      [cx + K / 2, cy - K / 2],
+      [cx + K / 2, cy + K / 2],
+      [cx - K / 2, cy + K / 2]
+    ];
+  };
+  const xs = L.kacheln.map(t => t.x),
+    ys = L.kacheln.map(t => t.y);
+  for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++)
+    for (let x = Math.min(...xs) - 2; x <= Math.max(...xs) + 1; x++) {
+      const t = { x, y },
+        c = mitte(form, t);
+      const o = L.origin || [0, 0];
+      if (c[0] < o[0] - K || c[1] < o[1] - K || c[0] > o[0] + L.size[0] + K || c[1] > o[1] + L.size[1] + K) continue;
+      const on = belegt.has(x + "," + y);
+      el(
+        "polygon",
+        {
+          points: umriss(t)
+            .map(p => p.map(v => v.toFixed(1)).join(","))
+            .join(" "),
+          fill: on ? "#fbfaf6" : "none",
+          stroke: on ? "#cfc8b8" : "#ece8df",
+          "stroke-width": on ? 0.7 : 0.5
+        },
+        parent
+      );
+    }
+}

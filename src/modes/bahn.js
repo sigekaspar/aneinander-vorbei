@@ -26,6 +26,7 @@ import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import { openNetzkarte } from "./bahn-netzkarte.js";
+import { mitte as kachelMitte, KACHEL } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
 
 const KIND = "bahn";
@@ -72,6 +73,12 @@ export function start(root, OPTS = {}) {
   let best = {};
   try {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
+    /* Seit den Formen (Strecke, Kachel, Waben) stehen 15 neue Levels vorne: alte Sterne verschieben */
+    if (!best.formen) {
+      const alt = best;
+      best = { formen: 1 };
+      for (const [k, v] of Object.entries(alt)) if (/^\d+$/.test(k)) best[+k + 15] = v;
+    }
   } catch (e) {
     best = {};
   }
@@ -233,6 +240,10 @@ export function start(root, OPTS = {}) {
       clearTimeout(demo.t);
       demo = null;
     }
+    if (anim) {
+      clearTimeout(anim.t);
+      anim = null;
+    }
     const own = meine();
     lvl = i < 0 ? -1 : Math.max(0, Math.min(LEVELS.length + own.length - 1, i));
     eigen = data || (lvl >= LEVELS.length ? own[lvl - LEVELS.length] : null);
@@ -257,6 +268,7 @@ export function start(root, OPTS = {}) {
     $("story").textContent = L.story || "";
     buildMap();
     buildCards();
+    if (typeof regelnText === "function") regelnText();
     fit();
     if (!quiet)
       say(lvl === 0 ? L.story : "Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
@@ -268,7 +280,7 @@ export function start(root, OPTS = {}) {
   let gStat, gDyn, gTrain, gHit;
   function fit() {
     const [w, hh] = L.size;
-    svg.setAttribute("viewBox", `0 0 ${w} ${hh}`);
+    svg.setAttribute("viewBox", `${(L.origin || [0, 0]).join(" ")} ${w} ${hh}`);
     const box = $("mapwrap").clientWidth || 900;
     svg.setAttribute("width", Math.round(box * zoom) - 6);
     svg.setAttribute("height", Math.round(((box * zoom - 6) * hh) / w));
@@ -283,9 +295,10 @@ export function start(root, OPTS = {}) {
   function buildMap() {
     svg.innerHTML = "";
     F = GL.form(L);
-    el("rect", { width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
+    el("rect", { x: (L.origin || [0, 0])[0], y: (L.origin || [0, 0])[1], width: L.size[0], height: L.size[1], fill: "#fff" }, svg);
     gStat = el("g", {}, svg);
     const D = L.deco || {};
+    GL.raster(gStat, L, kachelMitte, KACHEL);
     if (D.fluss) el("path", { d: D.fluss, fill: "none", stroke: "#cfe6f6", "stroke-width": 16, "stroke-linecap": "round" }, gStat);
     for (const [cx, cy, rx, ry] of D.huegel || []) {
       el("ellipse", { cx, cy, rx, ry, fill: "#eadfca" }, gStat);
@@ -494,7 +507,14 @@ export function start(root, OPTS = {}) {
           seg = seg.slice().reverse();
         return seg;
       });
-      GL.zug(grp, wagen, c);
+      /* feiner Massstab: 5 Felder (1 Kachel) sind ein Wagen */
+      const proWagen = N.R.halbe ? 1 : 5,
+        wg = [];
+      wagen.forEach((pts, k) => {
+        if (k % proWagen === 0) wg.push(pts.slice());
+        else wg[wg.length - 1] = wg[wg.length - 1].concat(pts.slice(1));
+      });
+      GL.zug(grp, wg, c);
       const f = hh
         ? { x: (N.cells[cells[0]].x + N.cells[cells[1]].x) / 2, y: (N.cells[cells[0]].y + N.cells[cells[1]].y) / 2 }
         : N.cells[cells[0]];
@@ -542,13 +562,17 @@ export function start(root, OPTS = {}) {
     const rows = L.trains
       .map(
         t =>
-          `<tr><td><b>${esc(t.id)}</b></td><td>${esc(B.TYP[t.typ].name)}, ${t.len} Feld${t.len > 1 ? "er" : ""}, bis ${B.TYP[t.typ].vmax}</td><td>${esc(stationStart(t))}</td><td>${fmtT(tm(t.ab || 0))}</td><td>${esc(t.ziel)}</td><td>${esc(hl(t))}</td><td>${fmtT(tm(t.wunsch))}</td></tr>`
+          `<tr><td><b>${esc(t.id)}</b></td><td>${esc(B.TYP[t.typ].name)}, ${t.len} Feld${t.len > 1 ? "er" : ""}, bis ${B.vmaxOf(N, t.typ)}</td><td>${esc(stationStart(t))}</td><td>${fmtT(tm(t.ab || 0))}</td><td>${esc(t.ziel)}</td><td>${esc(hl(t))}</td><td>${fmtT(tm(t.wunsch))}</td></tr>`
       )
       .join("");
     d.insertAdjacentHTML(
       "beforeend",
       `<table><tr><th>Zug</th><th>Art</th><th>Start</th><th>ab</th><th>nach</th><th>Halt</th><th>Wunsch</th></tr>${rows}</table>
-      <p class="meta">1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder. Strecke 3, Kurve 2, Tunnel 4, Bahnhof/Weiche/Feld daneben 2, abzweigen 1.
+      <p class="meta">${
+        N.R.halbe
+          ? "1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder."
+          : `1 Kachel/Wabe = 5 Felder (3 cm), 1 Feld pro Runde = ${N.R.kmh} km/h (1 Runde = 1 Minute), pro Runde ±${N.R.schritt}.`
+      } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof/Weiche ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
       Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Regeln, Steine und Zugkarten: Druckvorlage «Bahnwelt Talbahn».</p>`
     );
     document.body.appendChild(d);
@@ -664,7 +688,7 @@ export function start(root, OPTS = {}) {
     L.trains.forEach((t, i) => {
       const v = {
         person: t.id,
-        label: `${B.TYP[t.typ].name} · ${t.len} Feld${t.len > 1 ? "er" : ""} · bis ${B.TYP[t.typ].vmax * B.KMH} km/h`,
+        label: `${B.TYP[t.typ].name} · ${t.len} Feld${t.len > 1 ? "er" : ""} · bis ${B.vmaxOf(N, t.typ) * N.R.kmh} km/h`,
         from: stationStart(t),
         to: t.ziel
       };
@@ -716,7 +740,7 @@ export function start(root, OPTS = {}) {
       v = turnPlan[i] ? 0 : plan[i],
       e = B.eintritte(v, s.h);
     if (s.h) parts.push("steht zwischen zwei Feldern");
-    if (v > 0 && vs.lim.slice(0, e).some(x => x < v)) parts.push(`⚠ ${B.kmh(v)} km/h ist hier zu schnell`);
+    if (v > 0 && vs.lim.slice(0, e).some(x => x < v)) parts.push(`⚠ ${B.kmh(v, N)} km/h ist hier zu schnell`);
     if (e > 0 && ((vs.rot != null && vs.rot <= e) || (vs.weiche != null && vs.weiche <= e) || (vs.ende != null && vs.ende <= e)))
       parts.push(
         vs.rot != null && vs.rot <= e ? "⚠ rotes Signal" : vs.weiche != null && vs.weiche <= e ? "⚠ Weiche falsch" : "⚠ Gleisende"
@@ -742,7 +766,7 @@ export function start(root, OPTS = {}) {
         a = turnPlan[i] ? [0] : B.allowed(N, g, i);
       if (!a.includes(plan[i])) plan[i] = a.includes(s.v) ? s.v : a[a.length - 1] > s.v ? a[a.length - 1] : a[0];
       const busy = !!anim || finished || s.done || !NET.canCtl(i);
-      $("kmh" + i).textContent = B.kmh(plan[i]);
+      $("kmh" + i).textContent = B.kmh(plan[i], N);
       $("minus" + i).disabled = busy || a.indexOf(plan[i]) <= 0;
       $("plus" + i).disabled = busy || a.indexOf(plan[i]) >= a.length - 1;
       const tb = $("turn" + i);
@@ -900,17 +924,30 @@ export function start(root, OPTS = {}) {
   addEventListener("resize", () => L && fit());
   $("people").open = true;
   /* Kurzregeln unter der Karte */
-  const reg = h("details", { class: "box bregeln" });
-  reg.innerHTML = `<summary class="hand">So fährt die Bahn</summary>
+  const reg = h("details", { class: "box bregeln", id: "bregeln" });
+  function regelnText() {
+    const R = (N && N.R) || B.REGELN.klassisch,
+      l = R.lim,
+      fein = !R.halbe,
+      v = R.vmax;
+    const kmh = x => x * R.kmh;
+    reg.innerHTML = `<summary class="hand">So fährt die Bahn</summary>
     <ul>
       <li><b>Goldene Regel:</b> Ein Signal nur grün stellen, wenn bis zum nächsten Signal alles frei ist und kein Zug entgegenkommt. Hinter dem Zug fällt es von selbst auf Rot.</li>
-      <li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), auch halbe Felder (25 km/h). Pro Runde höchstens 1 Feld schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
-      <li><b>Halbe Felder:</b> Fährt ein Zug z. B. 1½, steht er danach zwischen zwei Feldern – vorne halb im neuen, hinten halb im alten. Er belegt dann beide Abschnitte. Steht er halb auf einer Weiche, lässt sie sich nicht umstellen.</li>
-      <li><b>Strecke:</b> <span class="bsw" style="background:${GLEIS}"></span> 3 · <span class="bsw" style="background:${KURVE}"></span> Kurve 2 · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel 4 · Bahnhof, Weiche und Feld daneben 2 · abzweigen 1.</li>
-      <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Umkehren: 1 Runde stehen.</li>
+      ${
+        fein
+          ? `<li><b>Massstab</b> wie bei den Autos: 1 ${L && L.form === "waben" ? "Wabe" : "Kachel"} = 15 cm = 5 Felder. 1 Feld pro Runde = ${R.kmh} km/h (1 Runde = 1 Minute).</li>
+      <li><b>Tempo</b> = Felder pro Runde. Pro Runde höchstens ${R.schritt} Felder schneller oder langsamer. IC bis ${v.IC} (${kmh(v.IC)} km/h), Regio ${v.Regio} (${kmh(v.Regio)}), Güterzug ${v.Güterzug} (${kmh(v.Güterzug)}).</li>`
+          : `<li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), auch halbe Felder (25 km/h). Pro Runde höchstens 1 Feld schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
+      <li><b>Halbe Felder:</b> Fährt ein Zug z. B. 1½, steht er danach zwischen zwei Feldern – vorne halb im neuen, hinten halb im alten. Er belegt dann beide Abschnitte. Steht er halb auf einer Weiche, lässt sie sich nicht umstellen.</li>`
+      }
+      <li><b>Höchsttempo:</b> <span class="bsw" style="background:${GLEIS}"></span> Strecke ${l.strecke} · <span class="bsw" style="background:${KURVE}"></span> Kurve ${l.kurve} · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel ${l.tunnel} · Bahnhof, Weiche und Feld daneben ${l.bahnhof === l.knoten ? l.knoten : l.bahnhof + "/" + l.knoten} · abzweigen ${l.ab}.</li>
+      <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Der ganze Zug muss am Bahnsteig stehen. Umkehren: 1 Runde stehen.</li>
       <li><b>Zwangsbremsung</b> bei rotem Signal, zu schnell, falscher Weiche oder Gleisende: der Zug steht 2 Runden.</li>
       <li>Sterne: je Zug bis zur Wunschzeit (mit allen Halten), einer fürs Stellwerk ohne Zwangsbremsung.</li>
     </ul>`;
+  }
+  regelnText();
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
   function bauen() {

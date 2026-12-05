@@ -17,10 +17,34 @@ export const TYP = {
   Güterzug: { name: "Güterzug", vmax: 2 }
 };
 export const HALT = 2;
+/* Massstab: «klassisch» (1 Feld = 1 Kachel, 50 km/h) oder «fein» (1 Feld = 3 cm, 5 Felder pro Kachel/Wabe, 20 km/h pro Feld,
+   wie Strasse, Kachel- und Wabenwelt). Grenzen: Tempo in Feldern pro Runde. */
+export const REGELN = {
+  klassisch: {
+    kmh: 50,
+    vmax: { IC: 4, Regio: 3, Güterzug: 2 },
+    schritt: 1,
+    halbe: true,
+    takte: 8,
+    lim: { strecke: 3, bahnhof: 2, tunnel: 4, kurve: 2, stadt: 1, neben: 2, knoten: 2, ab: 1 },
+    len: { IC: 2, Regio: 1, Güterzug: 3 }
+  },
+  fein: {
+    kmh: 20,
+    vmax: { IC: 10, Regio: 7, Güterzug: 5 },
+    schritt: 2,
+    halbe: false,
+    takte: 20,
+    lim: { strecke: 7, bahnhof: 4, tunnel: 10, kurve: 5, stadt: 2, neben: 4, knoten: 4, ab: 2 },
+    len: { IC: 10, Regio: 5, Güterzug: 15 }
+  }
+};
+export const regeln = level => REGELN[(level && level.massstab) || "klassisch"];
+export const vmaxOf = (N, typ) => (N ? N.R : REGELN.klassisch).vmax[typ];
 export const TAKTE = 8; /* halbe Felder pro Runde bei Tempo 4 */
 /* Felder, die ein Zug bei Tempo v neu befährt (h: steht er schon halb im nächsten Feld?) */
 export const eintritte = (v, h) => (h ? Math.floor(v) : Math.ceil(v));
-export const kmh = v => Math.round(v * KMH);
+export const kmh = (v, N) => Math.round(v * (N && N.R ? N.R.kmh : KMH));
 export const feldText = v => (v % 1 ? (Math.floor(v) || "") + "½" : String(v));
 export const ZWANG = 2;
 
@@ -61,7 +85,9 @@ export function subpath(pts, s0, s1) {
    level.knoten: { id: { pos, stem, branches } } oder { pos, pairs: [[x,y],[u,v]] } (Kreuzung ohne Weiche)
    level.signals: [[gleis, "a"|"b", seite]] – Signal am Gleisende, gilt für die Fahrt über dieses Ende hinaus */
 export function build(level) {
-  const errors = [];
+  const errors = [],
+    R = regeln(level),
+    LIM = R.lim;
   const cells = [],
     T = {},
     K = {};
@@ -72,8 +98,11 @@ export function build(level) {
       const s0 = (L * k) / t.n,
         s1 = (L * (k + 1)) / t.n,
         mid = at(t.pts, (s0 + s1) / 2);
-      let base = t.bahnhof ? 2 : 3;
-      for (const [i0, i1, z] of t.zones || []) if (k >= i0 && k <= i1) base = z === "tunnel" ? (t.bahnhof ? 2 : 4) : z === "stadt" ? Math.min(base, 1) : Math.min(base, 2);
+      let base = t.bahnhof ? LIM.bahnhof : LIM.strecke;
+      for (const [i0, i1, z] of t.zones || [])
+        if (k >= i0 && k <= i1)
+          base =
+            z === "tunnel" ? (t.bahnhof ? LIM.bahnhof : LIM.tunnel) : z === "stadt" ? Math.min(base, LIM.stadt) : Math.min(base, LIM.kurve);
       const perron = t.perron === true || (Array.isArray(t.perron) && t.perron.includes(k));
       cells.push({
         id: cells.length,
@@ -92,7 +121,7 @@ export function build(level) {
     }
   }
   for (const [id, k] of Object.entries(level.knoten)) {
-    cells.push({ id: cells.length, knoten: id, x: k.pos[0], y: k.pos[1], base: 2, nb: [] });
+    cells.push({ id: cells.length, knoten: id, x: k.pos[0], y: k.pos[1], base: LIM.knoten, nb: [] });
     K[id] = cells.length - 1;
   }
   const link = (a, b) => {
@@ -153,7 +182,7 @@ export function build(level) {
     KD[id] = d;
   }
   /* Feld direkt neben einem Knoten: höchstens 2 */
-  for (const c of cells) if (!c.knoten && c.nb.some(n => cells[n].knoten)) c.base = Math.min(c.base, 2);
+  for (const c of cells) if (!c.knoten && c.nb.some(n => cells[n].knoten)) c.base = Math.min(c.base, LIM.neben);
   /* Signale */
   const SG = [];
   /* ohne Liste: an jedem Gleisende, das nicht am Prellbock endet, ein Signal */
@@ -180,7 +209,7 @@ export function build(level) {
     SG.push({ key: from + ">" + to, from, to, track: tid, end: e, p: q.p, dir, side: sd });
   }
   const stations = [...new Set(cells.filter(c => c.station).map(c => c.station))];
-  return { level, cells, T, K, KD, SG, errors, stations };
+  return { level, R, cells, T, K, KD, SG, errors, stations };
 }
 
 /* ---------- Spielstand ---------- */
@@ -194,8 +223,9 @@ export function newGame(N) {
     const cs = N.T[tr.at],
       len = tr.len || 1,
       fromA = (tr.front || "a") === "a",
-      seq = fromA ? cs.slice(0, len) : cs.slice(-len).reverse();
-    const behind = fromA ? cs[len] : cs[cs.length - 1 - len];
+      k = Math.max(0, Math.min(tr.k || 0, cs.length - len)) /* Felder zwischen Gleisende und Zugspitze */,
+      seq = fromA ? cs.slice(k, k + len) : cs.slice(cs.length - k - len, cs.length - k).reverse();
+    const behind = fromA ? cs[k + len] : cs[cs.length - 1 - k - len];
     return {
       cells: seq,
       prev: len > 1 ? seq[1] : behind != null ? behind : seq[0],
@@ -239,9 +269,9 @@ export function limitIn(N, W, c, prev) {
   const cell = N.cells[c];
   if (cell.knoten) {
     const d = N.KD[cell.knoten];
-    if (d.pairs) return 2;
+    if (d.pairs) return N.R.lim.knoten;
     const r = next(N, W, c, prev);
-    return r.ab ? 1 : 2;
+    return r.ab ? N.R.lim.ab : N.R.lim.knoten;
   }
   return cell.base;
 }
@@ -254,10 +284,11 @@ export const startOf = (L, tr) => tr.ab || 0;
 export function allowed(N, g, i) {
   const s = g.S[i],
     tr = N.level.trains[i],
-    vmax = TYP[tr.typ].vmax;
+    vmax = N.R.vmax[tr.typ],
+    sch = N.R.schritt;
   if (s.done || s.zw > 0 || g.round < startOf(N.level, tr)) return [0];
   const out = [];
-  for (let v = Math.max(0, s.v - 1); v <= Math.min(vmax, s.v + 1) + 1e-9; v += 0.5) out.push(v);
+  for (let v = Math.max(0, s.v - sch); v <= Math.min(vmax, s.v + sch) + 1e-9; v += N.R.halbe ? 0.5 : 1) out.push(v);
   return out;
 }
 
@@ -350,7 +381,7 @@ export function step(N, g0, plan) {
     return a.some(x => Math.abs(x - plan[i]) < 1e-9) ? plan[i] : Math.max(0, Math.min(plan[i] || 0, ...a));
   });
   const stop = g.S.map(() => false);
-  for (let tick = 1; tick <= TAKTE; tick++) {
+  for (let tick = 1; tick <= N.R.takte; tick++) {
     const old = g.S.map(s => slots(N, s));
     let any = false;
     for (let i = 0; i < g.S.length; i++) {
@@ -495,7 +526,7 @@ export function stars(N, g) {
 }
 
 /* Knoten vor dem Zug (für die Suche) */
-function knotenVorne(N, g, i, n = 5) {
+function knotenVorne(N, g, i, n = Math.max(5, Math.max(...Object.values(N.R.vmax)) + N.R.schritt)) {
   const s = g.S[i],
     out = [];
   let c = s.cells[0],
@@ -612,8 +643,8 @@ function loese0(N, opts) {
     const T = L.trains;
     orders = [
       by(i => T[i].ab || 0),
-      by(i => -TYP[T[i].typ].vmax),
-      by(i => (T[i].ab || 0) * 10 - TYP[T[i].typ].vmax),
+      by(i => -N.R.vmax[T[i].typ]),
+      by(i => (T[i].ab || 0) * 10 - N.R.vmax[T[i].typ]),
       by(i => T[i].wunsch || 0),
       idx
     ];
@@ -728,7 +759,7 @@ function planOrder(N, order, maxR, until, frei) {
     /* frei: noch nicht geplante Züge stehen nicht im Weg – sie prüfen später selbst gegen die geplanten */
     if (!T) return frei ? [] : start[j];
     if (r < T.length) return T[r][t];
-    return T[T.length - 1][TAKTE];
+    return T[T.length - 1][N.R.takte];
   };
   for (const i of order) {
     const p = planTrain(N, i, n, occ, wres, maxR, until);
@@ -767,7 +798,7 @@ function planTrain(N, i, n, occ, wres, maxR, until) {
   const others = [...Array(n).keys()].filter(j => j !== i);
   const clash = (r, mine) => {
     for (const j of others)
-      for (let t = 0; t <= TAKTE; t++) {
+      for (let t = 0; t <= N.R.takte; t++) {
         const o = occ(j, r, t);
         if (!o.length) continue;
         if (mine[t].some(c => o.includes(c))) return true;
@@ -813,10 +844,10 @@ function planTrain(N, i, n, occ, wres, maxR, until) {
             const nd = { g: res.g, parent: node, act: { v, turn: tu, W }, mine, kn };
             if (res.g.S[i].done) {
               /* nach der Ankunft bleibt der Zug stehen: darf keinem geplanten Zug im Weg sein */
-              const fin = mine[TAKTE];
+              const fin = mine[N.R.takte];
               let ok = true;
               for (let rr = r + 1; rr < maxR + 30 && ok; rr++)
-                for (const j of others) for (let t = 0; t <= TAKTE && ok; t++) if (occ(j, rr, t).some(c => fin.includes(c))) ok = false;
+                for (const j of others) for (let t = 0; t <= N.R.takte && ok; t++) if (occ(j, rr, t).some(c => fin.includes(c))) ok = false;
               if (!ok) continue;
               const ticks = [],
                 acts = [],

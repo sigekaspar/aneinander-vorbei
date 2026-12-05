@@ -154,7 +154,7 @@ fahrzeug: Auto | Jonas | C → B | 7:45`);
 {
   const Bn = await import("../src/engine/bahn.js"), LB = await import("../src/levels/bahn.js");
   const ok=(n,c,x)=>{console.log("Bahn",n,c?"ok":"FEHLER",x==null?"":x);if(!c)bad++;};
-  LB.LEVELS.forEach((lv,i)=>{const N=Bn.build(LB.levelOf(i));ok(`Level ${i+1} ${lv.name}`,!N.errors.length&&lv.trains.every(t=>N.T[t.at]&&N.stations.includes(t.ziel)),N.errors.join("; "));});
+  LB.LEVELS.forEach((lv,i)=>{const LL=LB.levelOf(i),N=Bn.build(LL);ok(`Level ${i+1} ${lv.name}`,!N.errors.length&&!(LL.errors||[]).length&&LL.trains.every(t=>N.T[t.at]&&N.stations.includes(t.ziel)),N.errors.join("; "));});
   const TB=LB.LEVELS.findIndex(l=>l.netz==="talbahn");
   const N=Bn.build(LB.levelOf(TB));
   let g=Bn.newGame(N);
