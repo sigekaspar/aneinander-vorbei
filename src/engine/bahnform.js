@@ -75,6 +75,42 @@ function teil(pts, s0, s1) {
   return out;
 }
 
+/* Weiche wie eine echte: Die Zungen liegen nahe beim Stamm, beide Äste gehen dort gerade weg und
+   der abzweigende biegt erst danach sanft zur Kante. So liegen die Schienen am Anfang übereinander.
+   Gibt Knotenpunkt und für jeden Arm die Punkte vom Knoten (etwas weg) zur Kante. */
+const ZUNGE = 8, /* Knotenpunkt so weit von der Mitte zum Stamm hin */
+  LUECKE = 4; /* Abstand der Gleisstücke vom Knotenpunkt */
+export function weicheForm(form, t) {
+  const c = mitte(form, t),
+    [stamm, ...aeste] = t.arme,
+    s = EINHEIT[GEGEN[stamm]],
+    pos = [c[0] - s[0] * ZUNGE, c[1] - s[1] * ZUNGE],
+    start = [pos[0] + s[0] * LUECKE, pos[1] + s[1] * LUECKE],
+    arm = { [stamm]: [[pos[0] - s[0] * LUECKE, pos[1] - s[1] * LUECKE], kante(form, t, stamm)] };
+  for (const a of aeste) {
+    const E = kante(form, t, a);
+    if (GEGEN[stamm] === a) {
+      arm[a] = [start, E];
+      continue;
+    }
+    const u = EINHEIT[a],
+      d = Math.hypot(E[0] - start[0], E[1] - start[1]),
+      c1 = [start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45],
+      c2 = [E[0] - u[0] * d * 0.35, E[1] - u[1] * d * 0.35],
+      out = [];
+    for (let q = 0; q <= 16; q++) {
+      const v = q / 16,
+        w = 1 - v;
+      out.push([
+        w * w * w * start[0] + 3 * w * w * v * c1[0] + 3 * w * v * v * c2[0] + v * v * v * E[0],
+        w * w * w * start[1] + 3 * w * w * v * c1[1] + 3 * w * v * v * c2[1] + v * v * v * E[1]
+      ]);
+    }
+    arm[a] = out;
+  }
+  return { pos, arm };
+}
+
 /* Kacheln/Waben → Netz (Level ohne Züge). Gibt { tracks, knoten, size, errors } */
 export function netzAusKacheln(form, kacheln) {
   const errors = [],
@@ -109,7 +145,7 @@ export function netzAusKacheln(form, kacheln) {
         knoten[kid(t)] = { pos: c, pairsArme: p };
       } else {
         if (t.arme.length !== 3) errors.push(`Weiche ${t.x},${t.y}: braucht 3 Arme (Stamm, gerade, abzweigend).`);
-        knoten[kid(t)] = { pos: c, stemArm: t.arme[0], branchArme: t.arme.slice(1) };
+        knoten[kid(t)] = { pos: weicheForm(form, t).pos, stemArm: t.arme[0], branchArme: t.arme.slice(1) };
       }
     }
   /* Ketten: von einem Knoten-Arm oder einem Ende durch Gleis-Kacheln bis zum nächsten Knoten / Ende / Wechsel des Bahnhofs */
@@ -122,24 +158,9 @@ export function netzAusKacheln(form, kacheln) {
     const c = mitte(form, t),
       kn = knoten[kid(t)],
       E = kante(form, t, a);
-    let innen;
-    if (kn.stemArm && kn.stemArm !== a) {
-      /* Äste beginnen in Gegenrichtung des Stamms und biegen dann zur Kante */
-      const s = EINHEIT[GEGEN[kn.stemArm]];
-      innen = [c[0] + s[0] * 5, c[1] + s[1] * 5];
-      if (GEGEN[kn.stemArm] === a) return [innen, E];
-      const C = [c[0] + s[0] * KACHEL * 0.3, c[1] + s[1] * KACHEL * 0.3],
-        out = [];
-      for (let q = 0; q <= 10; q++) {
-        const v = q / 10,
-          u = 1 - v;
-        out.push([u * u * innen[0] + 2 * u * v * C[0] + v * v * E[0], u * u * innen[1] + 2 * u * v * C[1] + v * v * E[1]]);
-      }
-      return out;
-    }
+    if (kn.stemArm) return weicheForm(form, t).arm[a];
     const s = EINHEIT[a];
-    innen = [c[0] + s[0] * 5, c[1] + s[1] * 5];
-    return [innen, E];
+    return [[c[0] + s[0] * 5, c[1] + s[1] * 5], E];
   }
   const istGleis = t => t && (t.art === "gleis" || t.art === "ende");
   const bhfKey = t => (t.bahnhof ? t.bahnhof + "|" + (t.gleis || "") : "");

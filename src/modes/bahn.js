@@ -369,10 +369,13 @@ export function start(root, OPTS = {}) {
       a.addEventListener("click", () => stell("kn", d.id));
     });
   }
+  /* Signal etwas vor dem Gleisende (vom Knoten weg), damit es die Weiche nicht verdeckt */
+  const sigFuss = s => (L.form ? [s.p[0] - s.dir[0] * 7, s.p[1] - s.dir[1] * 7] : s.p);
   const sigPos = s => {
     const nx = -s.dir[1] * s.side,
-      ny = s.dir[0] * s.side;
-    return [s.p[0] + nx * 10, s.p[1] + ny * 10];
+      ny = s.dir[0] * s.side,
+      p = sigFuss(s);
+    return [p[0] + nx * 10, p[1] + ny * 10];
   };
   function drawDyn() {
     gDyn.innerHTML = "";
@@ -386,21 +389,19 @@ export function start(root, OPTS = {}) {
         continue;
       }
       const ber = mehrStw() ? L.bereiche.find(b => b[0] === BER.kn[d.id]) : (L.bereiche || []).find(b => b[2].includes(d.id));
-      el(
-        "circle",
-        { cx: x, cy: y, r: 9.5, fill: "#fff", "fill-opacity": 0.6, stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.8 : 0.9 },
-        gDyn
-      );
+      /* nur ein dünner Ring: Die Schienen der Weiche bleiben sichtbar */
+      el("circle", { cx: x, cy: y, r: 10.5, fill: "none", stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.4 : 0.5, "stroke-dasharray": ber ? null : "1.6 1.2" }, gDyn);
       /* Weichenstellung auf den Bögen: befahrener Weg dunkel, der andere Zweig grau gestrichelt */
       const stueck = c => {
         const a = arm(d.id, c);
-        return a ? B.subpath(a, 0, Math.min(8.5, B.plen(a))) : [[x, y]];
+        return a ? B.subpath(a, 0, Math.min(11, B.plen(a))) : [[x, y]];
       };
       const sa = stueck(d.stem),
         sb = stueck(d.branches[g.W[d.id]]);
+      /* Stellung: befahrener Weg als Strich zwischen den Schienen, der andere Ast dünn gestrichelt */
       d.branches.forEach((c, k) => {
         if (k === g.W[d.id]) return;
-        el("path", { d: P(stueck(c)), fill: "none", stroke: "#9a9a9a", "stroke-width": 1.3, "stroke-dasharray": "1.6 1.2" }, gDyn);
+        el("path", { d: P(stueck(c)), fill: "none", stroke: "#8a8a8a", "stroke-width": 0.8, "stroke-dasharray": "1.4 1.1" }, gDyn);
       });
       el(
         "path",
@@ -408,14 +409,15 @@ export function start(root, OPTS = {}) {
           d: P(sa.slice().reverse().concat(sb.slice(1))),
           fill: "none",
           stroke: occ ? "#999" : "#1d1d1d",
-          "stroke-width": 2.6,
+          "stroke-width": 1.1,
+          "stroke-opacity": 0.85,
           "stroke-linecap": "round",
           "stroke-linejoin": "round"
         },
         gDyn
       );
       const e = sb[sb.length - 1],
-        b = [(e[0] - x) / 8.5, (e[1] - y) / 8.5];
+        b = [(e[0] - x) / 11, (e[1] - y) / 11];
       const lab = (d.names || [])[g.W[d.id]] || "";
       el(
         "circle",
@@ -432,7 +434,7 @@ export function start(root, OPTS = {}) {
         ny = s.dir[0] * s.side;
       el(
         "line",
-        { x1: s.p[0] + nx * 4.8, y1: s.p[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 },
+        { x1: sigFuss(s)[0] + nx * 4.8, y1: sigFuss(s)[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 },
         gDyn
       );
       if (mehrStw()) el("circle", { cx, cy, r: 7, fill: "none", stroke: farbeVon(BER.sig[s.key]) || "#999", "stroke-width": 1.3 }, gDyn);

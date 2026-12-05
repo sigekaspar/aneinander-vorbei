@@ -138,9 +138,10 @@ export function gleis(parent, pts, o = {}) {
     w = o.breite || 8.4,
     tunnel = bett === TUNNEL;
   if (!o.ohneBett) {
-    el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": w + 0.8, "stroke-linejoin": "round" }, parent);
+    if (!o.ohneRand) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": w + 0.8, "stroke-linejoin": "round" }, parent);
     el("path", { d: P(pts), fill: "none", stroke: bett, "stroke-width": w, "stroke-linejoin": "round" }, parent);
   }
+  if (o.nurBett) return;
   const g = el("g", {}, parent),
     n = Math.max(1, Math.round(L0 / 2.4));
   let d = "";
@@ -174,12 +175,22 @@ export function grenze(parent, q, farbe = "#2a2a2a") {
 /* Ganzes Netz zeichnen (ohne Signale/Weichen): Bögen zu den Knoten, Gleise mit Feldgrenzen, Zonen, Tunnelportale, Prellböcke */
 export function netz(parent, L, F, o = {}) {
   const farbe = z => (z === "tunnel" ? TUNNEL : z === "stadt" ? STADT : KURVE);
-  for (const [kid, a] of Object.entries(F.arm)) for (const [r, pts] of Object.entries(a)) if (!L.knoten[r] || kid < r) gleis(parent, pts);
+  /* Erst alle Schotterbetten (Rand, dann Fläche), dann alle Schienen: So liegen an Weichen und Kreuzungen
+     die Schienen beider Wege sichtbar übereinander, statt dass ein Bett das andere Gleis zudeckt. */
+  const wege = [];
+  for (const [kid, a] of Object.entries(F.arm)) for (const [r, pts] of Object.entries(a)) if (!L.knoten[r] || kid < r) wege.push(pts);
+  for (const tid of Object.keys(L.tracks)) wege.push(F.sp[tid]);
+  for (const pts of wege) if (B.plen(pts) >= 0.5) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": 9.2, "stroke-linejoin": "round" }, parent);
+  for (const pts of wege) gleis(parent, pts, { nurBett: true, ohneRand: true });
+  for (const [tid, t] of Object.entries(L.tracks)) {
+    const L0 = B.plen(t.pts);
+    for (const [i0, i1, z] of t.zones || []) gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z), nurBett: true, ohneRand: true });
+  }
+  for (const pts of wege) gleis(parent, pts, { ohneBett: true });
   for (const [tid, t] of Object.entries(L.tracks)) {
     const pts = F.sp[tid],
       L0 = B.plen(t.pts);
-    gleis(parent, pts);
-    for (const [i0, i1, z] of t.zones || []) gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z) });
+    for (const [i0, i1, z] of t.zones || []) if (z === "tunnel") gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: TUNNEL, ohneBett: true });
     for (let k = 1; k < t.n; k++) grenze(parent, F.at(tid, (L0 * k) / t.n));
     for (const [i0, i1, z] of t.zones || [])
       if (z === "tunnel")

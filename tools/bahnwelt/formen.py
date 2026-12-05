@@ -75,10 +75,6 @@ def prellbock(pts):
             f'stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/>')
 
 
-def knotenpunkt(r=4.2):
-    return f'<circle cx="0" cy="0" r="{r}" fill="#fff" stroke="#1d1d1d" stroke-width="0.4"/>'
-
-
 def umriss(form):
     if form == "waben":
         r = K / 2 / H
@@ -86,14 +82,30 @@ def umriss(form):
     return [(-K / 2, -K / 2), (K / 2, -K / 2), (K / 2, K / 2), (-K / 2, K / 2)]
 
 
-def arm_pfade(stamm, gerade, ab):
-    """Weiche wie im Spiel: Stamm bis kurz vor die Mitte, Äste beginnen in Gegenrichtung des Stamms."""
+def cubic(a, b, c, d, n=32):
+    return [tuple((1 - q) ** 3 * a[i] + 3 * (1 - q) ** 2 * q * b[i] + 3 * (1 - q) * q * q * c[i] + q ** 3 * d[i] for i in (0, 1))
+            for q in [k / n for k in range(n + 1)]]
+
+
+def weiche_pfade(stamm, gerade, ab):
+    # wie weicheForm in src/engine/bahnform.js: Zungen nahe beim Stamm, beide Wege gehen dort gemeinsam
+    # gerade weg, der abzweigende biegt erst danach sanft zur Kante
     s = E[GEG[stamm]]
-    innen_s, innen_a = (-s[0] * 5, -s[1] * 5), (s[0] * 5, s[1] * 5)
-    stamm_p = [kante(stamm), innen_s]
-    ger = [innen_a, kante(gerade)]
-    abz = bez(innen_a, (s[0] * K * 0.3, s[1] * K * 0.3), kante(ab))
-    return stamm_p, ger, abz
+    pos = (-s[0] * 8, -s[1] * 8)
+    start = (pos[0] + s[0] * 4, pos[1] + s[1] * 4)
+    Ea, u = kante(ab), E[ab]
+    d = math.dist(start, Ea)
+    bg = cubic(start, (start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45), (Ea[0] - u[0] * d * 0.35, Ea[1] - u[1] * d * 0.35), Ea)
+    ger = [kante(stamm), kante(gerade)]
+    abz = [kante(stamm), (pos[0] - s[0] * 4, pos[1] - s[1] * 4)] + bg
+    return pos, ger, abz
+
+
+def betten(wege):
+    o = [f'<path d="{ppath(p)}" fill="none" stroke="#b9ad97" stroke-width="9.2"/>' for p in wege]
+    o += [f'<path d="{ppath(p)}" fill="none" stroke="{SCHOTTER}" stroke-width="8.4"/>' for p in wege]
+    o += [schienen(p) for p in wege]
+    return "".join(o)
 
 
 # ---------- Teile ----------
@@ -128,26 +140,23 @@ def teil(form, art):
             ab = "S" if art == "weicheR" else "N"
         else:
             ab = "SO" if art == "weicheR" else "NO"
-        st, ger, abz = arm_pfade("W", "O", ab)
-        o.append(bett(abz) + bett([st[0], st[1], ger[0], ger[1]]))
-        for pth in (st, ger, abz):
-            o.append(felder(pth, 2))
-        o.append(knotenpunkt())
-        for d, dick in (("W", True), ("O", False), (ab, False)):
-            u = E[d]
-            o.append(f'<line x1="0" y1="0" x2="{u[0]*3.6:.2f}" y2="{u[1]*3.6:.2f}" stroke="{"#1d1d1d" if dick else "#9a9a9a"}" '
-                     f'stroke-width="{1.3 if dick else 0.6}" stroke-linecap="round"/>')
+        pos, ger, abz = weiche_pfade("W", "O", ab)
+        # erst beide Betten, dann beide Schienenpaare: Die Schienen liegen an der Weiche übereinander
+        o.append(betten([ger, abz]))
+        # Felder: Stamm 2 (Kante bis Zunge), Weiche, dann je 2 auf beiden Ästen
+        L_st = math.dist(kante("W"), pos) - 4
+        o.append(grenze(ger, L_st / 2) + grenze(ger, L_st))
+        for pth in (ger, abz):
+            Lp = plen(pth)
+            o.append(grenze(pth, L_st + 8) + grenze(pth, L_st + 8 + (Lp - L_st - 8) / 2))
         return "".join(o), f"Stamm 2 + Weiche + je 2 Felder · gerade {LIM['knoten']}, abzweigen {LIM['ab']} pro Runde"
     if art == "kreuzung":
         b = ("N", "S") if form == "kachel" else ("NW", "SO")
-        for a1, a2 in (b, ("W", "O")):
-            p = weg(a1, a2)
-            o.append(bett(p))
+        o.append(betten([weg(*b), weg("W", "O")]))
         for a1, a2 in (b, ("W", "O")):
             for d in (a1, a2):
                 arm = [kante(d), (E[d][0] * 5, E[d][1] * 5)]
-                o.append(felder(arm, 2))
-        o.append(knotenpunkt())
+                o.append(felder(arm, 2) + grenze(arm, plen(arm)))
         return "".join(o), f"je 2 + Kreuzung + 2 Felder · höchstens {LIM['knoten']} pro Runde ({LIM['knoten']*KMH} km/h)"
     raise ValueError(art)
 
