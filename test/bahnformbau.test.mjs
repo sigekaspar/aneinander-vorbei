@@ -40,5 +40,22 @@ for (const f of ["kachel", "waben"]) {
   const nr = new Set(k.filter(t => t.bahnhof === "Bergli").map(t => t.gleis));
   ok("Gleisnummern in Bergli: 2 verschiedene", nr.size === 2, [...nr].join());
 }
+/* Doppelspur: Weiche zur Doppelspur, zwei Gleise pro Kachel, Spurwechsel – baut, kreuzt im Doppelspur-Bahnhof */
+for (const f of ["kachel", "waben"]) {
+  const T = Object.fromEntries(FB.TEILE[f].map(t => [t.id, t]));
+  let k = [];
+  ["ende", "gerade", "yweiche", "doppel", "doppel", "spurwechsel", "yweiche", "gerade", "ende"].forEach((id, x) => (k = FB.lege(f, k, x, 1, T[id])));
+  ok(`${f}: Doppelspur ohne offene Enden`, k.every(t => !FB.offen(f, k, t).length));
+  ok(`${f}: Doppelspur-Teile erkannt`, k.every(t => FB.erkenne(f, t)));
+  k.forEach(t => (t.x < 2 ? (t.bahnhof = "A") : t.x > 6 ? (t.bahnhof = "C") : t.x === 3 || t.x === 4 ? (t.bahnhof = "B") : 0));
+  const d = { v: 2, kind: "bahnform", form: f, kacheln: k, zuege: [{ id: "R 1", typ: "Regio", start: "A", ziel: "C", ab: 0, halte: ["B"] }, { id: "R 2", typ: "Regio", start: "C", ziel: "A", ab: 0, halte: ["B"] }] };
+  const L = formLevel(FB.alsLevel(d)),
+    N = B.build(L),
+    gl = new Set(Object.values(L.tracks).filter(t => t.station === "B").map(t => t.gleis));
+  ok(`${f}: Doppelspur spielbar, Bahnhof B mit 2 Gleisen`, !L.errors.length && !N.errors.length && gl.size === 2, L.errors.concat(N.errors).join("; "));
+  const r = B.loese(N, { until: performance.now() + 15000 });
+  ok(`${f}: zwei Züge kreuzen auf der Doppelspur`, !!r && r.arr.every(a => a < 20), JSON.stringify(r && r.arr));
+  ok(`${f}: kein Signal auf dem Spurwechsel`, Object.values(L.tracks).some(t => t.ohneSignal) && L.signals.every(([id]) => !L.tracks[id].ohneSignal));
+}
 console.log(bad ? `${bad} FEHLER` : "alles gut");
 process.exit(bad ? 1 : 0);

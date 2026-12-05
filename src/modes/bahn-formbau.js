@@ -3,7 +3,7 @@
    Nochmals antippen dreht es weiter. Mit «Bahnhof» und «Tunnel» einzelne Kacheln markieren.
    Strecke: Abschnitte von links nach rechts zusammenstellen. */
 import * as FB from "../engine/bahnformbau.js";
-import { formLevel, mitte, kante, weg, KACHEL } from "../engine/bahnform.js";
+import { formLevel, mitte, kante, kachelWege, teileVon, KACHEL } from "../engine/bahnform.js";
 import * as GL from "../draw/gleis.js";
 import { $, h, esc, say } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
@@ -19,6 +19,7 @@ const FORMEN = [
 const ABSCHNITTE = [
   ["strecke", "Strecke"],
   ["tunnel", "Tunnel"],
+  ["doppelspur", "Doppelspur"],
   ["halt", "Halt"],
   ["kreuzung", "Kreuzungsstelle"],
   ["bahnhof", "Bahnhof"]
@@ -92,7 +93,7 @@ export function openFormBau(opts) {
     }
     $("fbhilfe").textContent =
       data.form === "strecke"
-        ? "Eine Strecke von links nach rechts, wie «Eine Strasse». 1 Kachel = 15 cm = 5 Felder. Am Anfang und am Ende ist ein Kopfbahnhof, dazwischen Strecke, Tunnel, Halte und Kreuzungsstellen (zwei Gleise zum Kreuzen)."
+        ? "Eine Strecke von links nach rechts, wie «Eine Strasse». 1 Kachel = 15 cm = 5 Felder. Am Anfang und am Ende ist ein Kopfbahnhof, dazwischen Strecke, Tunnel, Halte, Kreuzungsstellen (zwei Gleise zum Kreuzen) und Doppelspur (zwei Gleise nebeneinander auf einer Kachel, mit flachen Weichen)."
         : `Teil wählen und auf ${data.form === "waben" ? "eine Wabe" : "eine Kachel"} tippen: Es dreht sich von selbst passend zu den Nachbarn. Nochmals antippen = weiterdrehen. Rote Punkte zeigen offene Enden. 1 ${data.form === "waben" ? "Wabe" : "Kachel"} = 15 cm = 5 Felder. Bei der Weiche ist der Stamm die Seite ohne Abzweig.`;
   }
 
@@ -102,6 +103,7 @@ export function openFormBau(opts) {
     box.innerHTML = "";
     if (data.form === "strecke") return;
     for (const t of FB.TEILE[kForm()]) {
+      if (t.doppel && !box.querySelector(".fbdoppel")) box.appendChild(h("span", { class: "fbdoppel meta" }, "Doppelspur:"));
       const b = h("button", { type: "button", class: "small nbart", "aria-pressed": tool === "teil" && teil === t.id });
       b.appendChild(mini(t));
       b.appendChild(document.createTextNode(" " + t.name));
@@ -123,7 +125,7 @@ export function openFormBau(opts) {
   function mini(t) {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
       f = kForm(),
-      z = { x: 0, y: 0, art: t.art, arme: FB.arme(f, t, 0) },
+      z = { x: 0, y: 0, ...FB.inhalt(f, t, 0) },
       c = mitte(f, z);
     s.setAttribute("viewBox", `${c[0] - K / 2 - 2} ${c[1] - K / 2 - 2} ${K + 4} ${K + 4}`);
     s.setAttribute("class", "fbmini");
@@ -164,25 +166,12 @@ export function openFormBau(opts) {
     );
   }
   function teilZeichnen(parent, f, t) {
-    const bett = t.tunnel ? GL.TUNNEL : undefined;
-    if (t.art === "gleis") GL.gleis(parent, weg(f, t, t.arme[0], t.arme[1]), { bett });
-    else if (t.art === "ende") {
-      /* wie im Spiel: Gleis über die ganze Kachel, Prellbock an der geschlossenen Seite */
-      const E = kante(f, t, t.arme[0]),
-        c = mitte(f, t),
-        d = [(E[0] - c[0]) / (K / 2), (E[1] - c[1]) / (K / 2)],
-        p = [c[0] - d[0] * (K / 2 - 1.5), c[1] - d[1] * (K / 2 - 1.5)];
-      GL.gleis(parent, [[c[0] - d[0] * (K / 2), c[1] - d[1] * (K / 2)], E], { bett });
+    /* erst alle Betten, dann alle Schienen: an Weichen liegen die Schienen übereinander */
+    const { wege, prell } = kachelWege(f, t);
+    for (const w of wege) GL.gleis(parent, w.pts, { nurBett: true, bett: w.tunnel ? GL.TUNNEL : undefined });
+    for (const w of wege) GL.gleis(parent, w.pts, { ohneBett: true, bett: w.tunnel ? GL.TUNNEL : undefined });
+    for (const { p, d } of prell)
       el("line", { x1: p[0] - d[1] * 4.6, y1: p[1] + d[0] * 4.6, x2: p[0] + d[1] * 4.6, y2: p[1] - d[0] * 4.6, stroke: "#c0392b", "stroke-width": 2.4, "stroke-linecap": "round" }, parent);
-    } else if (t.art === "weiche") {
-      GL.gleis(parent, weg(f, t, t.arme[0], t.arme[1]));
-      GL.gleis(parent, weg(f, t, t.arme[0], t.arme[2]));
-      const S = kante(f, t, t.arme[0]);
-      el("circle", { cx: S[0], cy: S[1], r: 2.2, fill: "#1d1d1d" }, parent);
-    } else if (t.art === "kreuzung") {
-      GL.gleis(parent, weg(f, t, t.arme[0], t.arme[1]));
-      GL.gleis(parent, weg(f, t, t.arme[2], t.arme[3]));
-    }
   }
   function draw() {
     svg.innerHTML = "";
@@ -276,10 +265,12 @@ export function openFormBau(opts) {
       data.kacheln = data.kacheln.filter(k => k !== t);
     } else if (tool === "bahnhof") {
       if (!t) return;
-      if (t.art !== "gleis" && t.art !== "ende") return say("Ein Bahnhof geht nur auf Gleis, Kurve oder Prellbock – nicht auf Weichen und Kreuzungen.", "bad");
+      if (!teileVon(t).every(e => e.art === "gleis" || e.art === "ende"))
+        return say("Ein Bahnhof geht nur auf Gleis, Kurve, Doppelspur oder Prellbock – nicht auf Weichen und Kreuzungen.", "bad");
       if (t.bahnhof) {
         delete t.bahnhof;
         delete t.gleis;
+        (t.teile || []).forEach(p => delete p.gleis);
       } else {
         const nm = prompt("Name des Bahnhofs:", lastName || "");
         if (nm === null) return;
@@ -289,7 +280,7 @@ export function openFormBau(opts) {
       }
       fzList();
     } else if (tool === "tunnel") {
-      if (!t || t.art !== "gleis") return;
+      if (!t || !teileVon(t).every(e => e.art === "gleis")) return;
       if (t.tunnel) delete t.tunnel;
       else {
         t.tunnel = true;
@@ -312,7 +303,7 @@ export function openFormBau(opts) {
         art = ab[0],
         row = h("div", { class: "nbfz fbab" });
       const name = ["bahnhof", "kreuzung", "halt"].includes(art),
-        lang = art === "bahnhof" ? ab[3] : art === "strecke" || art === "tunnel" ? ab[1] : ab[2];
+        lang = art === "bahnhof" ? ab[3] : art === "strecke" || art === "tunnel" || art === "doppelspur" ? ab[1] : ab[2];
       row.innerHTML = `<b>${i + 1}.</b>
         ${
           rand
@@ -321,7 +312,7 @@ export function openFormBau(opts) {
         }
         ${name ? `<input class="fbname" value="${esc(ab[1])}" maxlength="20" aria-label="Name">` : ""}
         ${art === "bahnhof" && rand ? `<label>Gleise <input class="fbgl" type="number" min="1" max="3" value="${ab[2] || 1}"></label>` : ""}
-        <label>Länge <input class="fblang" type="number" min="1" max="12" value="${lang || 1}"> ${art === "kreuzung" || (art === "bahnhof" && !rand) ? "Kacheln (2 Gleise)" : "Kacheln"}</label>
+        <label>Länge <input class="fblang" type="number" min="1" max="12" value="${lang || 1}"> ${art === "kreuzung" || (art === "bahnhof" && !rand) ? "Kacheln (2 Gleise)" : art === "doppelspur" ? "Kacheln (+ 2 Weichen)" : "Kacheln"}</label>
         ${rand ? "" : `<button type="button" class="small fbx" aria-label="Abschnitt entfernen">✕</button>`}`;
       const set = (art2, nm, gl, lg) => {
         A[i] =
@@ -365,7 +356,7 @@ export function openFormBau(opts) {
       b.textContent = "+ " + nm;
       b.onclick = () => {
         const frei = ["Bergli", "Mühle", "Wiesen", "Hof", "Seeblick", "Kieswerk"].find(n => !FB.orte(data).includes(n)) || "Bahnhof " + (FB.orte(data).length + 1),
-          neu = id === "strecke" || id === "tunnel" ? [id, 3] : id === "bahnhof" ? ["bahnhof", frei, 2, 2] : [id, frei, 2];
+          neu = id === "strecke" || id === "tunnel" || id === "doppelspur" ? [id, 3] : id === "bahnhof" ? ["bahnhof", frei, 2, 2] : [id, frei, 2];
         A.splice(A.length - 1, 0, neu);
         alles();
       };
@@ -518,6 +509,7 @@ function fbStyle() {
   s.id = "fbstyle";
   s.textContent = `
   .fbau .fbmini{width:22px;height:22px;vertical-align:middle}
+  .fbau .fbdoppel{flex-basis:100%;margin:4px 0 0}
   .fbau #fbform [aria-pressed=true]{background:#ffd23a}
   .fbau .fbab input.fbname{width:8em}
   .fbau .fbab input[type=number]{width:3.5em}

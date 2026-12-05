@@ -21,7 +21,7 @@ const RICHT = {
 };
 export const GEGEN = { N: "S", S: "N", O: "W", W: "O", NO: "SW", SW: "NO", NW: "SO", SO: "NW" };
 const H = Math.sqrt(3) / 2;
-const EINHEIT = {
+export const EINHEIT = {
   N: [0, -1],
   S: [0, 1],
   O: [1, 0],
@@ -31,30 +31,57 @@ const EINHEIT = {
   SO: [0.5, H],
   SW: [-0.5, H]
 };
-const norm = a => (a === "E" ? "O" : a);
+export const norm = a => (a === "E" ? "O" : a);
+/* Anschlüsse an der Kante: «O» = Mitte der Kante, «O+»/«O-» = eines von zwei parallelen Gleisen (Doppelspur).
+   + liegt rechts der Richtung nach aussen (im Uhrzeigersinn gedreht), - links. */
+export const SPUR = 9; /* Abstand der beiden Gleise der Doppelspur von der Mitte */
+export const richtung = p => p.replace(/[+-]$/, "");
+export const spur = p => (p.endsWith("+") ? 1 : p.endsWith("-") ? -1 : 0);
+/* Gegenstück: beim Nachbarn (gleiche Linie über die Kante) und quer durch die Kachel (gerade) */
+export const gegen = p => GEGEN[richtung(p)] + (spur(p) > 0 ? "-" : spur(p) < 0 ? "+" : "");
 
 export function mitte(form, t) {
   if (form === "waben") return [KACHEL * (t.x + t.y / 2) + KACHEL, KACHEL * H * t.y + KACHEL];
   return [KACHEL * t.x + KACHEL / 2, KACHEL * t.y + KACHEL / 2];
 }
-export const kante = (form, t, d) => {
+export const kante = (form, t, p) => {
   const c = mitte(form, t),
-    u = EINHEIT[d];
-  return [c[0] + (u[0] * KACHEL) / 2, c[1] + (u[1] * KACHEL) / 2];
+    u = EINHEIT[richtung(p)],
+    l = spur(p) * SPUR;
+  return [c[0] + (u[0] * KACHEL) / 2 - u[1] * l, c[1] + (u[1] * KACHEL) / 2 + u[0] * l];
 };
-/* Weg durch eine Kachel von Kante a nach Kante b: gerade oder weicher Bogen (Bezier über die Mitte) */
+const kubisch = (A, c1, c2, B, n = 16) => {
+  const out = [];
+  for (let q = 0; q <= n; q++) {
+    const v = q / n,
+      w = 1 - v;
+    out.push([
+      w * w * w * A[0] + 3 * w * w * v * c1[0] + 3 * w * v * v * c2[0] + v * v * v * B[0],
+      w * w * w * A[1] + 3 * w * w * v * c1[1] + 3 * w * v * v * c2[1] + v * v * v * B[1]
+    ]);
+  }
+  return out;
+};
+/* Weg durch eine Kachel von Anschluss a nach b: gerade oder weicher Bogen */
 export function weg(form, t, a, b) {
   const A = kante(form, t, a),
     B = kante(form, t, b),
     C = mitte(form, t);
-  if (GEGEN[a] === b) return [A, B];
-  const out = [];
-  for (let s = 0; s <= 10; s++) {
-    const q = s / 10,
-      u = 1 - q;
-    out.push([u * u * A[0] + 2 * u * q * C[0] + q * q * B[0], u * u * A[1] + 2 * u * q * C[1] + q * q * B[1]]);
+  if (gegen(a) === b) return [A, B];
+  if (!spur(a) && !spur(b)) {
+    const out = [];
+    for (let s = 0; s <= 10; s++) {
+      const q = s / 10,
+        u = 1 - q;
+      out.push([u * u * A[0] + 2 * u * q * C[0] + q * q * B[0], u * u * A[1] + 2 * u * q * C[1] + q * q * B[1]]);
+    }
+    return out;
   }
-  return out;
+  /* Doppelspur: Bogen mit den Richtungen der beiden Kanten (konzentrische Kurven, Spurwechsel) */
+  const ua = EINHEIT[richtung(a)],
+    ub = EINHEIT[richtung(b)],
+    k = Math.hypot(B[0] - A[0], B[1] - A[1]) * 0.42;
+  return kubisch(A, [A[0] - ua[0] * k, A[1] - ua[1] * k], [B[0] - ub[0] * k, B[1] - ub[1] * k], B);
 }
 const plen = pts => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
 function teil(pts, s0, s1) {
@@ -77,157 +104,225 @@ function teil(pts, s0, s1) {
 
 /* Weiche wie eine echte: Die Zungen liegen nahe beim Stamm, beide Äste gehen dort gerade weg und
    der abzweigende biegt erst danach sanft zur Kante. So liegen die Schienen am Anfang übereinander.
-   Gibt Knotenpunkt und für jeden Arm die Punkte vom Knoten (etwas weg) zur Kante. */
-const ZUNGE = 8, /* Knotenpunkt so weit von der Mitte zum Stamm hin */
+   Gibt Knotenpunkt und für jeden Arm die Punkte vom Knoten (etwas weg) zur Kante.
+   zunge: Abstand des Knotenpunkts von der Stamm-Kante (Spurwechsel: kürzer). */
+const ZUNGE = 12,
   LUECKE = 4; /* Abstand der Gleisstücke vom Knotenpunkt */
-export function weicheForm(form, t) {
-  const c = mitte(form, t),
-    [stamm, ...aeste] = t.arme,
-    s = EINHEIT[GEGEN[stamm]],
-    pos = [c[0] - s[0] * ZUNGE, c[1] - s[1] * ZUNGE],
+export function weicheForm(form, t, zunge = ZUNGE) {
+  const [stamm, ...aeste] = t.arme,
+    s = EINHEIT[GEGEN[richtung(stamm)]],
+    S0 = kante(form, t, stamm),
+    pos = [S0[0] + s[0] * zunge, S0[1] + s[1] * zunge],
     start = [pos[0] + s[0] * LUECKE, pos[1] + s[1] * LUECKE],
-    arm = { [stamm]: [[pos[0] - s[0] * LUECKE, pos[1] - s[1] * LUECKE], kante(form, t, stamm)] };
+    arm = { [stamm]: [[pos[0] - s[0] * LUECKE, pos[1] - s[1] * LUECKE], S0] };
   for (const a of aeste) {
+    if (a === "X") continue;
     const E = kante(form, t, a);
-    if (GEGEN[stamm] === a) {
+    if (gegen(stamm) === a) {
       arm[a] = [start, E];
       continue;
     }
-    const u = EINHEIT[a],
-      d = Math.hypot(E[0] - start[0], E[1] - start[1]),
-      c1 = [start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45],
-      c2 = [E[0] - u[0] * d * 0.35, E[1] - u[1] * d * 0.35],
-      out = [];
-    for (let q = 0; q <= 16; q++) {
-      const v = q / 16,
-        w = 1 - v;
-      out.push([
-        w * w * w * start[0] + 3 * w * w * v * c1[0] + 3 * w * v * v * c2[0] + v * v * v * E[0],
-        w * w * w * start[1] + 3 * w * w * v * c1[1] + 3 * w * v * v * c2[1] + v * v * v * E[1]
-      ]);
-    }
-    arm[a] = out;
+    const u = EINHEIT[richtung(a)],
+      d = Math.hypot(E[0] - start[0], E[1] - start[1]);
+    arm[a] = kubisch(start, [start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45], [E[0] - u[0] * d * 0.35, E[1] - u[1] * d * 0.35], E);
   }
-  return { pos, arm };
+  return { pos, arm, start, s };
+}
+/* Spurwechsel: zwei Weichen auf einer Doppelspur-Kachel, dazwischen ein Verbindungsgleis.
+   arme: [Stamm 1, gerade 1, Stamm 2, gerade 2] – Stamm 1 und Stamm 2 liegen auf verschiedenen Gleisen und Seiten. */
+const SW_ZUNGE = 7;
+export function spurwechselForm(form, t) {
+  const [a1, b1, a2, b2] = t.arme,
+    w1 = weicheForm(form, { ...t, arme: [a1, b1, "X"] }, SW_ZUNGE),
+    w2 = weicheForm(form, { ...t, arme: [a2, b2, "X"] }, SW_ZUNGE),
+    d = Math.hypot(w2.start[0] - w1.start[0], w2.start[1] - w1.start[1]) * 0.45,
+    x = kubisch(w1.start, [w1.start[0] + w1.s[0] * d, w1.start[1] + w1.s[1] * d], [w2.start[0] + w2.s[0] * d, w2.start[1] + w2.s[1] * d], w2.start);
+  return { w1, w2, x };
 }
 
-/* Kacheln/Waben → Netz (Level ohne Züge). Gibt { tracks, knoten, size, errors } */
+/* Kachel → Teile: Eine Kachel hat ein Teil (art, arme) oder mehrere (teile: [...], z.B. Doppelspur).
+   Bahnhof, Gleis und Tunnel gelten für alle Teile, wenn das Teil nichts eigenes hat. */
+export function teileVon(t) {
+  const list = t.teile && t.teile.length ? t.teile : [t];
+  return list.map((p, i) => ({
+    x: t.x,
+    y: t.y,
+    i,
+    art: p.art,
+    arme: (p.arme || []).map(norm),
+    bahnhof: p.bahnhof !== undefined ? p.bahnhof : t.bahnhof,
+    gleis: p.gleis !== undefined ? p.gleis : t.gleis,
+    tunnel: p.tunnel !== undefined ? p.tunnel : t.tunnel
+  }));
+}
+
+/* Zeichnung einer Kachel (Baukasten, Vorschau): alle Wege und Prellböcke, ohne Felder.
+   Gibt { wege: [{ pts, tunnel }], prell: [{ p, d }] } (d = Richtung zum Prellbock hin) */
+export function kachelWege(form, t) {
+  const wege = [],
+    prell = [];
+  for (const e of teileVon(t)) {
+    const tun = !!e.tunnel;
+    if (e.art === "gleis") wege.push({ pts: weg(form, e, e.arme[0], e.arme[1]), tunnel: tun });
+    else if (e.art === "ende") {
+      const E = kante(form, e, e.arme[0]),
+        G = kante(form, e, gegen(e.arme[0])),
+        l = Math.hypot(E[0] - G[0], E[1] - G[1]),
+        d = [(G[0] - E[0]) / l, (G[1] - E[1]) / l];
+      wege.push({ pts: [E, G], tunnel: tun });
+      prell.push({ p: [G[0] - d[0] * 1.5, G[1] - d[1] * 1.5], d });
+    } else if (e.art === "weiche") {
+      const W = weicheForm(form, e),
+        st = W.arm[e.arme[0]].slice().reverse();
+      for (const a of e.arme.slice(1)) wege.push({ pts: st.concat(W.arm[a]) });
+    } else if (e.art === "spurwechsel") {
+      const S = spurwechselForm(form, e);
+      for (const [w, a, b] of [
+        [S.w1, e.arme[0], e.arme[1]],
+        [S.w2, e.arme[2], e.arme[3]]
+      ])
+        wege.push({ pts: w.arm[a].slice().reverse().concat(w.arm[b]) });
+      const a1 = S.w1.arm[e.arme[0]].slice().reverse(),
+        a2 = S.w2.arm[e.arme[2]];
+      wege.push({ pts: a1.concat(S.x, a2) });
+    } else if (e.art === "kreuzung") {
+      wege.push({ pts: weg(form, e, e.arme[0], e.arme[1]) }, { pts: weg(form, e, e.arme[2], e.arme[3]) });
+    }
+  }
+  return { wege, prell };
+}
+
+/* Kacheln/Waben → Netz (Level ohne Züge). Gibt { tracks, knoten, size, origin, errors } */
 export function netzAusKacheln(form, kacheln) {
   const errors = [],
     R = RICHT[form],
-    T = {},
-    k = (x, y) => x + "," + y;
-  for (const t of kacheln) {
-    const u = { ...t, arme: (t.arme || []).map(norm) };
-    if (u.arme.some(a => !R[a])) errors.push(`Kachel ${t.x},${t.y}: unbekannte Richtung (${t.arme.join(" ")})`);
-    T[k(t.x, t.y)] = u;
-  }
-  const nach = (t, d) => T[k(t.x + R[d][0], t.y + R[d][1])];
-  /* Für jede Kachel und jeden Arm: Stück (Punkte, Felder) */
-  const knoten = {},
-    kid = t => "K" + t.x + "_" + t.y;
-  for (const t of Object.values(T))
-    if (t.art === "weiche" || t.art === "kreuzung") {
-      const c = mitte(form, t);
-      if (t.art === "kreuzung") {
-        if (t.arme.length !== 4) errors.push(`Kreuzung ${t.x},${t.y}: braucht 4 Arme.`);
-        const p = [];
-        const frei = t.arme.slice();
+    k = (x, y) => x + "," + y,
+    TEILE = [],
+    PORT = {}; /* "x,y|Anschluss" → Teil (bei Spurwechsel: die halbe Weiche) */
+  const kid = e => "K" + e.x + "_" + e.y + (e.i ? "_" + e.i : "") + (e.halb === 2 ? "w" : "");
+  for (const t of kacheln)
+    for (const e of teileVon(t)) {
+      if (e.arme.some(a => !R[richtung(a)])) errors.push(`Kachel ${t.x},${t.y}: unbekannte Richtung (${e.arme.join(" ")})`);
+      if (e.art === "spurwechsel") {
+        if (e.arme.length !== 4) errors.push(`Spurwechsel ${t.x},${t.y}: braucht 4 Anschlüsse.`);
+        const h1 = { ...e, art: "weiche", arme: [e.arme[0], e.arme[1], "X"], halb: 1, sw: e },
+          h2 = { ...e, art: "weiche", arme: [e.arme[2], e.arme[3], "X"], halb: 2, sw: e };
+        TEILE.push(h1, h2);
+        for (const h of [h1, h2]) for (const a of h.arme) if (a !== "X") PORT[k(e.x, e.y) + "|" + a] = h;
+        continue;
+      }
+      TEILE.push(e);
+      for (const a of e.arme) {
+        if (PORT[k(e.x, e.y) + "|" + a]) errors.push(`Kachel ${t.x},${t.y}: zwei Gleise am selben Anschluss ${a}.`);
+        PORT[k(e.x, e.y) + "|" + a] = e;
+      }
+    }
+  /* Teil auf der anderen Seite des Anschlusses a, und dort der Anschluss */
+  const nach = (e, a) => {
+    const d = R[richtung(a)],
+      g = gegen(a);
+    return { e: PORT[k(e.x + d[0], e.y + d[1]) + "|" + g], ein: g };
+  };
+  const istKnoten = e => e.art === "weiche" || e.art === "kreuzung";
+  const knoten = {};
+  for (const e of TEILE)
+    if (istKnoten(e)) {
+      if (e.art === "kreuzung") {
+        if (e.arme.length !== 4) errors.push(`Kreuzung ${e.x},${e.y}: braucht 4 Arme.`);
+        const p = [],
+          frei = e.arme.slice();
         while (frei.length) {
           const a = frei.shift(),
-            j = frei.indexOf(GEGEN[a]);
+            j = frei.indexOf(gegen(a));
           if (j < 0) {
-            errors.push(`Kreuzung ${t.x},${t.y}: Arme müssen gerade gegenüber liegen.`);
+            errors.push(`Kreuzung ${e.x},${e.y}: Arme müssen gerade gegenüber liegen.`);
             break;
           }
           p.push([a, frei.splice(j, 1)[0]]);
         }
-        knoten[kid(t)] = { pos: c, pairsArme: p };
+        knoten[kid(e)] = { e, pos: mitte(form, e), pairsArme: p };
       } else {
-        if (t.arme.length !== 3) errors.push(`Weiche ${t.x},${t.y}: braucht 3 Arme (Stamm, gerade, abzweigend).`);
-        knoten[kid(t)] = { pos: weicheForm(form, t).pos, stemArm: t.arme[0], branchArme: t.arme.slice(1) };
+        if (e.arme.length !== 3) errors.push(`Weiche ${e.x},${e.y}: braucht 3 Arme (Stamm, gerade, abzweigend).`);
+        const W = e.sw ? spurwechselForm(form, e.sw)[e.halb === 1 ? "w1" : "w2"] : weicheForm(form, e);
+        knoten[kid(e)] = { e, pos: W.pos, stemArm: e.arme[0], branchArme: e.arme.slice(1), W };
       }
     }
-  /* Ketten: von einem Knoten-Arm oder einem Ende durch Gleis-Kacheln bis zum nächsten Knoten / Ende / Wechsel des Bahnhofs */
   const tracks = {},
     besucht = new Set(),
-    endRef = {}; /* "x,y|arm" → Referenz (Knoten-Id oder "Gid.a|b") */
+    endRef = {}; /* "Knoten|Anschluss" → Referenz ("Gid.a|b") */
   let nr = 0;
-  /* Startpunkt im Knoten: Arm-Stück vom Knotenpunkt (etwas weg) zur Kante, mit ARM Feldern */
-  function armStueck(t, a) {
-    const c = mitte(form, t),
-      kn = knoten[kid(t)],
-      E = kante(form, t, a);
-    if (kn.stemArm) return weicheForm(form, t).arm[a];
-    const s = EINHEIT[a];
-    return [[c[0] + s[0] * 5, c[1] + s[1] * 5], E];
+  /* Arm-Stück vom Knotenpunkt (etwas weg) zur Kante, mit ARM Feldern */
+  function armStueck(e, a) {
+    const kn = knoten[kid(e)];
+    if (kn.stemArm) return kn.W.arm[a];
+    const c = mitte(form, e),
+      s = EINHEIT[richtung(a)];
+    return [[c[0] + s[0] * 5, c[1] + s[1] * 5], kante(form, e, a)];
   }
-  const istGleis = t => t && (t.art === "gleis" || t.art === "ende");
-  const bhfKey = t => (t.bahnhof ? t.bahnhof + "|" + (t.gleis || "") : "");
+  const istGleis = e => e && (e.art === "gleis" || e.art === "ende");
+  const bhfKey = e => (e.bahnhof ? e.bahnhof + "|" + (e.gleis || "") : "");
+  const eKey = e => k(e.x, e.y) + "#" + e.i;
   /* Eine Kette ablaufen: Stücke sammeln { pts, n, key, kurve, tunnel } bis Knoten oder Prellbock */
-  function kette(startT, startArm, vomKnoten) {
+  function kette(startE, startArm, vomKnoten) {
     const teile = [];
     let a = null,
       b = null,
-      t,
+      e,
       ein,
       startRef = null;
     if (vomKnoten) {
-      teile.push({ pts: armStueck(startT, startArm), n: ARM, key: "" });
-      a = kid(startT);
-      startRef = k(startT.x, startT.y) + "|" + startArm;
-      t = nach(startT, startArm);
-      ein = GEGEN[startArm];
+      teile.push({ pts: armStueck(startE, startArm), n: ARM, key: "" });
+      a = kid(startE);
+      startRef = a + "|" + startArm;
+      ({ e, ein } = nach(startE, startArm));
     } else {
-      t = startT;
-      ein = GEGEN[t.arme[0]];
+      e = startE;
+      ein = gegen(e.arme[0]);
     }
     let endRefKey = null;
     for (;;) {
-      if (!t) {
+      if (!e) {
         errors.push("Ein Gleis endet ohne Prellbock.");
         break;
       }
-      if (t.art === "weiche" || t.art === "kreuzung") {
-        if (!t.arme.includes(ein)) errors.push(`Kachel ${t.x},${t.y}: passt nicht zum Gleis davor.`);
-        teile.push({ pts: armStueck(t, ein).slice().reverse(), n: ARM, key: "" });
-        b = kid(t);
-        besucht.add(k(t.x, t.y) + "|" + ein);
-        endRefKey = k(t.x, t.y) + "|" + ein;
+      if (istKnoten(e)) {
+        teile.push({ pts: armStueck(e, ein).slice().reverse(), n: ARM, key: "" });
+        b = kid(e);
+        besucht.add(b + "|" + ein);
+        endRefKey = b + "|" + ein;
         break;
       }
-      if (!istGleis(t)) {
-        errors.push(`Kachel ${t.x},${t.y}: hier fehlt ein Gleis.`);
+      if (!istGleis(e)) {
+        errors.push(`Kachel ${e.x},${e.y}: hier fehlt ein Gleis.`);
         break;
       }
-      if (besucht.has(k(t.x, t.y))) break;
-      if (t.art === "gleis" && !t.arme.includes(ein)) {
-        errors.push(`Kachel ${t.x},${t.y}: passt nicht zum Gleis davor.`);
-        break;
-      }
-      besucht.add(k(t.x, t.y));
+      if (besucht.has(eKey(e))) break;
+      besucht.add(eKey(e));
       let aus, stueck;
-      if (t.art === "ende") {
-        const E = kante(form, t, t.arme[0]),
-          Gg = kante(form, t, GEGEN[t.arme[0]]);
-        stueck = ein === t.arme[0] ? [E, Gg] : [Gg, E];
-        aus = ein === t.arme[0] ? null : t.arme[0];
+      if (e.art === "ende") {
+        const E = kante(form, e, e.arme[0]),
+          Gg = kante(form, e, gegen(e.arme[0]));
+        stueck = ein === e.arme[0] ? [E, Gg] : [Gg, E];
+        aus = ein === e.arme[0] ? null : e.arme[0];
       } else {
-        aus = t.arme.find(x => x !== ein);
-        stueck = weg(form, t, ein, aus);
+        if (!e.arme.includes(ein)) {
+          errors.push(`Kachel ${e.x},${e.y}: passt nicht zum Gleis davor.`);
+          break;
+        }
+        aus = e.arme.find(x => x !== ein);
+        stueck = weg(form, e, ein, aus);
       }
       teile.push({
         pts: stueck,
         n: FELDER,
-        key: bhfKey(t),
-        station: t.bahnhof,
-        gleis: t.gleis,
-        kurve: t.art === "gleis" && GEGEN[ein] !== aus,
-        tunnel: !!t.tunnel
+        key: bhfKey(e),
+        station: e.bahnhof,
+        gleis: e.gleis,
+        kurve: e.art === "gleis" && richtung(gegen(ein)) !== richtung(aus),
+        tunnel: !!e.tunnel
       });
       if (aus == null) break;
-      ein = GEGEN[aus];
-      t = nach(t, aus);
+      ({ e, ein } = nach(e, aus));
     }
     /* Kurze Verbindungen ohne Bahnhof (bis 1 Kachel) zwischen Knoten und Bahnhof gehören zum Bahnhofgleis */
     const laeufe = [];
@@ -280,23 +375,32 @@ export function netzAusKacheln(form, kacheln) {
     if (endRefKey) endRef[endRefKey] = ids[ids.length - 1] + ".b";
     return ids[0];
   }
+  /* 0. Verbindungsgleise der Spurwechsel (1 Feld, von Weiche zu Weiche) */
+  for (const e of TEILE)
+    if (e.halb === 1) {
+      const id = "G" + ++nr,
+        k1 = kid(e),
+        k2 = kid(TEILE.find(h => h.sw === e.sw && h.halb === 2));
+      tracks[id] = { pts: spurwechselForm(form, e.sw).x, n: 1, a: k1, b: k2, ohneSignal: true };
+      endRef[k1 + "|X"] = id + ".a";
+      endRef[k2 + "|X"] = id + ".b";
+      besucht.add(k1 + "|X");
+      besucht.add(k2 + "|X");
+    }
   /* 1. Von jedem Knoten-Arm aus */
-  for (const t of Object.values(T))
-    if (t.art === "weiche" || t.art === "kreuzung")
-      for (const a of t.arme) if (!besucht.has(k(t.x, t.y) + "|" + a)) (besucht.add(k(t.x, t.y) + "|" + a), kette(t, a, true));
+  for (const e of TEILE)
+    if (istKnoten(e)) for (const a of e.arme) if (!besucht.has(kid(e) + "|" + a)) (besucht.add(kid(e) + "|" + a), kette(e, a, true));
   /* 2. Von Enden aus, die noch nicht erreicht wurden */
-  for (const t of Object.values(T)) if (t.art === "ende" && !besucht.has(k(t.x, t.y))) kette(t, null, false);
+  for (const e of TEILE) if (e.art === "ende" && !besucht.has(eKey(e))) kette(e, null, false);
   /* Knoten mit Referenzen */
   const kn = {};
   for (const [id, d] of Object.entries(knoten)) {
-    const [x, y] = id.slice(1).split("_").map(Number),
-      ref = a => endRef[k(x, y) + "|" + a];
+    const ref = a => endRef[id + "|" + a];
     if (d.pairsArme) kn[id] = { pos: d.pos, pairs: d.pairsArme.map(([a, b]) => [ref(a), ref(b)].map(r => r && r.split(".")[0])) };
     else kn[id] = { pos: d.pos, stem: (ref(d.stemArm) || "").split(".")[0], branches: d.branchArme.map(a => (ref(a) || "").split(".")[0]) };
   }
-  /* Grösse */
-  const alle = Object.values(T).map(t => mitte(form, t));
-  /* Ausschnitt: alle Kacheln mit einem Rand von einer halben Kachel (für Namen und Signale) */
+  /* Ausschnitt: alle Kacheln mit einem Rand (für Namen und Signale) */
+  const alle = kacheln.map(t => mitte(form, t));
   const x0 = Math.min(...alle.map(p => p[0])) - KACHEL,
     y0 = Math.min(...alle.map(p => p[1])) - KACHEL * 1.1,
     x1 = Math.max(...alle.map(p => p[0])) + KACHEL,
@@ -362,6 +466,21 @@ export function streckeZuKacheln(abschnitte) {
       add(x + lang + 1, y, "weiche", ["O", "W", "N"]);
       add(x + lang + 1, y - 1, "gleis", ["W", "S"]);
       x += lang + 2;
+    } else if (art === "doppelspur") {
+      /* zwei Gleise nebeneinander auf denselben Kacheln, mit flachen Weichen an beiden Enden */
+      const lang = ab[1];
+      add(x, y, "weiche", ["W", "O-", "O+"]);
+      for (let q = 1; q <= lang; q++)
+        K.push({
+          x: x + q,
+          y,
+          teile: [
+            { art: "gleis", arme: ["W+", "O-"] },
+            { art: "gleis", arme: ["W-", "O+"] }
+          ]
+        });
+      add(x + lang + 1, y, "weiche", ["O", "W-", "W+"]);
+      x += lang + 2;
     } else if (art === "halt") {
       const [, name, lang] = ab;
       for (let q = 0; q < lang; q++) add(x + q, y, "gleis", ["W", "O"], { bahnhof: name, gleis: "1" });
@@ -373,6 +492,47 @@ export function streckeZuKacheln(abschnitte) {
     }
   });
   return K;
+}
+
+/* Signale: an jedem Gleisende ausser Prellbock und Verbindungsgleis im Spurwechsel.
+   Seite: rechts in Fahrtrichtung, ausser dort liegt ein anderes Gleis (Doppelspur) – dann links. */
+function signale(tracks) {
+  const bei = (pts, s) => {
+    let acc = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i],
+        b = pts[i + 1],
+        d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+      if (acc + d >= s || i === pts.length - 2) {
+        const q = Math.max(0, Math.min(1, (s - acc) / d));
+        return { p: [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q], d: [(b[0] - a[0]) / d, (b[1] - a[1]) / d] };
+      }
+      acc += d;
+    }
+    return { p: pts[0], d: [1, 0] };
+  };
+  const proben = Object.entries(tracks).flatMap(([id, t]) => {
+    const L = plen(t.pts),
+      n = Math.max(2, Math.ceil(L / 3));
+    return Array.from({ length: n + 1 }, (_, k) => ({ id, p: bei(t.pts, (L * k) / n).p }));
+  });
+  const out = [];
+  for (const [id, t] of Object.entries(tracks)) {
+    if (t.ohneSignal) continue;
+    const L = plen(t.pts);
+    for (const e of ["a", "b"]) {
+      if (t[e] == null) continue;
+      const q = bei(t.pts, e === "a" ? 6 : L - 6),
+        dir = e === "a" ? [-q.d[0], -q.d[1]] : q.d,
+        fuss = [q.p[0] - dir[0] * 7, q.p[1] - dir[1] * 7],
+        frei = side => {
+          const c = [fuss[0] - dir[1] * side * 10, fuss[1] + dir[0] * side * 10];
+          return Math.min(...proben.filter(x => x.id !== id).map(x => Math.hypot(x.p[0] - c[0], x.p[1] - c[1])), 99);
+        };
+      out.push([id, e, frei(1) >= 9 || frei(1) >= frei(-1) ? 1 : -1]);
+    }
+  }
+  return out;
 }
 
 /* Ein Form-Level in ein Bahnwelt-Level umwandeln.
@@ -435,6 +595,7 @@ export function formLevel(lv) {
     tracks: netz.tracks,
     knoten: netz.knoten,
     signalSide: 1,
+    signals: signale(netz.tracks),
     kacheln,
     deco: { namen, ...(lv.deco || {}) },
     trains,

@@ -18,8 +18,24 @@ KMH = 20
 ROOT = os.path.abspath(os.path.join(OUT, "..", ".."))
 
 
-def kante(d):
-    return (E[d][0] * K / 2, E[d][1] * K / 2)
+SPUR = 9  # Abstand der beiden Gleise der Doppelspur von der Mitte (wie im Spiel)
+
+
+def richtung(p):
+    return p.rstrip("+-")
+
+
+def spur(p):
+    return 1 if p.endswith("+") else -1 if p.endswith("-") else 0
+
+
+def gegen(p):
+    return GEG[richtung(p)] + ("-" if spur(p) > 0 else "+" if spur(p) < 0 else "")
+
+
+def kante(p):
+    u, l = E[richtung(p)], spur(p) * SPUR
+    return (u[0] * K / 2 - u[1] * l, u[1] * K / 2 + u[0] * l)
 
 
 def bez(a, c, b, n=32):
@@ -28,7 +44,13 @@ def bez(a, c, b, n=32):
 
 
 def weg(a, b):
-    return [kante(a), kante(b)] if GEG[a] == b else bez(kante(a), (0, 0), kante(b))
+    A, B = kante(a), kante(b)
+    if gegen(a) == b:
+        return [A, B]
+    if not spur(a) and not spur(b):
+        return bez(A, (0, 0), B)
+    ua, ub, k = E[richtung(a)], E[richtung(b)], math.dist(A, B) * 0.42
+    return cubic(A, (A[0] - ua[0] * k, A[1] - ua[1] * k), (B[0] - ub[0] * k, B[1] - ub[1] * k), B)
 
 
 def bett(pts, farbe=SCHOTTER, tunnel=False):
@@ -87,23 +109,29 @@ def cubic(a, b, c, d, n=32):
             for q in [k / n for k in range(n + 1)]]
 
 
-def weiche_pfade(stamm, gerade, ab):
+def weiche_pfade(stamm, gerade, ab, zunge=12):
     # wie weicheForm in src/engine/bahnform.js: Zungen nahe beim Stamm, beide Wege gehen dort gemeinsam
-    # gerade weg, der abzweigende biegt erst danach sanft zur Kante
-    s = E[GEG[stamm]]
-    pos = (-s[0] * 8, -s[1] * 8)
+    # gerade weg, der abzweigende biegt erst danach sanft zur Kante. Gibt Knoten, Startpunkt der Äste und beide Wege.
+    s = E[GEG[richtung(stamm)]]
+    S0 = kante(stamm)
+    pos = (S0[0] + s[0] * zunge, S0[1] + s[1] * zunge)
     start = (pos[0] + s[0] * 4, pos[1] + s[1] * 4)
-    Ea, u = kante(ab), E[ab]
-    d = math.dist(start, Ea)
-    bg = cubic(start, (start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45), (Ea[0] - u[0] * d * 0.35, Ea[1] - u[1] * d * 0.35), Ea)
-    ger = [kante(stamm), kante(gerade)]
-    abz = [kante(stamm), (pos[0] - s[0] * 4, pos[1] - s[1] * 4)] + bg
-    return pos, ger, abz
+
+    def ast(a):
+        if a is None:
+            return []
+        Ea = kante(a)
+        if gegen(stamm) == a:
+            return [start, Ea]
+        u, d = E[richtung(a)], math.dist(start, Ea)
+        return cubic(start, (start[0] + s[0] * d * 0.45, start[1] + s[1] * d * 0.45), (Ea[0] - u[0] * d * 0.35, Ea[1] - u[1] * d * 0.35), Ea)
+    st = [S0, (pos[0] - s[0] * 4, pos[1] - s[1] * 4)]
+    return pos, start, s, st + ast(gerade), st + ast(ab)
 
 
-def betten(wege):
+def betten(wege, farbe=SCHOTTER):
     o = [f'<path d="{ppath(p)}" fill="none" stroke="#b9ad97" stroke-width="9.2"/>' for p in wege]
-    o += [f'<path d="{ppath(p)}" fill="none" stroke="{SCHOTTER}" stroke-width="8.4"/>' for p in wege]
+    o += [f'<path d="{ppath(p)}" fill="none" stroke="{farbe}" stroke-width="8.4"/>' for p in wege]
     o += [schienen(p) for p in wege]
     return "".join(o)
 
@@ -140,7 +168,7 @@ def teil(form, art):
             ab = "S" if art == "weicheR" else "N"
         else:
             ab = "SO" if art == "weicheR" else "NO"
-        pos, ger, abz = weiche_pfade("W", "O", ab)
+        pos, _, _, ger, abz = weiche_pfade("W", "O", ab)
         # erst beide Betten, dann beide Schienenpaare: Die Schienen liegen an der Weiche übereinander
         o.append(betten([ger, abz]))
         # Felder: Stamm 2 (Kante bis Zunge), Weiche, dann je 2 auf beiden Ästen
@@ -158,13 +186,54 @@ def teil(form, art):
                 arm = [kante(d), (E[d][0] * 5, E[d][1] * 5)]
                 o.append(felder(arm, 2) + grenze(arm, plen(arm)))
         return "".join(o), f"je 2 + Kreuzung + 2 Felder · höchstens {LIM['knoten']} pro Runde ({LIM['knoten']*KMH} km/h)"
+    if art == "doppel":
+        o.append(betten([weg("W+", "O-"), weg("W-", "O+")]) + felder(weg("W+", "O-"), 5) + felder(weg("W-", "O+"), 5))
+        return "".join(o), f"Zwei Gleise nebeneinander · je 5 Felder · höchstens {LIM['strecke']} pro Runde ({LIM['strecke']*KMH} km/h)"
+    if art == "doppelkurve":
+        b = "N" if form == "kachel" else "NO"
+        w1, w2 = weg("W+", b + "-"), weg("W-", b + "+")
+        o.append(betten([w1, w2], KURVE_C) + felder(w1, 5) + felder(w2, 5))
+        return "".join(o), f"Zwei Gleise in der Kurve · je 5 Felder · höchstens {LIM['kurve']} pro Runde ({LIM['kurve']*KMH} km/h)"
+    if art == "yweiche":
+        pos, _, _, w1, w2 = weiche_pfade("W", "O-", "O+")
+        o.append(betten([w1, w2]))
+        Lst = math.dist(kante("W"), pos) - 4
+        o.append(grenze(w1, Lst / 2) + grenze(w1, Lst))
+        for pth in (w1, w2):
+            Lp = plen(pth)
+            o.append(grenze(pth, Lst + 8) + grenze(pth, Lst + 8 + (Lp - Lst - 8) / 2))
+        return "".join(o), f"Ein Gleis wird zu zwei · Stamm 2 + Weiche + je 2 Felder · höchstens {LIM['knoten']} pro Runde"
+    if art == "spurwechsel":
+        p1, s1, d1, g1, _ = weiche_pfade("W+", "O-", None, 7)
+        p2, s2, d2, g2, _ = weiche_pfade("O+", "W-", None, 7)
+        dd = math.dist(s1, s2) * 0.45
+        x = cubic(s1, (s1[0] + d1[0] * dd, s1[1] + d1[1] * dd), (s2[0] + d2[0] * dd, s2[1] + d2[1] * dd), s2)
+        quer = [kante("W+"), (p1[0] - d1[0] * 4, p1[1] - d1[1] * 4)] + x + [(p2[0] - d2[0] * 4, p2[1] - d2[1] * 4), kante("O+")]
+        o.append(betten([g1, g2, quer]))
+        for g, p in ((g1, p1), (g2, p2)):
+            Ls = math.dist(g[0], p) - 4
+            Lg = plen(g)
+            o.append(grenze(g, Ls + 8) + grenze(g, Ls + 8 + (Lg - Ls - 8) / 2))
+        Lq = plen(quer)
+        Ls = math.dist(kante("W+"), p1) - 4
+        o.append(grenze(quer, Ls + 8) + grenze(quer, Lq - Ls - 8))
+        return "".join(o), f"Von einem Gleis aufs andere · 2 Weichen + 1 Feld dazwischen · abzweigen {LIM['ab']} pro Runde"
+    if art == "doppelende":
+        o.append(betten([[kante("O+"), kante("W-")], [kante("O-"), kante("W+")]]))
+        for p in ([kante("O+"), kante("W-")], [kante("O-"), kante("W+")]):
+            o.append(felder(p, 5) + prellbock(p))
+        o.append(perron([kante("O"), kante("W")], 0))
+        return "".join(o), f"Zwei Gleise mit Prellbock und Bahnsteig dazwischen · höchstens {LIM['bahnhof']} pro Runde"
     raise ValueError(art)
 
 
 NAMEN = {"gerade": "Gleis gerade", "kurve": "Kurve", "weicheR": "Weiche rechts", "weicheL": "Weiche links", "kreuzung": "Kreuzung",
-         "tunnel": "Tunnel", "bahnhof": "Bahnhof", "bahnhofende": "Bahnhof mit Prellbock", "bahnhofkurve": "Bahnhof in der Kurve"}
-KACHEL_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende"]
-WABEN_TEILE = KACHEL_TEILE + ["bahnhofkurve"]
+         "tunnel": "Tunnel", "bahnhof": "Bahnhof", "bahnhofende": "Bahnhof mit Prellbock", "bahnhofkurve": "Bahnhof in der Kurve",
+         "doppel": "Doppelspur", "doppelkurve": "Doppelspur in der Kurve", "yweiche": "Weiche zur Doppelspur",
+         "spurwechsel": "Spurwechsel", "doppelende": "Doppelspur-Bahnhof mit Prellbock"}
+DOPPEL_TEILE = ["doppel", "doppelkurve", "yweiche", "spurwechsel", "doppelende"]
+KACHEL_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende"] + DOPPEL_TEILE
+WABEN_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"] + DOPPEL_TEILE
 
 
 def fuss(nr, txt):
@@ -183,7 +252,7 @@ def kachelseite(form, art, nr):
          f'<polygon points="{pts}" fill="#fbfaf6" stroke="#999" stroke-width="0.35" stroke-dasharray="2 1.4"/>',
          f'<g transform="translate({cx},{cy}) scale({S})">{svg}</g>',
          T(cx, cy + (K / 2 / (H if form == "waben" else 1)) * S + 8, "✂ Gestrichelt ausschneiden. Striche quer über das Gleis = Felder (3 cm).", 3.2, SANS, anchor="middle", fill="#888")]
-    if art.startswith("bahnhof"):
+    if art.startswith("bahnhof") or art == "doppelende":
         b.append(T(cx, cy - (K / 2 / (H if form == "waben" else 1)) * S - 5, "Bahnhof: ____________________   Gleis: ____", 4, SANS, anchor="middle"))
     b.append(fuss(nr, f"{'Kachel' if form == 'kachel' else 'Wabe'} {NAMEN[art]}"))
     return page(210, 297, "\n".join(b))
@@ -224,7 +293,7 @@ def uebersicht(levels):
         b.append(T(31, y, typ, 3.9, SANS, "bold") + T(62, y, f"{lang} Felder lang ({lang*3} cm) · höchstens {vmax} Felder pro Runde ({vmax*KMH} km/h)", 3.9))
     y += 13
     b.append(T(15, y, "Was in dieser Vorlage ist", 7, HAND)); y += 7
-    b.append(T(15, y, "Seite 3: Zugkarten · Seiten 4–11: Kacheln · Seiten 12–20: Waben. Die Strecke («hin und her») baut ihr mit den Kacheln.", 3.8)); y += 6
+    b.append(T(15, y, "Seite 3: Zugkarten · Seiten 4–16: Kacheln · Seiten 17–30: Waben (je mit Doppelspur). Die Strecke («hin und her») baut ihr mit den Kacheln.", 3.8)); y += 6
     b.append(T(15, y, "Druckt die Teile so oft, wie ihr sie braucht (Liste auf Seite 2). In 100 % drucken, nicht an die Seite anpassen.", 3.8)); y += 6
     b.append(T(15, y, "Weiche rechts und links sind verschieden: Eine Weiche dreht ihr, aber ihr könnt sie nicht umdrehen.", 3.8))
     b.append(fuss(1, "Übersicht"))

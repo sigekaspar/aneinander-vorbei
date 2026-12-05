@@ -56,7 +56,7 @@ Im Ordner `Druckvorlagen` liegen acht PDFs (A4). Der Bau stellt sie auf die Down
 15. **Kanalwelt Pläne** (5 Seiten A3 quer): Basel–Kembs, Oberrhein, Duisburg–Hamburg, Nord-Ostsee-Kanal, Panamakanal; Wasser im gleichen Massstab wie die Schiffe.
 16. **Spielheft Flugwelt** (12 Seiten): Regeln am Boden und in der Luft, Anrollen und Bremsweg, Tower und selbst fliegende Flugzeuge, Flugzeuge 1:1 zum Ausschneiden, Schlepper, Freigabe-Karten, Warteschlaufen-Steine, Tower-Karten, Tempo-Skala (3 cm = 100 km/h), Uhr, alle 20 Levels mit Wunschzeiten und Routen.
 17. **Flugwelt Pläne** (11 Seiten A3): Seebach und Genf–Bern je als Übersicht und 1:1 in Blättern zum Zusammenkleben (Seebach 3, Genf–Bern 6).
-18. **Zugwelt Kacheln und Waben** (20 Seiten): Massstab und Höchsttempo, Teile pro Level, Zugkarten, 8 Kacheln und 9 Waben 1:1 (15 cm, 5 Felder). Erzeugt mit `python3 tools/bahnwelt/formen.py`.
+18. **Zugwelt Kacheln und Waben** (30 Seiten): Massstab und Höchsttempo, Teile pro Level, Zugkarten, 13 Kacheln und 14 Waben 1:1 (15 cm, 5 Felder), davon je 5 mit Doppelspur (zwei Gleise, Weiche zur Doppelspur, Spurwechsel). Erzeugt mit `python3 tools/bahnwelt/formen.py`.
    Erzeugt mit `tools/bahnwelt/` (Python, rsvg-convert, qpdf): `python3 gen.py`, `python3 talbahn2.py`, `python3 baukasten.py`.
 
 Beim Drucken «Tatsächliche Grösse» (100 %) wählen.
