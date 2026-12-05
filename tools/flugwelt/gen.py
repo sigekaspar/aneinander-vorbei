@@ -699,16 +699,17 @@ def render(pages, outname, tmp):
     print("geschrieben:", out, f"({len(pdfs)} Seiten)")
 
 
-TMP = os.path.join(HERE, "svg")
-heft = [("01-titel", p_titel()), ("02-boden", p_boden()), ("03-luft", p_luft()), ("04-tower", p_tower()),
-        ("05-flugzeuge", p_flugzeuge())]
-heft += [(f"06-ausschneiden-{k}", pg) for k, pg in enumerate(p_ausschneiden())]
-heft.append(("07-karten", p_karten()))
-for k, pg in enumerate(p_levels()):
-    heft.append((f"{8+k:02d}-levels", pg))
-render(heft, "16 Spielheft Flugwelt.pdf", TMP)
-plaene = []
-for k, nid in enumerate(NETZE):
-    plaene.append((f"plan-{k+1}-{nid}-00", uebersicht(nid, k + 1)))
-    plaene += blaetter(nid, k + 1)
-render(plaene, "17 Flugwelt Plaene.pdf", TMP)
+if __name__ == "__main__":
+    TMP = os.path.join(HERE, "svg")
+    heft = [("01-titel", p_titel()), ("02-boden", p_boden()), ("03-luft", p_luft()), ("04-tower", p_tower()),
+            ("05-flugzeuge", p_flugzeuge())]
+    heft += [(f"06-ausschneiden-{k}", pg) for k, pg in enumerate(p_ausschneiden())]
+    heft.append(("07-karten", p_karten()))
+    for k, pg in enumerate(p_levels()):
+        heft.append((f"{8+k:02d}-levels", pg))
+    render(heft, "16 Spielheft Flugwelt.pdf", TMP)
+    plaene = []
+    for k, nid in enumerate(NETZE):
+        plaene.append((f"plan-{k+1}-{nid}-00", uebersicht(nid, k + 1)))
+        plaene += blaetter(nid, k + 1)
+    render(plaene, "17 Flugwelt Plaene.pdf", TMP)
