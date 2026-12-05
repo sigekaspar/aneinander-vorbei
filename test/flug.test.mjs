@@ -2,7 +2,12 @@
    Aufruf: node test/flug.test.mjs */
 import * as K from "../src/engine/flug.js";
 import * as NB from "../src/engine/netzbau.js";
-import { LEVELS, levelOf, FORM_ANZAHL } from "../src/levels/flug.js";
+import * as F from "../src/levels/flug.js";
+import * as A from "./flug-alt.js";
+/* Die Formen-Levels aus dem Spiel und die alten Karten (nur noch für die Regel-Tests) */
+const LEVELS = [...F.LEVELS, ...A.LEVELS];
+const levelOf = i => (i < F.LEVELS.length ? F.levelOf(i) : A.levelOf(i - F.LEVELS.length));
+const alt = i => i + F.LEVELS.length;
 let bad = 0;
 const ok = (c, m) => {
   console.log((c ? "ok   " : "FEHL ") + m);
@@ -20,7 +25,7 @@ ok(
 ok(K.TYP.Helikopter.platz && K.TYP.Zeppelin.platz, "Helikopter und Zeppelin auf dem Platz H");
 
 /* alle Levels (15 in den Formen, 20 Karten): Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
-ok(LEVELS.length === 35 && FORM_ANZAHL === 15, "35 Levels (15 in den Formen)");
+ok(F.LEVELS.length === 15 && F.FORM_ANZAHL === 15, "15 Levels im Spiel (5 Strecke, 5 Kachel, 5 Waben)");
 LEVELS.forEach((lv, i) => {
   const L = levelOf(i),
     N = K.build(L);
@@ -32,7 +37,7 @@ LEVELS.forEach((lv, i) => {
 
 /* Seebach 1: Schlepper fährt höchstens 50 km/h = 5 Striche pro Runde */
 {
-  const N = K.build(levelOf(0));
+  const N = K.build(levelOf(alt(0)));
   let g = K.newGame(N);
   ok(K.modus(N, g, 0) === "schlepp", "Am Gate zieht der Schlepper");
   ok(Math.max(...K.allowed(N, g, 0)) <= K.SCHLEPP, "Mit Schlepper höchstens 50 km/h");
@@ -42,7 +47,7 @@ LEVELS.forEach((lv, i) => {
 
 /* Schlepper fährt an: 0 – 20 – 40 – 50 */
 {
-  const N = K.build(levelOf(0));
+  const N = K.build(levelOf(alt(0)));
   let g = K.newGame(N);
   const vs = [];
   for (let r = 0; r < 3; r++) {
@@ -172,7 +177,7 @@ LEVELS.forEach((lv, i) => {
     }
   }
   ok(alle, "Route selbst wählen: alle Levels kommen ans Ziel");
-  const N = K.build(levelOf(1)),
+  const N = K.build(levelOf(alt(1))),
     g = K.newGame(N, { manuell: true });
   const o = K.optionen(N, g, 0);
   ok(o.length > 0 && o.every(x => x.text), "Knöpfe für die nächste Teilstrecke");
