@@ -81,7 +81,7 @@ const DRUCK_COLS = [
     "Flugwelt",
     [
       ["16 Spielheft Flugwelt.pdf", "Spielanleitung"],
-      ["17 Flugwelt Plaene.pdf", "Pläne A3"]
+      ["20 Flugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Flugzeuge"]
     ]
   ],
   [
@@ -93,99 +93,118 @@ const DRUCK_COLS = [
   ]
 ];
 const druckBox = extra =>
-  `<section class="door box bereich analog"><h2>Analog</h2>
+  `<section class="door box bereich analog"><h2>Analog <span class="h2zusatz">Dokumente zum Downloaden</span></h2>
     <div class="druckcols">${DRUCK_COLS.map(
       ([h, l]) =>
-        `<div><h3>${h}</h3>${l.map(([f, t]) => (f ? `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}">${t}</a>` : `<span class="druck aus" title="Gibt es noch nicht">${t} <i>(kommt noch)</i></span>`)).join("")}</div>`
+        `<div><h3>${h}</h3>${l.map(([f, t]) => (f ? `<a class="druck" target="_blank" rel="noopener" href="${druckUrl(f)}" download><span class="dicon" aria-hidden="true">⬇</span><span class="dtxt">${t}</span><span class="dpdf">PDF</span></a>` : `<span class="druck aus" title="Gibt es noch nicht"><span class="dicon" aria-hidden="true">⏳</span><span class="dtxt">${t} <i>(kommt noch)</i></span></span>`)).join("")}</div>`
     ).join("")}</div>
-    <p class="meta">PDF, A4 (Bahn-, Kanal- und Flugwelt-Pläne A3) · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
+    <p class="meta">PDF zum Ausdrucken (A4) · immer die neuste Version (braucht Internet)${extra || ""}</p></section>`;
 
-/* Auswahl in drei Schritten, alle Möglichkeiten sichtbar: Einzel- oder Mehrspiel → Spielen oder Bauen → Spielart.
+/* Auswahl in vier Schritten (Wunsch Dez. 2026): 1 Form → 2 Verkehrsmittel (+ Zusatz) → 3 Einzeln/Mehrspieler → 4 Spielen/Bauen → Los.
    multi: "leitung" (Server-Gerät), "mitspielen" (andere Geräte: laufende Spiele), "aus" (Spiel als Datei, ohne Server) */
+const FORMEN = [
+  ["normal", "Normal", "━"],
+  ["kachel", "Kachel", "▦"],
+  ["wabe", "Wabe", "⬡"]
+];
+const VERKEHR = [
+  ["strasse", "Strasse", "🚗"],
+  ["schiene", "Schiene", "🚆"],
+  ["wasser", "Wasser", "🚢"],
+  ["luft", "Luft", "✈️"]
+];
+/* Welten mit eigener Form-Wahl im Spiel: Form → Startlevel (src/levels/*-formen.js) */
+const WELT = { schiene: ["bahn", "Bahnwelt"], wasser: ["kanal", "Kanalwelt"], luft: ["flug", "Flugwelt"] };
+const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
+/* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» (Waben: kommt noch) */
+const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
 function wahl(el, multi, server) {
-  let wie = store.get("start-wie", multi === "aus" ? "einzel" : "mehr"),
-    was = store.get("start-was", "spielen");
+  const pick = (k, d, ok) => {
+    const v = store.get(k, d);
+    return ok.some(x => x[0] === v) ? v : d;
+  };
+  let form = pick("start-form", "normal", FORMEN),
+    vm = pick("start-vm", "strasse", VERKEHR),
+    wie = store.get("start-wie", multi === "aus" ? "einzel" : "mehr"),
+    was = store.get("start-was", "spielen"),
+    zusatz = { hinueber: store.get("start-hinueber", "0") === "1", auftrag: store.get("start-auftrag", "0") === "1" };
   const seg = (k, v, list) =>
-    `<div class="wahlseg" role="group" aria-label="${k}">${list.map(([x, t]) => `<button type="button" class="small" data-${k}="${x}" aria-pressed="${v === x}">${t}</button>`).join("")}</div>`;
-  const ziel = k => {
+    `<div class="wahlseg" role="group" aria-label="${k}">${list.map(([x, t, i]) => `<button type="button" class="small" data-${k}="${x}" aria-pressed="${v === x}">${i ? `<span class="wi" aria-hidden="true">${i}</span> ` : ""}${t}</button>`).join("")}</div>`;
+  const schritt = (n, titel, inhalt) =>
+    `<div class="schritt"><span class="snr" aria-hidden="true">${n}</span><div><h3>${titel}</h3><div class="srow">${inhalt}</div></div></div>`;
+  /* Was ist gewählt? → Spielart k (wie bisher), Name und Form für die Welten */
+  const wahlNow = () => {
+    if (vm !== "strasse") {
+      const [k, n] = WELT[vm];
+      return { k, name: `${n} · ${FORMEN.find(f => f[0] === form)[1]}`, f: WFORM[form] };
+    }
+    const [z] = zusatzVon(form),
+      mitZ = zusatz[z] && !(form === "wabe" && z === "auftrag");
+    if (form === "normal") return mitZ ? { k: "hinueber", name: "Hinüber" } : { k: "strasse", name: "Eine Strasse" };
+    if (form === "kachel") return mitZ ? { k: "auftrag", name: "Aufträge" } : { k: "welt", name: "Die Kachelwelt" };
+    return { k: "waben", name: "Die Wabenwelt" };
+  };
+  const ziel = ({ k, f }) => {
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
-      return server ? `/${r}/allein` : `#${r}`;
+      if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
+      return `#${r}${f ? "/" + f : ""}`;
     }
     if (multi !== "leitung") return null;
-    if (was === "spielen") return `/${k}/leitung`;
-    return {
-      strasse: "/bauen-strasse/leitung",
-      hinueber: "/bauen-hinueber/leitung",
-      welt: "/bauen/leitung",
-      auftrag: "/bauen-auftrag/leitung",
-      waben: null,
-      bahn: null,
-      kanal: null,
-      flug: null
-    }[k];
+    if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
+    return (
+      { strasse: "/bauen-strasse/leitung", hinueber: "/bauen-hinueber/leitung", welt: "/bauen/leitung", auftrag: "/bauen-auftrag/leitung" }[
+        k
+      ] || null
+    );
   };
-  /* Strasse (Normal, Hinüber) und Kachel (Normal, Aufträge) */
-  const GRP = [
-    [
-      "Strasse",
-      [
-        ["strasse", "Normal"],
-        ["hinueber", "Hinüber"]
-      ]
-    ],
-    [
-      "Kachel",
-      [
-        ["welt", "Normal"],
-        ["auftrag", "Aufträge"]
-      ]
-    ],
-    ["Waben", [["waben", "Normal"]]],
-    ["Bahn", [["bahn", "Bahnwelt"]]],
-    ["Schiff", [["kanal", "Kanalwelt"]]],
-    ["Flug", [["flug", "Flugwelt"]]]
-  ];
   const draw = () => {
-    let unten;
-    if (wie === "mehr" && multi === "mitspielen") unten = `<div id="laufend"><p class="meta">Ich schaue nach …</p></div>`;
-    else if (wie === "mehr" && multi === "aus") unten = `<p class="meta">Auf dem Gerät der Spielleitung «Spiel starten» öffnen.</p>`;
-    else
-      unten =
+    const w = wahlNow(),
+      [zk, zn] = zusatzVon(form),
+      zAus = form === "wabe";
+    const zusatzKnopf =
+      vm === "strasse"
+        ? `<button type="button" class="small zusatz" data-zusatz="${zk}" aria-pressed="${!zAus && zusatz[zk]}"${zAus ? ' disabled title="Aufträge in der Wabenwelt gibt es noch nicht"' : ""}>${zAus ? "" : zusatz[zk] ? "✔ " : "＋ "}${zn}${zAus ? " <i>(kommt noch)</i>" : ""}</button>`
+        : "";
+    let html =
+      schritt(1, "Form", seg("form", form, FORMEN)) +
+      schritt(2, "Verkehrsmittel", seg("vm", vm, VERKEHR) + zusatzKnopf) +
+      schritt(
+        3,
+        "Wer spielt?",
+        seg("wie", wie, [
+          ["einzel", "Einzeln"],
+          ["mehr", multi === "mitspielen" ? "Mitspielen" : "Mehrspieler"]
+        ])
+      );
+    if (wie === "mehr" && multi === "mitspielen") html += `<div id="laufend"><p class="meta">Ich schaue nach …</p></div>`;
+    else if (wie === "mehr" && multi === "aus")
+      html += `<p class="meta">Mehrspieler: Auf dem Gerät der Spielleitung «Spiel starten» öffnen.</p>`;
+    else {
+      html += schritt(
+        4,
+        "Spielen oder bauen?",
         seg("was", was, [
           ["spielen", "Spielen"],
           ["bauen", "Bauen"]
-        ]) +
-        `<div class="modi">${GRP.map(
-          ([h, l]) =>
-            `<div class="modgrp"><h3>${h}</h3><div class="opts">${l
-              .map(([k, n]) => {
-                const z = ziel(k);
-                return z ? `<a class="btnlink" href="${z}" data-k="${k}">${n}</a>` : `<span class="btnlink aus">${n}</span>`;
-              })
-              .join("")}</div></div>`
-        ).join("")}</div>`;
-    el.innerHTML =
-      seg("wie", wie, [
-        ["einzel", "Ein Gerät"],
-        ["mehr", multi === "mitspielen" ? "Mitspielen" : "Mehrere Geräte"]
-      ]) + unten;
-    el.querySelectorAll("[data-wie]").forEach(
-      b =>
-        (b.onclick = () => {
-          wie = b.dataset.wie;
-          store.set("start-wie", wie);
-          draw();
-        })
-    );
-    el.querySelectorAll("[data-was]").forEach(
-      b =>
-        (b.onclick = () => {
-          was = b.dataset.was;
-          store.set("start-was", was);
-          draw();
-        })
-    );
+        ])
+      );
+      const z = ziel(w),
+        txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
+      html += z
+        ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
+        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
+    }
+    el.innerHTML = html;
+    const knopf = (attr, set) => el.querySelectorAll(`[data-${attr}]`).forEach(b => (b.onclick = () => (set(b.dataset[attr]), draw())));
+    knopf("form", v => store.set("start-form", (form = v)));
+    knopf("vm", v => store.set("start-vm", (vm = v)));
+    knopf("wie", v => store.set("start-wie", (wie = v)));
+    knopf("was", v => store.set("start-was", (was = v)));
+    knopf("zusatz", v => {
+      zusatz[v] = !zusatz[v];
+      store.set("start-" + v, zusatz[v] ? "1" : "0");
+    });
     if (el.onDraw) el.onDraw();
   };
   draw();
@@ -359,7 +378,10 @@ function route() {
     .match(
       /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
-  const r = m ? m[1] : location.hash.slice(1);
+  /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
+  const [hr, hf] = location.hash.slice(1).split("/");
+  const r = m ? m[1] : hr;
+  const form = ["strecke", "kachel", "waben"].find(f => f === (new URLSearchParams(location.search).get("form") || hf));
   if (r === "strasse") {
     document.title = "Aneinander vorbei · Eine Strasse";
     Strasse.start(root);
@@ -368,13 +390,13 @@ function route() {
     Strasse.start(root, { hinueber: true });
   } else if (r === "bahn" || r === "bahn-bauen") {
     document.title = "Aneinander vorbei · Bahnwelt" + (r === "bahn-bauen" ? " bauen" : "");
-    Bahn.start(root, { bauen: r === "bahn-bauen" });
+    Bahn.start(root, { bauen: r === "bahn-bauen", form });
   } else if (r === "kanal" || r === "kanal-bauen") {
     document.title = "Aneinander vorbei · Kanalwelt" + (r === "kanal-bauen" ? " bauen" : "");
-    Kanal.start(root, { bauen: r === "kanal-bauen" });
+    Kanal.start(root, { bauen: r === "kanal-bauen", form });
   } else if (r === "flug" || r === "flug-bauen") {
     document.title = "Aneinander vorbei · Flugwelt" + (r === "flug-bauen" ? " bauen" : "");
-    Flug.start(root, { bauen: r === "flug-bauen" });
+    Flug.start(root, { bauen: r === "flug-bauen", form });
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Kachelwelt";
     Welt.start(root, options);

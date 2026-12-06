@@ -137,7 +137,8 @@ export function start(root, OPTS = {}) {
     busy: () => !!anim,
     say: (t, k) => say(t, k),
     update: () => update(),
-    loadDefault: () => load(0),
+    /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
+    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
     onView() {},
     /* ein Stellwerk – oder mehrere, wenn das Level Bereiche hat (je Bereich eine Person) */
     hasZentrale: () => !mehrStw(),
