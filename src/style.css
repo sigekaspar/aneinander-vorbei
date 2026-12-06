@@ -279,9 +279,16 @@ dialog.feierabend::backdrop{background:rgba(40,30,20,.35)}
 .start .btnlink.aus{opacity:.4;background:#eee;cursor:not-allowed}
 .start .btnlink.big{font-size:18px}
 .start .door h2{font-size:24px}
-.start .druckcols{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 16px;margin-top:2px}
+.start .druckcols{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 16px;margin-top:2px}
 .start .druckcols h3{font-size:19px;margin:2px 0 4px}
-.start .druckcols a.druck{display:block;margin:0 0 5px;color:var(--ink);font-size:15px}
+.start .druckcols a.druck,.start .druckcols .druck.aus{display:flex;flex-direction:row;align-items:center;text-align:left;width:100%;gap:8px;margin:0 0 6px;padding:6px 10px;color:var(--ink);font-size:15px;text-decoration:none;background:#fff;border:2px solid var(--ink);border-radius:10px;min-height:40px;box-sizing:border-box}
+.start .druckcols a.druck:hover,.start .druckcols a.druck:focus-visible{background:#ffe9a8}
+.start .druckcols a.druck:active{transform:translateY(1px)}
+.start .druck .dicon{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;background:var(--ink);color:#fff;font-size:14px}
+.start .druck .dtxt{flex:1;line-height:1.2}
+.start .druck .dpdf{flex:none;font-size:11px;font-weight:700;letter-spacing:.04em;color:#a33;border:1.5px solid #a33;border-radius:4px;padding:0 4px}
+.start .druck.aus .dicon{background:#bbb}
+.doors.start .bereich>h2 .h2zusatz{display:block;font-family:var(--body,inherit);font-size:15px;font-weight:400;color:#666;margin-top:2px}
 .start .qrdoor .qrbig{width:160px}
 .start .qrdoor .addr{font-size:16px}
 ul.geraete{list-style:none;margin:0;padding:0;display:grid;gap:4px}
@@ -302,5 +309,27 @@ header.bar > .vollbild{margin-left:auto;font-size:18px;padding:4px 12px;min-heig
 .doors.start .bereich>h2{font-size:28px;margin:0 0 8px}
 .start .modi{display:flex;flex-wrap:wrap;gap:10px 28px}
 .start .modgrp h3{font-size:17px;margin:0 0 4px;color:#555}
-.start .druck.aus{display:block;margin:0 0 5px;color:#999;font-size:15px}
+.start .druckcols .druck.aus{color:#999;border-color:#ccc;border-style:dashed;cursor:not-allowed}
+/* Auswahl in vier Schritten: Form → Verkehrsmittel → Wer spielt → Spielen/Bauen → Los */
+.schritt{display:flex;gap:10px;align-items:flex-start}
+.schritt .snr{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;margin-top:1px}
+.schritt h3{font-size:16px;margin:0 0 4px;color:#555}
+.schritt .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wahlseg .wi{font-size:15px}
+button.zusatz{border:2px dashed var(--ink);border-radius:12px;background:#fff;font-size:16px;padding:7px 14px;min-height:40px;animation:zusatzpop .25s ease-out}
+button.zusatz[aria-pressed="true"]{background:#ffe9a8;border-style:solid;font-weight:700}
+button.zusatz:disabled{opacity:.5;cursor:not-allowed}
+button.zusatz i{font-size:13px;font-weight:400}
+@keyframes zusatzpop{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
+.start .btnlink.los{justify-self:start;font-size:20px;padding:10px 20px;margin-left:38px;box-shadow:3px 3px 0 var(--ink)}
+.start .btnlink.los span{font-size:15px;opacity:.75;margin-left:6px}
+.start .btnlink.los.aus{box-shadow:none;font-size:16px}
+@media (max-width:560px){
+  .start .btnlink.los{margin-left:0}
+  .schritt{gap:6px}
+  .schritt>div{flex:1;min-width:0}
+  .schritt .wahlseg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}
+  .schritt .wahlseg button{padding:6px 2px;font-size:15px;line-height:1.2}
+  .schritt .wahlseg .wi{display:block}
+}
 .start .druck.aus i{font-size:13px}

@@ -126,16 +126,25 @@ def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selected
 # ---------- Teile des Tests ----------
 def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
-    check(dev, A, "Digital und Analog; Ein Gerät und Mehrere Geräte sichtbar", all(pg.is_visible(f"text={t}") for t in ["Digital", "Analog", "Ein Gerät", "Mehrere Geräte"]))
+    check(dev, A, "Digital und Analog; Schritte Form, Verkehrsmittel, Einzeln/Mehrspieler sichtbar", all(pg.is_visible(f"text={t}") for t in ["Digital", "Analog", "Dokumente zum Downloaden", "Normal", "Schiene", "Einzeln", "Mehrspieler"]))
     pg.wait_for_timeout(600); links = []
-    # Auswahl in drei Schritten: Einzel/Mehrspiel → Spielen/Bauen → Spielart (alle Möglichkeiten sichtbar)
+    # Auswahl in vier Schritten: Form → Verkehrsmittel (+ Hinüber/Aufträge) → Einzeln/Mehrspieler → Spielen/Bauen → «Los!»
     for wie in ("einzel", "mehr"):
         tap_el(pg, f'[data-wie="{wie}"]', touch)
         for was in ("spielen", "bauen"):
-            tap_el(pg, f'[data-was="{was}"]', touch); pg.wait_for_timeout(100)
-            links += pg.eval_on_selector_all("#wahl a.btnlink", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
-            check(dev, A, f"{wie}/{was}: alle vier Spielarten wählbar (Strasse: Normal, Hinüber · Kachel: Normal, Aufträge)", pg.eval_on_selector_all("#wahl .modi a.btnlink", "e=>e.filter(x=>x.offsetWidth>0).length") >= 4)
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung"]), links)
+            tap_el(pg, f'[data-was="{was}"]', touch)
+            for form in ("normal", "kachel", "wabe"):
+                tap_el(pg, f'[data-form="{form}"]', touch)
+                for vm in ("strasse", "schiene", "wasser", "luft"):
+                    tap_el(pg, f'[data-vm="{vm}"]', touch)
+                    zus = vm == "strasse" and form != "wabe"
+                    check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
+                    for z in ((False, True) if zus else (False,)):
+                        if z: tap_el(pg, "button.zusatz", touch)
+                        links += pg.eval_on_selector_all("#wahl a.los", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
+                        if z: tap_el(pg, "button.zusatz", touch)
+            check(dev, A, f"{wie}/{was}: «Los!» da", pg.eval_on_selector_all("#wahl .los", "e=>e.filter(x=>x.offsetWidth>0).length") == 1)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
@@ -401,7 +410,7 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
     if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
     lab = sel_label(pg); check(dev, A, "neue Strasse heisst wie eingegeben", "Teststrasse" in lab, lab)
-    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Ein Gerät") and not pg.is_visible("#mapbau"))
+    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Einzeln") and not pg.is_visible("#mapbau"))
     pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
     check(dev, A, "im Spiel kein Baukasten", not pg.is_visible("#bau")); pg.evaluate("document.body.classList.add('bauen')")
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
@@ -787,7 +796,7 @@ def t_hub(b):
     try:
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
-        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Ein Gerät", "Analog", "Spiel als Datei"]))
+        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzeln", "Analog", "Spiel als Datei"]))
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
