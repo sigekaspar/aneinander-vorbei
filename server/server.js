@@ -22,7 +22,7 @@ const DATA = process.env.AV_DATA || (sea ? path.dirname(process.execPath) : DIR)
 const SAVES = path.join(DATA, "spielstaende");
 const OPEN = process.env.AV_OPEN ? process.env.AV_OPEN === "1" : !!sea;
 let PORT = +process.env.PORT || 8080;
-const groups = { strasse: new Map(), hinueber: new Map(), welt: new Map(), waben: new Map(), bahn: new Map(), kanal: new Map(), flug: new Map(), auftrag: new Map(), bauen: new Map(), bauens: new Map(), bauenh: new Map(), bauena: new Map() };
+const groups = { strasse: new Map(), hinueber: new Map(), welt: new Map(), waben: new Map(), bahn: new Map(), kanal: new Map(), flug: new Map(), auftrag: new Map(), bauen: new Map(), bauens: new Map(), bauenh: new Map(), bauena: new Map(), bauenw: new Map(), bauenb: new Map(), bauenk: new Map(), bauenf: new Map() };
 
 /* Spielleitung sperren: Nur das Gerät, auf dem der Server läuft, ist automatisch Spielleitung.
    Ein anderes Gerät braucht den 4-stelligen Leitungs-Code (steht im Fenster des Servers und bei der Spielleitung). */
@@ -101,7 +101,7 @@ function addresses() {
   for (const a of extra.split(/[\s,]+/)) if (/^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith("127.") && !out.includes(a)) out.push(a);
   return out;
 }
-const GRUPPEN = ["strasse", "hinueber", "welt", "waben", "bahn", "kanal", "flug", "auftrag", "bauen", "bauens", "bauenh", "bauena"];
+const GRUPPEN = ["strasse", "hinueber", "welt", "waben", "bahn", "kanal", "flug", "auftrag", "bauen", "bauens", "bauenh", "bauena", "bauenw", "bauenb", "bauenk", "bauenf"];
 function groupOf(req, u) {
   const g = u.searchParams.get("g");
   if (GRUPPEN.includes(g)) return g;

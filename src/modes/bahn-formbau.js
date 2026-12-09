@@ -501,6 +501,16 @@ export function openFormBau(opts) {
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
+  return {
+    offen: () => document.body.contains(svg),
+    getData: () => data,
+    setData(d) {
+      data = JSON.parse(JSON.stringify(d));
+      data.zuege = data.zuege || [];
+      alles();
+    }
+  };
 }
 
 function fbStyle() {

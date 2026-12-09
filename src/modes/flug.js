@@ -4,6 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
+import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -185,9 +186,9 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
-        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))
-      ),
+      AW.zeig
+        .map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) }))
+        .concat(meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))),
       i => {
         load(i);
         NET.update();
@@ -1310,6 +1311,7 @@ export function start(root, OPTS = {}) {
   $("people").after(reg);
 
   /* ---------- Eigene Flughäfen («Meine») und Bauen ---------- */
+  let fbApi = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -1320,7 +1322,7 @@ export function start(root, OPTS = {}) {
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (!eigen || FFB.istForm(eigen)) {
       const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
-      openFlugFormBau({
+      fbApi = openFlugFormBau({
         slot,
         data: vorlage,
         own: own >= 0,
@@ -1386,6 +1388,27 @@ export function start(root, OPTS = {}) {
     }
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          group: "bauenf",
+          path: "/bauen-flug",
+          kind: "flug",
+          kindName: "Luft",
+          label: "Luft-Welt",
+          say,
+          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
+          setzen: t => {
+            const d = formDaten(t);
+            if (!d) return;
+            if (!fbApi || !fbApi.offen()) bauen();
+            if (fbApi) fbApi.setData(d);
+          }
+        }),
+      200
+    );
   NET.boot();
 }
 

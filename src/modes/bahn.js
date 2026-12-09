@@ -4,6 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
+import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import {
   $,
@@ -955,6 +956,7 @@ export function start(root, OPTS = {}) {
   regelnText();
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
+  let fbApi = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -965,7 +967,7 @@ export function start(root, OPTS = {}) {
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (!eigen || istForm(eigen)) {
       const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
-      openFormBau({
+      fbApi = openFormBau({
         slot,
         data: vorlage,
         own: own >= 0,
@@ -1028,6 +1030,27 @@ export function start(root, OPTS = {}) {
     return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          group: "bauenb",
+          path: "/bauen-bahn",
+          kind: "bahn",
+          kindName: "Schiene",
+          label: "Schienen-Welt",
+          say,
+          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
+          setzen: t => {
+            const d = formDaten(t);
+            if (!d) return;
+            if (!fbApi || !fbApi.offen()) bauen();
+            if (fbApi) fbApi.setData(d);
+          }
+        }),
+      200
+    );
   NET.boot();
 }
 

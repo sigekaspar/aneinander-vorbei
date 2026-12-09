@@ -150,7 +150,11 @@ const GEMEINSAM_BAUEN = {
   strasse: "/bauen-strasse/leitung",
   hinueber: "/bauen-hinueber/leitung",
   welt: "/bauen/leitung",
-  auftrag: "/bauen-auftrag/leitung"
+  auftrag: "/bauen-auftrag/leitung",
+  waben: "/bauen-waben/leitung",
+  bahn: "/bauen-bahn/leitung",
+  kanal: "/bauen-kanal/leitung",
+  flug: "/bauen-flug/leitung"
 };
 function wahl(el, multi, server, extra) {
   const pick = (k, d, ok) => {
@@ -187,7 +191,7 @@ function wahl(el, multi, server, extra) {
     }
     if (multi !== "leitung") return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
-    return GEMEINSAM_BAUEN[k] || null;
+    return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
   /* Welche Dokumente passen zur Wahl? */
   const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge"] : [vm]);
@@ -309,6 +313,12 @@ function leitung(p) {
     flug: "Luft",
     bauen: "Strasse · Kachel bauen",
     bauens: "Strasse · Normal bauen",
+    bauenh: "Strasse · Normal · Hinüber bauen",
+    bauena: "Strasse · Kachel · Aufträge bauen",
+    bauenw: "Strasse · Wabe bauen",
+    bauenb: "Schiene bauen",
+    bauenk: "Wasser bauen",
+    bauenf: "Luft bauen",
     waben: "Strasse · Wabe"
   };
   let last = "";
@@ -363,7 +373,11 @@ const SPIEL = {
   bauens: ["Strasse · Normal bauen", "/bauen-strasse", "mitbauen"],
   bauenh: ["Strasse · Normal · Hinüber bauen", "/bauen-hinueber", "mitbauen"],
   bauen: ["Strasse · Kachel bauen", "/bauen", "mitbauen"],
-  bauena: ["Strasse · Kachel · Aufträge bauen", "/bauen-auftrag", "mitbauen"]
+  bauena: ["Strasse · Kachel · Aufträge bauen", "/bauen-auftrag", "mitbauen"],
+  bauenw: ["Strasse · Wabe bauen", "/bauen-waben", "mitbauen"],
+  bauenb: ["Schiene bauen", "/bauen-bahn", "mitbauen"],
+  bauenk: ["Wasser bauen", "/bauen-kanal", "mitbauen"],
+  bauenf: ["Luft bauen", "/bauen-flug", "mitbauen"]
 };
 /* Andere Geräte (Kinder): mitspielen (laufende Spiele) oder allein; Druckvorlagen und Spiel als Datei */
 function hub() {
@@ -424,7 +438,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = location.hash.slice(1).split("/");
@@ -451,6 +465,13 @@ function route() {
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });
+  } else if (r === "bauen-waben") {
+    document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe";
+    Waben.start(root, { bauen: true, gemeinsam: true });
+  } else if (r === "bauen-bahn" || r === "bauen-kanal" || r === "bauen-flug") {
+    const k = r.slice(6);
+    document.title = "Aneinander vorbei · Gemeinsam bauen · " + { bahn: "Schiene", kanal: "Wasser", flug: "Luft" }[k];
+    ({ bahn: Bahn, kanal: Kanal, flug: Flug })[k].start(root, { bauen: true, gemeinsam: true, form });
   } else if (r === "bauen-strasse" || r === "bauen-hinueber") {
     document.title = "Aneinander vorbei · Gemeinsam bauen";
     Strasse.start(root, { bauen: true, hinueber: r === "bauen-hinueber" });

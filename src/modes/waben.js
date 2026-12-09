@@ -6,6 +6,7 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { textWahl } from "../levels/auswahl.js";
+import { gemeinsamBauen } from "../gemeinsambau.js";
 import { bahnPanel } from "./gesamt-bahn.js";
 /* nur die 5 gewählten Levels (src/levels/auswahl.js); Gesamt-Levels bleiben in den Daten */
 const LEVELS = textWahl(BASIS, "waben");
@@ -602,7 +603,11 @@ export function start(root, OPTS = {}) {
       spaet = V.map((v, i) => (v.deadline != null && arrivedAt[i] > v.deadline ? i : -1)).filter(i => i >= 0);
     fanfare();
     const mitW = V.filter(v => v.deadline != null).length;
-    SPUR.ende({ sterne: mitW ? Math.round(((mitW - spaet.length) / mitW) * 3) : 3, max: 3, extra: { zuSpaet: spaet.length, gehupt: tries } });
+    SPUR.ende({
+      sterne: mitW ? Math.round(((mitW - spaet.length) / mitW) * 3) : 3,
+      max: 3,
+      extra: { zuSpaet: spaet.length, gehupt: tries }
+    });
     const ende = Wd.outro ? Wd.outro + " " : "";
     const zs = BP ? BP.spaet() : [];
     if (zs.length) spaet.push(...zs.map(id => ({ zug: id })));
@@ -705,6 +710,7 @@ export function start(root, OPTS = {}) {
   /* ---------- Bauen: grafisch auf der Karte, dazu die Waben-Schreibweise für Profis ---------- */
   let BAU = null;
   const gBau = el("g", {}, svg);
+  let wabenSetText = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -785,6 +791,7 @@ export function start(root, OPTS = {}) {
       if (Object.keys(L.tiles).length) loadLevel(lvl, t);
       BAU && BAU.zeichnen();
     };
+    wabenSetText = setText;
     BAU = WB.wabenBau({
       svg,
       gruppe: gBau,
@@ -1000,4 +1007,23 @@ export function start(root, OPTS = {}) {
   void esc;
   NET.boot();
   if (OPTS.bauen) setTimeout(bauen, 50);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen an der ganzen Wabenwelt */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          group: "bauenw",
+          path: "/bauen-waben",
+          kind: "waben",
+          kindName: "Strasse · Wabe",
+          label: "Wabenwelt",
+          say,
+          lesen: () => ($("lvtext") && document.querySelector(".wabenbau") ? $("lvtext").value : null),
+          setzen: t => {
+            if (!document.querySelector(".wabenbau")) bauen();
+            if (wabenSetText) wabenSetText(t);
+          }
+        }),
+      150
+    );
 }

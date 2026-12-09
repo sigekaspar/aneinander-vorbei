@@ -4,6 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
+import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
 import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
@@ -167,9 +168,9 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
-        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
-      ),
+      AW.zeig
+        .map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) }))
+        .concat(meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))),
       i => {
         load(i);
         NET.update();
@@ -1218,6 +1219,7 @@ export function start(root, OPTS = {}) {
     </ul>`;
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
+  let fbApi = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -1228,7 +1230,7 @@ export function start(root, OPTS = {}) {
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (!eigen || KFB.istForm(eigen)) {
       const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
-      openKanalFormBau({
+      fbApi = openKanalFormBau({
         slot,
         data: vorlage,
         own: own >= 0,
@@ -1294,6 +1296,27 @@ export function start(root, OPTS = {}) {
     }
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          group: "bauenk",
+          path: "/bauen-kanal",
+          kind: "kanal",
+          kindName: "Wasser",
+          label: "Wasser-Welt",
+          say,
+          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
+          setzen: t => {
+            const d = formDaten(t);
+            if (!d) return;
+            if (!fbApi || !fbApi.offen()) bauen();
+            if (fbApi) fbApi.setData(d);
+          }
+        }),
+      200
+    );
   NET.boot();
 }
 
