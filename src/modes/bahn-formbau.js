@@ -28,6 +28,8 @@ const ABSCHNITTE = [
 /* opts: { slot, data, own, TYP, pruefe(level) → Fehler, rechne(data) → Promise<{wunsch, text} | {fehler}>, onTest, onSave, onDelete } */
 export function openFormBau(opts) {
   const { slot } = opts;
+  /* Gemeinsam bauen in Teilen: teilFn(zelle) → gehört die Zelle zu meinem Teil? (null = überall) */
+  let teilFn = null;
   let data = JSON.parse(JSON.stringify(opts.data || FB.vorlage("kachel")));
   data.zuege = data.zuege || [];
   let teil = "gerade",
@@ -206,6 +208,14 @@ export function openFormBau(opts) {
         cy = Math.min(...p.map(q => q[1])) - K / 2 + 7;
       txt(svg, cx, cy, nm, { size: 8, halo: 2 });
     }
+    /* fremde Teile grau zudecken */
+    if (teilFn)
+      for (const z of Z)
+        if (!teilFn(z)) {
+          const g = zelle(svg, f, z, false, "#9a9a9a");
+          g.setAttribute("opacity", "0.35");
+          g.style.pointerEvents = "none";
+        }
     check();
   }
   function drawStrecke() {
@@ -254,6 +264,7 @@ export function openFormBau(opts) {
       if (!best || d < best.d) best = { z, d };
     }
     if (!best || best.d > K * 0.6) return;
+    if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
     if (tool === "teil") {
@@ -504,6 +515,10 @@ export function openFormBau(opts) {
   /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
   return {
     offen: () => document.body.contains(svg),
+    markiere(fn) {
+      teilFn = fn;
+      draw();
+    },
     getData: () => data,
     setData(d) {
       data = JSON.parse(JSON.stringify(d));

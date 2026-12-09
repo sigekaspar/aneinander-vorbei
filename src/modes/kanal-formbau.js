@@ -36,6 +36,8 @@ const NAMEN = ["Kembs", "Breisach", "Iffezheim", "Uelzen", "Minden", "Kiel", "Ga
 /* opts: { slot, data, own, TYP, pruefe(level) → Fehler, rechne(data) → Promise<{wunsch, text} | {fehler}>, onTest, onSave, onDelete } */
 export function openKanalFormBau(opts) {
   const { slot } = opts;
+  /* Gemeinsam bauen in Teilen: teilFn(zelle) → gehört die Zelle zu meinem Teil? (null = überall) */
+  let teilFn = null;
   let data = JSON.parse(JSON.stringify(opts.data || FB.vorlage("kachel")));
   data.schiffe = data.schiffe || [];
   data.wasser = data.wasser || {};
@@ -298,6 +300,14 @@ export function openKanalFormBau(opts) {
         el("circle", { cx: E[0], cy: E[1], r: 2.6, fill: "#e74c3c", stroke: "#fff", "stroke-width": 0.8 }, svg);
       }
     namenZeichnen(f, ks, 6);
+    /* fremde Teile grau zudecken */
+    if (teilFn)
+      for (const z of Z)
+        if (!teilFn(z)) {
+          const g = zelle(svg, f, z, false, "#9a9a9a");
+          g.setAttribute("opacity", "0.35");
+          g.style.pointerEvents = "none";
+        }
     check();
   }
   function drawStrecke() {
@@ -328,6 +338,7 @@ export function openKanalFormBau(opts) {
       if (!best || d < best.d) best = { z, d };
     }
     if (!best || best.d > K * 0.6) return;
+    if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
     if (tool === "teil") {
@@ -643,6 +654,10 @@ export function openKanalFormBau(opts) {
   /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
   return {
     offen: () => document.body.contains(svg),
+    markiere(fn) {
+      teilFn = fn;
+      draw();
+    },
     getData: () => data,
     setData(d) {
       data = JSON.parse(JSON.stringify(d));

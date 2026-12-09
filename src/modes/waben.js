@@ -8,7 +8,7 @@ import { GESAMT } from "../levels/gesamt.js";
 import { textWahl } from "../levels/auswahl.js";
 import { WABEN_AUFTRAEGE } from "../levels/waben-auftraege.js";
 import { auftragLogik, TYP as AU_TYP } from "../engine/auftrag.js";
-import { gemeinsamBauen } from "../gemeinsambau.js";
+import { gemeinsamBauen, wabenTextTeilen, teilVon } from "../gemeinsambau.js";
 import { bahnPanel } from "./gesamt-bahn.js";
 /* nur die 5 gewählten Levels (src/levels/auswahl.js); Gesamt-Levels bleiben in den Daten */
 const LEVELS_W = textWahl(BASIS, "waben");
@@ -30,7 +30,9 @@ function auftragText(t) {
     });
   return { rest: rest.join("\n"), jobs, fe };
 }
-import { zeichneWelt, bbox, hexPts, pts } from "../draw/waben.js";
+import { zeichneWelt, bbox, hexPts, pts, lotSlots, setBerg } from "../draw/waben.js";
+import { drawBerg } from "./welt-hilfen.js";
+setBerg(drawBerg);
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
 import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum } from "../ui.js";
 import { createNet } from "../net.js";
@@ -64,14 +66,15 @@ export function start(root, OPTS = {}) {
   const LEVELS = AUF ? WABEN_AUFTRAEGE : LEVELS_W;
   const UI = shell(root, "Strasse · Wabe" + (AUF ? " · Aufträge" : ""));
   document.body.classList.add("waben");
+  const MEINE = AUF ? "meine-auf" : "meine";
   const meine = () => {
     try {
-      return JSON.parse(store.get("meine", "[]"));
+      return JSON.parse(store.get(MEINE, "[]"));
     } catch (e) {
       return [];
     }
   };
-  const alle = () => (AUF ? LEVELS.slice() : LEVELS.concat(meine().map(m => m.txt)));
+  const alle = () => LEVELS.concat(meine().map(m => m.txt));
   const LVKEY = AUF ? "lvl-auf" : "lvl";
   let JB = [];
   let lvl = Math.min(+store.get(LVKEY, "0") || 0, alle().length - 1),
@@ -132,18 +135,29 @@ export function start(root, OPTS = {}) {
     });
     BP.stand(Wd);
   }
+  /* Welt aus dem Text; bei Aufträgen ohne die Zeilen «auftrag:» und «feierabend:», dafür mit den Aufträgen */
+  function weltAus(t) {
+    if (!AUF) return E.parseWorld(t);
+    const A = auftragText(t),
+      W = E.parseWorld(A.rest);
+    W.jobs = A.jobs;
+    W.feierabend = A.fe;
+    A.jobs.forEach((j, k) =>
+      [j[2], j[3]].forEach(o => {
+        if (!W.places[o]) W.errors.push(`Auftrag ${k + 1}: Den Ort «${o}» gibt es nicht.`);
+      })
+    );
+    return W;
+  }
   function loadLevel(i, text) {
     lvl = i;
     store.set(LVKEY, String(i));
     txt0 = text || alle()[i];
+    Wd = weltAus(txt0);
     if (AUF) {
-      const A = auftragText(txt0);
-      Wd = E.parseWorld(A.rest);
-      Wd.jobs = A.jobs;
-      Wd.feierabend = A.fe;
       JB = Wd.errors.length ? [] : AUL.newJobs(Wd, null, null);
       if (!Wd.errors.length) AUL.prepare(Wd, JB);
-    } else Wd = E.parseWorld(txt0);
+    }
     Wd.regelB = true;
     bahnAn(i, text);
     S = E.newStates(Wd);
@@ -183,7 +197,7 @@ export function start(root, OPTS = {}) {
       items,
       loadLevel,
       AUF
-        ? []
+        ? [["✎ Bauen", () => bauen(), "bauBtn"]]
         : [
             ["✎ Bauen", () => bauen(), "bauBtn"],
             ["💡 Tipp", () => tippGeben(), "tippBtn"]
@@ -268,9 +282,9 @@ export function start(root, OPTS = {}) {
         el(
           "rect",
           {
-            x: -p.len / 2,
+            x: -(p.Lp || p.len) / 2,
             y: -v.t.W / 2,
-            width: p.len,
+            width: p.Lp || p.len,
             height: v.t.W,
             rx: 3,
             fill: "none",
@@ -281,7 +295,8 @@ export function start(root, OPTS = {}) {
           gg
         );
       else
-        vehicleTop(gg, parts.length > 1 && k > 0 ? "seg" : v.key || "auto", Math.max(8, p.len - (parts.length > 1 ? 1 : 0)), v.t.W, c, {
+        /* immer in echter Länge zeichnen: im Kreisel ist der Abstand Front–Heck (Sehne) kürzer, das Fahrzeug schrumpfte (Rückmeldung 5.12.2026) */
+        vehicleTop(gg, parts.length > 1 && k > 0 ? "seg" : v.key || "auto", Math.max(8, (p.Lp || p.len) - (parts.length > 1 ? 1 : 0)), v.t.W, c, {
           line: k === 0 && v.line ? v.line : null
         });
     });
@@ -373,8 +388,29 @@ export function start(root, OPTS = {}) {
     gVeh.innerHTML = "";
     gGhost.innerHTML = "";
     const P = posNow(t);
+    /* Wer auf dem Parkplatz steht (noch nicht losgefahren oder dort parkiert), steht sichtbar in einem Parkfeld (Rückmeldung 5.12.2026) */
+    const belegt = {};
+    const lotVon = (v, i) => {
+      if (S[i].lot) return v.lotTile;
+      if (!(v.park && S[i].gone)) return null;
+      const Pl = Wd.places[v.to],
+        d = Pl && E.DIR[Pl.side];
+      return d ? Pl.x + d[0] + "," + (Pl.y + d[1]) : null;
+    };
     Wd.vehicles.forEach((v, i) => {
-      if (S[i].gone) return;
+      const lt = lotVon(v, i),
+        lot = lt && Wd.tiles[lt];
+      if (!lot || lot.type !== "parkplatz") return;
+      const sl = lotSlots(lot),
+        q = sl[(belegt[lt] = (belegt[lt] || 0) + 1) - 1];
+      if (!q) return;
+      const gg = el("g", { transform: `translate(${q.x} ${q.y}) rotate(${q.ang})`, opacity: S[i].gone ? 0.6 : 1 }, gVeh);
+      vehicleTop(gg, v.key || "auto", Math.min(q.h - 4, v.t.L), Math.min(q.w - 5, v.t.W), col(i), {});
+      const hit = el("circle", { cx: q.x, cy: q.y, r: 16, class: "hit", "data-i": i, fill: "transparent" }, gVeh);
+      hit.addEventListener("click", () => sel(i));
+    });
+    Wd.vehicles.forEach((v, i) => {
+      if (S[i].gone || S[i].lot) return;
       const B = E.bodyAt(v, P.s[i], P.ln[i]);
       const g = drawBody(gVeh, v, B, col(i), { cls: S[i].arrived ? "da" : "" });
       if (S[i].arrived) g.setAttribute("opacity", "0.55");
@@ -549,6 +585,11 @@ export function start(root, OPTS = {}) {
     box.querySelectorAll("[data-au]").forEach(b => (b.onclick = () => auGeben(+b.dataset.v, +b.dataset.au)));
   }
   function auGeben(i, jid) {
+    if (NET.mode === "player") {
+      if (NET.canZentrale()) NET.take(i, jid);
+      else say("Aufträge verteilt die Zentrale.", "bad");
+      return;
+    }
     if (anim || finished) return;
     const r = AUL.assign(Wd, S, NST, JB, i, jid);
     if (r.error) return say(r.error, "bad");
@@ -559,6 +600,21 @@ export function start(root, OPTS = {}) {
     buildCards();
     refreshNpc();
     update();
+  }
+  /* Mehrspiel: Aufträge und Wege klein verpackt; den Weg rechnet jedes Gerät aus dem Rezept selbst nach */
+  const AU_FELDER = ["goal", "from", "to", "via", "deadline", "intent", "job", "pending", "lastJob", "rr"];
+  function auNet() {
+    return { JB, V: Wd.vehicles.map(v => Object.fromEntries(AU_FELDER.map(k => [k, v[k]]))) };
+  }
+  function auNetApply(a) {
+    JB = (a.JB || []).map(j => ({ ...j }));
+    (a.V || []).forEach((o, i) => {
+      const v = Wd.vehicles[i];
+      if (!v) return;
+      const neu = o.rr && JSON.stringify(o.rr) !== JSON.stringify(v.rr);
+      AU_FELDER.forEach(k => (v[k] = o[k]));
+      if (neu) AUL.wegAus(Wd, v);
+    });
   }
   function auSnap() {
     return {
@@ -573,7 +629,8 @@ export function start(root, OPTS = {}) {
         intent: v.intent,
         job: v.job,
         pending: v.pending,
-        lastJob: v.lastJob
+        lastJob: v.lastJob,
+        rr: v.rr
       })),
       JB: JB.map(j => ({ ...j }))
     };
@@ -855,6 +912,29 @@ export function start(root, OPTS = {}) {
   /* ---------- Bauen: grafisch auf der Karte, dazu die Waben-Schreibweise für Profis ---------- */
   let BAU = null;
   const gBau = el("g", {}, svg);
+  /* Gemeinsam bauen in Teilen: fremde Teile grau, dort kein Tippen */
+  let teilMark = null;
+  const gTeil = el("g", { "pointer-events": "none" }, svg);
+  const teilSpalte = () => (teilMark ? wabenTeilen.bereich(($("lvtext") && $("lvtext").value) || txt0) : null);
+  const imTeil = col => {
+    if (!teilMark) return true;
+    const [lo, hi] = teilSpalte();
+    return teilVon(col, lo, hi, teilMark.n) === teilMark.p;
+  };
+  function teilZeichnen() {
+    gTeil.innerHTML = "";
+    if (!teilMark || !Wd) return;
+    svg.appendChild(gTeil);
+    Object.values(Wd.tiles).forEach(t => {
+      if (imTeil(t.x + t.y / 2)) return;
+      const c = E.center(t);
+      el("polygon", { points: pts(hexPts(c[0], c[1])), fill: "#9a9a9a", opacity: 0.35 }, gTeil);
+    });
+  }
+  const wabenTeilen = wabenTextTeilen((p, n) => {
+    teilMark = p < 0 ? null : { p, n };
+    teilZeichnen();
+  });
   let wabenSetText = null;
   function bauen() {
     const slot = $("bauslot");
@@ -862,9 +942,11 @@ export function start(root, OPTS = {}) {
       bauZu();
       return;
     }
-    const start0 = lvl >= LEVELS.length || OPTS.bauen ? txt0 : CUSTOM_TEMPLATE;
+    /* Aufträge: eine Kopie der gewählten Schicht als Anfang (Karte, Fahrzeuge und Aufträge) */
+    const start0 =
+      lvl >= LEVELS.length || OPTS.bauen ? txt0 : AUF ? txt0.replace(/^name:.*$/m, "name: Meine Aufträge") : CUSTOM_TEMPLATE;
     const opt = (l, v) => l.map(x => `<option${x === v ? " selected" : ""}>${x}</option>`).join("");
-    slot.innerHTML = `<section class="box wabenbau"><h2 class="hand">Eigene Wabenwelt bauen</h2>
+    slot.innerHTML = `<section class="box wabenbau"><h2 class="hand">${AUF ? "Eigene Aufträge bauen" : "Eigene Wabenwelt bauen"}</h2>
       <div class="wbtools" role="toolbar">
         <button type="button" data-t="strasse" class="on">🛣 Strasse</button><select id="wbArt" aria-label="Strassenart">${opt(WB.STRASSEN, "Quartierstrasse")}</select>
         <button type="button" data-t="kreisel">⟲ Kreisel</button>
@@ -887,9 +969,21 @@ export function start(root, OPTS = {}) {
         <label>von <select id="wvVon"></select></label> <label>nach <select id="wvNach"></select></label>
         <label>ab <input id="wvAb" size="5" value="7:31"></label> <label>alle <input id="wvAlle" size="2" value="5"> Min.</label> <label>bis <input id="wvBis" size="5" value="7:50"></label>
         <button type="button" id="wvAdd">+ Verkehr</button></details>
+${
+        AUF
+          ? `<details class="wbform" open><summary>📋 Auftrag dazu</summary>
+        <label>Art <select id="waTyp"><option value="pizza">🍕 Pizza (Töff)</option><option value="taxi">🚕 Fahrgast (Taxi)</option><option value="paket">📦 Paket (Lastwagen)</option></select></label>
+        <label>kommt um <input id="waAb" size="5" value="7:35"></label>
+        <label>von <select id="waVon"></select></label> <label>nach <select id="waNach"></select></label>
+        <label>bis <input id="waBis" size="5" value="7:55"></label>
+        <label>Was? <input id="waText" size="28" placeholder="Zwei Pizzas für die Feuerwehr."></label>
+        <button type="button" id="waAdd">+ Auftrag</button>
+        <p class="meta">Für Aufträge braucht es Fahrzeuge: Töff für Pizza, Taxi für Fahrgäste, Lastwagen für Pakete. <span id="waZahl"></span></p></details>`
+          : ""
+      }
       <details class="wbform"><summary>📝 Name, Startzeit, Geschichte</summary>
         <label>Name <input id="wnName" size="18"></label> <label>Start <input id="wnStart" size="5"></label>
-        <label>Geschichte <input id="wnGesch" size="40"></label></details>
+        <label>Geschichte <input id="wnGesch" size="40"></label>${AUF ? ` <label>Feierabend <input id="wnFeier" size="5"></label>` : ""}</details>
       <details><summary>⌨ Als Text (Waben-Schreibweise)</summary>
         <p class="meta">Jede Zeile ein Baustein. <b>kachel: q r Strasse Arme</b> (Arme: O NO NW W SW SO), <b>ort: Name q r Seite</b>, <b>fahrzeug: Typ | Name | Start → Ziel | Wunschzeit | Warum</b>, <b>verkehr: Auto | Ort → Ort | 7:31 | alle 5 bis 7:50</b>. Autostrasse mit <b>zwei=O</b> (Richtung mit zwei Spuren).</p>
         <textarea id="lvtext" rows="10" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.35 ui-monospace,monospace"></textarea></details>
@@ -910,8 +1004,10 @@ export function start(root, OPTS = {}) {
     const fuellen = () => {
       const o = WB.orte(ta.value),
         h2 = o.map(n => `<option>${esc(n)}</option>`).join("");
-      ["wfVon", "wfNach", "wvVon", "wvNach"].forEach((id, k) => {
-        const a = $(id),
+      ["wfVon", "wfNach", "wvVon", "wvNach", "waVon", "waNach"].forEach((id, k) => {
+        const a = $(id);
+        if (!a) return;
+        const
           v = a.value;
         a.innerHTML = h2;
         a.value = o.includes(v) ? v : o[k % 2 ? Math.min(1, o.length - 1) : 0] || "";
@@ -920,21 +1016,24 @@ export function start(root, OPTS = {}) {
       $("wnName").value = g(/^name:(.*)$/m);
       $("wnStart").value = g(/^start:(.*)$/m);
       $("wnGesch").value = g(/^geschichte:(.*)$/m);
+      if ($("wnFeier")) $("wnFeier").value = g(/^feierabend:(.*)$/m);
+      if ($("waZahl")) $("waZahl").textContent = `Im Moment ${auftragText(ta.value).jobs.length} Aufträge.`;
     };
     const check = () => {
-      const L = E.parseWorld(ta.value);
+      const L = weltAus(ta.value);
       $("bauerr").textContent = L.errors.length
         ? "⚠ " + L.errors.slice(0, 4).join(" · ")
-        : `✓ ${Object.keys(L.tiles).length} Waben, ${L.vehicles.length} Fahrzeuge${(L.trafficRaw || []).length ? ", Verkehr" : ""}`;
+        : `✓ ${Object.keys(L.tiles).length} Waben, ${L.vehicles.length} Fahrzeuge${(L.trafficRaw || []).length ? ", Verkehr" : ""}${AUF ? `, ${L.jobs.length} Aufträge` : ""}`;
       return L;
     };
     const setText = t => {
       ta.value = t;
       check();
       fuellen();
-      const L = E.parseWorld(t);
-      if (Object.keys(L.tiles).length) loadLevel(lvl, t);
+      const L = weltAus(t);
+      if (Object.keys(L.tiles).length && !L.errors.length) loadLevel(lvl, t);
       BAU && BAU.zeichnen();
+      teilZeichnen();
     };
     wabenSetText = setText;
     BAU = WB.wabenBau({
@@ -1002,6 +1101,19 @@ export function start(root, OPTS = {}) {
     $("wnName").onchange = e => kopf("name", e.target.value);
     $("wnStart").onchange = e => kopf("start", e.target.value);
     $("wnGesch").onchange = e => kopf("geschichte", e.target.value);
+    if (AUF) {
+      $("wnFeier").onchange = e => kopf("feierabend", e.target.value);
+      $("waAdd").onclick = () => {
+        const z = id => $(id).value.trim(),
+          zeit = /^\d{1,2}[:.]\d{2}$/;
+        if (!zeit.test(z("waAb")) || !zeit.test(z("waBis"))) return say("Zeiten bitte so schreiben: 7:35", "bad");
+        if (z("waVon") === z("waNach")) return say("Abholort und Ziel müssen verschieden sein.", "bad");
+        const was = z("waText") || "Ein Auftrag.",
+          t = ta.value.replace(/\s*$/, "") + `\nauftrag: ${z("waTyp")} | ${z("waAb").replace(".", ":")} | ${z("waVon")} → ${z("waNach")} | ${z("waBis").replace(".", ":")} | ${was}\n`;
+        setText(t);
+        say("Auftrag dazugekommen.", "good");
+      };
+    }
     ta.oninput = () => {
       clearTimeout(ta.t);
       ta.t = setTimeout(() => {
@@ -1012,7 +1124,9 @@ export function start(root, OPTS = {}) {
       }, 500);
     };
     $("bauLeer").onclick = () =>
-      setText("name: Meine Wabenwelt\nstufe: leicht\nstart: 7:30\ngeschichte: Was passiert hier?\nkachel: 1 1 Wiese\n");
+      setText(
+        `name: ${AUF ? "Meine Aufträge" : "Meine Wabenwelt"}\nstufe: leicht\nstart: 7:30\ngeschichte: Was passiert hier?\n${AUF ? "feierabend: 8:30\n" : ""}kachel: 1 1 Wiese\n`
+      );
     $("bauTest").onclick = () => {
       const L = check();
       if (L.errors.length) return say("Zuerst die Fehler beheben: " + L.errors[0], "bad");
@@ -1028,7 +1142,7 @@ export function start(root, OPTS = {}) {
         e = { name: L.name || "Meine Wabenwelt", txt: ta.value };
       if (own >= 0) m[own] = e;
       else m.push(e);
-      store.set("meine", JSON.stringify(m));
+      store.set(MEINE, JSON.stringify(m));
       loadLevel(LEVELS.length + (own >= 0 ? own : m.length - 1), ta.value);
       BAU.zeichnen();
       say("Gespeichert bei «Meine».", "good");
@@ -1037,7 +1151,7 @@ export function start(root, OPTS = {}) {
       $("bauDel").onclick = () => {
         const m = meine();
         m.splice(lvl - LEVELS.length, 1);
-        store.set("meine", JSON.stringify(m));
+        store.set(MEINE, JSON.stringify(m));
         bauZu();
         loadLevel(0);
       };
@@ -1048,6 +1162,7 @@ export function start(root, OPTS = {}) {
       pt.x = e.clientX;
       pt.y = e.clientY;
       const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      if (!imTeil(Math.round((q.x / E.TILE) * 2) / 2)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
       BAU.tippen(q.x, q.y);
     };
     document.body.classList.add("wbaut");
@@ -1065,8 +1180,12 @@ export function start(root, OPTS = {}) {
 
   /* ---------- Mehrspiel ---------- */
   const G = {
-    kind: "waben",
+    kind: AUF ? "wabena" : "waben",
+    pfad: AUF ? "waben-auftrag" : "waben",
     vehicles: () => Wd.vehicles,
+    /* Aufträge: eine Person ist die Zentrale und verteilt sie (wie in der Kachelwelt) */
+    hasZentrale: () => AUF,
+    take: (i, jid) => auGeben(i, jid),
     color: i => col(i),
     sig: () => txt0 + "|" + Wd.vehicles.length + "|" + trafficOn,
     snapshot: () => ({
@@ -1082,14 +1201,15 @@ export function start(root, OPTS = {}) {
       arrivedAt,
       finished,
       tries,
-      bahn: BP ? BP.zustand() : null
+      bahn: BP ? BP.zustand() : null,
+      au: AUF ? auNet() : null
     }),
     apply(m, o = {}) {
       if (m.txt !== txt0 || (m.tOn !== false) !== trafficOn) {
         lvl = m.lvl;
         txt0 = m.txt;
         if ((m.tOn !== false) !== trafficOn) setTraffic(m.tOn !== false, true);
-        Wd = E.parseWorld(txt0);
+        Wd = weltAus(txt0);
         Wd.regelB = true;
         if (!trafficOn) Wd.traffic = [];
         bahnAn(m.lvl, m.txt);
@@ -1101,6 +1221,7 @@ export function start(root, OPTS = {}) {
       }
       const keep = m.round === round && plan ? plan.slice() : null,
         keepL = keep ? planLn.slice() : null;
+      if (AUF && m.au) auNetApply(m.au);
       S = m.S;
       NST = m.NST || E.npcSpawn(Wd, S, E.newNpc(Wd), Wd.start + m.round);
       plan = m.plan.slice();
@@ -1157,11 +1278,12 @@ export function start(root, OPTS = {}) {
     setTimeout(
       () =>
         gemeinsamBauen({
-          group: "bauenw",
-          path: "/bauen-waben",
-          kind: "waben",
-          kindName: "Strasse · Wabe",
+          group: AUF ? "bauenwa" : "bauenw",
+          path: AUF ? "/bauen-waben-auftrag" : "/bauen-waben",
+          kind: AUF ? "waben-auftrag" : "waben",
+          kindName: AUF ? "Strasse · Wabe · Aufträge" : "Strasse · Wabe",
           label: "Wabenwelt",
+          teilen: wabenTeilen,
           say,
           lesen: () => ($("lvtext") && document.querySelector(".wabenbau") ? $("lvtext").value : null),
           setzen: t => {

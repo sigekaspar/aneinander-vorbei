@@ -287,7 +287,7 @@ export function createBauNet(A, opts) {
     w.textContent =
       S.split > 1
         ? S.myPart >= 0
-          ? `Du baust im Teil ${PART_N[S.myPart]} (farbig umrandet).`
+          ? `Du baust im Teil ${PART_N[S.myPart]} ${opts.teilHinweis || "(farbig umrandet)"}.`
           : "Warte, bis die Spielleitung dir einen Teil gibt."
         : `Alle bauen zusammen an der ganzen ${label}.`;
   }

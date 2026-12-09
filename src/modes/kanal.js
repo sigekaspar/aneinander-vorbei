@@ -4,7 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
-import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
+import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
 import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
@@ -1301,6 +1301,7 @@ export function start(root, OPTS = {}) {
     setTimeout(
       () =>
         gemeinsamBauen({
+          teilen: formTeilen(KFB.RASTER, () => fbApi),
           group: "bauenk",
           path: "/bauen-kanal",
           kind: "kanal",

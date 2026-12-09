@@ -4,7 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
-import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
+import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import {
   $,
@@ -1035,6 +1035,7 @@ export function start(root, OPTS = {}) {
     setTimeout(
       () =>
         gemeinsamBauen({
+          teilen: formTeilen(FB.RASTER, () => fbApi),
           group: "bauenb",
           path: "/bauen-bahn",
           kind: "bahn",

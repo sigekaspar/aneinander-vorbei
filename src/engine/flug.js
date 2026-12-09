@@ -470,8 +470,10 @@ export function wer(N, g, c, ohne, dir) {
     return true;
   });
 }
+/* Auch ein Flugzeug, das direkt über der Piste kreist (nach dem Abheben in die Warteschlaufe), belegt sie noch:
+   sonst landet ein anderes darauf und beide stehen sich gegenüber (Rückmeldung 8.12.2026, «hängt»). */
 export function pisteBelegt(N, g, pid, ohne) {
-  return g.S.findIndex((s, j) => j !== ohne && s.aktiv && !s.done && s.loop === 0 && N.cells[s.r[s.k]].piste && N.cells[s.r[s.k]].weg === pid);
+  return g.S.findIndex((s, j) => j !== ohne && s.aktiv && !s.done && N.cells[s.r[s.k]].piste && N.cells[s.r[s.k]].weg === pid);
 }
 /* Gegenverkehr: fliegt auf der einspurigen Strecke w jemand in Richtung −dir? */
 function gegenverkehr(N, g, i, w, dir) {

@@ -1398,7 +1398,7 @@ export function start(root, OPTS) {
     } else {
       const w = soonWarn();
       say(
-        msgs.concat(w ? [w] : []).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.",
+        msgs.concat(w ? [w] : []).join(" "),
         w ? "warn" : msgs.length ? "good" : ""
       );
     }

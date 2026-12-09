@@ -2,6 +2,10 @@
    mapData(L) rechnet Strassenflächen, Felder, Kreisel, Gleise, Zeichen und Orte in mm; zeichneWelt(svg, L, o) zeichnet sie. */
 import * as E from "../engine/wabe.js";
 import { el as pel, txt, tree, roofTop, INK, ROAD, C as PC0 } from "./pen.js";
+/* Berg von oben wie in der Kachelwelt: die Zeichnung kommt aus welt-hilfen.js und wird vom Spiel gesetzt
+   (hier nicht importiert, damit der Motor auch ohne Browser läuft, z. B. in den Tests) */
+let drawBerg = null;
+export const setBerg = f => (drawBerg = f);
 const { STREETS, UV, center, edgeMid, arcOf, RING_R, widthAt, armKind, OPP, axisOf, ANG } = E;
 const P = { el: pel, tree, roofTop, INK, ROAD, C: PC0 };
 const GREY = "#9a9a9a";
@@ -300,32 +304,13 @@ function deko(s, t, c, sc) {
     ].forEach(([dx, dy]) =>
       el("path", { d: `M${c[0] + dx - 6} ${c[1] + dy} l3 -7 l3 7 l3 -7 l3 7`, fill: "none", stroke: "#7fb36a", "stroke-width": 1.1 }, s)
     );
-  if (t.type === "berg")
-    [
-      [-20, 10, 1],
-      [26, 24, 0.8],
-      [10, -26, 0.7]
-    ].forEach(([dx, dy, k]) => {
-      const x = c[0] + dx,
-        y = c[1] + dy,
-        h = 46 * k,
-        b = 34 * k;
-      el(
-        "path",
-        { d: `M${x - b} ${y + h / 2} L${x} ${y - h / 2} L${x + b} ${y + h / 2} Z`, fill: "#d6cdbd", stroke: INK, "stroke-width": 1.2 },
-        s
-      );
-      el(
-        "path",
-        {
-          d: `M${x - b * 0.3} ${y - h * 0.2} L${x} ${y - h / 2} L${x + b * 0.3} ${y - h * 0.2} L${x + b * 0.1} ${y - h * 0.1} L${x - b * 0.1} ${y - h * 0.15} Z`,
-          fill: "#fff",
-          stroke: INK,
-          "stroke-width": 0.8
-        },
-        s
-      );
-    });
+  /* Berg von oben wie in der Kachelwelt (Höhenlinien, Grat, Schnee), auf die Wabe zugeschnitten (Rückmeldung 5.12.2026) */
+  if (t.type === "berg" && drawBerg) {
+    const id = `wberg${t.x}_${t.y}`.replace(/-/g, "m"),
+      cp = el("clipPath", { id }, s);
+    el("polygon", { points: pts(hexPts(c[0], c[1], HR - 1)) }, cp);
+    drawBerg(el("g", { "clip-path": `url(#${id})` }, s), c[0] - 75, c[1] - 75);
+  }
   if (t.type === "stadt")
     [
       [-44, -40, 40, 30],
@@ -334,6 +319,13 @@ function deko(s, t, c, sc) {
       [14, 0, 44, 30],
       [-8, 44, 38, 26]
     ].forEach(([dx, dy, w, h]) => P.roofTop(s, c[0] + dx, c[1] + dy, w, h, ["#e9a089", "#d9d2c3", "#c9a77a"][(dx + dy + 300) % 3]));
+}
+/* Parkfelder einer Parkplatz-Wabe: zwei Reihen zu 5 (die Zufahrt geht in die Spitze der Wabe) */
+export function lotSlots(t) {
+  const c = E.center(t),
+    o = [];
+  for (const sy of [-1, 1]) for (let k = -2; k <= 2; k++) o.push({ x: c[0] + k * 25, y: c[1] + sy * 19, w: 23, h: 36, ang: sy < 0 ? 90 : -90 });
+  return o;
 }
 /* o: felder, mitte (Mittellinie), fs (Schrift), stubs (Strassen über den Rand verlängern), orte, halte */
 export function zeichneWelt(s0, L, o = {}) {
@@ -374,11 +366,14 @@ function zeichneWelt0(s, L, o = {}) {
     C = m.circles.filter(k => k.kind !== "insel");
   T.forEach(t => {
     if (t.type !== "parkplatz") return;
-    const c = E.center(t);
-    (t.zuf || []).forEach(d => {
-      const A = E.edgeMid(t, d),
+    const c = E.center(t),
+      d0 = E.lotRoadW(L, t);
+    /* Zufahrt sichtbar bis zur Strasse in der Nachbarwabe (Rückmeldung 5.12.2026) */
+    (t.zuf && t.zuf.length ? t.zuf : d0 ? [d0] : []).forEach(d => {
+      const n0 = nb(L, t, d),
+        A = n0 && n0.type === "strasse" ? E.center(n0) : E.edgeMid(t, d),
         n = [-UV[d][1], UV[d][0]],
-        h = 22;
+        h = 20;
       R.push([
         [c[0] + n[0] * h, c[1] + n[1] * h],
         [A[0] + n[0] * h, A[1] + n[1] * h],
@@ -414,12 +409,17 @@ function zeichneWelt0(s, L, o = {}) {
     el("circle", { cx: k.x, cy: k.y, r: k.r + 1.4, fill: INK }, g1);
     el("circle", { cx: k.x, cy: k.y, r: k.r, fill: ROAD }, g2);
   });
+  /* Parkplatz: die ganze Wabe als Platz, zwei Reihen Parkfelder (Rückmeldung 5.12.2026: mehr Autos, die Wabe ganz nutzen) */
   lots.forEach(t => {
-    const c = E.center(t);
-    el("rect", { x: c[0] - 52, y: c[1] - 34, width: 104, height: 68, rx: 6, fill: INK, stroke: INK, "stroke-width": 2.8 }, g1);
-    el("rect", { x: c[0] - 52, y: c[1] - 34, width: 104, height: 68, rx: 6, fill: ROAD }, g2);
-    for (let k = -2; k <= 2; k++) ln(s, c[0] + k * 22, c[1] - 34, c[0] + k * 22, c[1] - 12, { sw: 1 });
-    txt(s, c[0], c[1] + 22, "P", { size: 26, bold: 1, cls: "num", fill: "#3a6fd8" });
+    const c = E.center(t),
+      P0 = hexPts(c[0], c[1], HR - 7);
+    el("polygon", { points: pts(P0), fill: INK, stroke: INK, "stroke-width": 2.8, "stroke-linejoin": "round" }, g1);
+    el("polygon", { points: pts(P0), fill: ROAD }, g2);
+    lotSlots(t).forEach(q => {
+      el("rect", { x: q.x - q.w / 2, y: q.y - q.h / 2, width: q.w, height: q.h, fill: "none", stroke: "#fff", "stroke-width": 1.4 }, s);
+    });
+    el("rect", { x: c[0] - 9, y: c[1] - 64, width: 18, height: 18, rx: 3, fill: "#2f6fc0", stroke: INK, "stroke-width": 0.8 }, s);
+    txt(s, c[0], c[1] - 49.5, "P", { size: 14, bold: 1, cls: "num", fill: "#fff" });
   });
   // 4 Kreisel: Insel und Pfeile gegen den Uhrzeigersinn
   m.circles

@@ -152,6 +152,7 @@ const GEMEINSAM_BAUEN = {
   welt: "/bauen/leitung",
   auftrag: "/bauen-auftrag/leitung",
   waben: "/bauen-waben/leitung",
+  "waben-auftrag": "/bauen-waben-auftrag/leitung",
   bahn: "/bauen-bahn/leitung",
   kanal: "/bauen-kanal/leitung",
   flug: "/bauen-flug/leitung"
@@ -184,8 +185,6 @@ function wahl(el, multi, server, extra) {
     return { k: mitZ ? "waben-auftrag" : "waben", name };
   };
   const ziel = ({ k, f }) => {
-    /* Aufträge in der Wabe: vorerst nur einzeln spielen */
-    if (k === "waben-auftrag" && (wie !== "einzel" || was === "bauen")) return null;
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
@@ -242,7 +241,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "waben-auftrag" ? "Aufträge in der Wabe gibt es erst einzeln zum Spielen" : "gemeinsam bauen gibt es hier noch nicht"}</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
@@ -318,6 +317,8 @@ function leitung(p) {
     bauenh: "Strasse · Normal · Hinüber bauen",
     bauena: "Strasse · Kachel · Aufträge bauen",
     bauenw: "Strasse · Wabe bauen",
+    bauenwa: "Strasse · Wabe · Aufträge bauen",
+    wabena: "Strasse · Wabe · Aufträge",
     bauenb: "Schiene bauen",
     bauenk: "Wasser bauen",
     bauenf: "Luft bauen",
@@ -368,6 +369,7 @@ const SPIEL = {
   hinueber: ["Strasse · Normal · Hinüber", "/hinueber", "mitspielen"],
   welt: ["Strasse · Kachel", "/welt", "mitspielen"],
   waben: ["Strasse · Wabe", "/waben", "mitspielen"],
+  wabena: ["Strasse · Wabe · Aufträge", "/waben-auftrag", "mitspielen"],
   auftrag: ["Strasse · Kachel · Aufträge", "/auftrag", "mitspielen"],
   bahn: ["Schiene", "/bahn", "mitspielen"],
   kanal: ["Wasser", "/kanal", "mitspielen"],
@@ -377,6 +379,7 @@ const SPIEL = {
   bauen: ["Strasse · Kachel bauen", "/bauen", "mitbauen"],
   bauena: ["Strasse · Kachel · Aufträge bauen", "/bauen-auftrag", "mitbauen"],
   bauenw: ["Strasse · Wabe bauen", "/bauen-waben", "mitbauen"],
+  bauenwa: ["Strasse · Wabe · Aufträge bauen", "/bauen-waben-auftrag", "mitbauen"],
   bauenb: ["Schiene bauen", "/bauen-bahn", "mitbauen"],
   bauenk: ["Wasser bauen", "/bauen-kanal", "mitbauen"],
   bauenf: ["Luft bauen", "/bauen-flug", "mitbauen"]
@@ -440,7 +443,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = location.hash.slice(1).split("/");
@@ -467,9 +470,12 @@ function route() {
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });
-  } else if (r === "waben-auftrag") {
-    document.title = "Aneinander vorbei · Strasse · Wabe · Aufträge";
-    Waben.start(root, { auftrag: true });
+  } else if (r === "waben-auftrag" || r === "waben-auftrag-bauen") {
+    document.title = "Aneinander vorbei · Strasse · Wabe · Aufträge" + (r === "waben-auftrag-bauen" ? " bauen" : "");
+    Waben.start(root, { auftrag: true, bauen: r === "waben-auftrag-bauen" });
+  } else if (r === "bauen-waben-auftrag") {
+    document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe · Aufträge";
+    Waben.start(root, { auftrag: true, bauen: true, gemeinsam: true });
   } else if (r === "bauen-waben") {
     document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe";
     Waben.start(root, { bauen: true, gemeinsam: true });

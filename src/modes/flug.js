@@ -4,7 +4,7 @@
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
-import { gemeinsamBauen, formText, formDaten } from "../gemeinsambau.js";
+import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -1249,12 +1249,21 @@ export function start(root, OPTS = {}) {
       return;
     }
     const msgs = [];
+    /* Warum kommt ein Flugzeug nicht auf die Piste? Genauer sagen, was zu tun ist (Rückmeldung 8.12.2026) */
+    const warumMehr = e => {
+      const p = K.naechstePiste(N, g, e.i),
+        P = p && N.PI[p];
+      if (e.why === "schnell" && P) return ` Auf der ${P.name} darf es höchstens ${P.vland} km/h schnell landen – rechtzeitig bremsen (100 pro Runde).`;
+      if (e.why === "landefreigabe") return " Der Tower muss zuerst die Landefreigabe geben (Knopf 🛬 beim Flugzeug).";
+      if (e.why === "piste" && P) return ` Erst wenn die ${P.name} frei ist, darf es landen.`;
+      return "";
+    };
     for (const e of by("ziel")) msgs.push(`✓ ${nm(e.i)} ist angekommen (${fmtT(tm(e.round))}).`);
     for (const e of by("landung")) msgs.push(`🛬 ${nm(e.i)} ist mit ${e.v} km/h gelandet und bremst.`);
     for (const e of by("abheben")) msgs.push(`🛫 ${nm(e.i)} hebt ab!`);
     for (const e of by("sprung")) msgs.push(`🪂 Über ${e.at} springen die Fallschirmspringer aus der ${nm(e.i)}.`);
     for (const e of by("schlaufe"))
-      msgs.push(`⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.`);
+      msgs.push(`⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.${warumMehr(e)}`);
     for (const e of by("zurueck"))
       msgs.push(`${nm(e.i)}: Die Piste ist zu Ende, bevor es abheben konnte – zurück an den Anfang der Piste!`);
     for (const e of by("schlepper")) msgs.push(`${nm(e.i)}: Kein Schlepper frei${e.need > 1 ? " (braucht zwei)" : ""}.`);
@@ -1393,6 +1402,7 @@ export function start(root, OPTS = {}) {
     setTimeout(
       () =>
         gemeinsamBauen({
+          teilen: formTeilen(FFB.RASTER, () => fbApi),
           group: "bauenf",
           path: "/bauen-flug",
           kind: "flug",

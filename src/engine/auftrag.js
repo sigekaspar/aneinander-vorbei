@@ -397,6 +397,9 @@ export function auftragLogik(E) {
       b = routeFrom(W, w.tile, null, [Q]);
     let r = a.error ? b : b.error ? a : b.goalS + 4 < a.goalS ? b : a;
     if (r.error) return { error: r.error };
+    /* Rezept für den Weg (Mehrspiel: die anderen Geräte rechnen ihn damit genau gleich nach) */
+    const rr0 = v.rr;
+    v.rr = { x: w.tile.x, y: w.tile.y, e: r === a ? w.entry : null, n: name };
     const turned = r === b && !(r.exit0 === OPP[w.entry]);
     const straight = !turned && r.exit0 === OPP[w.entry] && w.seg.n === 5;
     const tries = (straight ? [w.frac - 5] : []).concat([-2.5, -3.5, -1.5, -0.5, 0]);
@@ -419,6 +422,7 @@ export function auftragLogik(E) {
     }
     if (s0 == null) {
       Object.assign(v, old);
+      v.rr = rr0;
       return { error: "Hier ist gerade kein Platz zum Losfahren. Eine Runde warten." };
     }
     return { S: S.map((q, k) => (k === i ? { ...q, s: s0, arrived: false, stopIdx: 0, ln: 0 } : q)), turned };
@@ -499,7 +503,20 @@ export function auftragLogik(E) {
     const act = J.filter(j => j.state !== "aus");
     return clock >= timeAfter(parseTime(endOf(W)), W.start) || (act.length > 0 && act.every(j => j.state === "fertig"));
   }
-  return { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over };
+  /* Weg aus dem Rezept v.rr neu rechnen (nur Wabenwelt: Kacheln heissen dort «x,y») */
+  function wegAus(W, v) {
+    const q = v.rr,
+      t = q && W.tiles[q.x + "," + q.y],
+      Q = q && W.places[q.n];
+    if (!t || !Q) return false;
+    const r = routeFrom(W, t, q.e, [Q]);
+    if (r.error) return false;
+    v.route = r;
+    v.goal = r.goalS;
+    v.stops = [];
+    return true;
+  }
+  return { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over, wegAus };
 }
 export const { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over } = auftragLogik(WE);
 export { fmtTime };

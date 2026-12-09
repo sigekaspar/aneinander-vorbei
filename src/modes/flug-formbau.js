@@ -36,6 +36,8 @@ const neuerName = (liste, schon) => liste.find(n => !schon.includes(n)) || liste
 /* opts: { slot, data, own, TYP, pruefe(level) → Fehler, rechne(data) → Promise<{wunsch, text} | {fehler}>, onTest, onSave, onDelete } */
 export function openFlugFormBau(opts) {
   const { slot } = opts;
+  /* Gemeinsam bauen in Teilen: teilFn(zelle) → gehört die Zelle zu meinem Teil? (null = überall) */
+  let teilFn = null;
   let data = JSON.parse(JSON.stringify(opts.data || FB.vorlage("kachel")));
   data.flugzeuge = data.flugzeuge || [];
   data.flughaefen = data.flughaefen || {};
@@ -291,6 +293,14 @@ export function openFlugFormBau(opts) {
       }
     gateNamen(f, ks);
     namenZeichnen(f, ks);
+    /* fremde Teile grau zudecken */
+    if (teilFn)
+      for (const z of Z)
+        if (!teilFn(z)) {
+          const g = zelle(svg, f, z, false, "#9a9a9a");
+          g.setAttribute("opacity", "0.35");
+          g.style.pointerEvents = "none";
+        }
     check();
   }
   /* Gate-Buchstaben so, wie sie im Spiel heissen */
@@ -331,6 +341,7 @@ export function openFlugFormBau(opts) {
       if (!best || d < best.d) best = { z, d };
     }
     if (!best || best.d > K * 0.6) return;
+    if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
     if (tool === "teil") {
@@ -651,6 +662,10 @@ export function openFlugFormBau(opts) {
   /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
   return {
     offen: () => document.body.contains(svg),
+    markiere(fn) {
+      teilFn = fn;
+      draw();
+    },
     getData: () => data,
     setData(d) {
       data = JSON.parse(JSON.stringify(d));
