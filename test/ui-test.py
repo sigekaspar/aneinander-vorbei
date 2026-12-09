@@ -121,12 +121,15 @@ def drag(pg, cdp, pts, touch, hold=True):
 def text(pg): return pg.eval_on_selector("#lvtext", "e=>e.value")
 def lines(pg, k): return [l for l in text(pg).split("\n") if l.startswith(k)]
 def clock(pg): return pg.text_content("#clocktxt")
+def lvpick(pg, *a, **kw):  # Klappmenü ist in Kachel/Strasse versteckt (Levelwahl über die zwei Ordner)
+    pg.evaluate("document.getElementById('lvsel').hidden=false"); pg.select_option("#lvsel", *a, **kw)
 def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selectedIndex].textContent")
 
 # ---------- Teile des Tests ----------
 def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
-    check(dev, A, "Digital und Analog; Schritte Form, Verkehrsmittel, Einzeln/Mehrspieler sichtbar", all(pg.is_visible(f"text={t}") for t in ["Digital", "Analog", "Dokumente zum Downloaden", "Normal", "Schiene", "Einzeln", "Mehrspieler"]))
+    tap_el(pg, '[data-wo="digital"]', touch)
+    check(dev, A, "Fünf Schritte: Form, Verkehrsmittel, Einzeln/Mehrspieler, Spielen/Bauen, Digital/Analog", all(pg.is_visible(f"text={t}") for t in ["Spiel wählen", "Normal", "Schiene", "Einzeln", "Mehrspieler", "Bauen", "Digital", "Analog"]))
     pg.wait_for_timeout(600); links = []
     # Auswahl in vier Schritten: Form → Verkehrsmittel (+ Hinüber/Aufträge) → Einzeln/Mehrspieler → Spielen/Bauen → «Los!»
     for wie in ("einzel", "mehr"):
@@ -137,19 +140,22 @@ def t_start(dev, pg, base, touch):
                 tap_el(pg, f'[data-form="{form}"]', touch)
                 for vm in ("strasse", "schiene", "wasser", "luft"):
                     tap_el(pg, f'[data-vm="{vm}"]', touch)
-                    zus = vm == "strasse" and form != "wabe"
-                    check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
+                    zus = vm == "strasse"
+                    check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel/Wabe: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
                     for z in ((False, True) if zus else (False,)):
                         if z: tap_el(pg, "button.zusatz", touch)
                         links += pg.eval_on_selector_all("#wahl a.los", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
                         if z: tap_el(pg, "button.zusatz", touch)
             check(dev, A, f"{wie}/{was}: «Los!» da", pg.eval_on_selector_all("#wahl .los", "e=>e.filter(x=>x.offsetWidth>0).length") == 1)
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke"]), links)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke", "waben-auftrag/allein", "waben-auftrag/leitung", "waben-auftrag-bauen/allein", "bauen-waben-auftrag/leitung", "bauen-bahn/leitung?form=kachel", "bauen-waben/leitung"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
     check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
+    tap_el(pg, '[data-wo="analog"]', touch); pg.wait_for_timeout(150)
+    check(dev, A, "Analog: Downloadseite sichtbar, QR-Code versteckt", pg.is_visible("text=Dokumente zum Downloaden") and not pg.is_visible("#hubqr"))
     dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
+    tap_el(pg, '[data-wo="digital"]', touch); pg.wait_for_timeout(150)
     check(dev, A, "Analog: immer die neuste Version online", len(dl) >= 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
     # Vollbild: nur auf Handy und Tablet, an und wieder aus
     if touch:
@@ -202,7 +208,7 @@ def t_wiederholung(dev, pg, base, touch):
         if pg.is_visible("#audlg"): tap_el(pg, '#audlg .aucard[data-k="pizza"]', touch); tap_el(pg, '#audlg .austufe [data-st="1"]', touch); tap_el(pg, "#auGo", touch); pg.wait_for_timeout(600)
         check(dev, A, "Aufträge: «🗂 Levels» und «📁 Meine» wie in der Kachelwelt", pg.is_visible("#cardsBtn") and pg.is_visible("#meineBtn"))
         v = pg.eval_on_selector("#lvsel", "e=>([...e.options].find(o=>o.textContent.includes('Kurz'))||{}).value")
-        if v is not None: pg.select_option("#lvsel", v); pg.wait_for_timeout(1000)
+        if v is not None: lvpick(pg, v); pg.wait_for_timeout(1000)
         for _ in range(20):
             if "Feierabend um" in pg.text_content("#msg"): break
             if pg.is_enabled("#go"): pg.click("#go")
@@ -233,9 +239,9 @@ def t_mode(dev, pg, base, mode, touch):
         ok = pg.is_visible("#lcGo") and len(pg.query_selector_all(".lcveh li")) > 0; nm = pg.text_content("#lcPrev h3")
         if pg.is_visible("#lcGo"): pg.click("#lcGo"); pg.wait_for_timeout(600)
         check(dev, A, "Vorschau mit Fahrzeugen, «Spielen» lädt das Level", ok and not pg.is_visible("#lvcards") and sel_label(pg).split("·")[-1].strip()[:8] in nm, (nm, sel_label(pg)))
-        pg.select_option("#lvsel", index=0); pg.wait_for_timeout(300)
+        lvpick(pg, index=0); pg.wait_for_timeout(300)
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:8])
-    check(dev, A, "Kopfzeile: Start, Titel, Klappmenü, Uhr sichtbar", all(pg.is_visible(s) for s in ["#back", "h1", "#lvsel", "#clockbox"]))
+    check(dev, A, "Kopfzeile: Start, Titel, Levelwahl, Uhr sichtbar", all(pg.is_visible(s) for s in ["#back", "h1", "#clockbox"]) and (pg.is_visible("#lvsel") or pg.is_visible("#cardsBtn")))
     dock = pg.eval_on_selector("#dock", "e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom,innerHeight]}")
     check(dev, A, "Steuerleiste unten fest und ganz sichtbar", dock[1] <= dock[2] + 1 and dock[0] > dock[2] * .55, dock)
     if mode == "welt":  # ⚑ Problem melden: kleines Feld, Spiel läuft weiter, schickt Karte und Welt
@@ -249,13 +255,13 @@ def t_mode(dev, pg, base, mode, touch):
     # alle Levels durchgehen
     opts = pg.eval_on_selector_all("#lvsel option", "e=>e.map(o=>o.value)"); bad = []
     for v in opts:
-        pg.select_option("#lvsel", v); pg.wait_for_timeout(250)
+        lvpick(pg, v); pg.wait_for_timeout(250)
         eigen = "✎" in sel_label(pg)  # eigene Welt startet leer
         ok = pg.eval_on_selector_all("#map *", "e=>e.length") > (5 if eigen else 30) and (eigen or (pg.eval_on_selector_all(".card", "e=>e.length") > 0 and pg.eval_on_selector_all(".dchip", "e=>e.length") > 0))
         if not ok or E: bad.append((v, sel_label(pg), E[-1:] if E else ""))
     check(dev, A, f"alle {len(opts)} Levels laden (Karte, Personen, Steuerleiste)", not bad, bad[:4])
     first = pg.evaluate("(()=>{const o=[...document.querySelectorAll('#lvsel option')].find(o=>!o.closest('optgroup')||o.closest('optgroup').label!=='Lernpfad');return o?o.value:null})()") or opts[0]
-    pg.select_option("#lvsel", first); pg.wait_for_timeout(300)
+    lvpick(pg, first); pg.wait_for_timeout(300)
     # Steuern über die Leiste
     chips = pg.query_selector_all(".dchip"); k0 = pg.text_content("#dkmh")
     if chips: chips[-1].click(); pg.wait_for_timeout(100)
@@ -411,7 +417,7 @@ def t_editor_strasse(dev, pg, base, touch):
     if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
     lab = sel_label(pg); check(dev, A, "neue Strasse heisst wie eingegeben", "Teststrasse" in lab, lab)
     tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Einzeln") and not pg.is_visible("#mapbau"))
-    pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); pg.select_option("#lvsel", label=lab); pg.wait_for_timeout(400)
+    pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); lvpick(pg, label=lab); pg.wait_for_timeout(400)
     check(dev, A, "im Spiel kein Baukasten", not pg.is_visible("#bau")); pg.evaluate("document.body.classList.add('bauen')")
     check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
     t = text(pg).replace("name: ", "name: Test ", 1); pg.evaluate("document.getElementById('lvtext').closest('details').open=true;document.getElementById('bau').open=true"); pg.fill("#lvtext", t); pg.click("#edtry"); pg.wait_for_timeout(300); check(dev, A, "Text bearbeiten und übernehmen", "Test" in pg.text_content("#lvname"))
@@ -520,7 +526,7 @@ def t_net(b, base, mode):
     dev = "Mehrspiel"; A = {"strasse": "Mehrspiel Strasse", "welt": "Mehrspiel Kachelwelt"}[mode]
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/{mode}/leitung"); h.wait_for_timeout(1500)
     fv = h.evaluate("(()=>{const o=[...document.querySelectorAll('#lvsel option')].find(o=>!o.closest('optgroup')||o.closest('optgroup').label!=='Lernpfad');return o?o.value:null})()")
-    if fv is not None: h.select_option("#lvsel", fv); h.wait_for_timeout(1000)
+    if fv is not None: lvpick(h, fv); h.wait_for_timeout(1000)
     check(dev, A, "Spielleitung: QR-Code und Geräteliste", h.is_visible("#netqr svg") and h.is_visible("#netassign"))
     players = []
     for n, ctx in [("Lea", dict(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)), ("Tim", dict(viewport={"width": 820, "height": 1180}, has_touch=True, is_mobile=True))]:
@@ -611,7 +617,7 @@ def t_dienst(b, base):
     dev = "Mehrspiel"; A = "Verkehrsdienst"
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/welt/leitung"); h.wait_for_timeout(1500)
     v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stopp an der Haupt'));return o?o.value:null}")
-    h.select_option("#lvsel", v); h.wait_for_timeout(1000)
+    lvpick(h, v); h.wait_for_timeout(1000)
     c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); errs = errs_of(pg)
     pg.goto(f"{base}/welt"); pg.wait_for_timeout(800); pg.fill("#joinname", "Pia"); pg.press("#joinname", "Enter"); pg.wait_for_timeout(1200)
     check(dev, A, "Spielleitung kann den Verkehrsdienst zuteilen", h.query_selector("#nadienst") is not None)
@@ -630,7 +636,7 @@ def t_bau_group(b, base, mode):
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500); newdlg(h, "Gemeinsame " + orig)
     if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
         v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
-        if v is not None: h.select_option("#lvsel", v); h.wait_for_timeout(1000)
+        if v is not None: lvpick(h, v); h.wait_for_timeout(1000)
     check(dev, A, "Spielleitung: QR-Code, Aufteilung, Bauleiste", h.is_visible("#bauqr svg") and h.is_visible("#bausplit") and h.is_visible("#mapbau"))
     ms = []
     for n in ["Rot", "Blau"]:
@@ -740,7 +746,7 @@ def t_platz(b, base):
     v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stresstest'));return o?o.value:null}")
     check(dev, A, "Stresswelt geladen", v is not None)
     if v is None: c.close(); return
-    pg.select_option("#lvsel", v); pg.wait_for_timeout(900)
+    lvpick(pg, v); pg.wait_for_timeout(900)
     pl = pg.evaluate("window.__avA.platz()")
     check(dev, A, "Bäume auf Busspur/Veloweg/Gleis/Wasser fallen weg, keiner bleibt auf belegter Fläche", pl["pruned"] > 0 and pl["left"] == 0, pl)
     pg.click('#viewsw button[data-v="cockpit"]'); pg.wait_for_timeout(1800)
@@ -796,7 +802,7 @@ def t_hub(b):
     try:
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
-        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzeln", "Analog", "Spiel als Datei"]))
+        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzeln", "Analog"]))
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
@@ -814,7 +820,7 @@ def t_hub(b):
         op.open(urllib.request.Request(base + "/send?g=strasse", data=b'{"from":"leitung","type":"state","game":{"name":"Gipfeli-Alarm"}}'), timeout=5).read()
         pg.wait_for_timeout(3600)
         t = pg.text_content("#laufend")
-        check("Server", A, "laufendes Spiel erscheint von selbst", "Eine Strasse mitspielen" in t and "Gipfeli-Alarm" in t, t[:120])
+        check("Server", A, "laufendes Spiel erscheint von selbst", "Strasse · Normal mitspielen" in t and "Gipfeli-Alarm" in t, t[:120])
         pg.click("#laufend a"); pg.wait_for_timeout(800)
         check("Server", A, "Klick führt ins laufende Spiel", pg.url.rstrip("/").endswith("/strasse"))
         check("Server", A, "keine Fehler im Browser", not E, E[:3]); pg.close()
@@ -825,7 +831,7 @@ def t_parkplatz(dev, pg, base, touch):
     A = "Parkplatz: Feld wählen"; E = errs_of(pg)
     pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1200)
     v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stadtfest'));return o?o.value:null}")
-    pg.select_option("#lvsel", v); pg.wait_for_timeout(1200)
+    lvpick(pg, v); pg.wait_for_timeout(1200)
     n = pg.eval_on_selector_all(".slothit", "e=>e.length"); check(dev, A, "Parkfelder sind antippbar", n >= 2, n)
     if n >= 2:
         pg.evaluate("document.querySelectorAll('.slothit')[1].scrollIntoView({block:'center',inline:'center'})"); pg.wait_for_timeout(200)
@@ -875,7 +881,7 @@ def t_neu_welt(dev, pg, base, touch):
     if pg.is_visible("#mbDone"): tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1200)
     pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
     v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Neu 24.11'));return o?o.value:null}")
-    if v: pg.select_option("#lvsel", v); pg.wait_for_timeout(1000)
+    if v: lvpick(pg, v); pg.wait_for_timeout(1000)
     check(dev, A, "Digitaluhr 24 h", pg.text_content("#clocktxt").strip() == "22:40", pg.text_content("#clocktxt"))
     check(dev, A, "Nacht: Mond im Zifferblatt", "nachts" in (pg.get_attribute("#clockface svg", "aria-label") or ""), pg.get_attribute("#clockface svg", "aria-label"))
     if pg.is_visible("#dwo"):

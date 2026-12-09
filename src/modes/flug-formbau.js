@@ -18,9 +18,9 @@ const M = K / K40,
 const mitte = (f, t) => mitte40(f, t).map(v => v * M);
 const kante = (f, t, d) => kante40(f, t, d).map(v => v * M);
 const FORMEN = [
-  ["strecke", "Strecke", "eine Linie, hin und her"],
+  ["strecke", "Normal", "eine Linie, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],
-  ["waben", "Waben", "alles in Waben"]
+  ["waben", "Wabe", "alles in Waben"]
 ];
 const ABSCHNITTE = [
   ["strecke", "Strecke"],
@@ -36,12 +36,14 @@ const neuerName = (liste, schon) => liste.find(n => !schon.includes(n)) || liste
 /* opts: { slot, data, own, TYP, pruefe(level) → Fehler, rechne(data) → Promise<{wunsch, text} | {fehler}>, onTest, onSave, onDelete } */
 export function openFlugFormBau(opts) {
   const { slot } = opts;
+  /* Gemeinsam bauen in Teilen: teilFn(zelle) → gehört die Zelle zu meinem Teil? (null = überall) */
+  let teilFn = null;
   let data = JSON.parse(JSON.stringify(opts.data || FB.vorlage("kachel")));
   data.flugzeuge = data.flugzeuge || [];
   data.flughaefen = data.flughaefen || {};
   let teil = "strecke",
     tool = "teil";
-  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigene Flugwelt bauen</h2>
+  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Luft</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>
@@ -291,6 +293,14 @@ export function openFlugFormBau(opts) {
       }
     gateNamen(f, ks);
     namenZeichnen(f, ks);
+    /* fremde Teile grau zudecken */
+    if (teilFn)
+      for (const z of Z)
+        if (!teilFn(z)) {
+          const g = zelle(svg, f, z, false, "#9a9a9a");
+          g.setAttribute("opacity", "0.35");
+          g.style.pointerEvents = "none";
+        }
     check();
   }
   /* Gate-Buchstaben so, wie sie im Spiel heissen */
@@ -331,6 +341,7 @@ export function openFlugFormBau(opts) {
       if (!best || d < best.d) best = { z, d };
     }
     if (!best || best.d > K * 0.6) return;
+    if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
     if (tool === "teil") {
@@ -648,6 +659,20 @@ export function openFlugFormBau(opts) {
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
+  return {
+    offen: () => document.body.contains(svg),
+    markiere(fn) {
+      teilFn = fn;
+      draw();
+    },
+    getData: () => data,
+    setData(d) {
+      data = JSON.parse(JSON.stringify(d));
+      data.flugzeuge = data.flugzeuge || [];
+      alles();
+    }
+  };
 }
 
 function fbStyle() {

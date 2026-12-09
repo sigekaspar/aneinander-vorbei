@@ -226,12 +226,15 @@ document.addEventListener(
   { passive: false }
 );
 /* Level-Auswahl als Klappmenü, daneben Bauen/Neu/Zufall */
-export function levelSelect(cur, items, onPick, actions) {
+/* opt.ordner: kein Klappmenü, nur die beiden Ordner «Hauptkarten» und «Eigene Karten» (Menü bleibt versteckt für Tastatur/Tests) */
+export function levelSelect(cur, items, onPick, actions, opt) {
   const it = items.find(x => x.i === cur) || items[cur];
   SPUR.level(cur, it ? String(it.name || "").replace(/\s*★+$/, "") : "");
   const nav = $("levels");
   nav.innerHTML = "";
+  nav.classList.toggle("ordner", !!(opt && opt.ordner));
   const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
+  if (opt && opt.ordner) s.hidden = true;
   const ST = ["leicht", "mittel", "schwer", "sehr schwer"],
     cap = t => t[0].toUpperCase() + t.slice(1);
   const kaps = [...new Set(items.filter(x => !x.own && x.kap).map(x => x.kap))],

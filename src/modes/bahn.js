@@ -3,6 +3,8 @@
    die Rolle «Stellwerk» (in net.js die Zentrale) tippt auf Signale und Weichen. */
 import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
+import { formWahl, FORM_NAME } from "../levels/auswahl.js";
+import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import {
   $,
@@ -56,7 +58,9 @@ const WHY = {
 const STORE = "av5-bahn-sterne";
 
 export function start(root, OPTS = {}) {
-  const clk = shell(root, "Bahnwelt");
+  /* nur die 5 Levels der gewählten Form zeigen (Startseite: Normal, Kachel, Wabe) */
+  const AW = formWahl(LEVELS, "bahn", OPTS.form);
+  const clk = shell(root, "Schiene" + (FORM_NAME[OPTS.form] ? " · " + FORM_NAME[OPTS.form] : ""));
   document.body.classList.add("bahnwelt");
   addStyle();
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan der Bahnstrecke" }, $("mapwrap"));
@@ -138,7 +142,7 @@ export function start(root, OPTS = {}) {
     say: (t, k) => say(t, k),
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
-    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
+    loadDefault: () => load(AW.erster),
     onView() {},
     /* ein Stellwerk – oder mehrere, wenn das Level Bereiche hat (je Bereich eine Person) */
     hasZentrale: () => !mehrStw(),
@@ -222,7 +226,7 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
         meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
       ),
       i => {
@@ -252,6 +256,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    if (!eigen && AW.name(lvl)) L = { ...L, name: AW.name(lvl) };
     N = B.build(L);
     if (N.errors.length) console.warn("Bahnwelt", N.errors);
     bereicheRechnen();
@@ -553,7 +558,7 @@ export function start(root, OPTS = {}) {
     if (old) old.remove();
     const d = h("div", { id: "bdruck" });
     const hl = t => (t.halte || []).map(x => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`)).join(", ") || "–";
-    d.innerHTML = `<h1 class="hand">Bahnwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    d.innerHTML = `<h1 class="hand">Schiene · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
     map.removeAttribute("height");
@@ -868,7 +873,7 @@ export function start(root, OPTS = {}) {
       say(
         `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`,
         "good",
-        lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
       );
       return;
     }
@@ -951,6 +956,7 @@ export function start(root, OPTS = {}) {
   regelnText();
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
+  let fbApi = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -961,7 +967,7 @@ export function start(root, OPTS = {}) {
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (!eigen || istForm(eigen)) {
       const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
-      openFormBau({
+      fbApi = openFormBau({
         slot,
         data: vorlage,
         own: own >= 0,
@@ -1024,6 +1030,28 @@ export function start(root, OPTS = {}) {
     return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          teilen: formTeilen(FB.RASTER, () => fbApi),
+          group: "bauenb",
+          path: "/bauen-bahn",
+          kind: "bahn",
+          kindName: "Schiene",
+          label: "Schienen-Welt",
+          say,
+          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
+          setzen: t => {
+            const d = formDaten(t);
+            if (!d) return;
+            if (!fbApi || !fbApi.offen()) bauen();
+            if (fbApi) fbApi.setData(d);
+          }
+        }),
+      200
+    );
   NET.boot();
 }
 

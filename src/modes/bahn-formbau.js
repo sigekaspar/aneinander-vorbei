@@ -12,9 +12,9 @@ import { addStyle } from "./netzbau.js";
 const K = KACHEL,
   HX = Math.sqrt(3) / 2;
 const FORMEN = [
-  ["strecke", "Strecke", "eine Linie, hin und her"],
+  ["strecke", "Normal", "eine Linie, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],
-  ["waben", "Waben", "alles in Waben"]
+  ["waben", "Wabe", "alles in Waben"]
 ];
 const ABSCHNITTE = [
   ["strecke", "Strecke"],
@@ -28,12 +28,14 @@ const ABSCHNITTE = [
 /* opts: { slot, data, own, TYP, pruefe(level) → Fehler, rechne(data) → Promise<{wunsch, text} | {fehler}>, onTest, onSave, onDelete } */
 export function openFormBau(opts) {
   const { slot } = opts;
+  /* Gemeinsam bauen in Teilen: teilFn(zelle) → gehört die Zelle zu meinem Teil? (null = überall) */
+  let teilFn = null;
   let data = JSON.parse(JSON.stringify(opts.data || FB.vorlage("kachel")));
   data.zuege = data.zuege || [];
   let teil = "gerade",
     tool = "teil",
     lastName = "";
-  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigene Bahnwelt bauen</h2>
+  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Schiene</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>
@@ -206,6 +208,14 @@ export function openFormBau(opts) {
         cy = Math.min(...p.map(q => q[1])) - K / 2 + 7;
       txt(svg, cx, cy, nm, { size: 8, halo: 2 });
     }
+    /* fremde Teile grau zudecken */
+    if (teilFn)
+      for (const z of Z)
+        if (!teilFn(z)) {
+          const g = zelle(svg, f, z, false, "#9a9a9a");
+          g.setAttribute("opacity", "0.35");
+          g.style.pointerEvents = "none";
+        }
     check();
   }
   function drawStrecke() {
@@ -254,6 +264,7 @@ export function openFormBau(opts) {
       if (!best || d < best.d) best = { z, d };
     }
     if (!best || best.d > K * 0.6) return;
+    if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
     if (tool === "teil") {
@@ -501,6 +512,20 @@ export function openFormBau(opts) {
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
+  /* für «Gemeinsam bauen»: Stand lesen und einen fremden Stand übernehmen */
+  return {
+    offen: () => document.body.contains(svg),
+    markiere(fn) {
+      teilFn = fn;
+      draw();
+    },
+    getData: () => data,
+    setData(d) {
+      data = JSON.parse(JSON.stringify(d));
+      data.zuege = data.zuege || [];
+      alles();
+    }
+  };
 }
 
 function fbStyle() {

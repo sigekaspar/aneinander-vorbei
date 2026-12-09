@@ -1,6 +1,9 @@
 /* Einzelspiel «Aufträge»: allein mit Töff (Pizzas), Taxi (Fahrgäste) und Lastwagen (Pakete) durch die grosse Stadt.
    Reine Logik, ohne Zeichnen. Wird von modes/welt.js und vom Test benutzt. */
-import { routeFrom, sample, bodyAt, touch, OPP, fmtTime, parseTime, timeAfter, npcActive } from "./welt.js";
+import * as WE from "./welt.js";
+const { fmtTime } = WE;
+/* Zeit nach Mitternacht (wie in der Kachelwelt) */
+const timeAfter = (t, ref) => (t != null && ref != null && t < ref - 180 ? t + 1440 : t);
 
 export const AUFTRAG_TEXT = `name: Aufträge in Seebach
 start: 7:30
@@ -312,184 +315,208 @@ export function filterText(txt, sel) {
     })
     .join("\n");
 }
-export const jobsOf = W => (W && W.jobs && W.jobs.length ? W.jobs : JOBS);
-export const endOf = W => (W && W.feierabend) || END;
-export function newJobs(W, until, sel) {
-  const J = jobsOf(W).map((j, k) => ({
-    id: k,
-    typ: j[0],
-    at: timeAfter(parseTime(j[1]), W.start),
-    from: j[2],
-    to: j[3],
-    until: until && until[k] != null ? until[k] : timeAfter(parseTime(j[4]), W.start),
-    text: j[5],
-    state: "neu",
-    veh: null,
-    picked: false,
-    doneAt: null,
-    star: false
-  }));
-  if (sel)
-    J.forEach(j => {
-      if ((sel.typen && !sel.typen.includes(j.typ)) || (sel.jobs && !sel.jobs.includes(j.id))) j.state = "aus";
-    });
-  // die ersten drei sind schon unterwegs
-  W.vehicles.forEach((v, i) => {
-    const j = J.find(q => q.state === "neu" && q.typ === typOf(v) && q.at <= W.start);
-    if (j) {
-      j.state = "unterwegs";
-      j.veh = i;
-      j.picked = true;
-      v.job = j.id;
-    }
-  });
-  return J;
-}
-/* Nach dem Einlesen: Fahrzeuge bleiben am Ziel stehen, Namen anpassen */
-export function prepare(W, J) {
-  W.vehicles.forEach((v, i) => {
-    v.offS = null;
-    if (v.key === "auto") v.label = "Taxi";
-    if (v.key === "lastwagen") v.label = "Lastwagen";
-    if (v.key === "pizza") v.label = "Pizza-Töff";
-    const j = J.find(q => q.veh === i && q.state === "unterwegs");
-    if (j) {
-      v.deadline = j.until;
-      v.intent = j.text;
-    } else {
-      v.job = null;
-      v.deadline = null;
-      v.intent = "Frei: wartet beim Start auf den nächsten Auftrag.";
-    }
-  });
-}
-
-export const offen = (J, clock) => J.filter(j => j.state === "neu" && j.at <= clock);
-export const frei = (W, S, i) => {
-  const v = W.vehicles[i];
-  return S[i].arrived && !(v.job != null);
-};
-
-/* Wo steht das Fahrzeug? Kachel, Eingangsseite und Weg in der Kachel */
-function whereIs(v, st) {
-  const segs = v.route.segs.filter(sg => sg.entry && sg.s0 != null);
-  let seg = null;
-  for (const sg of segs) if (st.s >= sg.s0 - 1e-6 && st.s <= sg.s0 + sg.n + 1e-6) seg = sg;
-  if (!seg) seg = segs[segs.length - 1];
-  return { seg, tile: seg.tile, entry: seg.entry, frac: Math.max(0, Math.min(seg.n, st.s - seg.s0)) };
-}
-
-/* Neuer Weg für Fahrzeug i zum Ort «name». Steht es, darf es wenden (kürzerer Weg). Gibt neue Zustände oder {error}. */
-function retarget(W, S, N, i, name) {
-  const v = W.vehicles[i],
-    st = S[i],
-    w = whereIs(v, st),
-    Q = W.places[name];
-  if (Q.x === w.tile.x && Q.y === w.tile.y) return { S, same: true };
-  const a = routeFrom(W, w.tile, w.entry, [Q]),
-    b = routeFrom(W, w.tile, null, [Q]);
-  let r = a.error ? b : b.error ? a : b.goalS + 4 < a.goalS ? b : a;
-  if (r.error) return { error: r.error };
-  const turned = r === b && !(r.exit0 === OPP[w.entry]);
-  const straight = !turned && r.exit0 === OPP[w.entry] && w.seg.n === 5;
-  const tries = (straight ? [w.frac - 5] : []).concat([-2.5, -3.5, -1.5, -0.5, 0]);
-  const old = { route: v.route, stops: v.stops, goal: v.goal };
-  v.route = r;
-  v.goal = r.goalS;
-  v.stops = [];
-  const others = W.vehicles.map((o, k) => (k === i || S[k].gone ? null : bodyAt(o, S[k].s, S[k].ln || 0))).filter(Boolean);
-  (W.traffic || []).forEach((o, k) => {
-    if (N && N[k] && npcActive(N[k])) others.push(bodyAt(o, N[k].s));
-  });
-  let s0 = null;
-  for (const s of tries) {
-    const s1 = Math.max(-5, Math.min(0, s)),
-      B = bodyAt(v, s1, 0);
-    if (B.ok && !others.some(o => touch(B, o))) {
-      s0 = s1;
-      break;
-    }
-  }
-  if (s0 == null) {
-    Object.assign(v, old);
-    return { error: "Hier ist gerade kein Platz zum Losfahren. Eine Runde warten." };
-  }
-  return { S: S.map((q, k) => (k === i ? { ...q, s: s0, arrived: false, stopIdx: 0, ln: 0 } : q)), turned };
-}
-
-/* Auftrag jid an Fahrzeug i geben: zuerst zum Abholort, dann (nach dem Abholen) zum Ziel. */
-export function assign(W, S, N, J, i, jid) {
-  const v = W.vehicles[i],
-    j = J[jid];
-  if (j.state !== "neu") return { error: "Diesen Auftrag hat schon jemand." };
-  if (TYP[j.typ].key !== v.key)
-    return { error: `Das kann nur ${j.typ === "pizza" ? "der Töff" : j.typ === "taxi" ? "das Taxi" : "der Lastwagen"}.` };
-  let r = retarget(W, S, N, i, j.from),
-    picked = false;
-  if (r.same) {
-    picked = true;
-    r = retarget(W, S, N, i, j.to);
-  }
-  if (r.error) return r;
-  v.from = picked ? j.from : v.to;
-  v.to = picked ? j.to : j.from;
-  v.via = [v.from, v.to];
-  v.deadline = j.until;
-  v.intent = j.text;
-  v.job = j.id;
-  v.pending = null;
-  j.state = "unterwegs";
-  j.veh = i;
-  j.picked = picked;
-  return { S: r.S, picked, turned: r.turned };
-}
-
-/* Nach einer Runde: abgeholt? abgegeben? Ändert J und die Wege. Gibt {S, msgs}. */
-export function afterRound(W, before, S, N, J, clock) {
-  const msgs = [];
-  W.vehicles.forEach((v, i) => {
-    const j = v.job != null ? J[v.job] : null;
-    if (!j) return;
-    const T = TYP[j.typ];
-    const nowArr = S[i].arrived && !before[i].arrived;
-    if (nowArr && !j.picked) {
-      j.picked = true;
-      msgs.push({ i, t: `${v.person} ${T.picked} (${j.from}). Jetzt nach ${j.to}.`, kind: "pick" });
-      v.pending = j.to;
-    } else if (nowArr && j.picked) {
-      j.state = "fertig";
-      j.doneAt = clock;
-      j.star = clock <= j.until;
-      v.lastJob = j.id;
-      v.job = null;
-      msgs.push({
-        i,
-        t: `${v.person} ${T.done}: ${j.to}${j.star ? ", rechtzeitig." : `, ${clock - j.until} Min. zu spät.`}`,
-        kind: "done",
-        star: j.star
+/* Die Logik der Aufträge für eine Engine: Kachelwelt (src/engine/welt.js) oder Wabenwelt (src/engine/wabe.js).
+   Beide haben dieselben Bausteine (routeFrom, bodyAt, touch, OPP, npcActive, parseTime). */
+export function auftragLogik(E) {
+  const { routeFrom, bodyAt, touch, OPP, npcActive, parseTime } = E;
+  const jobsOf = W => (W && W.jobs && W.jobs.length ? W.jobs : JOBS);
+  const endOf = W => (W && W.feierabend) || END;
+  function newJobs(W, until, sel) {
+    const J = jobsOf(W).map((j, k) => ({
+      id: k,
+      typ: j[0],
+      at: timeAfter(parseTime(j[1]), W.start),
+      from: j[2],
+      to: j[3],
+      until: until && until[k] != null ? until[k] : timeAfter(parseTime(j[4]), W.start),
+      text: j[5],
+      state: "neu",
+      veh: null,
+      picked: false,
+      doneAt: null,
+      star: false
+    }));
+    if (sel)
+      J.forEach(j => {
+        if ((sel.typen && !sel.typen.includes(j.typ)) || (sel.jobs && !sel.jobs.includes(j.id))) j.state = "aus";
       });
-    }
-    if (v.pending && S[i].arrived) {
-      const r = retarget(W, S, N, i, v.pending);
-      if (!r.error) {
-        S = r.S;
-        v.from = j.from;
-        v.to = v.pending;
-        v.via = [v.from, v.to];
-        v.pending = null;
-      } else if (nowArr) msgs.push({ i, t: `${v.person}: ${r.error}`, kind: "wait" });
-    }
-  });
-  return { S, msgs };
-}
+    // die ersten drei sind schon unterwegs
+    W.vehicles.forEach((v, i) => {
+      const j = J.find(q => q.state === "neu" && q.typ === typOf(v) && q.at <= W.start);
+      if (j) {
+        j.state = "unterwegs";
+        j.veh = i;
+        j.picked = true;
+        v.job = j.id;
+      }
+    });
+    return J;
+  }
+  /* Nach dem Einlesen: Fahrzeuge bleiben am Ziel stehen, Namen anpassen */
+  function prepare(W, J) {
+    W.vehicles.forEach((v, i) => {
+      v.offS = null;
+      if (v.key === "auto") v.label = "Taxi";
+      if (v.key === "lastwagen") v.label = "Lastwagen";
+      if (v.key === "pizza") v.label = "Pizza-Töff";
+      const j = J.find(q => q.veh === i && q.state === "unterwegs");
+      if (j) {
+        v.deadline = j.until;
+        v.intent = j.text;
+      } else {
+        v.job = null;
+        v.deadline = null;
+        v.intent = "Frei: wartet beim Start auf den nächsten Auftrag.";
+      }
+    });
+  }
 
-export function score(J) {
-  const done = J.filter(j => j.state === "fertig"),
-    stars = done.filter(j => j.star).length;
-  return { done: done.length, stars, all: J.filter(j => j.state !== "aus").length };
+  const offen = (J, clock) => J.filter(j => j.state === "neu" && j.at <= clock);
+  const frei = (W, S, i) => {
+    const v = W.vehicles[i];
+    return S[i].arrived && !(v.job != null);
+  };
+
+  /* Wo steht das Fahrzeug? Kachel, Eingangsseite und Weg in der Kachel */
+  function whereIs(v, st) {
+    const segs = v.route.segs.filter(sg => sg.entry && sg.s0 != null);
+    let seg = null;
+    for (const sg of segs) if (st.s >= sg.s0 - 1e-6 && st.s <= sg.s0 + sg.n + 1e-6) seg = sg;
+    if (!seg) seg = segs[segs.length - 1];
+    return { seg, tile: seg.tile, entry: seg.entry, frac: Math.max(0, Math.min(seg.n, st.s - seg.s0)) };
+  }
+
+  /* Neuer Weg für Fahrzeug i zum Ort «name». Steht es, darf es wenden (kürzerer Weg). Gibt neue Zustände oder {error}. */
+  function retarget(W, S, N, i, name) {
+    const v = W.vehicles[i],
+      st = S[i],
+      w = whereIs(v, st),
+      Q = W.places[name];
+    if (Q.x === w.tile.x && Q.y === w.tile.y) return { S, same: true };
+    const a = routeFrom(W, w.tile, w.entry, [Q]),
+      b = routeFrom(W, w.tile, null, [Q]);
+    let r = a.error ? b : b.error ? a : b.goalS + 4 < a.goalS ? b : a;
+    if (r.error) return { error: r.error };
+    /* Rezept für den Weg (Mehrspiel: die anderen Geräte rechnen ihn damit genau gleich nach) */
+    const rr0 = v.rr;
+    v.rr = { x: w.tile.x, y: w.tile.y, e: r === a ? w.entry : null, n: name };
+    const turned = r === b && !(r.exit0 === OPP[w.entry]);
+    const straight = !turned && r.exit0 === OPP[w.entry] && w.seg.n === 5;
+    const tries = (straight ? [w.frac - 5] : []).concat([-2.5, -3.5, -1.5, -0.5, 0]);
+    const old = { route: v.route, stops: v.stops, goal: v.goal };
+    v.route = r;
+    v.goal = r.goalS;
+    v.stops = [];
+    const others = W.vehicles.map((o, k) => (k === i || S[k].gone ? null : bodyAt(o, S[k].s, S[k].ln || 0))).filter(Boolean);
+    (W.traffic || []).forEach((o, k) => {
+      if (N && N[k] && npcActive(N[k])) others.push(bodyAt(o, N[k].s));
+    });
+    let s0 = null;
+    for (const s of tries) {
+      const s1 = Math.max(-5, Math.min(0, s)),
+        B = bodyAt(v, s1, 0);
+      if (B.ok && !others.some(o => touch(B, o))) {
+        s0 = s1;
+        break;
+      }
+    }
+    if (s0 == null) {
+      Object.assign(v, old);
+      v.rr = rr0;
+      return { error: "Hier ist gerade kein Platz zum Losfahren. Eine Runde warten." };
+    }
+    return { S: S.map((q, k) => (k === i ? { ...q, s: s0, arrived: false, stopIdx: 0, ln: 0 } : q)), turned };
+  }
+
+  /* Auftrag jid an Fahrzeug i geben: zuerst zum Abholort, dann (nach dem Abholen) zum Ziel. */
+  function assign(W, S, N, J, i, jid) {
+    const v = W.vehicles[i],
+      j = J[jid];
+    if (j.state !== "neu") return { error: "Diesen Auftrag hat schon jemand." };
+    if (TYP[j.typ].key !== v.key)
+      return { error: `Das kann nur ${j.typ === "pizza" ? "der Töff" : j.typ === "taxi" ? "das Taxi" : "der Lastwagen"}.` };
+    let r = retarget(W, S, N, i, j.from),
+      picked = false;
+    if (r.same) {
+      picked = true;
+      r = retarget(W, S, N, i, j.to);
+    }
+    if (r.error) return r;
+    v.from = picked ? j.from : v.to;
+    v.to = picked ? j.to : j.from;
+    v.via = [v.from, v.to];
+    v.deadline = j.until;
+    v.intent = j.text;
+    v.job = j.id;
+    v.pending = null;
+    j.state = "unterwegs";
+    j.veh = i;
+    j.picked = picked;
+    return { S: r.S, picked, turned: r.turned };
+  }
+
+  /* Nach einer Runde: abgeholt? abgegeben? Ändert J und die Wege. Gibt {S, msgs}. */
+  function afterRound(W, before, S, N, J, clock) {
+    const msgs = [];
+    W.vehicles.forEach((v, i) => {
+      const j = v.job != null ? J[v.job] : null;
+      if (!j) return;
+      const T = TYP[j.typ];
+      const nowArr = S[i].arrived && !before[i].arrived;
+      if (nowArr && !j.picked) {
+        j.picked = true;
+        msgs.push({ i, t: `${v.person} ${T.picked} (${j.from}). Jetzt nach ${j.to}.`, kind: "pick" });
+        v.pending = j.to;
+      } else if (nowArr && j.picked) {
+        j.state = "fertig";
+        j.doneAt = clock;
+        j.star = clock <= j.until;
+        v.lastJob = j.id;
+        v.job = null;
+        msgs.push({
+          i,
+          t: `${v.person} ${T.done}: ${j.to}${j.star ? ", rechtzeitig." : `, ${clock - j.until} Min. zu spät.`}`,
+          kind: "done",
+          star: j.star
+        });
+      }
+      if (v.pending && S[i].arrived) {
+        const r = retarget(W, S, N, i, v.pending);
+        if (!r.error) {
+          S = r.S;
+          v.from = j.from;
+          v.to = v.pending;
+          v.via = [v.from, v.to];
+          v.pending = null;
+        } else if (nowArr) msgs.push({ i, t: `${v.person}: ${r.error}`, kind: "wait" });
+      }
+    });
+    return { S, msgs };
+  }
+
+  function score(J) {
+    const done = J.filter(j => j.state === "fertig"),
+      stars = done.filter(j => j.star).length;
+    return { done: done.length, stars, all: J.filter(j => j.state !== "aus").length };
+  }
+  function over(J, clock, W) {
+    const act = J.filter(j => j.state !== "aus");
+    return clock >= timeAfter(parseTime(endOf(W)), W.start) || (act.length > 0 && act.every(j => j.state === "fertig"));
+  }
+  /* Weg aus dem Rezept v.rr neu rechnen (nur Wabenwelt: Kacheln heissen dort «x,y») */
+  function wegAus(W, v) {
+    const q = v.rr,
+      t = q && W.tiles[q.x + "," + q.y],
+      Q = q && W.places[q.n];
+    if (!t || !Q) return false;
+    const r = routeFrom(W, t, q.e, [Q]);
+    if (r.error) return false;
+    v.route = r;
+    v.goal = r.goalS;
+    v.stops = [];
+    return true;
+  }
+  return { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over, wegAus };
 }
-export function over(J, clock, W) {
-  const act = J.filter(j => j.state !== "aus");
-  return clock >= timeAfter(parseTime(endOf(W)), W.start) || (act.length > 0 && act.every(j => j.state === "fertig"));
-}
+export const { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over } = auftragLogik(WE);
 export { fmtTime };

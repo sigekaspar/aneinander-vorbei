@@ -287,7 +287,7 @@ export function createBauNet(A, opts) {
     w.textContent =
       S.split > 1
         ? S.myPart >= 0
-          ? `Du baust im Teil ${PART_N[S.myPart]} (farbig umrandet).`
+          ? `Du baust im Teil ${PART_N[S.myPart]} ${opts.teilHinweis || "(farbig umrandet)"}.`
           : "Warte, bis die Spielleitung dir einen Teil gibt."
         : `Alle bauen zusammen an der ganzen ${label}.`;
   }
@@ -313,9 +313,9 @@ export function createBauNet(A, opts) {
       sec.innerHTML = `<div class="nethead"><b class="hand">Gemeinsam bauen</b><span class="meta" id="baunote"></span><span class="sp"></span><span class="meta" id="baustatus"></span>
           <button type="button" id="bautoggle" aria-expanded="true">Einstellungen ausblenden</button></div>
         <div class="netgrid" id="baubody"><div class="qrbox"><div id="bauqr" role="img" aria-label="QR-Code zum Mitbauen"></div><b class="addr">${esc(addr.replace("http://", ""))}</b><span class="meta" id="baucode"></span></div>
-        <div><h3>1 · Wer baut wo?</h3><label class="frow"><span class="lab">Aufteilung</span><select id="bausplit"><option value="1">Alle bauen zusammen an der ganzen ${label}</option><option value="2">2 Teile</option><option value="3">3 Teile</option><option value="4">4 Teile</option></select></label>
+        <div><h3>1 · Wer baut wo?</h3>${opts.nurZusammen ? `<p class="meta">Alle bauen zusammen an der ganzen ${label}.</p><select id="bausplit" hidden><option value="1">1</option></select>` : `<label class="frow"><span class="lab">Aufteilung</span><select id="bausplit"><option value="1">Alle bauen zusammen an der ganzen ${label}</option><option value="2">2 Teile</option><option value="3">3 Teile</option><option value="4">4 Teile</option></select></label>`}
           <div id="baudevs"></div></div>
-        <div><h3>2 · Danach</h3><p class="meta">Wird laufend gespeichert. Grösse, Geschichte und Fahrzeuge stellst du im Baukasten ein. Zum Spielen: Startseite → Mehrspiel → ${opts.kindName}, oben bei «Eigene» wählen.</p>
+        <div><h3>2 · Danach</h3><p class="meta">Wird laufend gespeichert. Grösse, Geschichte und Fahrzeuge stellst du im Baukasten ein. ${opts.nurZusammen ? "Zum Spielen: im Baukasten «💾 Bei «Meine» speichern», dann in der Levelwahl unter «Meine»." : `Zum Spielen: Startseite → Mehrspiel → ${opts.kindName}, oben bei «Eigene» wählen.`}</p>
           <div class="netbtns"><button type="button" class="small" id="bauSave">Auf dem Server sichern</button><button type="button" class="small" id="bauLoad">Gesichertes laden …</button></div><div id="bauSaves" class="saves" hidden></div></div></div>`;
       $("netslot").appendChild(sec);
       const qr = qrcode(0, "M");

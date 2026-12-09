@@ -120,7 +120,7 @@ export function createNet(G) {
   const joinUrl = () => {
     const pp = N.port === 80 ? "" : ":" + N.port,
       a = N.addr[0] || location.hostname;
-    return `http://${a}${pp}/${G.kind}`;
+    return `http://${a}${pp}/${G.pfad || G.kind}`;
   };
 
   /* ---------- Oberfläche ---------- */
@@ -160,7 +160,7 @@ export function createNet(G) {
         ? "oder " +
           N.addr
             .slice(1)
-            .map(a => `${a}${pp}/${G.kind}`)
+            .map(a => `${a}${pp}/${G.pfad || G.kind}`)
             .join(", ")
         : "";
     $("netview").value = N.view;
@@ -764,7 +764,7 @@ export function createNet(G) {
       let ping = null;
       if (
         !/\/allein\/?$/.test(location.pathname) &&
-        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag)(\/|$)/.test(location.pathname) &&
+        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-waben-auftrag|bauen-bahn|bauen-kanal|bauen-flug)(\/|$)/.test(location.pathname) &&
         (location.protocol === "http:" || location.protocol === "https:")
       ) {
         try {

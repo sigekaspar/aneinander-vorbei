@@ -3,6 +3,8 @@
    Mehrspiel: jedes Kind ein Flugzeug oder einen Tower (einer pro Flughafen). */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
+import { formWahl, FORM_NAME } from "../levels/auswahl.js";
+import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -40,7 +42,9 @@ const WARUM = {
 };
 
 export function start(root, OPTS = {}) {
-  const clk = shell(root, "Flugwelt");
+  /* nur die 5 Levels der gewählten Form zeigen (Startseite: Normal, Kachel, Wabe) */
+  const AW = formWahl(LEVELS, "flug", OPTS.form);
+  const clk = shell(root, "Luft" + (FORM_NAME[OPTS.form] ? " · " + FORM_NAME[OPTS.form] : ""));
   document.body.classList.add("flugwelt");
   addStyle();
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan mit Flughäfen, Pisten und Strecken" }, $("mapwrap"));
@@ -139,7 +143,7 @@ export function start(root, OPTS = {}) {
     say: (t, k) => say(t, k),
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
-    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
+    loadDefault: () => load(AW.erster),
     onView() {},
     hasZentrale: () => false
   };
@@ -182,9 +186,9 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
-        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))
-      ),
+      AW.zeig
+        .map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) }))
+        .concat(meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))),
       i => {
         load(i);
         NET.update();
@@ -205,6 +209,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    if (!eigen && AW.name(lvl)) L = { ...L, name: AW.name(lvl) };
     N = K.build(L);
     if (N.errors.length) console.warn("Flugwelt", N.errors);
     g = K.newGame(N, { manuell: true });
@@ -833,7 +838,7 @@ export function start(root, OPTS = {}) {
     const old = document.getElementById("fdruck");
     if (old) old.remove();
     const d = h("div", { id: "fdruck" });
-    d.innerHTML = `<h1 class="hand">Flugwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    d.innerHTML = `<h1 class="hand">Luft · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
     map.removeAttribute("height");
@@ -1239,17 +1244,26 @@ export function start(root, OPTS = {}) {
       say(
         `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit).`,
         "good",
-        lvl >= 0 && lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
       );
       return;
     }
     const msgs = [];
+    /* Warum kommt ein Flugzeug nicht auf die Piste? Genauer sagen, was zu tun ist (Rückmeldung 8.12.2026) */
+    const warumMehr = e => {
+      const p = K.naechstePiste(N, g, e.i),
+        P = p && N.PI[p];
+      if (e.why === "schnell" && P) return ` Auf der ${P.name} darf es höchstens ${P.vland} km/h schnell landen – rechtzeitig bremsen (100 pro Runde).`;
+      if (e.why === "landefreigabe") return " Der Tower muss zuerst die Landefreigabe geben (Knopf 🛬 beim Flugzeug).";
+      if (e.why === "piste" && P) return ` Erst wenn die ${P.name} frei ist, darf es landen.`;
+      return "";
+    };
     for (const e of by("ziel")) msgs.push(`✓ ${nm(e.i)} ist angekommen (${fmtT(tm(e.round))}).`);
     for (const e of by("landung")) msgs.push(`🛬 ${nm(e.i)} ist mit ${e.v} km/h gelandet und bremst.`);
     for (const e of by("abheben")) msgs.push(`🛫 ${nm(e.i)} hebt ab!`);
     for (const e of by("sprung")) msgs.push(`🪂 Über ${e.at} springen die Fallschirmspringer aus der ${nm(e.i)}.`);
     for (const e of by("schlaufe"))
-      msgs.push(`⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.`);
+      msgs.push(`⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.${warumMehr(e)}`);
     for (const e of by("zurueck"))
       msgs.push(`${nm(e.i)}: Die Piste ist zu Ende, bevor es abheben konnte – zurück an den Anfang der Piste!`);
     for (const e of by("schlepper")) msgs.push(`${nm(e.i)}: Kein Schlepper frei${e.need > 1 ? " (braucht zwei)" : ""}.`);
@@ -1306,6 +1320,7 @@ export function start(root, OPTS = {}) {
   $("people").after(reg);
 
   /* ---------- Eigene Flughäfen («Meine») und Bauen ---------- */
+  let fbApi = null;
   function bauen() {
     const slot = $("bauslot");
     if (slot.innerHTML) {
@@ -1316,7 +1331,7 @@ export function start(root, OPTS = {}) {
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (!eigen || FFB.istForm(eigen)) {
       const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
-      openFlugFormBau({
+      fbApi = openFlugFormBau({
         slot,
         data: vorlage,
         own: own >= 0,
@@ -1382,6 +1397,28 @@ export function start(root, OPTS = {}) {
     }
   }
   if (OPTS.bauen) setTimeout(bauen, 80);
+  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
+  if (OPTS.gemeinsam)
+    setTimeout(
+      () =>
+        gemeinsamBauen({
+          teilen: formTeilen(FFB.RASTER, () => fbApi),
+          group: "bauenf",
+          path: "/bauen-flug",
+          kind: "flug",
+          kindName: "Luft",
+          label: "Luft-Welt",
+          say,
+          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
+          setzen: t => {
+            const d = formDaten(t);
+            if (!d) return;
+            if (!fbApi || !fbApi.offen()) bauen();
+            if (fbApi) fbApi.setData(d);
+          }
+        }),
+      200
+    );
   NET.boot();
 }
 

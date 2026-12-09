@@ -38,6 +38,7 @@ import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
+import { textWahl } from "../levels/auswahl.js";
 import { createCockpit } from "../cockpit.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {
@@ -174,7 +175,7 @@ const GETEILT = { fn: null, def: false };
 export function start(root, OPTS) {
   const AUF = !!(OPTS && OPTS.auftrag);
   const BAUEN = !!(OPTS && OPTS.bauen);
-  const CLK = shell(root, BAUEN ? "Gemeinsam bauen" + (AUF ? " · Aufträge" : "") : AUF ? "Aufträge" : "Die Kachelwelt");
+  const CLK = shell(root, (BAUEN ? "Gemeinsam bauen · " : "") + "Strasse · Kachel" + (AUF ? " · Aufträge" : ""));
   document.getElementById("mapwrap").innerHTML =
     '<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
   document
@@ -407,7 +408,8 @@ export function start(root, OPTS) {
       } catch (x) {}
     }
   };
-  const LV = AUF ? [AU.AUFTRAG_TEXT] : LERN_WELT.concat(LEVELS);
+  /* nur die 5 gewählten Levels (src/levels/auswahl.js), neu nummeriert */
+  const LV = AUF ? [AU.AUFTRAG_TEXT] : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
   const NB = LV.length,
     getText = i => (i < NB ? LV[i] : customs[i - NB]),
     setText = (i, t) => {
@@ -2332,11 +2334,11 @@ export function start(root, OPTS) {
       i => loadLevel(i),
       [
         [
-          "🗂 Levels",
+          "🗂 Hauptkarten",
           () =>
             openCards({
               kind: "welt",
-              title: AUF ? "Aufträge: Welt wählen" : "Kachelwelt: Level wählen",
+              title: AUF ? "Aufträge: Hauptkarten" : "Kachelwelt: Hauptkarten",
               cur: lvl,
               items: LV.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
               onPick: i => loadLevel(i)
@@ -2350,9 +2352,10 @@ export function start(root, OPTS) {
           },
           "bauBtn"
         ],
-        ["📁 Meine", () => MEINE.toggle(), "meineBtn"],
+        ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"],
         ...(AUF ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
-      ]
+      ],
+      { ordner: true }
     );
     if (MEINE) MEINE.render();
   }
