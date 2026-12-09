@@ -108,11 +108,12 @@
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:2px solid var(--ink);padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center}
 .dock .dchips{display:flex;gap:4px;overflow-x:auto;max-width:42vw}
-.dock .dchip{min-width:44px;min-height:44px;padding:2px 6px;border:2px solid var(--line);border-radius:10px;background:#fff;display:grid;place-items:center;cursor:pointer}
-.dock .dchip{box-shadow:inset 0 -5px 0 var(--pc,#ccc);font-family:var(--hand);font-size:16px;white-space:nowrap}
+/* Fahrzeug-Knopf: Punkt und Name nebeneinander in einem Feld */
+.dock .dchip{flex:none;min-width:44px;min-height:44px;padding:2px 9px 2px 5px;border:2px solid var(--line);border-radius:10px;background:#fff;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.dock .dchip{font-family:var(--hand);font-size:16px;white-space:nowrap}
 .dock .dchip[aria-pressed=true]{border-color:var(--ink);background:#f4f4f4}
 .dock .dchip.done{opacity:.55}
-.dock .dchip .chip{font-size:11px;color:var(--muted);margin-right:3px}
+.dock .dchip .chip{min-width:22px;width:auto;height:22px;padding:0 3px;border-radius:11px;display:inline-grid;place-items:center;font-family:var(--ui,system-ui);font-size:11px;font-weight:700;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000;box-sizing:border-box}
 .dock .dchip svg{width:38px;height:auto}
 .dock .dctl{display:flex;gap:6px;align-items:center}
 .dock .dctl button{min-width:44px;min-height:44px;font-size:22px;padding:0 8px}
@@ -122,7 +123,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .dock .dnote{font-size:13px;color:var(--muted);max-width:16em;line-height:1.25}
 .dock #go{min-height:48px;font-size:20px;padding:0 20px}
 .dock .dlanes button{font-size:14px;padding:0 8px;line-height:1.1}
-@media (max-width:600px){.dock{gap:4px 6px;padding-top:4px}.dock .dnote{display:none}.dock .dchips{max-width:none;flex:1 1 0;order:0}.dock #go{order:1;min-height:44px}.dock .dctl{order:2;width:100%;justify-content:center}
+@media (max-width:600px){.dock{gap:4px 6px;padding-top:4px}.dock .dnote{display:none}.dock .dchips{max-width:none;flex:1 1 0;order:0;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dock #go{order:1;min-height:44px}.dock .dctl{order:2;width:100%;justify-content:center}
  .dock .dchip{min-height:40px}.dock .dkmh{min-width:3.6em;font-size:20px}body{padding-bottom:calc(110px + env(safe-area-inset-bottom))}}
 #map .hit{touch-action:none;cursor:grab}
 #map .hit.selhit{stroke:var(--ink);stroke-width:2.2;stroke-dasharray:6 4}
@@ -257,3 +258,7 @@ svg.dienst{cursor:crosshair}
 .wabenbau .wbform label{display:inline-block;margin:3px 10px 3px 0}
 .wabenbau .wbform input,.wabenbau .wbform select{font:inherit;padding:3px}
 body.wbaut svg.wabenkarte{cursor:crosshair}
+
+/* Levelwahl als zwei Ordner: Beschriftung immer sichtbar */
+.levels.ordner #cardsBtn .lb,.levels.ordner #meineBtn .lb{display:inline!important}
+@media (max-width:600px){.bar .levels.ordner{flex-wrap:wrap}}

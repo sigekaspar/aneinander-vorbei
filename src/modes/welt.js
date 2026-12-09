@@ -2334,11 +2334,11 @@ export function start(root, OPTS) {
       i => loadLevel(i),
       [
         [
-          "🗂 Levels",
+          "🗂 Hauptkarten",
           () =>
             openCards({
               kind: "welt",
-              title: AUF ? "Aufträge: Welt wählen" : "Kachelwelt: Level wählen",
+              title: AUF ? "Aufträge: Hauptkarten" : "Kachelwelt: Hauptkarten",
               cur: lvl,
               items: LV.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
               onPick: i => loadLevel(i)
@@ -2352,9 +2352,10 @@ export function start(root, OPTS) {
           },
           "bauBtn"
         ],
-        ["📁 Meine", () => MEINE.toggle(), "meineBtn"],
+        ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"],
         ...(AUF ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
-      ]
+      ],
+      { ordner: true }
     );
     if (MEINE) MEINE.render();
   }

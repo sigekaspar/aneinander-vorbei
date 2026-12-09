@@ -229,11 +229,11 @@ export function start(root, OPTS) {
       i => load(i),
       [
         [
-          "🗂 Levels",
+          "🗂 Hauptkarten",
           () =>
             openCards({
               kind: "strasse",
-              title: (HIN ? "Hinüber" : "Eine Strasse") + ": Level wählen",
+              title: (HIN ? "Hinüber" : "Eine Strasse") + ": Hauptkarten",
               cur: lvl,
               items: LEVELS.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
               onPick: i => load(i)
@@ -247,8 +247,9 @@ export function start(root, OPTS) {
           },
           "bauBtn"
         ],
-        ["📁 Meine", () => MEINE.toggle(), "meineBtn"]
-      ].concat(HIN ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]])
+        ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"]
+      ].concat(HIN ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]]),
+      { ordner: true }
     );
     if (MEINE) MEINE.render();
   }
