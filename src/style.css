@@ -340,3 +340,8 @@ body.start-analog .doors.start .seite>section{display:none}
   .schritt .wahlseg .wi{display:block}
 }
 .start .druck.aus i{font-size:13px}
+
+/* Strasse · Wabe · Aufträge: Liste der offenen Aufträge */
+.auftraege .aulist{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.auftraege .aulist li{border:1.5px dashed #bbb;border-radius:10px;padding:6px 10px}
+.auftraege .aulist button{margin-top:4px}

@@ -177,13 +177,15 @@ function wahl(el, multi, server, extra) {
     const vmName = VERKEHR.find(v => v[0] === vm)[1];
     if (vm !== "strasse") return { k: WELT[vm], name: `${vmName} · ${formName()}`, f: WFORM[form] };
     const [z, zn] = zusatzVon(form),
-      mitZ = zusatz[z] && !(form === "wabe" && z === "auftrag"),
+      mitZ = zusatz[z],
       name = `Strasse · ${formName()}${mitZ ? " · " + zn : ""}`;
     if (form === "normal") return { k: mitZ ? "hinueber" : "strasse", name };
     if (form === "kachel") return { k: mitZ ? "auftrag" : "welt", name };
-    return { k: "waben", name };
+    return { k: mitZ ? "waben-auftrag" : "waben", name };
   };
   const ziel = ({ k, f }) => {
+    /* Aufträge in der Wabe: vorerst nur einzeln spielen */
+    if (k === "waben-auftrag" && (wie !== "einzel" || was === "bauen")) return null;
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
@@ -198,7 +200,7 @@ function wahl(el, multi, server, extra) {
   const draw = () => {
     const w = wahlNow(),
       [zk, zn] = zusatzVon(form),
-      zAus = form === "wabe";
+      zAus = false;
     const zusatzKnopf =
       vm === "strasse"
         ? `<button type="button" class="small zusatz" data-zusatz="${zk}" aria-pressed="${!zAus && zusatz[zk]}"${zAus ? ' disabled title="Aufträge in der Wabenwelt gibt es noch nicht"' : ""}>${zAus ? "" : zusatz[zk] ? "✔ " : "＋ "}${zn}${zAus ? " <i>(kommt noch)</i>" : ""}</button>`
@@ -240,7 +242,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "waben-auftrag" ? "Aufträge in der Wabe gibt es erst einzeln zum Spielen" : "gemeinsam bauen gibt es hier noch nicht"}</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
@@ -438,7 +440,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = location.hash.slice(1).split("/");
@@ -465,6 +467,9 @@ function route() {
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });
+  } else if (r === "waben-auftrag") {
+    document.title = "Aneinander vorbei · Strasse · Wabe · Aufträge";
+    Waben.start(root, { auftrag: true });
   } else if (r === "bauen-waben") {
     document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe";
     Waben.start(root, { bauen: true, gemeinsam: true });

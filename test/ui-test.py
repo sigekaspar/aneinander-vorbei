@@ -138,14 +138,14 @@ def t_start(dev, pg, base, touch):
                 tap_el(pg, f'[data-form="{form}"]', touch)
                 for vm in ("strasse", "schiene", "wasser", "luft"):
                     tap_el(pg, f'[data-vm="{vm}"]', touch)
-                    zus = vm == "strasse" and form != "wabe"
-                    check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
+                    zus = vm == "strasse"
+                    check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel/Wabe: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
                     for z in ((False, True) if zus else (False,)):
                         if z: tap_el(pg, "button.zusatz", touch)
                         links += pg.eval_on_selector_all("#wahl a.los", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
                         if z: tap_el(pg, "button.zusatz", touch)
             check(dev, A, f"{wie}/{was}: «Los!» da", pg.eval_on_selector_all("#wahl .los", "e=>e.filter(x=>x.offsetWidth>0).length") == 1)
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke"]), links)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-strasse/leitung", "bauen/leitung", "bauen-hinueber/leitung", "bauen-auftrag/leitung", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke", "waben-auftrag/allein", "bauen-bahn/leitung?form=kachel", "bauen-waben/leitung"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")

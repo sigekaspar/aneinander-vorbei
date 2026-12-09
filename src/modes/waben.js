@@ -6,11 +6,30 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { textWahl } from "../levels/auswahl.js";
+import { WABEN_AUFTRAEGE } from "../levels/waben-auftraege.js";
+import { auftragLogik, TYP as AU_TYP } from "../engine/auftrag.js";
 import { gemeinsamBauen } from "../gemeinsambau.js";
 import { bahnPanel } from "./gesamt-bahn.js";
 /* nur die 5 gewählten Levels (src/levels/auswahl.js); Gesamt-Levels bleiben in den Daten */
-const LEVELS = textWahl(BASIS, "waben");
-const gesamtVon = i => (i >= BASIS.length && i < LEVELS.length ? GESAMT[i - BASIS.length] : null);
+const LEVELS_W = textWahl(BASIS, "waben");
+const gesamtVon = i => (i >= BASIS.length && i < LEVELS_W.length ? GESAMT[i - BASIS.length] : null);
+/* Aufträge (wie in der Kachelwelt), mit der Waben-Engine */
+const AUL = auftragLogik(E);
+/* «auftrag:» und «feierabend:» liest der Modus, der Rest ist eine normale Wabenwelt */
+function auftragText(t) {
+  const jobs = [],
+    rest = [];
+  let fe = null;
+  String(t)
+    .split("\n")
+    .forEach(l => {
+      const m = l.match(/^auftrag:\s*(\w+)\s*\|\s*([\d:]+)\s*\|\s*(.+?)\s*(?:→|->)\s*(.+?)\s*\|\s*([\d:]+)\s*\|\s*(.*)$/);
+      if (m) jobs.push([m[1], m[2], m[3], m[4], m[5], m[6]]);
+      else if (/^feierabend:/.test(l)) fe = l.replace(/^feierabend:\s*/, "").trim();
+      else rest.push(l);
+    });
+  return { rest: rest.join("\n"), jobs, fe };
+}
 import { zeichneWelt, bbox, hexPts, pts } from "../draw/waben.js";
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
 import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum } from "../ui.js";
@@ -41,7 +60,9 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WHY = { "keine freie Bahn bis zur Ausfahrt": "der Weg bis zur Ausfahrt ist nicht frei" };
 
 export function start(root, OPTS = {}) {
-  const UI = shell(root, "Strasse · Wabe");
+  const AUF = !!OPTS.auftrag;
+  const LEVELS = AUF ? WABEN_AUFTRAEGE : LEVELS_W;
+  const UI = shell(root, "Strasse · Wabe" + (AUF ? " · Aufträge" : ""));
   document.body.classList.add("waben");
   const meine = () => {
     try {
@@ -50,8 +71,10 @@ export function start(root, OPTS = {}) {
       return [];
     }
   };
-  const alle = () => LEVELS.concat(meine().map(m => m.txt));
-  let lvl = Math.min(+store.get("lvl", "0") || 0, alle().length - 1),
+  const alle = () => (AUF ? LEVELS.slice() : LEVELS.concat(meine().map(m => m.txt)));
+  const LVKEY = AUF ? "lvl-auf" : "lvl";
+  let JB = [];
+  let lvl = Math.min(+store.get(LVKEY, "0") || 0, alle().length - 1),
     txt0 = "",
     Wd,
     S,
@@ -111,9 +134,16 @@ export function start(root, OPTS = {}) {
   }
   function loadLevel(i, text) {
     lvl = i;
-    store.set("lvl", String(i));
+    store.set(LVKEY, String(i));
     txt0 = text || alle()[i];
-    Wd = E.parseWorld(txt0);
+    if (AUF) {
+      const A = auftragText(txt0);
+      Wd = E.parseWorld(A.rest);
+      Wd.jobs = A.jobs;
+      Wd.feierabend = A.fe;
+      JB = Wd.errors.length ? [] : AUL.newJobs(Wd, null, null);
+      if (!Wd.errors.length) AUL.prepare(Wd, JB);
+    } else Wd = E.parseWorld(txt0);
     Wd.regelB = true;
     bahnAn(i, text);
     S = E.newStates(Wd);
@@ -133,24 +163,32 @@ export function start(root, OPTS = {}) {
     buildCards();
     levels();
     if (Wd.errors.length) say("Diese Welt hat Fehler: " + Wd.errors.slice(0, 3).join(" · "), "bad");
+    else if (AUF) say("Neue Aufträge kommen laufend dazu. Ist ein Fahrzeug frei, wähle unten bei «Aufträge» den nächsten. Feierabend ist um " + hm(AUL_ende()) + ".");
     else say(round === 0 ? "Stellt für jedes Fahrzeug das Tempo ein und drückt «Los!». Wer drin ist, hat im Kreisel Vortritt." : "");
     update();
   }
   function levels() {
     const items = alle().map((t, i) => {
-      const L = i < LEVELS.length ? E.parseWorld(t) : null;
+      const L = i < LEVELS.length ? E.parseWorld(AUF ? auftragText(t).rest : t) : null;
       return {
         i,
-        name: L ? L.name : meine()[i - LEVELS.length].name,
+        name: L ? (AUF ? L.name.replace(/^Schicht \d+:\s*/, "") : L.name) : meine()[i - LEVELS.length].name,
         stufe: L ? L.stufe || "mittel" : undefined,
         own: i >= LEVELS.length,
         grp: gesamtVon(i) ? "Mit Bahn (Gesamtmodus)" : undefined
       };
     });
-    levelSelect(lvl, items, loadLevel, [
-      ["✎ Bauen", () => bauen(), "bauBtn"],
-      ["💡 Tipp", () => tippGeben(), "tippBtn"]
-    ]);
+    levelSelect(
+      lvl,
+      items,
+      loadLevel,
+      AUF
+        ? []
+        : [
+            ["✎ Bauen", () => bauen(), "bauBtn"],
+            ["💡 Tipp", () => tippGeben(), "tippBtn"]
+          ]
+    );
   }
 
   /* ---------- Karte ---------- */
@@ -452,8 +490,10 @@ export function start(root, OPTS = {}) {
             (tipp.first.sp[i] * 10 >= 0 ? tipp.first.sp[i] * 10 + " km/h" : "rückwärts") +
             (tipp.first.lp[i] === 1 ? ", überholen" : tipp.first.lp[i] === -1 ? ", Busspur" : "");
       }
+      if (AUF) note = auNote(i);
       $("note" + i).textContent = note;
     });
+    if (AUF) auPanel();
     $("undo").disabled = !history.length || !!anim;
     const go = $("go");
     go.disabled = !!anim || finished;
@@ -466,6 +506,103 @@ export function start(root, OPTS = {}) {
     const vb = $("verkehrinfo");
     if (vb) vb.textContent = verkehrInfo();
     NET.update();
+  }
+
+  /* ---------- Aufträge (Strasse · Wabe · Aufträge) ---------- */
+  const AUL_ende = () => {
+    const t = E.parseTime(AUL.endOf(Wd));
+    return t != null && t < Wd.start - 180 ? t + 1440 : t;
+  };
+  function auNote(i) {
+    const v = Wd.vehicles[i],
+      j = v.job != null ? JB[v.job] : null;
+    if (!j) return S[i].arrived ? "Frei. Wähle unten bei «Aufträge» den nächsten Auftrag." : "";
+    const T = AU_TYP[j.typ];
+    return (j.picked ? `${T.drop}: ${j.to}` : `${T.pick}: ${j.from}`) + ` · bis ${hm(j.until)} · ${j.text}`;
+  }
+  function auPanel() {
+    let box = $("wauftraege");
+    if (!box) {
+      box = h("section", { class: "box auftraege", id: "wauftraege" });
+      $("people").after(box);
+    }
+    const c = Wd.start + round,
+      offen = AUL.offen(JB, c),
+      sc = AUL.score(JB),
+      bald = JB.filter(j => j.state === "neu" && j.at > c).length;
+    const frei = Wd.vehicles.map((v, i) => (AUL.frei(Wd, S, i) ? i : -1)).filter(i => i >= 0);
+    box.innerHTML =
+      `<h2 class="hand">Aufträge</h2><p class="meta">${sc.done} von ${sc.all} erledigt, ${sc.stars} rechtzeitig · Feierabend ${hm(AUL_ende())}${bald ? ` · ${bald} kommen noch` : ""}</p>` +
+      (offen.length
+        ? `<ul class="aulist">${offen
+            .map(j => {
+              const T = AU_TYP[j.typ],
+                wer = frei.filter(i => Wd.vehicles[i].key === T.key);
+              return `<li><b>${esc(T.n)}</b> ${esc(j.from)} → ${esc(j.to)} <span class="meta">bis ${hm(j.until)}</span><br><span class="meta">${esc(j.text)}</span><br>${
+                wer.length
+                  ? wer.map(i => `<button type="button" class="small" data-au="${j.id}" data-v="${i}">${esc(Wd.vehicles[i].person)} fährt</button>`).join(" ")
+                  : `<span class="meta">Wartet, bis ${j.typ === "pizza" ? "der Töff" : j.typ === "taxi" ? "das Taxi" : "der Lastwagen"} frei ist.</span>`
+              }</li>`;
+            })
+            .join("")}</ul>`
+        : `<p class="meta">Gerade kein neuer Auftrag.</p>`);
+    box.querySelectorAll("[data-au]").forEach(b => (b.onclick = () => auGeben(+b.dataset.v, +b.dataset.au)));
+  }
+  function auGeben(i, jid) {
+    if (anim || finished) return;
+    const r = AUL.assign(Wd, S, NST, JB, i, jid);
+    if (r.error) return say(r.error, "bad");
+    S = r.S;
+    plan[i] = 0;
+    const j = JB[jid];
+    say(`${Wd.vehicles[i].person}: ${r.picked ? AU_TYP[j.typ].drop + " in " + j.to : AU_TYP[j.typ].pick + " in " + j.from}.`, "good");
+    buildCards();
+    refreshNpc();
+    update();
+  }
+  function auSnap() {
+    return {
+      VR: Wd.vehicles.map(v => ({
+        route: v.route,
+        stops: v.stops,
+        goal: v.goal,
+        from: v.from,
+        to: v.to,
+        via: v.via,
+        deadline: v.deadline,
+        intent: v.intent,
+        job: v.job,
+        pending: v.pending,
+        lastJob: v.lastJob
+      })),
+      JB: JB.map(j => ({ ...j }))
+    };
+  }
+  function auRestore(hh) {
+    hh.VR.forEach((o, i) => Object.assign(Wd.vehicles[i], o));
+    JB = hh.JB.map(j => ({ ...j }));
+    buildCards();
+  }
+  function auNach(vorher) {
+    const c = Wd.start + round,
+      q = AUL.afterRound(Wd, vorher, S, NST, JB, c),
+      msgs = q.msgs.map(m => m.t);
+    S = q.S;
+    if (q.msgs.some(m => m.kind === "done")) ding();
+    if (q.msgs.length) buildCards();
+    JB.filter(j => j.state === "neu" && j.at === c).forEach(j => msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${hm(j.until)})`));
+    if (AUL.over(JB, c, Wd)) {
+      finished = true;
+      fanfare();
+      const sc = AUL.score(JB),
+        st = sc.all ? Math.round((sc.stars / sc.all) * 3) : 3;
+      SPUR.ende({ sterne: st, max: 3, extra: { erledigt: sc.done, rechtzeitig: sc.stars, gehupt: tries } });
+      say(
+        `${"★".repeat(st)}${"☆".repeat(3 - st)} Feierabend um ${hm(c)}. ${sc.done} von ${sc.all} Aufträgen erledigt, ${sc.stars} davon rechtzeitig.`,
+        "good",
+        [["Nochmals", () => loadLevel(lvl)], ...(lvl + 1 < alle().length ? [["Nächste Schicht →", () => loadLevel(lvl + 1)]] : [])]
+      );
+    } else say(msgs.join(" ") || "Wie geht es weiter? Plant die nächste Runde.", msgs.length ? "good" : "");
   }
 
   /* ---------- Eine Runde ---------- */
@@ -575,8 +712,10 @@ export function start(root, OPTS = {}) {
       arrivedAt: arrivedAt.slice(),
       plan: plan.slice(),
       planLn: planLn.slice(),
-      bahn: BP ? JSON.parse(JSON.stringify(BP.zustand())) : null
+      bahn: BP ? JSON.parse(JSON.stringify(BP.zustand())) : null,
+      ...(AUF ? auSnap() : {})
     });
+    const vorher = S;
     if (BP) BP.uebernehmen(anim.br, Wd);
     S = E.applyMove(Wd, S, anim.sp, res.s1, anim.lp, round);
     round++;
@@ -591,6 +730,11 @@ export function start(root, OPTS = {}) {
         neu = true;
       }
     });
+    if (AUF) {
+      auNach(vorher);
+      update();
+      return;
+    }
     if (neu) ding();
     if (S.every(s => s.arrived || s.gone) && (!BP || BP.fertig())) fertig();
     else if (BP && S.every(s => s.arrived || s.gone)) say("Alle in der Stadt sind angekommen. Jetzt noch die Züge!");
@@ -634,6 +778,7 @@ export function start(root, OPTS = {}) {
     arrivedAt = hst.arrivedAt;
     plan = hst.plan;
     planLn = hst.planLn;
+    if (AUF && hst.VR) auRestore(hst);
     finished = false;
     say("");
     update();
