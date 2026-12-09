@@ -5,9 +5,10 @@ import { SPUR } from "../spur.js";
 import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
+import { textWahl } from "../levels/auswahl.js";
 import { bahnPanel } from "./gesamt-bahn.js";
-/* Gesamtmodus (Bahn + Waben) hängt hinter den Wabenwelt-Levels */
-const LEVELS = BASIS.concat(GESAMT.map(x => x.waben));
+/* nur die 5 gewählten Levels (src/levels/auswahl.js); Gesamt-Levels bleiben in den Daten */
+const LEVELS = textWahl(BASIS, "waben");
 const gesamtVon = i => (i >= BASIS.length && i < LEVELS.length ? GESAMT[i - BASIS.length] : null);
 import { zeichneWelt, bbox, hexPts, pts } from "../draw/waben.js";
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
@@ -39,7 +40,7 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const WHY = { "keine freie Bahn bis zur Ausfahrt": "der Weg bis zur Ausfahrt ist nicht frei" };
 
 export function start(root, OPTS = {}) {
-  const UI = shell(root, "Die Wabenwelt");
+  const UI = shell(root, "Strasse · Wabe");
   document.body.classList.add("waben");
   const meine = () => {
     try {

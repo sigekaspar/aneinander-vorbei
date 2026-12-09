@@ -15,9 +15,9 @@ const K = KACHEL,
   WASSER = "#bfe0f5",
   UFER = "#7fb3d5";
 const FORMEN = [
-  ["strecke", "Strecke", "ein Wasserweg, hin und her"],
+  ["strecke", "Normal", "ein Wasserweg, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],
-  ["waben", "Waben", "alles in Waben"]
+  ["waben", "Wabe", "alles in Waben"]
 ];
 const ABSCHNITTE = [
   ["kanal", "Kanal"],
@@ -41,7 +41,7 @@ export function openKanalFormBau(opts) {
   data.wasser = data.wasser || {};
   let teil = "gerade",
     tool = "teil";
-  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigene Schiffswelt bauen</h2>
+  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Wasser</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>

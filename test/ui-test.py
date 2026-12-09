@@ -126,7 +126,8 @@ def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selected
 # ---------- Teile des Tests ----------
 def t_start(dev, pg, base, touch):
     A = "Startseite"; pg.goto(base); pg.wait_for_timeout(500)
-    check(dev, A, "Digital und Analog; Schritte Form, Verkehrsmittel, Einzeln/Mehrspieler sichtbar", all(pg.is_visible(f"text={t}") for t in ["Digital", "Analog", "Dokumente zum Downloaden", "Normal", "Schiene", "Einzeln", "Mehrspieler"]))
+    tap_el(pg, '[data-wo="digital"]', touch)
+    check(dev, A, "Fünf Schritte: Form, Verkehrsmittel, Einzeln/Mehrspieler, Spielen/Bauen, Digital/Analog", all(pg.is_visible(f"text={t}") for t in ["Spiel wählen", "Normal", "Schiene", "Einzeln", "Mehrspieler", "Bauen", "Digital", "Analog"]))
     pg.wait_for_timeout(600); links = []
     # Auswahl in vier Schritten: Form → Verkehrsmittel (+ Hinüber/Aufträge) → Einzeln/Mehrspieler → Spielen/Bauen → «Los!»
     for wie in ("einzel", "mehr"):
@@ -149,7 +150,10 @@ def t_start(dev, pg, base, touch):
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
     check(dev, A, "Server-Gerät: Kachel «Geräte»", pg.is_visible("#geraete"))
+    tap_el(pg, '[data-wo="analog"]', touch); pg.wait_for_timeout(150)
+    check(dev, A, "Analog: Downloadseite sichtbar, QR-Code versteckt", pg.is_visible("text=Dokumente zum Downloaden") and not pg.is_visible("#hubqr"))
     dl = pg.eval_on_selector_all("a.druck", "e=>e.map(a=>a.href)")
+    tap_el(pg, '[data-wo="digital"]', touch); pg.wait_for_timeout(150)
     check(dev, A, "Analog: immer die neuste Version online", len(dl) >= 8 and all("/releases/latest/download/Druckvorlage-" in u and " " not in u and "%20" not in u for u in dl), dl[:2])
     # Vollbild: nur auf Handy und Tablet, an und wieder aus
     if touch:
@@ -796,7 +800,7 @@ def t_hub(b):
     try:
         pg = fake_cloud(b.new_page(viewport={"width": 390, "height": 844})); E = errs_of(pg)
         pg.goto(base + "/"); pg.wait_for_timeout(1200)
-        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzeln", "Analog", "Spiel als Datei"]))
+        check("Server", A, "Startschirm: Mitspielen, Einzelspiel, Druckvorlagen", all(t in pg.text_content("body") for t in ["Mitspielen", "Einzeln", "Analog"]))
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
@@ -814,7 +818,7 @@ def t_hub(b):
         op.open(urllib.request.Request(base + "/send?g=strasse", data=b'{"from":"leitung","type":"state","game":{"name":"Gipfeli-Alarm"}}'), timeout=5).read()
         pg.wait_for_timeout(3600)
         t = pg.text_content("#laufend")
-        check("Server", A, "laufendes Spiel erscheint von selbst", "Eine Strasse mitspielen" in t and "Gipfeli-Alarm" in t, t[:120])
+        check("Server", A, "laufendes Spiel erscheint von selbst", "Strasse · Normal mitspielen" in t and "Gipfeli-Alarm" in t, t[:120])
         pg.click("#laufend a"); pg.wait_for_timeout(800)
         check("Server", A, "Klick führt ins laufende Spiel", pg.url.rstrip("/").endswith("/strasse"))
         check("Server", A, "keine Fehler im Browser", not E, E[:3]); pg.close()

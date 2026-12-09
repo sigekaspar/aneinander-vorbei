@@ -3,6 +3,7 @@
    Mehrspiel: jedes Kind ein Schiff oder ein Kontrollschiff. Schleusen bedient nur, wer ein Kontrollschiff an der Schleuse hat. */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
+import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
 import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
@@ -29,7 +30,9 @@ const wb = b => (FORM ? wasserBreite(b) : Math.min(22, 3.5 + b * 1.9));
 const SB = () => (FORM ? SCHIFF_B : 2.3); /* Schiff: Breite pro Einheit */
 
 export function start(root, OPTS = {}) {
-  const clk = shell(root, "Kanalwelt");
+  /* nur die 5 Levels der gewählten Form zeigen (Startseite: Normal, Kachel, Wabe) */
+  const AW = formWahl(LEVELS, "kanal", OPTS.form);
+  const clk = shell(root, "Wasser" + (FORM_NAME[OPTS.form] ? " · " + FORM_NAME[OPTS.form] : ""));
   document.body.classList.add("kanalwelt");
   addStyle();
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan mit Kanälen und Schleusen" }, $("mapwrap"));
@@ -121,7 +124,7 @@ export function start(root, OPTS = {}) {
     say: (t, k) => say(t, k),
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
-    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
+    loadDefault: () => load(AW.erster),
     onView() {},
     hasZentrale: () => false
   };
@@ -164,7 +167,7 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
         meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
       ),
       i => {
@@ -185,6 +188,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    if (!eigen && AW.name(lvl)) L = { ...L, name: AW.name(lvl) };
     FORM = !!L.form;
     N = K.build(L);
     if (N.errors.length) console.warn("Kanalwelt", N.errors);
@@ -767,7 +771,7 @@ export function start(root, OPTS = {}) {
     if (old) old.remove();
     const d = h("div", { id: "kdruck" });
     const hl = s => (s.halte || []).map(x => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`)).join(", ") || "–";
-    d.innerHTML = `<h1 class="hand">Kanalwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    d.innerHTML = `<h1 class="hand">Wasser · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
     map.removeAttribute("height");
@@ -1149,7 +1153,7 @@ export function start(root, OPTS = {}) {
       say(
         `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit).`,
         "good",
-        lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
       );
       return;
     }

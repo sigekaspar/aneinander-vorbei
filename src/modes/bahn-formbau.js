@@ -12,9 +12,9 @@ import { addStyle } from "./netzbau.js";
 const K = KACHEL,
   HX = Math.sqrt(3) / 2;
 const FORMEN = [
-  ["strecke", "Strecke", "eine Linie, hin und her"],
+  ["strecke", "Normal", "eine Linie, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],
-  ["waben", "Waben", "alles in Waben"]
+  ["waben", "Wabe", "alles in Waben"]
 ];
 const ABSCHNITTE = [
   ["strecke", "Strecke"],
@@ -33,7 +33,7 @@ export function openFormBau(opts) {
   let teil = "gerade",
     tool = "teil",
     lastName = "";
-  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigene Bahnwelt bauen</h2>
+  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Schiene</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>

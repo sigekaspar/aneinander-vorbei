@@ -18,9 +18,9 @@ const M = K / K40,
 const mitte = (f, t) => mitte40(f, t).map(v => v * M);
 const kante = (f, t, d) => kante40(f, t, d).map(v => v * M);
 const FORMEN = [
-  ["strecke", "Strecke", "eine Linie, hin und her"],
+  ["strecke", "Normal", "eine Linie, hin und her"],
   ["kachel", "Kachel", "alles in Quadraten"],
-  ["waben", "Waben", "alles in Waben"]
+  ["waben", "Wabe", "alles in Waben"]
 ];
 const ABSCHNITTE = [
   ["strecke", "Strecke"],
@@ -41,7 +41,7 @@ export function openFlugFormBau(opts) {
   data.flughaefen = data.flughaefen || {};
   let teil = "strecke",
     tool = "teil";
-  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigene Flugwelt bauen</h2>
+  slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Luft</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
     <div class="nbrow"><label>Name <input id="nbname" maxlength="40"></label><label class="grow">Geschichte <input id="nbstory" maxlength="300"></label></div>

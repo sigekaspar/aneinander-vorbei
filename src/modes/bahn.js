@@ -3,6 +3,7 @@
    die Rolle «Stellwerk» (in net.js die Zentrale) tippt auf Signale und Weichen. */
 import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
+import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import {
   $,
@@ -56,7 +57,9 @@ const WHY = {
 const STORE = "av5-bahn-sterne";
 
 export function start(root, OPTS = {}) {
-  const clk = shell(root, "Bahnwelt");
+  /* nur die 5 Levels der gewählten Form zeigen (Startseite: Normal, Kachel, Wabe) */
+  const AW = formWahl(LEVELS, "bahn", OPTS.form);
+  const clk = shell(root, "Schiene" + (FORM_NAME[OPTS.form] ? " · " + FORM_NAME[OPTS.form] : ""));
   document.body.classList.add("bahnwelt");
   addStyle();
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan der Bahnstrecke" }, $("mapwrap"));
@@ -138,7 +141,7 @@ export function start(root, OPTS = {}) {
     say: (t, k) => say(t, k),
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
-    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
+    loadDefault: () => load(AW.erster),
     onView() {},
     /* ein Stellwerk – oder mehrere, wenn das Level Bereiche hat (je Bereich eine Person) */
     hasZentrale: () => !mehrStw(),
@@ -222,7 +225,7 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
         meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
       ),
       i => {
@@ -252,6 +255,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    if (!eigen && AW.name(lvl)) L = { ...L, name: AW.name(lvl) };
     N = B.build(L);
     if (N.errors.length) console.warn("Bahnwelt", N.errors);
     bereicheRechnen();
@@ -553,7 +557,7 @@ export function start(root, OPTS = {}) {
     if (old) old.remove();
     const d = h("div", { id: "bdruck" });
     const hl = t => (t.halte || []).map(x => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`)).join(", ") || "–";
-    d.innerHTML = `<h1 class="hand">Bahnwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    d.innerHTML = `<h1 class="hand">Schiene · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
     map.removeAttribute("height");
@@ -868,7 +872,7 @@ export function start(root, OPTS = {}) {
       say(
         `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`,
         "good",
-        lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
       );
       return;
     }

@@ -12,6 +12,7 @@ import * as E from "../engine/strasse.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { HINUEBER } from "../levels/hinueber.js";
 import { LERN_STRASSE } from "../levels/lernpfad.js";
+import { textWahl } from "../levels/auswahl.js";
 const LEVELS_ALL = LERN_STRASSE.concat(LEVELS0, HINUEBER),
   isHin = t => /^art:\s*hin/im.test(t);
 /* «Hinüber» ist ein eigener Spielmodus: eigene Levels und eigene Ablage für eigene Levels */
@@ -98,11 +99,15 @@ export function start(root, OPTS) {
   const HIN = !!(OPTS && OPTS.hinueber),
     KIND = HIN ? "hinueber" : "strasse",
     TPL = HIN ? CUSTOM_TEMPLATE + "\nart: hinueber" : CUSTOM_TEMPLATE;
-  const LEVELS = LEVELS_ALL.filter(t => (HIN ? isHin(t) : !isHin(t)));
+  /* nur die 5 gewählten Levels (src/levels/auswahl.js) */
+  const LEVELS = textWahl(
+    LEVELS_ALL.filter(t => (HIN ? isHin(t) : !isHin(t))),
+    HIN ? "hinueber" : "strasse"
+  );
   moveHinCustoms();
   const BAUEN = !!(OPTS && OPTS.bauen);
   let BAU = null;
-  const clk = shell(root, BAUEN ? "Gemeinsam bauen · " + (HIN ? "Hinüber" : "Strasse") : HIN ? "Hinüber" : "Eine Strasse");
+  const clk = shell(root, (BAUEN ? "Gemeinsam bauen · " : "") + "Strasse · Normal" + (HIN ? " · Hinüber" : ""));
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
   let lvl = 0,
     L,

@@ -324,6 +324,13 @@ button.zusatz i{font-size:13px;font-weight:400}
 .start .btnlink.los{justify-self:start;font-size:20px;padding:10px 20px;margin-left:38px;box-shadow:3px 3px 0 var(--ink)}
 .start .btnlink.los span{font-size:15px;opacity:.75;margin-left:6px}
 .start .btnlink.los.aus{box-shadow:none;font-size:16px}
+.doors.start .analogslot{grid-column:1/-1}
+.doors.start .analogslot:empty{display:none}
+.doors.start .analogslot .door.bereich{grid-column:auto}
+body.start-analog .doors.start .seite>section{display:none}
+.doors.start .analogslot .druckcols{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.druckalle{margin-top:10px}
+.druckalle>summary{cursor:pointer;font-size:16px;color:#555;padding:4px 0}
 @media (max-width:560px){
   .start .btnlink.los{margin-left:0}
   .schritt{gap:6px}

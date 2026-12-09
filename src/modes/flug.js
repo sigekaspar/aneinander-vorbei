@@ -3,6 +3,7 @@
    Mehrspiel: jedes Kind ein Flugzeug oder einen Tower (einer pro Flughafen). */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
+import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
@@ -40,7 +41,9 @@ const WARUM = {
 };
 
 export function start(root, OPTS = {}) {
-  const clk = shell(root, "Flugwelt");
+  /* nur die 5 Levels der gewählten Form zeigen (Startseite: Normal, Kachel, Wabe) */
+  const AW = formWahl(LEVELS, "flug", OPTS.form);
+  const clk = shell(root, "Luft" + (FORM_NAME[OPTS.form] ? " · " + FORM_NAME[OPTS.form] : ""));
   document.body.classList.add("flugwelt");
   addStyle();
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Plan mit Flughäfen, Pisten und Strecken" }, $("mapwrap"));
@@ -139,7 +142,7 @@ export function start(root, OPTS = {}) {
     say: (t, k) => say(t, k),
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
-    loadDefault: () => load(Math.max(0, LEVELS.findIndex(x => x.form === OPTS.form))),
+    loadDefault: () => load(AW.erster),
     onView() {},
     hasZentrale: () => false
   };
@@ -182,7 +185,7 @@ export function start(root, OPTS = {}) {
   function nav() {
     levelSelect(
       lvl,
-      LEVELS.map((x, i) => ({ i, name: x.name + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: x.kap })).concat(
+      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
         meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))
       ),
       i => {
@@ -205,6 +208,7 @@ export function start(root, OPTS = {}) {
       lvl = 0;
       L = levelOf(0);
     }
+    if (!eigen && AW.name(lvl)) L = { ...L, name: AW.name(lvl) };
     N = K.build(L);
     if (N.errors.length) console.warn("Flugwelt", N.errors);
     g = K.newGame(N, { manuell: true });
@@ -833,7 +837,7 @@ export function start(root, OPTS = {}) {
     const old = document.getElementById("fdruck");
     if (old) old.remove();
     const d = h("div", { id: "fdruck" });
-    d.innerHTML = `<h1 class="hand">Flugwelt · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
+    d.innerHTML = `<h1 class="hand">Luft · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
     map.removeAttribute("height");
@@ -1239,7 +1243,7 @@ export function start(root, OPTS = {}) {
       say(
         `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit).`,
         "good",
-        lvl >= 0 && lvl < LEVELS.length - 1 ? [["Nächstes Level →", () => (load(lvl + 1), NET.update())]] : []
+        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
       );
       return;
     }
