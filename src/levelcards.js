@@ -167,22 +167,25 @@ export function levelInfo(kind, t) {
 }
 
 /* Dialog mit Kärtchen. items: [{i, text, own}] in der Reihenfolge der Liste. */
-export function openCards({ kind, items, cur, onPick, title }) {
+export function openCards({ kind, items, cur, onPick, title, leer, extra }) {
   const old = document.getElementById("lvcards");
   if (old) old.remove();
   const d = document.createElement("dialog");
   d.id = "lvcards";
   d.className = "box lvcards";
-  const infos = items.map(x => ({ ...x, info: levelInfo(kind, x.text) })).filter(x => x.info);
+  const infos = items.map(x => ({ ...x, info: x.info || levelInfo(kind, x.text) })).filter(x => x.info);
   const allSym = [...new Set(infos.flatMap(x => x.info.sym))];
+  /* Schiene, Wasser, Luft bringen eigene Symbole mit (src/modes/form-ordner.js) */
+  const SY = Object.assign({}, SYM, ...infos.map(x => x.info.symTab || {}));
+  const fzw = (f, n) => (f.fz ? f.fz[n === 1 ? 0 : 1] : n === 1 ? "Fahrzeug" : "Fahrzeuge");
   let fSt = "",
     fN = "",
     fSym = "",
     sel = null;
-  d.innerHTML = `<div class="lchead"><h2>${esc(title || "Level wählen")}</h2><button type="button" class="small" id="lcX" aria-label="Schliessen">✕</button></div>
+  d.innerHTML = `<div class="lchead"><h2>${esc(title || "Level wählen")}</h2><span class="lcextra"></span><button type="button" class="small" id="lcX" aria-label="Schliessen">✕</button></div>
     <div class="lcfilter"><label>Schwierigkeit <select id="lcSt"><option value="">alle</option>${STUFEN.map(s => `<option>${s}</option>`).join("")}<option value="eigen">eigene</option></select></label>
       <label>Spielende <select id="lcN"><option value="">alle</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 und mehr</option></select></label>
-      <label>Besonderheit <select id="lcSym"><option value="">alle</option>${allSym.map(k => `<option value="${k}">${SYM[k][0]} ${SYM[k][1]}</option>`).join("")}</select></label></div>
+      <label>Besonderheit <select id="lcSym"><option value="">alle</option>${allSym.map(k => `<option value="${k}">${SY[k][0]} ${SY[k][1]}</option>`).join("")}</select></label></div>
     <div class="lcbody"><div class="lcgrid" id="lcGrid"></div><aside class="lcprev" id="lcPrev" hidden></aside></div>`;
   document.body.appendChild(d);
   const grid = d.querySelector("#lcGrid"),
@@ -191,7 +194,7 @@ export function openCards({ kind, items, cur, onPick, title }) {
     const k = STUFEN.indexOf(st);
     return k < 0 ? "" : `<span class="stars" title="${st}">${"★".repeat(k + 1)}${"☆".repeat(3 - k)}</span>`;
   };
-  const symHtml = l => l.map(k => `<span class="sym" title="${SYM[k][1]}">${SYM[k][0]}</span>`).join("");
+  const symHtml = l => l.map(k => `<span class="sym" title="${SY[k][1]}">${SY[k][0]}</span>`).join("");
   function render() {
     const vis = infos.filter(
       x =>
@@ -204,10 +207,10 @@ export function openCards({ kind, items, cur, onPick, title }) {
           .map(
             x => `<button type="button" class="lccard${x.i === cur ? " cur" : ""}${x.i === sel ? " sel" : ""}" data-i="${x.i}">
       <span class="lcmini">${x.info.svg}</span><b>${x.own ? "✎ " : ""}${esc(x.info.name)}</b>
-      <span class="lcmeta">${stars(x.info.stufe)} <span>${x.info.n} Fahrzeug${x.info.n === 1 ? "" : "e"}</span></span><span class="syms">${symHtml(x.info.sym)}</span></button>`
+      <span class="lcmeta">${stars(x.info.stufe)} <span>${x.info.n} ${fzw(x.info, x.info.n)}</span></span><span class="syms">${symHtml(x.info.sym)}</span></button>`
           )
           .join("")
-      : `<p class="meta">Kein Level passt zum Filter.</p>`;
+      : `<p class="meta">${infos.length ? "Kein Level passt zum Filter." : esc(leer || "Keine Karten.")}</p>`;
     grid.querySelectorAll(".lccard").forEach(b => (b.onclick = () => show(+b.dataset.i)));
   }
   function show(i) {
@@ -225,8 +228,8 @@ export function openCards({ kind, items, cur, onPick, title }) {
     prev.hidden = false;
     d.classList.add("haspre");
     prev.innerHTML = `<button type="button" class="small lcback" id="lcBack">← Zurück zur Übersicht</button><h3>${esc(f.name)} ${stars(f.stufe)}</h3><div class="big">${f.svg}</div>
-      ${f.story ? `<p>${esc(f.story)}</p>` : ""}${neu.length ? `<p class="neu"><b>Neu in diesem Level:</b> ${neu.map(s => SYM[s][0] + " " + SYM[s][1]).join(", ")}</p>` : ""}
-      <h4>Wer fährt?</h4><ul class="lcveh">${f.veh.map(v => `<li><b>${esc(v.person)}</b> <span class="meta">${esc(v.label)}</span> ${f.art === "hinueber" ? (v.dir > 0 ? "links → rechts" : "rechts → links") : `${esc(v.from)}${v.to ? " → " + esc(v.to) : ""}${v.bis ? ` <span class="meta">bis ${v.bis}</span>` : ""}`}</li>`).join("")}</ul>
+      ${f.story ? `<p>${esc(f.story)}</p>` : ""}${neu.length ? `<p class="neu"><b>Neu in diesem Level:</b> ${neu.map(s => SY[s][0] + " " + SY[s][1]).join(", ")}</p>` : ""}
+      <h4>Wer ${f.fz ? (f.art === "flug" ? "fliegt" : "fährt") : "fährt"}?</h4><ul class="lcveh">${f.veh.map(v => `<li><b>${esc(v.person)}</b> <span class="meta">${esc(v.label)}</span> ${f.art === "hinueber" ? (v.dir > 0 ? "links → rechts" : "rechts → links") : `${esc(v.from)}${v.to ? " → " + esc(v.to) : ""}${v.bis ? ` <span class="meta">bis ${v.bis}</span>` : ""}`}</li>`).join("")}</ul>
       <div class="opts"><button type="button" id="lcGo" class="big">▶ Spielen</button></div>`;
     prev.querySelector("#lcGo").onclick = () => {
       d.close();
@@ -258,6 +261,18 @@ export function openCards({ kind, items, cur, onPick, title }) {
     d.remove();
   };
   d.addEventListener("cancel", () => d.remove());
+  (extra || []).forEach(([t, fn]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "small";
+    b.textContent = t;
+    b.onclick = () => {
+      d.close();
+      d.remove();
+      fn();
+    };
+    d.querySelector(".lcextra").appendChild(b);
+  });
   render();
   if (d.showModal) d.showModal();
   else d.setAttribute("open", "");

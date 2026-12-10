@@ -6,23 +6,7 @@ import * as B from "../engine/bahn.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
-import {
-  $,
-  h,
-  esc,
-  shell,
-  levelSelect,
-  say as uiSay,
-  playerCard,
-  brum,
-  honk,
-  ding,
-  fanfare,
-  uiAudio,
-  sound,
-  MELDE,
-  zoomKeep
-} from "../ui.js";
+import { $, h, esc, shell, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { createNet } from "../net.js";
@@ -31,6 +15,7 @@ import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
 import * as FB from "../engine/bahnformbau.js";
 import { openFormBau } from "./bahn-formbau.js";
+import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
 import { FORM_LEVELS } from "../levels/bahn-formen.js";
 
 const KIND = "bahn";
@@ -71,6 +56,9 @@ export function start(root, OPTS = {}) {
     plan = [],
     turnPlan = [],
     hist = [],
+    histFr = [] /* Bildfolge jeder Runde, für die Wiederholung */,
+    endMsg = null,
+    RP = null,
     finished = false,
     anim = null,
     zoom = matchMedia("(max-width: 700px)").matches ? 2.2 : 1,
@@ -224,19 +212,21 @@ export function start(root, OPTS = {}) {
 
   /* ---------- Level ---------- */
   function nav() {
-    levelSelect(
+    formNav({
+      welt: "bahn",
+      titel: "Schiene",
       lvl,
-      AW.zeig.map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) })).concat(
-        meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))
-      ),
-      i => {
+      haupt: AW.zeig.map(i => ({ i, name: AW.name(i), kap: AW.kap(i), stars: best[i], L: () => levelOf(i) })),
+      eigene: meine()
+        .map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
+        .filter(x => x.L),
+      onPick: i => {
         load(i);
         NET.update();
       },
-      [
-        ["✎ Bauen", () => bauen(), "bauBtn"]
-      ]
-    );
+      onBauen: () => bauen(),
+      onNeu: () => bauen({ neu: true })
+    });
   }
   function load(i, quiet, data) {
     if (demo) {
@@ -264,6 +254,9 @@ export function start(root, OPTS = {}) {
     plan = L.trains.map(() => 0);
     turnPlan = L.trains.map(() => false);
     hist = [];
+    histFr = [];
+    endMsg = null;
+    if (RP) RP.reset();
     finished = false;
     crashAt = null;
     lastEv = [];
@@ -396,7 +389,19 @@ export function start(root, OPTS = {}) {
       }
       const ber = mehrStw() ? L.bereiche.find(b => b[0] === BER.kn[d.id]) : (L.bereiche || []).find(b => b[2].includes(d.id));
       /* nur ein dünner Ring: Die Schienen der Weiche bleiben sichtbar */
-      el("circle", { cx: x, cy: y, r: 10.5, fill: "none", stroke: ber ? ber[1] : "#333", "stroke-width": ber ? 1.4 : 0.5, "stroke-dasharray": ber ? null : "1.6 1.2" }, gDyn);
+      el(
+        "circle",
+        {
+          cx: x,
+          cy: y,
+          r: 10.5,
+          fill: "none",
+          stroke: ber ? ber[1] : "#333",
+          "stroke-width": ber ? 1.4 : 0.5,
+          "stroke-dasharray": ber ? null : "1.6 1.2"
+        },
+        gDyn
+      );
       /* Weichenstellung auf den Bögen: befahrener Weg dunkel, der andere Zweig grau gestrichelt */
       const stueck = c => {
         const a = arm(d.id, c);
@@ -440,7 +445,14 @@ export function start(root, OPTS = {}) {
         ny = s.dir[0] * s.side;
       el(
         "line",
-        { x1: sigFuss(s)[0] + nx * 4.8, y1: sigFuss(s)[1] + ny * 4.8, x2: cx - nx * 5.2, y2: cy - ny * 5.2, stroke: "#555", "stroke-width": 0.5 },
+        {
+          x1: sigFuss(s)[0] + nx * 4.8,
+          y1: sigFuss(s)[1] + ny * 4.8,
+          x2: cx - nx * 5.2,
+          y2: cy - ny * 5.2,
+          stroke: "#555",
+          "stroke-width": 0.5
+        },
         gDyn
       );
       if (mehrStw()) el("circle", { cx, cy, r: 7, fill: "none", stroke: farbeVon(BER.sig[s.key]) || "#999", "stroke-width": 1.3 }, gDyn);
@@ -839,6 +851,7 @@ export function start(root, OPTS = {}) {
         return;
       }
       hist.push(before);
+      histFr.push(frames);
       g = res.g;
       turnPlan = turnPlan.map(() => false);
       lastEv = res.ev;
@@ -859,7 +872,9 @@ export function start(root, OPTS = {}) {
       const st = B.stars(N, g);
       SPUR.ende({ sterne: st.n, max: st.max, hilfe: !!demo, extra: { zwang: g.zwang } });
       if (demo) {
-        say(`So geht es: alle Züge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
+        const dtxt = `So geht es: alle Züge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`;
+        endMsg = () => say(dtxt, "good", hist.length ? [["▶ Wiederholung", () => RP.start()]] : []);
+        endMsg();
         return;
       }
       if (!eigen && (!best[lvl] || st.n > best[lvl])) {
@@ -870,11 +885,19 @@ export function start(root, OPTS = {}) {
         nav();
       }
       if (sound.on) fanfare();
-      say(
-        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`,
-        "good",
-        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
-      );
+      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`;
+      endMsg = () =>
+        say(
+          txt,
+          "good",
+          schlussKnoepfe({
+            naechster: AW.naechster(lvl) != null ? () => (load(AW.naechster(lvl)), NET.update()) : null,
+            nochmals: () => (load(lvl), NET.update()),
+            replay: () => RP.start(),
+            mitReplay: NET.mode !== "player" && hist.length > 0
+          })
+        );
+      endMsg();
       return;
     }
     if (z.length) {
@@ -902,8 +925,10 @@ export function start(root, OPTS = {}) {
     say("");
   }
   function undo() {
-    if (anim || !hist.length || NET.mode === "player") return;
+    if (anim || !hist.length || NET.mode === "player" || RP.running) return;
     g = hist.pop();
+    histFr.pop();
+    endMsg = null;
     finished = false;
     lastEv = [];
     crashAt = null;
@@ -911,6 +936,24 @@ export function start(root, OPTS = {}) {
     say("Eine Runde zurück.");
     update();
   }
+
+  /* Wiederholung am Schluss (wie Strasse): Runde für Runde im Zeitraffer, mit Spur */
+  const kopfXY = p => (p.cells && p.cells.length ? [N.cells[p.cells[0]].x, N.cells[p.cells[0]].y] : null);
+  RP = formReplay({
+    svg: () => svg,
+    vorLayer: () => gTrain,
+    hist: () => hist,
+    bilder: () => histFr,
+    getG: () => g,
+    setG: f => (g = f),
+    zeichne: b => drawTrains(b),
+    kopf: b => (b || g.S).map(kopfXY),
+    farbe: i => col(i),
+    update: () => update(),
+    say: (t, k, b) => say(t, k, b),
+    busy: () => !!anim,
+    endMsg: () => endMsg && endMsg()
+  });
 
   /* ---------- Knöpfe ---------- */
   $("go").onclick = go;
@@ -957,16 +1000,16 @@ export function start(root, OPTS = {}) {
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
   let fbApi = null;
-  function bauen() {
+  function bauen(opt = {}) {
     const slot = $("bauslot");
     if (slot.innerHTML) {
       slot.innerHTML = "";
-      return;
+      if (!opt.neu) return;
     }
-    const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
-    if (!eigen || istForm(eigen)) {
-      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
+    if (opt.neu || !eigen || istForm(eigen)) {
+      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openFormBau({
         slot,
         data: vorlage,
@@ -1006,7 +1049,7 @@ export function start(root, OPTS = {}) {
       NET.update();
       bauen();
       bauen();
-      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+      say("Gespeichert. Du findest es unter «📁 Eigene Karten».", "good");
     }
     function onDelete() {
       const m = meine();

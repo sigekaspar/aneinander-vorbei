@@ -7,7 +7,7 @@ import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
-import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
@@ -15,6 +15,7 @@ import { openFlugFormBau } from "./flug-formbau.js";
 import * as FFB from "../engine/flugformbau.js";
 import { FORM_LEVELS } from "../levels/flug-formen.js";
 import * as NB from "../engine/netzbau.js";
+import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
 
 const KIND = "flug";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -55,6 +56,9 @@ export function start(root, OPTS = {}) {
     plan = [],
     selbst = [],
     hist = [],
+    histFr = [] /* Bildfolge jeder Runde, für die Wiederholung */,
+    endMsg = null,
+    RP = null,
     finished = false,
     anim = null,
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
@@ -184,17 +188,21 @@ export function start(root, OPTS = {}) {
 
   /* ---------- Level ---------- */
   function nav() {
-    levelSelect(
+    formNav({
+      welt: "flug",
+      titel: "Luft",
       lvl,
-      AW.zeig
-        .map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) }))
-        .concat(meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigener Flughafen", own: true }))),
-      i => {
+      haupt: AW.zeig.map(i => ({ i, name: AW.name(i), kap: AW.kap(i), stars: best[i], L: () => levelOf(i) })),
+      eigene: meine()
+        .map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
+        .filter(x => x.L),
+      onPick: i => {
         load(i);
         NET.update();
       },
-      [["✎ Bauen", () => bauen(), "bauBtn"]]
-    );
+      onBauen: () => bauen(),
+      onNeu: () => bauen({ neu: true })
+    });
   }
   function load(i, quiet, data) {
     stopDemo(true);
@@ -216,6 +224,9 @@ export function start(root, OPTS = {}) {
     plan = L.flugzeuge.map(() => 0);
     selbst = L.flugzeuge.map(() => false);
     hist = [];
+    histFr = [];
+    endMsg = null;
+    if (RP) RP.reset();
     finished = false;
     crashAt = null;
     lastEv = [];
@@ -1194,6 +1205,7 @@ export function start(root, OPTS = {}) {
         return;
       }
       hist.push(before);
+      histFr.push(frames);
       g = res.g;
       lastEv = res.ev;
       crashAt = null;
@@ -1228,7 +1240,9 @@ export function start(root, OPTS = {}) {
       const st = K.stars(N, g);
       SPUR.ende({ sterne: st.n, max: st.max, hilfe: !!demo, extra: { selbst: selbst.filter(Boolean).length } });
       if (demo) {
-        say(`So geht es: alle Flugzeuge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
+        const dtxt = `So geht es: alle Flugzeuge um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`;
+        endMsg = () => say(dtxt, "good", hist.length ? [["▶ Wiederholung", () => RP.start()]] : []);
+        endMsg();
         return;
       }
       if (!eigen && (!best[lvl] || st.n > best[lvl])) {
@@ -1241,11 +1255,19 @@ export function start(root, OPTS = {}) {
         nav();
       }
       if (sound.on) fanfare();
-      say(
-        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit).`,
-        "good",
-        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
-      );
+      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit).`;
+      endMsg = () =>
+        say(
+          txt,
+          "good",
+          schlussKnoepfe({
+            naechster: AW.naechster(lvl) != null ? () => (load(AW.naechster(lvl)), NET.update()) : null,
+            nochmals: () => (load(lvl), NET.update()),
+            replay: () => RP.start(),
+            mitReplay: NET.mode !== "player" && hist.length > 0
+          })
+        );
+      endMsg();
       return;
     }
     const msgs = [];
@@ -1253,7 +1275,8 @@ export function start(root, OPTS = {}) {
     const warumMehr = e => {
       const p = K.naechstePiste(N, g, e.i),
         P = p && N.PI[p];
-      if (e.why === "schnell" && P) return ` Auf der ${P.name} darf es höchstens ${P.vland} km/h schnell landen – rechtzeitig bremsen (100 pro Runde).`;
+      if (e.why === "schnell" && P)
+        return ` Auf der ${P.name} darf es höchstens ${P.vland} km/h schnell landen – rechtzeitig bremsen (100 pro Runde).`;
       if (e.why === "landefreigabe") return " Der Tower muss zuerst die Landefreigabe geben (Knopf 🛬 beim Flugzeug).";
       if (e.why === "piste" && P) return ` Erst wenn die ${P.name} frei ist, darf es landen.`;
       return "";
@@ -1263,7 +1286,9 @@ export function start(root, OPTS = {}) {
     for (const e of by("abheben")) msgs.push(`🛫 ${nm(e.i)} hebt ab!`);
     for (const e of by("sprung")) msgs.push(`🪂 Über ${e.at} springen die Fallschirmspringer aus der ${nm(e.i)}.`);
     for (const e of by("schlaufe"))
-      msgs.push(`⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.${warumMehr(e)}`);
+      msgs.push(
+        `⟲ ${nm(e.i)} muss in die Warteschlaufe: ${WARUM[e.why] || e.why}${e.j != null && e.j >= 0 ? " (" + nm(e.j) + ")" : ""}.${warumMehr(e)}`
+      );
     for (const e of by("zurueck"))
       msgs.push(`${nm(e.i)}: Die Piste ist zu Ende, bevor es abheben konnte – zurück an den Anfang der Piste!`);
     for (const e of by("schlepper")) msgs.push(`${nm(e.i)}: Kein Schlepper frei${e.need > 1 ? " (braucht zwei)" : ""}.`);
@@ -1275,8 +1300,10 @@ export function start(root, OPTS = {}) {
     } else say("");
   }
   function undo() {
-    if (anim || !hist.length || NET.mode === "player") return;
+    if (anim || !hist.length || NET.mode === "player" || RP.running) return;
     g = hist.pop();
+    histFr.pop();
+    endMsg = null;
     fest = 0;
     kursMem.length = 0;
     finished = false;
@@ -1285,6 +1312,23 @@ export function start(root, OPTS = {}) {
     say("Eine Runde zurück.");
     update();
   }
+
+  /* Wiederholung am Schluss (wie Strasse): Runde für Runde im Zeitraffer, mit Spur */
+  RP = formReplay({
+    svg: () => svg,
+    vorLayer: () => gPlane,
+    hist: () => hist,
+    bilder: () => histFr,
+    getG: () => g,
+    setG: f => (g = f),
+    zeichne: b => drawPlanes(b),
+    kopf: b => (b || nowPos()).map((p, i) => (g.S[i] && g.S[i].r && g.S[i].r.length ? lage(g.S[i].r, p.k, p.f).p : null)),
+    farbe: i => col(i),
+    update: () => update(),
+    say: (t, k, b) => say(t, k, b),
+    busy: () => !!anim,
+    endMsg: () => endMsg && endMsg()
+  });
 
   /* ---------- Knöpfe ---------- */
   $("go").onclick = go;
@@ -1321,16 +1365,16 @@ export function start(root, OPTS = {}) {
 
   /* ---------- Eigene Flughäfen («Meine») und Bauen ---------- */
   let fbApi = null;
-  function bauen() {
+  function bauen(opt = {}) {
     const slot = $("bauslot");
     if (slot.innerHTML) {
       slot.innerHTML = "";
-      return;
+      if (!opt.neu) return;
     }
-    const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
-    if (!eigen || FFB.istForm(eigen)) {
-      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
+    if (opt.neu || !eigen || FFB.istForm(eigen)) {
+      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openFlugFormBau({
         slot,
         data: vorlage,
@@ -1385,7 +1429,7 @@ export function start(root, OPTS = {}) {
       NET.update();
       bauen();
       bauen();
-      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+      say("Gespeichert. Du findest es unter «📁 Eigene Karten».", "good");
     }
     function onDelete() {
       const m = meine();
