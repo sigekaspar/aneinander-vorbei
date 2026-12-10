@@ -12,7 +12,9 @@ export const AUSWAHL = {
     "Seebach 5: Die Gasse zur Mühle",
     "Seebach 9: Schranken zu!",
     "Seebach 14: Blaulicht",
-    "Seebach 20: Der verrückteste Morgen"
+    "Seebach 20: Der verrückteste Morgen",
+    /* die am Boden gezeichnete Karte (Dez. 2026) */
+    "Bodenkarte: Die Busstadt"
   ],
   /* Strasse · Wabe */
   waben: ["Der kleine Kreisel", "Die Sackgasse", "Die Autostrasse", "Zwei Kreisel", "Am Fluss"],

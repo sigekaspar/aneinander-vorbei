@@ -1,6 +1,8 @@
 /* Kachelwelt: 20 Levels in der Stadt Seebach (tools/stadt.py + tools/stadt.mjs schreiben src/levels/stadt.js). */
 import { STADT } from "./stadt.js";
-const LEVELS = [...STADT];
+/* dazu die Karte, die am Boden gezeichnet wurde (tools/bodenkarte.mjs) */
+import { BODENKARTE } from "./bodenkarte.js";
+const LEVELS = [...STADT, ...BODENKARTE];
 const CUSTOM_TEMPLATE = `name: Meine Welt
 start: 7:30
 karte: 6 4`;

@@ -449,6 +449,7 @@ function parseWorld0(txt) {
       }
       W.trafficRaw.push({
         key: k,
+        nr: /bus|tram/.test(k) && words[1] ? words[1] : null /* Liniennummer: «verkehr: Bus 7 | …» */,
         pts,
         zufall,
         rund,
@@ -932,10 +933,16 @@ function altCore(W, v, s0, goalPlace, stopsList) {
   return out;
 }
 /* Orte dürfen nicht auf Sonderflächen stehen: Wendeplatz (Sackgasse), Haltestelle, Busbucht/Ausweichstelle. Liefert [{p, why}] */
+/* Eine Haltestelle kann mehreren Linien gehören: «haltestelle: Seeplatz 7,13,467 3 4» */
+const haltLinien = line =>
+  String(line == null ? "" : line)
+    .split(",")
+    .filter(Boolean);
+const haltHat = (line, nr) => nr != null && haltLinien(line).includes(String(nr));
 function haltSides(W, t, line) {
   const sides = new Set();
   (W.vehicles || [])
-    .filter(v => v.line === line && v.route)
+    .filter(v => haltHat(line, v.line) && v.route)
     .forEach(v =>
       v.route.segs.forEach(sg => {
         if (sg.tile === t && sg.entry) sides.add(RIGHTOF[moveDir(sg.entry)]);
@@ -2659,10 +2666,10 @@ function buildTraffic(W) {
       W.traffic.push({
         ...proto,
         npc: true,
-        label: t.n,
+        label: t.n + (r.nr ? " " + r.nr : ""),
         person: "Verkehr",
         pi: -1,
-        line: null,
+        line: r.nr || null,
         id: W.traffic.length,
         from: c,
         route: R2,
@@ -3026,6 +3033,8 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
   return null;
 }
 export {
+  haltLinien,
+  haltHat,
   isLot,
   lotKeyOf,
   bbPartner,
