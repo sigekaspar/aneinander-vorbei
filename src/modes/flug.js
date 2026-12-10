@@ -418,7 +418,7 @@ export function start(root, OPTS = {}) {
             e = w.pts[w.pts.length - 1],
             cx = (a[0] + e[0]) / 2,
             cy = (a[1] + e[1]) / 2 + (k % 2 ? 46 : -46),
-            wg = el("g", { opacity: 0.8, "pointer-events": "none" }, gS);
+            wg = el("g", { opacity: 0.95, "pointer-events": "none" }, gS);
           for (const [dx, dy, r] of [
             [-16, 2, 11],
             [0, -5, 15],
