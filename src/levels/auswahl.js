@@ -21,9 +21,9 @@ export const AUSWAHL = {
     strecke: [
       "Strecke 1: Grünes Licht",
       "Strecke 2: Treffpunkt Bergli",
+      "Strecke 3: Halt in Wiesen",
       "Strecke 4: Der schnelle IC",
-      "Doppelspur 1: Zwei Gleise",
-      "Strecke 5: Zwei Treffpunkte"
+      "Doppelspur 1: Zwei Gleise"
     ],
     kachel: [
       "Kachel 1: Um die Ecke",

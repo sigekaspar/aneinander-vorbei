@@ -380,7 +380,8 @@ export function netzAusKacheln(form, kacheln, flughaefen = {}) {
 
 /* Strecke: Abschnitte von links nach rechts in eine Reihe Kacheln (y = 1), Gates darunter, Luft an den Enden.
    ["ort", Name] am Anfang/Ende · ["strecke", n] · ["piste", n, Flughafen, { name?, halte?, gross? }] (Vorfeld mit Gates darunter) ·
-   ["kurzpiste", Flugplatz, { name?, halte? }] (kleine Piste, 1 Kachel) · ["sprung", Name] (Sprungplatz unterwegs, oben) */
+   ["kurzpiste", Flugplatz, { name?, halte? }] (kleine Piste, 1 Kachel) · ["sprung", Name] (Sprungplatz unterwegs, oben) ·
+   ["heli", Flughafen?] (Helikopterplatz H unten an einer Luftkreuzung) */
 export function streckeZuKacheln(abschnitte) {
   const K = [];
   let x = 0;
@@ -393,6 +394,10 @@ export function streckeZuKacheln(abschnitte) {
     else if (art === "sprung") {
       K.push({ x, y, art: "luftkreuzung", arme: ["W", "O", "N"] });
       K.push({ x, y: y - 1, art: "ort", arme: ["S"], ort: ab[1], sprung: true });
+      x++;
+    } else if (art === "heli") {
+      K.push({ x, y, art: "luftkreuzung", arme: ["W", "O", "S"] });
+      K.push({ x, y: y + 1, art: "platz", arme: ["N"], ...(ab[1] ? { flughafen: ab[1] } : {}) });
       x++;
     } else if (art === "kurzpiste") {
       /* kleiner Flugplatz: Kurzpiste in der Reihe, darunter Vorfeld mit zwei Gates */

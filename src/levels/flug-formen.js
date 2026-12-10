@@ -72,15 +72,16 @@ export const FORM_LEVELS = [
     form: "strecke",
     name: "Strecke 2: Der erste Start",
     story:
-      "Die «Säntis» fliegt nach Wien. Der Tower gibt die Startfreigabe 🛫. Auf der Piste anfahren in 20er-Schritten, bei 140 km/h hebt sie ab. In der Luft geht es in 100er-Schritten: ein Feld pro Runde sind 100 km/h.",
+      "Die «Säntis» fliegt nach Wien. Der Tower gibt die Startfreigabe 🛫. Auf der Piste anfahren in 20er-Schritten, bei 140 km/h hebt sie ab. In der Luft geht es in 100er-Schritten: ein Feld pro Runde sind 100 km/h. Der Helikopter «Rega» startet ohne Freigabe auf seinem Platz H und fliegt nach Paris.",
     abschnitte: [
       ["ort", "Richtung Paris"],
       ["strecke", 1],
+      ["heli", "Seebach"],
       ["piste", 2, "Seebach"],
       ["strecke", 2],
       ["ort", "Richtung Wien"]
     ],
-    flugzeuge: [F("Säntis", "A320", "Seebach A", "Richtung Wien")]
+    flugzeuge: [F("Säntis", "A320", "Seebach A", "Richtung Wien"), F("Rega", "Helikopter", "Seebach H", "Richtung Paris")]
   },
   {
     kap: "Strecke",
@@ -102,15 +103,15 @@ export const FORM_LEVELS = [
     form: "strecke",
     name: "Strecke 4: Genf–Bern",
     story:
-      "Zwei Flughäfen, zwei Tower. Die «Léman» fliegt von Genf nach Bern, die «Aare» von Bern nach Genf. Die Strecke dazwischen ist einspurig: Gegenverkehr ist verboten. Wer wartet am Boden, wer kreist in der Warteschlaufe?",
+      "Zwei Flughäfen, zwei Tower. Der grosse A380 «Riese» fliegt von Genf nach Paris, die «Aare» von Bern nach Genf. Der Riese passt nur an Gate A und auf die breiten Pistenenden. Die Strecke zwischen Genf und Bern ist einspurig: Gegenverkehr ist verboten. Wer wartet am Boden, wer kreist in der Warteschlaufe?",
     abschnitte: [
       ["ort", "Richtung Paris"],
-      ["piste", 2, "Genf"],
+      ["piste", 2, "Genf", { gross: true, breit: true }],
       ["strecke", 2],
       ["piste", 2, "Bern"],
       ["ort", "Richtung Wien"]
     ],
-    flugzeuge: [F("Léman", "A320", "Genf A", "Bern A"), F("Aare", "A320", "Bern B", "Genf B")]
+    flugzeuge: [F("Riese", "A380", "Genf A", "Richtung Paris"), F("Aare", "A320", "Bern B", "Genf B")]
   },
   {
     kap: "Strecke",
