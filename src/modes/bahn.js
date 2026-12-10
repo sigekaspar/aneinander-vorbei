@@ -9,6 +9,7 @@ import { LEVELS, levelOf } from "../levels/bahn.js";
 import { $, h, esc, shell, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
+import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
@@ -309,6 +310,19 @@ export function start(root, OPTS = {}) {
         el("circle", { cx: cx + rnd() * 14 * s, cy: cy + rnd() * 9 * s, r: (6.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gStat);
     for (const [x, y, w, hh] of D.haeuser || [])
       el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gStat);
+    /* Umgebung wie bei der Strasse: Bäume, Felder, Gras, Häuser bei den Bahnhöfen (nie auf Gleisen oder Namen) */
+    if (L.form) {
+      const ab = abstandZuLinien(Object.values(L.tracks).map(t => t.pts));
+      landschaft(svg, gStat, {
+        L,
+        K: KACHEL,
+        frei: (x, y, r) => ab(x, y) > r + KACHEL * 0.3,
+        orte: Object.values(L.tracks)
+          .filter(t => t.bahnhof)
+          .map(t => [t.station, ...t.pts[Math.floor(t.pts.length / 2)]]),
+        namen: D.namen
+      });
+    }
     for (const [x, y, w, hh, name] of D.gebaeude || []) {
       el("rect", { x, y, width: w, height: hh, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.4 }, gStat);
       if (name) txt(gStat, x + w / 2, y - 2, name, { size: 5 });
@@ -533,7 +547,7 @@ export function start(root, OPTS = {}) {
         if (k % proWagen === 0) wg.push(pts.slice());
         else wg[wg.length - 1] = wg[wg.length - 1].concat(pts.slice(1));
       });
-      GL.zug(grp, wg, c);
+      GL.zug(grp, wg, c, { typ: L.trains[i].typ });
       const f = hh
         ? { x: (N.cells[cells[0]].x + N.cells[cells[1]].x) / 2, y: (N.cells[cells[0]].y + N.cells[cells[1]].y) / 2 }
         : N.cells[cells[0]];

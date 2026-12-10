@@ -180,17 +180,20 @@ export function netz(parent, L, F, o = {}) {
   const wege = [];
   for (const [kid, a] of Object.entries(F.arm)) for (const [r, pts] of Object.entries(a)) if (!L.knoten[r] || kid < r) wege.push(pts);
   for (const tid of Object.keys(L.tracks)) wege.push(F.sp[tid]);
-  for (const pts of wege) if (B.plen(pts) >= 0.5) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": 9.2, "stroke-linejoin": "round" }, parent);
+  for (const pts of wege)
+    if (B.plen(pts) >= 0.5) el("path", { d: P(pts), fill: "none", stroke: RAND, "stroke-width": 9.2, "stroke-linejoin": "round" }, parent);
   for (const pts of wege) gleis(parent, pts, { nurBett: true, ohneRand: true });
   for (const [tid, t] of Object.entries(L.tracks)) {
     const L0 = B.plen(t.pts);
-    for (const [i0, i1, z] of t.zones || []) gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z), nurBett: true, ohneRand: true });
+    for (const [i0, i1, z] of t.zones || [])
+      gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: farbe(z), nurBett: true, ohneRand: true });
   }
   for (const pts of wege) gleis(parent, pts, { ohneBett: true });
   for (const [tid, t] of Object.entries(L.tracks)) {
     const pts = F.sp[tid],
       L0 = B.plen(t.pts);
-    for (const [i0, i1, z] of t.zones || []) if (z === "tunnel") gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: TUNNEL, ohneBett: true });
+    for (const [i0, i1, z] of t.zones || [])
+      if (z === "tunnel") gleis(parent, F.sub(tid, (L0 * i0) / t.n, (L0 * (i1 + 1)) / t.n), { bett: TUNNEL, ohneBett: true });
     for (let k = 1; k < t.n; k++) grenze(parent, F.at(tid, (L0 * k) / t.n));
     for (const [i0, i1, z] of t.zones || [])
       if (z === "tunnel")
@@ -256,22 +259,57 @@ export function zug(parent, wagen, farbe, o = {}) {
     el("path", { d: P(s), fill: "none", stroke: "#1d1d1d", "stroke-width": 7, "stroke-linejoin": "round" }, parent);
     const innen = B.subpath(pts, k === 0 && !o.ohneNase ? lk + 2.6 : lk + 0.7, L0 - lk - 0.7);
     el("path", { d: P(innen), fill: "none", stroke: farbe, "stroke-width": 5.6, "stroke-linejoin": "round" }, parent);
-    el(
-      "path",
-      {
-        d: P(innen),
-        fill: "none",
-        stroke: "#fff",
-        "stroke-width": 1.5,
-        "stroke-opacity": 0.75,
-        "stroke-dasharray": "2.2 1.6",
-        "stroke-dashoffset": -0.8
-      },
-      parent
-    );
+    /* Wagen von oben wie die Fahrzeuge der Strasse: Dach, Fenster an beiden Seiten, beim Güterzug die Ladung */
+    const gueter = /Güter|Kies/i.test(o.typ || "");
+    if (gueter && !(k === 0 && !o.ohneNase)) {
+      el("path", { d: P(innen), fill: "none", stroke: "#8a7a62", "stroke-width": 3.4, "stroke-linejoin": "round" }, parent);
+      el(
+        "path",
+        { d: P(innen), fill: "none", stroke: "#6d5f4a", "stroke-width": 3.4, "stroke-dasharray": "0.5 1.6", "stroke-linejoin": "round" },
+        parent
+      );
+    } else {
+      el(
+        "path",
+        { d: P(innen), fill: "none", stroke: "#fff", "stroke-width": 1.6, "stroke-opacity": 0.35, "stroke-linejoin": "round" },
+        parent
+      );
+      for (const d of [-2.1, 2.1])
+        el(
+          "path",
+          {
+            d: P(versetzt(innen, d)),
+            fill: "none",
+            stroke: "#e8f4ff",
+            "stroke-width": 0.9,
+            "stroke-dasharray": "1.9 1.1",
+            "stroke-linejoin": "round"
+          },
+          parent
+        );
+    }
+    if (k === 0 && !o.ohneNase) {
+      /* Führerstand: Frontscheibe dunkel */
+      const q = B.at(pts, lk + 3.2),
+        d = q.d || [1, 0],
+        nx = -d[1],
+        ny = d[0];
+      el(
+        "line",
+        {
+          x1: q.p[0] + nx * 2.4,
+          y1: q.p[1] + ny * 2.4,
+          x2: q.p[0] - nx * 2.4,
+          y2: q.p[1] - ny * 2.4,
+          stroke: "#2c3e50",
+          "stroke-width": 1.3,
+          "stroke-linecap": "round"
+        },
+        parent
+      );
+    }
   });
 }
-
 /* Kachel- oder Wabenraster unter den Gleisen (Formen «kachel» und «waben»): jede belegte Kachel/Wabe hell mit Rand,
    dazu die leeren Nachbarn ganz blass, damit man das Raster sieht. Bei «strecke» ein Wiesenband. */
 export function raster(parent, L, mitte, K) {
