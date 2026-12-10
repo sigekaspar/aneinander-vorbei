@@ -1,4 +1,5 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). S_: Brücke zum Spielzustand. */
+import { haltHat, haltLinien } from "../engine/welt.js";
 export function makeKarte(S_) {
   function buildMap() {
     S_.VCACHE.clear();
@@ -249,7 +250,7 @@ export function makeKarte(S_) {
           gP
         ).textContent = p.name;
       } else {
-        const users = S_.Wd.vehicles.filter(v => v.line === p.line),
+        const users = S_.Wd.vehicles.filter(v => haltHat(p.line, v.line)),
           sides = new Set();
         users.forEach(v =>
           v.route.segs.forEach(sg => {
@@ -281,13 +282,16 @@ export function makeKarte(S_) {
           );
           S_.placedBands.add(p.x + "," + p.y + "," + sd);
           const sp = [t.x * S_.T + S_.HT + S_.DIR[sd][0] * (h + 16), t.y * S_.T + S_.HT + S_.DIR[sd][1] * (h + 16)];
+          /* mehrere Linien: «7 13 467», die Tafel wird breiter */
+          const lt = haltLinien(p.line).join(" "),
+            bw = Math.max(24, lt.length * 6 + 8);
           S_.el(
             "rect",
-            { x: sp[0] - 12, y: sp[1] - 8, width: 24, height: 16, rx: 2, fill: S_.C.yellow, stroke: S_.C.pencil, "stroke-width": 0.6 },
+            { x: sp[0] - bw / 2, y: sp[1] - 8, width: bw, height: 16, rx: 2, fill: S_.C.yellow, stroke: S_.C.pencil, "stroke-width": 0.6 },
             gS
           );
           S_.el("text", { x: sp[0], y: sp[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, fill: "#222" }, gS).textContent =
-            p.line;
+            lt;
           S_.el(
             "text",
             {
