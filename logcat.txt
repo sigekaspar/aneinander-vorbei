@@ -1,0 +1,120 @@
+--------- beginning of system
+12-10 22:54:25.791   523   555 W ActivityManager: Slow operation: 72ms so far, now at startProcess: done creating new process record
+12-10 22:54:25.791   523   555 W ActivityManager: Slow operation: 72ms so far, now at startProcess: stepping in to startProcess
+12-10 22:54:25.830   523   555 W ActivityManager: Slow operation: 111ms so far, now at startProcess: done starting proc!
+12-10 22:54:25.876   523   556 W ActivityManager: Slow operation: 83ms so far, now at startProcess: returned from zygote!
+12-10 22:54:25.877   523   556 W ActivityManager: Slow operation: 84ms so far, now at startProcess: done updating battery stats
+12-10 22:54:25.877   523   556 W ActivityManager: Slow operation: 84ms so far, now at startProcess: building log message
+12-10 22:54:25.877   523   556 W ActivityManager: Slow operation: 85ms so far, now at startProcess: starting to update pids map
+12-10 22:54:25.934   523   556 W ActivityManager: Slow operation: 141ms so far, now at startProcess: done updating pids map
+12-10 22:54:25.934   523   556 W ActivityManager: Slow operation: 96ms so far, now at startProcess: asking zygote to start proc
+12-10 22:54:26.008   523   556 W ActivityManager: Slow operation: 170ms so far, now at startProcess: returned from zygote!
+12-10 22:54:26.034   523   556 W ActivityManager: Slow operation: 197ms so far, now at startProcess: done updating battery stats
+12-10 22:54:26.052   523   556 W ActivityManager: Slow operation: 215ms so far, now at startProcess: building log message
+12-10 22:54:26.053   523   556 W ActivityManager: Slow operation: 216ms so far, now at startProcess: starting to update pids map
+12-10 22:54:26.054   523   556 W ActivityManager: Slow operation: 216ms so far, now at startProcess: done updating pids map
+12-10 22:54:26.564   523  1942 W ActivityManager: Slow operation: 79ms so far, now at attachApplicationLocked: immediately before bindApplication
+12-10 22:54:26.565   523  1942 W ActivityManager: Slow operation: 79ms so far, now at attachApplicationLocked: immediately after bindApplication
+12-10 22:54:26.565   523  1942 W ActivityManager: Slow operation: 80ms so far, now at attachApplicationLocked: after updateLruProcessLocked
+12-10 22:54:26.780   523  2164 W ActivityManager: Slow operation: 123ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+--------- beginning of main
+12-10 22:54:27.453  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-10 22:54:27.453  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 1 name inColor
+12-10 22:54:27.453  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 2 name inCircleEdge
+12-10 22:54:27.537  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-10 22:54:27.537  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 1 name inColor
+12-10 22:54:27.537  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 2 name inTextureCoords
+12-10 22:54:27.669  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 0 name inPosition
+12-10 22:54:27.670  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 1 name inColor
+12-10 22:54:27.671  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 2 name inShadowParams
+12-10 22:54:27.816  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 0 name position
+12-10 22:54:27.822  3366  3461 E AneinanderVorbei: s_glBindAttribLocation: bind attrib 1 name color
+12-10 22:54:28.131  3366  3460 I AneinanderVorbei: Aneinander vorbei läuft.
+12-10 22:54:28.132  3366  3460 I AneinanderVorbei:   Dieses Gerät:   http://localhost:8080   (Einzelspiel oder Mehrspiel wählen)
+12-10 22:54:28.132  3366  3460 I AneinanderVorbei:   Andere Geräte:  QR-Code im Spiel scannen  oder  http://10.0.2.16:8080
+12-10 22:54:28.132  3366  3460 I AneinanderVorbei:   Spielstände:    /data/user/0/ch.aneinandervorbei.spiel/files/daten/spielstaende
+12-10 22:54:28.132  3366  3460 I AneinanderVorbei:   Leitungs-Code:  8132   (nur nötig, um die Spielleitung auf einem anderen Gerät zu öffnen)
+12-10 22:54:28.132  3366  3460 I AneinanderVorbei: Beenden: dieses Fenster schliessen oder Ctrl+C
+12-10 22:54:29.512   523   556 W ActivityManager: Slow operation: 54ms so far, now at startProcess: done updating pids map
+12-10 22:54:31.252   523   556 W ActivityManager: Slow operation: 118ms so far, now at startProcess: returned from zygote!
+12-10 22:54:31.252   523   556 W ActivityManager: Slow operation: 118ms so far, now at startProcess: done updating battery stats
+12-10 22:54:31.252   523   556 W ActivityManager: Slow operation: 118ms so far, now at startProcess: building log message
+12-10 22:54:31.252   523   556 W ActivityManager: Slow operation: 118ms so far, now at startProcess: starting to update pids map
+12-10 22:54:31.252   523   556 W ActivityManager: Slow operation: 118ms so far, now at startProcess: done updating pids map
+12-10 22:54:31.557   523  1726 W ActivityManager: finishReceiver: no app for android.os.BinderProxy@8ee26c3
+12-10 22:54:31.683   523  1942 W ActivityManager: Unable to start service Intent { act=com.google.android.gms.home.service.START pkg=com.google.android.gms } U=0: not found
+12-10 22:54:31.721   523   538 W ActivityManager: Unbind failed: could not find connection for android.os.BinderProxy@2c91694
+12-10 22:54:31.945   523  2660 W ActivityManager: Slow operation: 68ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+12-10 22:54:32.436   523  2659 W ActivityManager: finishReceiver: no app for android.os.BinderProxy@badd722
+12-10 22:54:32.719   523   555 W ActivityManager: Slow operation: 51ms so far, now at startProcess: done starting proc!
+12-10 22:54:32.726   523   556 W ActivityManager: Slow operation: 658ms so far, now at startProcess: returned from zygote!
+12-10 22:54:32.901   523   556 W ActivityManager: Slow operation: 832ms so far, now at startProcess: done updating battery stats
+12-10 22:54:32.901   523   556 W ActivityManager: Slow operation: 833ms so far, now at startProcess: building log message
+12-10 22:54:32.901   523   556 W ActivityManager: Slow operation: 833ms so far, now at startProcess: starting to update pids map
+12-10 22:54:32.903   523   556 W ActivityManager: Slow operation: 835ms so far, now at startProcess: done updating pids map
+12-10 22:54:32.903   523   556 W ActivityManager: Slow operation: 415ms so far, now at startProcess: asking zygote to start proc
+12-10 22:54:32.926   523   556 W ActivityManager: Slow operation: 437ms so far, now at startProcess: returned from zygote!
+12-10 22:54:33.100   523   556 W ActivityManager: Slow operation: 611ms so far, now at startProcess: done updating battery stats
+12-10 22:54:33.100   523   556 W ActivityManager: Slow operation: 611ms so far, now at startProcess: building log message
+12-10 22:54:33.100   523   556 W ActivityManager: Slow operation: 611ms so far, now at startProcess: starting to update pids map
+12-10 22:54:33.100   523   556 W ActivityManager: Slow operation: 611ms so far, now at startProcess: done updating pids map
+12-10 22:54:33.100   523   556 W ActivityManager: Slow operation: 391ms so far, now at startProcess: asking zygote to start proc
+12-10 22:54:33.118   523   556 W ActivityManager: Slow operation: 409ms so far, now at startProcess: returned from zygote!
+12-10 22:54:33.224   523  2646 W ActivityManager: Slow operation: 85ms so far, now at finishAttachApplicationInner: after mServices.attachApplicationLocked
+12-10 22:54:33.224   523  2646 W ActivityManager: Slow operation: 85ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+12-10 22:54:33.275   523   556 W ActivityManager: Slow operation: 567ms so far, now at startProcess: done updating battery stats
+12-10 22:54:33.277   523   556 W ActivityManager: Slow operation: 568ms so far, now at startProcess: building log message
+12-10 22:54:33.277   523   556 W ActivityManager: Slow operation: 568ms so far, now at startProcess: starting to update pids map
+12-10 22:54:33.278   523   556 W ActivityManager: Slow operation: 569ms so far, now at startProcess: done updating pids map
+12-10 22:54:33.423   523  2961 W ActivityManager: Slow operation: 84ms so far, now at finishAttachApplicationInner: after dispatching broadcasts
+12-10 22:54:34.108   523   556 W ActivityManager: Slow operation: 56ms so far, now at startProcess: done updating battery stats
+12-10 22:54:34.108   523   556 W ActivityManager: Slow operation: 56ms so far, now at startProcess: building log message
+12-10 22:54:34.109   523   556 W ActivityManager: Slow operation: 56ms so far, now at startProcess: starting to update pids map
+12-10 22:54:34.109   523   556 W ActivityManager: Slow operation: 56ms so far, now at startProcess: done updating pids map
+12-10 22:54:34.681   523   579 E ActivityManager: Unable to freeze binder for 2373: -11
+12-10 22:54:34.692   523   579 W ActivityManager: Scheduling restart of crashed service com.google.android.gm/com.android.email.job.UpgradeJob$UpgradeJobService in 1000ms for connection
+12-10 22:54:34.693   523   579 W ActivityManager: Scheduling restart of crashed service com.google.android.gm/com.android.email.job.BootCompletedJob$BootCompletedJobService in 10998ms for connection
+12-10 22:54:34.694   523   579 W ActivityManager: Scheduling restart of crashed service com.google.android.gm/com.android.email.job.MigrateDaJob$MigrateDaJobService in 20998ms for connection
+12-10 22:54:38.635   523   579 E ActivityManager: Unable to freeze binder for 4113: -11
+12-10 22:54:38.717   523   555 W ActivityManager: ProcessRecord{f6bc1bc 0:com.google.android.settings.intelligence/u0a118} is attached to a previous process 4113
+12-10 22:54:38.741   523   579 E ActivityManager: Unable to freeze binder for 4205: java.lang.RuntimeException: Unable to freeze/unfreeze binder
+12-10 22:54:39.058   523  1030 E ActivityManager: Sending non-protected broadcast com.android.settings.battery.action.PERIODIC_JOB_RECHECK from system 1062:com.android.settings/1000 pkg com.android.settings
+12-10 22:54:39.058   523  1030 E ActivityManager: java.lang.Throwable
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at com.android.server.am.ActivityManagerService.checkBroadcastFromSystem(ActivityManagerService.java:14306)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentLockedTraced(ActivityManagerService.java:15131)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentLocked(ActivityManagerService.java:14370)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at com.android.server.am.ActivityManagerService.broadcastIntentWithFeature(ActivityManagerService.java:15336)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2653)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:2720)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at android.os.Binder.execTransactInternal(Binder.java:1339)
+12-10 22:54:39.058   523  1030 E ActivityManager: 	at android.os.Binder.execTransact(Binder.java:1275)
+12-10 22:54:43.662   523   556 W ActivityManager: Slow operation: 103ms so far, now at startProcess: returned from zygote!
+12-10 22:54:43.694   523   556 W ActivityManager: Slow operation: 113ms so far, now at startProcess: done updating battery stats
+12-10 22:54:43.694   523   556 W ActivityManager: Slow operation: 135ms so far, now at startProcess: building log message
+12-10 22:54:43.694   523   556 W ActivityManager: Slow operation: 135ms so far, now at startProcess: starting to update pids map
+12-10 22:54:43.694   523   556 W ActivityManager: Slow operation: 136ms so far, now at startProcess: done updating pids map
+12-10 22:54:43.694   523   556 W ActivityManager: Slow operation: 110ms so far, now at startProcess: asking zygote to start proc
+12-10 22:54:43.721   523   556 W ActivityManager: Slow operation: 137ms so far, now at startProcess: returned from zygote!
+12-10 22:54:43.725   523   556 W ActivityManager: Slow operation: 140ms so far, now at startProcess: done updating battery stats
+12-10 22:54:43.725   523   556 W ActivityManager: Slow operation: 140ms so far, now at startProcess: building log message
+12-10 22:54:43.726   523   556 W ActivityManager: Slow operation: 141ms so far, now at startProcess: starting to update pids map
+12-10 22:54:43.726   523   556 W ActivityManager: Slow operation: 141ms so far, now at startProcess: done updating pids map
+12-10 22:54:43.726   523   556 W ActivityManager: Slow operation: 87ms so far, now at startProcess: asking zygote to start proc
+12-10 22:54:43.738   523   556 W ActivityManager: Slow operation: 99ms so far, now at startProcess: returned from zygote!
+12-10 22:54:43.738   523   556 W ActivityManager: Slow operation: 100ms so far, now at startProcess: done updating battery stats
+12-10 22:54:43.738   523   556 W ActivityManager: Slow operation: 100ms so far, now at startProcess: building log message
+12-10 22:54:43.738   523   556 W ActivityManager: Slow operation: 100ms so far, now at startProcess: starting to update pids map
+12-10 22:54:43.739   523   556 W ActivityManager: Slow operation: 100ms so far, now at startProcess: done updating pids map
+12-10 22:54:43.843   523  1632 W ActivityManager: Exception when unbinding service com.android.chrome/org.chromium.content.app.SandboxedProcessService0:1
+12-10 22:54:43.843   523  1632 W ActivityManager: android.os.DeadObjectException
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.os.BinderProxy.transactNative(Native Method)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.app.IApplicationThread$Stub$Proxy.scheduleUnbindService(IApplicationThread.java:1419)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at com.android.server.am.ActiveServices.removeConnectionLocked(ActiveServices.java:5896)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at com.android.server.am.ActiveServices.unbindServiceLocked(ActiveServices.java:3970)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at com.android.server.am.ActivityManagerService.unbindService(ActivityManagerService.java:13426)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2907)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:2720)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.os.Binder.execTransactInternal(Binder.java:1339)
+12-10 22:54:43.843   523  1632 W ActivityManager: 	at android.os.Binder.execTransact(Binder.java:1275)
+12-10 22:54:43.982   523  1632 W ActivityManager: Scheduling restart of crashed service com.android.chrome/org.chromium.content.app.SandboxedProcessService0:2 in 1000ms for connection
