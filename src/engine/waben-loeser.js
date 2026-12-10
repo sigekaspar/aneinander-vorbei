@@ -1,8 +1,10 @@
 /* Löser für die Wabenwelt (Strahlsuche, wie im Wabenwelt-Testlauf). Sucht ab einem Spielstand (S, Runde r0) eine Folge von Runden,
    in der alle ankommen, möglichst vor ihrer Wunschzeit. Für den «Tipp»-Knopf (im Worker) und tools/waben-check.mjs. */
-import * as W from "./wabe.js";
+import * as WABE from "./wabe.js";
 
-export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1, regel = false, frist = true, bis = 0, N0 = null } = {}) {
+/* E = Motor (Wabe, oder die Kachelwelt mit gleicher Schnittstelle) */
+export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1, regel = false, frist = true, bis = 0, N0 = null, E = WABE } = {}) {
+  const W = E;
   /* grauer Verkehr: N = Zustand der Verkehrsfahrzeuge (wie im Spiel), sonst ohne Verkehr */
   const TV = L.traffic || [],
     mitV = TV.length > 0;
@@ -23,7 +25,7 @@ export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1,
   };
   /* Suchhilfe (keine Spielregel): nicht auf Gleisen stehen bleiben, kurz bevor die Schranke zugeht, und nicht auf der Klappbrücke, kurz bevor sie aufgeht */
   const crossZ = (L.trains || []).flatMap(t => t.cross.map(c => ({ k: c.tile.x + "," + c.tile.y, z: c.zone })));
-  const bridgeZ = Object.values(L.tiles)
+  const bridgeZ = !W.rectZone ? [] : Object.values(L.tiles)
     .filter(t => t.type === "strasse" && t.kind === "brücke")
     .map(t => ({ k: t.x + "," + t.y, z: W.rectZone(t, -75, 75, -20, 20) }));
   const dangerAt = r => {
@@ -113,7 +115,7 @@ export function strahl(L, S0, r0 = 0, { K = 40, maxR = 45, samp = 600, seed = 1,
           lp = cmb.map(c => c[1]);
         const res = W.simulate(L, st, sp, 3, r - 1, lp, NP ? { N: node.N, sp: NP.sp } : null);
         if (res.fail) continue;
-        if (regel && W.kreiselRegel(L, st, sp, null).length) continue;
+        if (regel && W.kreiselRegel && W.kreiselRegel(L, st, sp, null).length) continue;
         const n = W.applyMove(L, st, sp, res.s1, lp, r - 1);
         const N2 = NP ? W.npcSpawn(L, n, W.npcApply(L, node.N, NP.sp), L.start + r) : null;
         const key =

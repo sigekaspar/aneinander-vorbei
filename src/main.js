@@ -31,7 +31,7 @@ const store = {
     } catch (e) {}
   }
 };
-export const options = { verkehr: store.get("verkehr", "1") === "1" };
+export const options = { verkehr: store.get("verkehr", "1") !== "0", verkehrWenig: store.get("verkehr", "1") === "w" };
 
 /* Die vier Spielmodi: Einzelspiel, Mehrspiel und Editor gibt es für jeden */
 const MODI = [

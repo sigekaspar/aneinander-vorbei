@@ -18,6 +18,8 @@
 - Draufsicht im Filzstift-Stil D, analoge Uhr oben rechts.
 - **Hinüber** ist ein eigener Spielmodus (nur Strasse): Einzelspiel, Mehrspiel und Editor.
 - **Aufträge** gibt es auch im Mehrspiel (jedes Kind fährt ein Fahrzeug, eines kann die Zentrale sein) und im Editor (eigene Welt mit eigenen Aufträgen).
+- **Schnellster Weg (Dez. 2026):** Am Schluss jedes Levels, in allen Welten (Strasse, Zug, Schiff, Flug) und Formen (Normal, Kachel, Wabe), zeigt eine Box die Ankunftszeiten aller (auch im Mehrspiel bei allen Geräten), den schnellsten Weg im Vergleich und wer wo wie lange wartet, wo sich Züge treffen. Code: `src/schnellster.js`. Zug/Schiff/Flug nehmen die Musterlösungen; Strasse/Kachel/Wabe die vorausgerechneten Wege in `src/levels/schnellste.js` (`node tools/schnellste.mjs [strasse|welt|waben] [Name]`, Zwischenstand `tools/schnellste-*.json`, dauert pro Level bis 3 Minuten; Kachel und Wabe mit und ohne grauen Verkehr). Nach Änderungen an Strassen-Levels neu rechnen, sonst zeigt die Box nur die Ankunftszeiten.
+- **Verkehr an / weniger / aus** (Kachel und Wabe): «weniger» lässt jedes zweite graue Fahrzeug weg. Gemerkt auf dem Gerät, im Mehrspiel stellt es die Spielleitung.
 - **Wiederholung:** Am Schluss eines Levels läuft die ganze Fahrt nochmals im Zeitraffer, aber nur auf Klick («▶ Wiederholung»).
 - **⚑ Problem:** Knopf in der Werkzeugleiste. Schickt ein Bild der Karte, die Welt als Text und einen kurzen Satz an die Verwaltung (Reiter «🐞 Probleme»). Das Spiel läuft weiter.
 - **Scanner** (im Baukasten «📷 Einscannen»): Zeichnungen und Gegenstände fotografieren. Bilderkennung ohne Internet, Radierer, Pinsel, «Objekt antippen». Danach «Was ist das?»: Fahrzeug (Grösse und Tempo bleiben von der Art, «Wo ist vorne?»), Haus eines Orts, Hindernis oder Schmuck. Im Cockpit stehen die Bilder als Kartonfiguren. «Meine Bilder» bleiben auf dem Gerät.
@@ -76,7 +78,7 @@ Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro 
 
 Für alle Geräte stellt die Spielleitung ein:
 - **Sicht**: nur Draufsicht, nur Cockpit, beides oder jede Person wählt selbst. (Das Cockpit kommt mit Schritt 3, bis dahin sehen alle die Draufsicht.)
-- **Verkehr** an oder aus (Kachelwelt). Die Welt startet dann neu.
+- **Verkehr** an, weniger oder aus (Kachel und Wabe). Die Welt startet dann neu.
 - **Speichern / Laden**: Spielstand mit Uhrzeit und Fahrzeugpositionen. Liegt im Ordner `spielstaende`. Beim Laden werden die Fahrzeuge neu zugeteilt.
 
 Tunnel und Sichtwand (gilt für Mitspielende auf ihrem eigenen Gerät, schon beim Einrichten):
