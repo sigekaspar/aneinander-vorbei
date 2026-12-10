@@ -35,7 +35,7 @@ export const FORM_LEVELS = [
     form: "strecke",
     name: "Strecke 2: Die Ausweichstelle",
     story:
-      "Der Kanal ist 3 breit, ein Frachtschiff 2. Zwei Frachtschiffe kommen also nicht aneinander vorbei – ausser an der Ausweichstelle (4 breit). Wer wartet dort?",
+      "Der Kanal ist 3 breit, das Frachtschiff und das Sandschiff sind je 2 breit. Sie kommen also nicht aneinander vorbei – ausser an der Ausweichstelle (4 breit). Wer wartet dort?",
     abschnitte: [
       ["hafen", "Mulhouse"],
       ["kanal", 2],
@@ -43,7 +43,7 @@ export const FORM_LEVELS = [
       ["kanal", 3],
       ["hafen", "Basel"]
     ],
-    schiffe: [S("Rhenus", "Frachtschiff", "Mulhouse", "Basel"), S("Alster", "Frachtschiff", "Basel", "Mulhouse")]
+    schiffe: [S("Rhenus", "Frachtschiff", "Mulhouse", "Basel"), S("Kies", "Sandschiff", "Basel", "Mulhouse")]
   },
   {
     kap: "Strecke",
@@ -61,7 +61,7 @@ export const FORM_LEVELS = [
     wasser: { Kembs: ["o", "u"] },
     schiffe: [
       S("Rhenus", "Frachtschiff", "Basel", "Ottmarsheim"),
-      S("Alster", "Frachtschiff", "Ottmarsheim", "Basel"),
+      S("Alster", "Passagierschiff", "Ottmarsheim", "Basel"),
       KS("Kontrolle", "Basel", ["Kembs"])
     ]
   },
@@ -140,7 +140,7 @@ export const FORM_LEVELS = [
     form: "kachel",
     name: "Kachel 2: Abzweig nach Hannover",
     story:
-      "Am Abzweig geht es nach Hannover. Ein Frachtschiff (2) und eine Yacht (1) passen zusammen in den Kanal (3), zwei Frachtschiffe nicht.",
+      "Am Abzweig geht es nach Hannover. Ein Frachtschiff (2) und eine Yacht (1) passen zusammen in den Kanal (3), das Frachtschiff und das Sandschiff (beide 2) nicht.",
     kacheln: [
       H(0, 1, "O", "Duisburg"),
       K(1, 1, "W", "O"),
@@ -152,7 +152,7 @@ export const FORM_LEVELS = [
     ],
     schiffe: [
       S("Rhenus", "Frachtschiff", "Duisburg", "Hannover"),
-      S("Alster", "Frachtschiff", "Hannover", "Hamburg"),
+      S("Kies", "Sandschiff", "Hannover", "Hamburg"),
       S("Blitz", "Yacht", "Hamburg", "Duisburg")
     ]
   },
@@ -196,7 +196,7 @@ export const FORM_LEVELS = [
     schiffe: [
       S("Rhenus", "Frachtschiff", "Minden", "Hannover"),
       S("Alster", "Frachtschiff", "Bremen", "Weser"),
-      S("Basilea", "Frachtschiff", "Hannover", "Bremen")
+      S("Basilea", "Passagierschiff", "Hannover", "Bremen")
     ]
   },
   {
@@ -248,7 +248,7 @@ export const FORM_LEVELS = [
     kap: "Waben",
     form: "waben",
     name: "Waben 2: Ausweichen in der Kurve",
-    story: "Mitten in der Kurve liegt eine Ausweichstelle. Zwei Frachtschiffe kommen sich entgegen.",
+    story: "Mitten in der Kurve liegt eine Ausweichstelle. Ein Frachtschiff und ein Sandschiff kommen sich entgegen.",
     kacheln: [
       H(0, 2, "O", "Mulhouse"),
       K(1, 2, "W", "NO"),
@@ -257,7 +257,7 @@ export const FORM_LEVELS = [
       K(3, 2, "NW", "O"),
       H(4, 2, "W", "Basel")
     ],
-    schiffe: [S("Rhenus", "Frachtschiff", "Mulhouse", "Basel"), S("Alster", "Frachtschiff", "Basel", "Mulhouse")]
+    schiffe: [S("Rhenus", "Frachtschiff", "Mulhouse", "Basel"), S("Kies", "Sandschiff", "Basel", "Mulhouse")]
   },
   {
     kap: "Waben",
@@ -298,7 +298,7 @@ export const FORM_LEVELS = [
     schiffe: [
       S("Rhenus", "Frachtschiff", "Minden", "Hannover"),
       S("Alster", "Frachtschiff", "Bremen", "Weser"),
-      S("Basilea", "Frachtschiff", "Hannover", "Bremen")
+      S("Basilea", "Passagierschiff", "Hannover", "Bremen")
     ]
   },
   {

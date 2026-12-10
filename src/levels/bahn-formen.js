@@ -321,7 +321,7 @@ export const FORM_LEVELS = [
       G(6, 1, "W", "SO", bhf("Bergli", "2")),
       ...reihe(4, 5, 2, bhf("Bergli", "1")),
       W(6, 2, "O", "W", "NW"),
-      G(7, 2, "W", "O"),
+      G(7, 2, "W", "O", { tunnel: true }),
       W(8, 2, "W", "O", "SO"),
       G(8, 3, "NW", "O"),
       ...reihe(9, 10, 3, bhf("Kieswerk", "K")),
@@ -339,18 +339,18 @@ export const FORM_LEVELS = [
     form: "strecke",
     name: "Doppelspur 1: Zwei Gleise",
     story:
-      "Zwischen Seedorf und Talstadt liegen auf einem Stück zwei Gleise nebeneinander. Dort können sich Züge begegnen, ohne anzuhalten. Wer fährt auf welchem Gleis?",
+      "Zwischen Seedorf und Talstadt liegen auf einem Stück zwei Gleise nebeneinander. Dort können sich Züge begegnen, ohne anzuhalten. Hinter den zwei Regios kommt noch ein langer Güterzug (3 Kacheln). Wer fährt auf welchem Gleis?",
     abschnitte: [
-      ["bahnhof", "Seedorf", 2, 2],
+      ["bahnhof", "Seedorf", 2, 3],
       ["strecke", 2],
       ["doppelspur", 6],
       ["strecke", 2],
-      ["bahnhof", "Talstadt", 2, 2]
+      ["bahnhof", "Talstadt", 2, 3]
     ],
     zuege: [
       Z("R 1", "Regio", "Seedorf", "Talstadt"),
       Z("R 2", "Regio", "Talstadt", "Seedorf"),
-      Z("R 3", "Regio", "Talstadt", "Seedorf", { ab: 2 })
+      Z("G 3", "Güterzug", "Talstadt", "Seedorf", { ab: 2 })
     ]
   },
   {
