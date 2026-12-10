@@ -3,6 +3,7 @@
    Mehrspiel: jedes Kind ein Schiff oder ein Kontrollschiff. Schleusen bedient nur, wer ein Kontrollschiff an der Schleuse hat. */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
+import { erklaereAblauf, anhaengen, ablaufKanal } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
@@ -1165,8 +1166,26 @@ export function start(root, OPTS = {}) {
         nav();
       }
       if (sound.on) fanfare();
+      /* Ankunftszeiten aller und der schnellste Weg aus der Musterlösung (Rückmeldung 10.12.2026) */
+      let schnellHtml = "";
+      try {
+        const A = L.loesung ? ablaufKanal(K, N, L.loesung) : null;
+        schnellHtml = erklaereAblauf({
+          A,
+          fz: L.schiffe.map((x, i) => ({
+            name: x.id,
+            du: g.S[i].arr != null ? tm(g.S[i].arr) : null,
+            wunsch: x.wunsch != null ? tm(x.wunsch) : null,
+            allein: null
+          })),
+          fmt: fmtT,
+          wort: "Schiff"
+        });
+      } catch (e) {
+        /* Auswertung ist Zugabe: Spiel läuft weiter */
+      }
       const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit).`;
-      endMsg = () =>
+      endMsg = () => {
         say(
           txt,
           "good",
@@ -1177,6 +1196,8 @@ export function start(root, OPTS = {}) {
             mitReplay: NET.mode !== "player" && hist.length > 0
           })
         );
+        anhaengen(schnellHtml, NET);
+      };
       endMsg();
       return;
     }

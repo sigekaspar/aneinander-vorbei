@@ -6,6 +6,8 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { textWahl } from "../levels/auswahl.js";
+import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
+import { erklaereText, anhaengen } from "../schnellster.js";
 import { WABEN_AUFTRAEGE } from "../levels/waben-auftraege.js";
 import { auftragLogik, TYP as AU_TYP } from "../engine/auftrag.js";
 import { gemeinsamBauen, wabenTextTeilen, teilVon } from "../gemeinsambau.js";
@@ -93,7 +95,8 @@ export function start(root, OPTS = {}) {
     zoom = 1,
     tipp = null,
     fx = [],
-    trafficOn = store.get("verkehr", "1") === "1",
+    trafficOn = store.get("verkehr", "1") !== "0",
+    trafficWenig = store.get("verkehr", "1") === "w",
     NST = [],
     NP = { sp: [], why: [], T: 0 };
   /* grauer Verkehr (wie Kachelwelt V4): fährt nach festen Regeln, Absicht vorher grau angezeigt */
@@ -101,8 +104,9 @@ export function start(root, OPTS = {}) {
     NP = E.npcPlan(Wd, S, NST, round);
     Wd._npcT = NP.T;
   };
+  const stufe = () => (!trafficOn ? "aus" : trafficWenig ? "weniger" : "an");
   const npcStart = () => {
-    if (!trafficOn) Wd.traffic = [];
+    verkehrStufe(Wd, stufe());
     NST = E.npcSpawn(Wd, S, E.newNpc(Wd), Wd.start + round);
     refreshNpc();
   };
@@ -819,6 +823,20 @@ export function start(root, OPTS = {}) {
       ["Nochmals", () => loadLevel(lvl, txt0)],
       ...(lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
     ]);
+    /* Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026), im Mehrspiel auch bei allen */
+    NET.setMsg(m, spaet.length ? "" : "good");
+    if (!AUF)
+      anhaengen(
+        erklaereText({
+          art: "waben",
+          E,
+          txt: txt0,
+          verkehr: stufe(),
+          fz: V.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })),
+          fmt: hm
+        }),
+        NET
+      );
   }
   $("go").onclick = () => {
     if (NET.go()) return;
@@ -847,12 +865,13 @@ export function start(root, OPTS = {}) {
   };
   /* Kreisel-Regel für Anfänger */
   $("extra").innerHTML =
-    `<button id="trafficBtn" class="traffic" type="button" aria-pressed="${trafficOn}">Verkehr: ${trafficOn ? "an" : "aus"}</button> <label class="small regelbox" style="display:inline-flex;gap:.3em;align-items:center;white-space:nowrap" title="Nur in den Kreisel, wenn man bis zur Ausfahrt freie Bahn hat. Lange Fahrzeuge nur in den leeren Kreisel."><input type="checkbox" id="regel" ${regel ? "checked" : ""}> Kreisel-Regel</label>`;
-  function setTraffic(on, remote) {
+    `<button id="trafficBtn" class="traffic" type="button" aria-pressed="${trafficOn}" title="Grauer Verkehr: an, weniger (die Hälfte) oder aus">${knopfText(stufe())}</button> <label class="small regelbox" style="display:inline-flex;gap:.3em;align-items:center;white-space:nowrap" title="Nur in den Kreisel, wenn man bis zur Ausfahrt freie Bahn hat. Lange Fahrzeuge nur in den leeren Kreisel."><input type="checkbox" id="regel" ${regel ? "checked" : ""}> Kreisel-Regel</label>`;
+  function setTraffic(on, remote, wenig = false) {
     trafficOn = !!on;
-    store.set("verkehr", trafficOn ? "1" : "0");
+    trafficWenig = trafficOn && !!wenig;
+    store.set("verkehr", inSpeicher(stufe()));
     const b = $("trafficBtn");
-    b.textContent = "Verkehr: " + (trafficOn ? "an" : "aus");
+    b.textContent = knopfText(stufe());
     b.setAttribute("aria-pressed", trafficOn);
     b.classList.toggle("on", trafficOn);
     if (!remote) loadLevel(lvl, txt0);
@@ -860,7 +879,8 @@ export function start(root, OPTS = {}) {
   $("trafficBtn").onclick = () => {
     if (anim) return;
     if (NET.mode === "player") return say("Den Verkehr schaltet die Spielleitung.", "bad");
-    setTraffic(!trafficOn);
+    const x = naechste(stufe());
+    setTraffic(x !== "aus", false, x === "weniger");
     NET.update();
   };
   $("trafficBtn").classList.toggle("on", trafficOn);
@@ -906,7 +926,7 @@ export function start(root, OPTS = {}) {
       );
       update();
     };
-    worker.postMessage({ txt: txt0, S, round, regel, regelB: true, N: trafficOn ? NST : null });
+    worker.postMessage({ txt: txt0, S, round, regel, regelB: true, N: trafficOn ? NST : null, wenig: trafficWenig });
   }
 
   /* ---------- Bauen: grafisch auf der Karte, dazu die Waben-Schreibweise für Profis ---------- */
@@ -1187,7 +1207,7 @@ ${
     hasZentrale: () => AUF,
     take: (i, jid) => auGeben(i, jid),
     color: i => col(i),
-    sig: () => txt0 + "|" + Wd.vehicles.length + "|" + trafficOn,
+    sig: () => txt0 + "|" + Wd.vehicles.length + "|" + trafficOn + (trafficWenig ? "w" : ""),
     snapshot: () => ({
       name: Wd.name,
       lvl,
@@ -1195,6 +1215,7 @@ ${
       S,
       NST,
       tOn: trafficOn,
+      tW: trafficWenig,
       plan,
       planLn,
       round,
@@ -1205,13 +1226,13 @@ ${
       au: AUF ? auNet() : null
     }),
     apply(m, o = {}) {
-      if (m.txt !== txt0 || (m.tOn !== false) !== trafficOn) {
+      if (m.txt !== txt0 || (m.tOn !== false) !== trafficOn || !!m.tW !== trafficWenig) {
         lvl = m.lvl;
         txt0 = m.txt;
-        if ((m.tOn !== false) !== trafficOn) setTraffic(m.tOn !== false, true);
+        if ((m.tOn !== false) !== trafficOn || !!m.tW !== trafficWenig) setTraffic(m.tOn !== false, true, !!m.tW);
         Wd = weltAus(txt0);
         Wd.regelB = true;
-        if (!trafficOn) Wd.traffic = [];
+        verkehrStufe(Wd, stufe());
         bahnAn(m.lvl, m.txt);
         $("lvname").textContent = Wd.name || "Wabenwelt";
         $("story").textContent = Wd.story || "";
@@ -1265,6 +1286,10 @@ ${
     trafficOn: () => trafficOn,
     setTraffic(on) {
       setTraffic(on);
+    },
+    trafficStufe: () => stufe(),
+    setTrafficStufe(x) {
+      setTraffic(x !== "aus", false, x === "weniger");
     },
     hasZentrale: () => false,
     hasDienst: () => false

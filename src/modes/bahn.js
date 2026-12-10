@@ -3,6 +3,7 @@
    die Rolle «Stellwerk» (in net.js die Zentrale) tippt auf Signale und Weichen. */
 import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
+import { erklaereAblauf, anhaengen, ablaufBahn } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
@@ -900,8 +901,26 @@ export function start(root, OPTS = {}) {
         nav();
       }
       if (sound.on) fanfare();
+      /* Ankunftszeiten aller und der schnellste Weg aus der Musterlösung (Rückmeldung 10.12.2026) */
+      let schnellHtml = "";
+      try {
+        const A = L.loesung ? ablaufBahn(B, N, L.loesung) : null;
+        schnellHtml = erklaereAblauf({
+          A,
+          fz: L.trains.map((x, i) => ({
+            name: x.id,
+            du: g.S[i].arr != null ? tm(g.S[i].arr) : null,
+            wunsch: x.wunsch != null ? tm(x.wunsch) : null,
+            allein: L.allein && L.allein[i] != null ? tm(L.allein[i]) : null
+          })),
+          fmt: fmtT,
+          wort: "Zug"
+        });
+      } catch (e) {
+        /* Auswertung ist Zugabe: Spiel läuft weiter */
+      }
       const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`;
-      endMsg = () =>
+      endMsg = () => {
         say(
           txt,
           "good",
@@ -912,6 +931,8 @@ export function start(root, OPTS = {}) {
             mitReplay: NET.mode !== "player" && hist.length > 0
           })
         );
+        anhaengen(schnellHtml, NET);
+      };
       endMsg();
       return;
     }

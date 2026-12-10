@@ -10,6 +10,8 @@ import { makeDienst } from "./welt-dienst.js";
 import { makeVerkehrBild } from "./welt-verkehr.js";
 import { makeCockpitAnschluss } from "./welt-cockpit.js";
 import * as E from "../engine/welt.js";
+import { erklaereText, anhaengen } from "../schnellster.js";
+import { verkehrStufe, naechste, knopfText, merke } from "../verkehr-stufe.js";
 import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
@@ -205,7 +207,7 @@ export function start(root, OPTS) {
     kind: AUF ? "auftrag" : "welt",
     vehicles: () => (Wd ? Wd.vehicles : []),
     color: i => pcol(Wd.vehicles[i].pi),
-    sig: () => lvl + "|" + curText + "|" + trafficOn,
+    sig: () => lvl + "|" + curText + "|" + trafficOn + (trafficWenig ? "w" : ""),
     snapshot: () => ({
       name: Wd.name,
       lvl,
@@ -215,6 +217,7 @@ export function start(root, OPTS) {
       N: NST,
       lotse: Wd.lotse || null,
       tOn: trafficOn,
+      tW: trafficWenig,
       plan,
       planLn,
       round,
@@ -226,12 +229,13 @@ export function start(root, OPTS) {
     }),
     apply(m, o = {}) {
       if (!m) return;
-      if (m.text !== curText || (m.tOn !== false) !== trafficOn) {
+      if (m.text !== curText || (m.tOn !== false) !== trafficOn || !!m.tW !== trafficWenig) {
         const P = parseWorld(m.text);
         if (P.errors.length) return;
         Wd = P;
         trafficOn = m.tOn !== false;
-        if (!trafficOn) Wd.traffic = [];
+        trafficWenig = !!m.tW;
+        verkehrStufe(Wd, stufe());
         lvl = m.lvl;
         curText = m.text;
         $("lvname").textContent = Wd.name;
@@ -306,6 +310,16 @@ export function start(root, OPTS) {
     trafficOn: () => trafficOn,
     setTraffic(on) {
       trafficOn = on;
+      trafficWenig = false;
+      trafficUi();
+      loadLevel(lvl);
+    },
+    /* drei Stufen: an, weniger, aus */
+    trafficStufe: () => stufe(),
+    setTrafficStufe(x) {
+      trafficOn = x !== "aus";
+      trafficWenig = x === "weniger";
+      merke(x);
       trafficUi();
       loadLevel(lvl);
     },
@@ -460,7 +474,9 @@ export function start(root, OPTS) {
   let NST = [],
     NP = { sp: [], why: [], T: 0 },
     holdNpc = null,
-    trafficOn = !!OPTS.verkehr || AUF;
+    trafficOn = !!OPTS.verkehr || AUF,
+    trafficWenig = !AUF && !!OPTS.verkehrWenig;
+  const stufe = () => (!trafficOn ? "aus" : trafficWenig ? "weniger" : "an");
   function refreshNpc() {
     NP = npcPlan(Wd, S, NST, round);
     Wd._npcT = NP.T;
@@ -738,7 +754,7 @@ export function start(root, OPTS) {
     bahnSicht.holdPos = bahnSicht.holdTr = holdOv = holdNpc = null;
     knappW.clear();
     Wd = P;
-    if (!trafficOn) Wd.traffic = [];
+    verkehrStufe(Wd, stufe());
     S = newStates(Wd);
     NST = npcSpawn(Wd, S, newNpc(Wd), Wd.start);
     refreshNpc();
@@ -1971,7 +1987,18 @@ export function start(root, OPTS) {
           : `${met} von ${withD.length} Plänen haben geklappt.`
         : "Alle sind angekommen.";
       const nxt = lvl < NB - 1 ? [["Nächste Welt", () => loadLevel(lvl + 1)]] : [];
-      endMsg = () =>
+      /* Schluss: Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026) */
+      const schnellHtml = AUF
+        ? ""
+        : erklaereText({
+            art: "welt",
+            E,
+            txt: curText,
+            verkehr: stufe(),
+            fz: Wd.vehicles.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })),
+            fmt: fmtTime
+          });
+      endMsg = () => {
         say(
           `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${head} ${met === withD.length && Wd.outro ? Wd.outro : ""}`,
           "good",
@@ -1980,6 +2007,8 @@ export function start(root, OPTS) {
             !AUF && NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", replay]] : []
           )
         );
+        if (schnellHtml) anhaengen(schnellHtml, NET);
+      };
       endMsg();
     } else {
       const w = bahnSicht.soonWarn();
@@ -2489,7 +2518,7 @@ export function start(root, OPTS) {
     update();
   };
   $("trafficBtn").onclick = () => {
-    G.setTraffic(!trafficOn);
+    G.setTrafficStufe(naechste(stufe()));
   };
   const { dienstUi, drawLotse } = makeDienst({
     get $() {
@@ -2543,7 +2572,8 @@ export function start(root, OPTS) {
   });
   function trafficUi() {
     const b = $("trafficBtn");
-    b.textContent = "Verkehr: " + (trafficOn ? "an" : "aus");
+    b.textContent = knopfText(stufe());
+    b.title = "Grauer Verkehr: an, weniger (die Hälfte) oder aus";
     b.classList.toggle("on", trafficOn);
     b.setAttribute("aria-pressed", trafficOn);
   }

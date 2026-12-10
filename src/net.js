@@ -9,6 +9,8 @@
 import qrcode from "qrcode-generator";
 import { $, h, esc } from "./ui.js";
 import { VERSION } from "./update.js";
+import { anhaengen } from "./schnellster.js";
+import { naechste } from "./verkehr-stufe.js";
 
 const VIEWS = [
   ["draufsicht", "nur Draufsicht"],
@@ -223,13 +225,15 @@ export function createNet(G) {
     if (G.setTraffic) {
       const b = h("button", { type: "button", class: "small", id: "nettrafficbtn" });
       $("nettraffic").appendChild(b);
+      /* drei Stufen (an, weniger, aus), wo die Welt das kann */
       const u = () => {
-        b.textContent = "Verkehr: " + (G.trafficOn() ? "an" : "aus");
+        b.textContent = "Verkehr: " + (G.trafficStufe ? G.trafficStufe() : G.trafficOn() ? "an" : "aus");
         b.classList.toggle("on", G.trafficOn());
       };
       u();
       b.onclick = () => {
-        G.setTraffic(!G.trafficOn());
+        if (G.trafficStufe) G.setTrafficStufe(naechste(G.trafficStufe()));
+        else G.setTraffic(!G.trafficOn());
         u();
       };
       const tb = $("trafficBtn");
@@ -495,7 +499,11 @@ export function createNet(G) {
     N.rollen = m.rollen || {};
     N.ready = m.ready || {};
     G.apply(m.game, { keepMine: i => N.assign[i] === N.id });
-    if (m.msg && m.msg.t) G.say(m.msg.t, m.msg.kind);
+    if (m.msg && m.msg.t) {
+      G.say(m.msg.t, m.msg.kind);
+      /* am Schluss: Ankunftszeiten und schnellster Weg auch bei allen Mitspielenden */
+      if (m.msg.h) anhaengen(m.msg.h);
+    }
   }
   function connect() {
     const role = N.mode === "host" ? "host" : "player";

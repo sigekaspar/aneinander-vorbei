@@ -22,6 +22,7 @@ export function levelOf(i) {
     ...L,
     netzName: lv.name.split(":")[0],
     loesung: ok ? sol.replay : null,
+    allein: ok && sol.allein ? sol.allein : null,
     trains: L.trains.map((t, k) => ({ ...t, wunsch: (ok && sol.wunsch[k]) || t.wunsch || 60 }))
   };
 }

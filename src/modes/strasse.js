@@ -9,6 +9,7 @@ import { makeStrasseCockpit } from "./strasse-cockpit.js";
 import { randomStreet } from "../zufall-strasse.js";
 import { openCards } from "../levelcards.js";
 import * as E from "../engine/strasse.js";
+import { erklaereText, anhaengen } from "../schnellster.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { HINUEBER } from "../levels/hinueber.js";
 import { LERN_STRASSE } from "../levels/lernpfad.js";
@@ -1386,7 +1387,15 @@ export function start(root, OPTS) {
         met = wd.filter(v => arrivedAt[v.id] <= v.deadline).length,
         stars = wd.length ? Math.round((met / wd.length) * 3) : 3;
       SPUR.ende({ sterne: stars, max: 3, extra: { mitWunsch: wd.length, puenktlich: met } });
-      endMsg = () =>
+      /* Schluss: Ankunftszeiten aller und der schnellste Weg (Rückmeldung 29.11. und 10.12.2026) */
+      const schnellHtml = erklaereText({
+        art: "strasse",
+        E,
+        txt: curText,
+        fz: L.vehicles.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })),
+        fmt: E.fmtTime
+      });
+      endMsg = () => {
         say(
           `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${met === wd.length ? "Alle Pläne haben geklappt." : `${met} von ${wd.length} Plänen haben geklappt.`} ${met === wd.length && L.outro ? L.outro : ""}`,
           "good",
@@ -1395,6 +1404,8 @@ export function start(root, OPTS) {
             NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", replay]] : []
           )
         );
+        anhaengen(schnellHtml, NET);
+      };
       endMsg();
     } else {
       const w = soonWarn();

@@ -14,7 +14,8 @@ export function beam(art, txt, K = 400, maxR = 45, samp = 4000, seed = 1, npc = 
   const score = (st, r) => { let sc = 0; V.forEach((v, i) => { const lb = rem(v, st[i]); sc += lb * 10; if (v.deadline != null && L.start + r + lb > v.deadline) sc += 400 * (L.start + r + lb - v.deadline); if (!st[i].gone && st[i].arrived && v.offS != null) sc += 1; }); return sc; };
   let fr = [{ st: E.newStates(L), path: [] }], NP = npc && art === "welt" ? W.npcSpawn(L, fr[0].st, W.newNpc(L), L.start) : null;
   const seen = new Set();
-  for (let r = 1; r <= maxR; r++) { const next = [];
+  const t0 = Date.now(), bis = +(process.env.BIS || 0); /* BIS: höchstens so viele ms suchen */
+  for (let r = 1; r <= maxR; r++) { const next = []; if (bis && Date.now() - t0 > bis) return { rounds: null, name: L.name, at: r, zeit: true };
     for (const node of fr) { const st = node.st;
       const opts = V.map((v, i) => { const al = E.allowed(L, v, st[i], true).list, cur = st[i].ln || 0, fw = al.filter(s => s > 0).reverse();
         let o = fw.map(s => [s, cur]).concat([[0, cur]]); if (!v.t.fixed) o = o.concat(fw.map(s => [s, cur === 1 ? 0 : 1])); if (v.t.bus) o = o.concat(fw.map(s => [s, cur === -1 ? 0 : -1]));
