@@ -10,11 +10,12 @@ import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.j
 import * as KFB from "../engine/kanalformbau.js";
 import { openKanalFormBau } from "./kanal-formbau.js";
 import { FORM_LEVELS } from "../levels/kanal-formen.js";
-import { $, h, esc, shell, levelSelect, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import * as NB from "../engine/netzbau.js";
+import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
 
 const KIND = "kanal";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -44,6 +45,9 @@ export function start(root, OPTS = {}) {
     plan = [],
     selbst = [],
     hist = [],
+    histFr = [] /* Bildfolge jeder Runde, für die Wiederholung */,
+    endMsg = null,
+    RP = null,
     finished = false,
     anim = null,
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
@@ -166,17 +170,21 @@ export function start(root, OPTS = {}) {
 
   /* ---------- Level ---------- */
   function nav() {
-    levelSelect(
+    formNav({
+      welt: "kanal",
+      titel: "Wasser",
       lvl,
-      AW.zeig
-        .map(i => ({ i, name: AW.name(i) + (best[i] ? " " + "★".repeat(best[i]) : ""), kap: AW.kap(i) }))
-        .concat(meine().map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", own: true }))),
-      i => {
+      haupt: AW.zeig.map(i => ({ i, name: AW.name(i), kap: AW.kap(i), stars: best[i], L: () => levelOf(i) })),
+      eigene: meine()
+        .map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
+        .filter(x => x.L),
+      onPick: i => {
         load(i);
         NET.update();
       },
-      [["✎ Bauen", () => bauen(), "bauBtn"]]
-    );
+      onBauen: () => bauen(),
+      onNeu: () => bauen({ neu: true })
+    });
   }
   function load(i, quiet, data) {
     stopDemo(true);
@@ -197,6 +205,9 @@ export function start(root, OPTS = {}) {
     plan = L.schiffe.map(() => 0);
     selbst = L.schiffe.map((_, k) => K.isKS(N, k));
     hist = [];
+    histFr = [];
+    endMsg = null;
+    if (RP) RP.reset();
     finished = false;
     crashAt = null;
     lastEv = [];
@@ -1118,6 +1129,7 @@ export function start(root, OPTS = {}) {
         return;
       }
       hist.push(before);
+      histFr.push(frames);
       g = res.g;
       lastEv = res.ev;
       crashAt = null;
@@ -1138,7 +1150,9 @@ export function start(root, OPTS = {}) {
       const st = K.stars(N, g);
       SPUR.ende({ sterne: st.n, max: st.max, hilfe: !!demo, extra: { selbst: selbst.filter(Boolean).length } });
       if (demo) {
-        say(`So geht es: alle Schiffe um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`, "good");
+        const dtxt = `So geht es: alle Schiffe um ${fmtT(tm(g.round))} angekommen. Jetzt du! («Neu starten»)`;
+        endMsg = () => say(dtxt, "good", hist.length ? [["▶ Wiederholung", () => RP.start()]] : []);
+        endMsg();
         return;
       }
       if (!eigen && (!best[lvl] || st.n > best[lvl])) {
@@ -1151,11 +1165,19 @@ export function start(root, OPTS = {}) {
         nav();
       }
       if (sound.on) fanfare();
-      say(
-        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit).`,
-        "good",
-        AW.naechster(lvl) != null ? [["Nächstes Level →", () => (load(AW.naechster(lvl)), NET.update())]] : []
-      );
+      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit).`;
+      endMsg = () =>
+        say(
+          txt,
+          "good",
+          schlussKnoepfe({
+            naechster: AW.naechster(lvl) != null ? () => (load(AW.naechster(lvl)), NET.update()) : null,
+            nochmals: () => (load(lvl), NET.update()),
+            replay: () => RP.start(),
+            mitReplay: NET.mode !== "player" && hist.length > 0
+          })
+        );
+      endMsg();
       return;
     }
     if (zi.length) {
@@ -1178,14 +1200,33 @@ export function start(root, OPTS = {}) {
     say("");
   }
   function undo() {
-    if (anim || !hist.length || NET.mode === "player") return;
+    if (anim || !hist.length || NET.mode === "player" || RP.running) return;
     g = hist.pop();
+    histFr.pop();
+    endMsg = null;
     finished = false;
     lastEv = [];
     crashAt = null;
     say("Eine Runde zurück.");
     update();
   }
+
+  /* Wiederholung am Schluss (wie Strasse): Runde für Runde im Zeitraffer, mit Spur */
+  RP = formReplay({
+    svg: () => svg,
+    vorLayer: () => gShip,
+    hist: () => hist,
+    bilder: () => histFr,
+    getG: () => g,
+    setG: f => (g = f),
+    zeichne: b => drawShips(b),
+    kopf: b => (b || g.S.map(s => s.cells)).map(c => (c && c.length ? [N.cells[c[0]].x, N.cells[c[0]].y] : null)),
+    farbe: i => col(i),
+    update: () => update(),
+    say: (t, k, b) => say(t, k, b),
+    busy: () => !!anim,
+    endMsg: () => endMsg && endMsg()
+  });
 
   /* ---------- Knöpfe ---------- */
   $("go").onclick = go;
@@ -1220,16 +1261,16 @@ export function start(root, OPTS = {}) {
   $("people").after(reg);
   /* ---------- Eigene Netze («Meine») und Bauen ---------- */
   let fbApi = null;
-  function bauen() {
+  function bauen(opt = {}) {
     const slot = $("bauslot");
     if (slot.innerHTML) {
       slot.innerHTML = "";
-      return;
+      if (!opt.neu) return;
     }
-    const own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
+    const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
-    if (!eigen || KFB.istForm(eigen)) {
-      const vorlage = eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
+    if (opt.neu || !eigen || KFB.istForm(eigen)) {
+      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openKanalFormBau({
         slot,
         data: vorlage,
@@ -1284,7 +1325,7 @@ export function start(root, OPTS = {}) {
       NET.update();
       bauen();
       bauen();
-      say("Gespeichert bei «Meine». Du findest es in der Levelwahl unten.", "good");
+      say("Gespeichert. Du findest es unter «📁 Eigene Karten».", "good");
     }
     function onDelete() {
       const m = meine();
