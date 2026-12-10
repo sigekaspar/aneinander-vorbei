@@ -72,8 +72,8 @@ function loeseWelt(E, txt, mitV) {
   if (!mitV) L.traffic = [];
   let best = null;
   for (const seed of [1, 2]) {
-    let b = strahl(L, E.newStates(L), 0, { E, K: 40, maxR: 60, samp: 600, seed, bis: 90000 });
-    if (!b.rounds) b = strahl(L, E.newStates(L), 0, { E, K: 40, maxR: 60, samp: 600, seed, frist: false, bis: 90000 });
+    let b = strahl(L, E.newStates(L), 0, { E, K: 40, maxR: 60, samp: 600, seed, bis: +process.env.BIS });
+    if (!b.rounds) b = strahl(L, E.newStates(L), 0, { E, K: 40, maxR: 60, samp: 600, seed, frist: false, bis: +process.env.BIS });
     if (!b.rounds) continue;
     if (!best || b.rounds < best.rounds) best = b;
   }
