@@ -323,8 +323,45 @@ export function start(root, OPTS = {}) {
     el("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "#9a9a9a", "stroke-width": 1.1 }, pat);
     el("rect", { width: L.size[0], height: L.size[1], fill: LAND }, svg);
     const gS = el("g", {}, svg);
+    /* Luft «Normal» (Wunsch 10.12.2026): eine durchgehende Flugstrecke ohne Kacheln – Landschaft, darin der Flughafen
+       als eine grüne Fläche mit Zaun (statt einzelner Kacheln) */
+    const NORMAL = L.form === "strecke";
+    if (NORMAL) {
+      const bo = (L.kacheln || []).filter(t => t.boden),
+        rr = KACHEL / 2;
+      /* zusammenhängende Flughäfen: Nachbar-Kacheln gehören zusammen */
+      const gruppen = [];
+      for (const t of bo) {
+        const nah = gruppen.filter(gr => gr.some(u => Math.abs(u.x - t.x) + Math.abs(u.y - t.y) === 1));
+        const neu = [t].concat(...nah);
+        nah.forEach(gr => gruppen.splice(gruppen.indexOf(gr), 1));
+        gruppen.push(neu);
+      }
+      for (const gr of gruppen) {
+        for (const t of gr) el("rect", { x: t.c[0] - rr - 1, y: t.c[1] - rr - 1, width: KACHEL + 2, height: KACHEL + 2, fill: GRAS }, gS);
+        const x0 = Math.min(...gr.map(t => t.c[0])) - rr + 8,
+          y0 = Math.min(...gr.map(t => t.c[1])) - rr + 8,
+          x1 = Math.max(...gr.map(t => t.c[0])) + rr - 8,
+          y1 = Math.max(...gr.map(t => t.c[1])) + rr - 8;
+        el(
+          "rect",
+          {
+            x: x0,
+            y: y0,
+            width: x1 - x0,
+            height: y1 - y0,
+            rx: 18,
+            fill: "none",
+            stroke: "#6b8f5e",
+            "stroke-width": 2,
+            "stroke-dasharray": "10 5"
+          },
+          gS
+        );
+      }
+    }
     /* Formen: Kacheln bzw. Waben als feine Linien (wie bei Strasse, Bahn und Schiff), Boden-Kacheln grün */
-    for (const t of L.kacheln || []) {
+    for (const t of NORMAL ? [] : L.kacheln || []) {
       const [cx, cy] = t.c,
         r = KACHEL / 2,
         pts =
@@ -372,6 +409,24 @@ export function start(root, OPTS = {}) {
         dicht: 0.8
       });
     }
+    /* Luft «Normal»: ein paar Wolken über den Luftstrecken (Himmel statt Kacheln) */
+    if (NORMAL)
+      Object.values(L.wege)
+        .filter(w => w.art === "strecke" && w.pts.length > 1)
+        .forEach((w, k) => {
+          const a = w.pts[0],
+            e = w.pts[w.pts.length - 1],
+            cx = (a[0] + e[0]) / 2,
+            cy = (a[1] + e[1]) / 2 + (k % 2 ? 46 : -46),
+            wg = el("g", { opacity: 0.8, "pointer-events": "none" }, gS);
+          for (const [dx, dy, r] of [
+            [-16, 2, 11],
+            [0, -5, 15],
+            [17, 1, 12],
+            [6, 6, 10]
+          ])
+            el("circle", { cx: cx + dx, cy: cy + dy, r, fill: "#ffffff", stroke: "#b9c7d3", "stroke-width": 0.8 }, wg);
+        });
     for (const [x, y] of D.tower || []) {
       el("rect", { x: x - 5, y: y - 5, width: 10, height: 10, rx: 1, fill: "#fff", stroke: "#555", "stroke-width": 0.6 }, gS);
       txt(gS, x, y + 2.2, "T", { size: 6, cls: "sans", bold: true, fill: "#555" });
