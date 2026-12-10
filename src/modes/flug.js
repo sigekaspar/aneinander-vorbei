@@ -9,6 +9,7 @@ import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
+import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import { openFlugFormBau } from "./flug-formbau.js";
@@ -16,6 +17,7 @@ import * as FFB from "../engine/flugformbau.js";
 import { FORM_LEVELS } from "../levels/flug-formen.js";
 import * as NB from "../engine/netzbau.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
+import { bauHuelle } from "./form-bauhuelle.js";
 
 const KIND = "flug";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -352,6 +354,24 @@ export function start(root, OPTS = {}) {
         el("circle", { cx: cx + rnd() * 16 * s, cy: cy + rnd() * 10 * s, r: (7.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gS);
     for (const [x, y, w, hh] of D.haeuser || [])
       el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gS);
+    /* Umgebung wie bei der Strasse: Bäume, Felder, Gras, Häuser bei den Orten – nicht auf dem Flughafen (Boden-Kacheln) */
+    if (L.form) {
+      const boden = (L.kacheln || []).filter(t => t.boden),
+        ab = abstandZuLinien(
+          Object.values(L.wege).map(w => Object.assign(w.pts.slice(), { breite: w.art === "piste" ? 40 : w.art === "strecke" ? 16 : 26 }))
+        );
+      landschaft(svg, gS, {
+        L: { ...L, origin: L.origin || [0, 0] },
+        K: KACHEL,
+        frei: (x, y, r) =>
+          ab(x, y) > r + 6 && !boden.some(t => Math.abs(t.c[0] - x) < KACHEL / 2 + r && Math.abs(t.c[1] - y) < KACHEL / 2 + r),
+        orte: Object.values(L.wege)
+          .filter(w => w.station && w.art === "strecke")
+          .map(w => [w.station, ...w.pts[Math.floor(w.pts.length / 2)]]),
+        namen: D.namen,
+        dicht: 0.8
+      });
+    }
     for (const [x, y] of D.tower || []) {
       el("rect", { x: x - 5, y: y - 5, width: 10, height: 10, rx: 1, fill: "#fff", stroke: "#555", "stroke-width": 0.6 }, gS);
       txt(gS, x, y + 2.2, "T", { size: 6, cls: "sans", bold: true, fill: "#555" });
@@ -721,6 +741,32 @@ export function start(root, OPTS = {}) {
           d: `M${l / 2},0 C${l / 2},${-fw / 2} ${l / 2 - 4},${-fw / 2} ${l / 2 - 6},${-fw / 2} L${-l / 2 + 1},${-fw / 2 + 0.6} L${-l / 2 + 1},${fw / 2 - 0.6} L${l / 2 - 6},${fw / 2} C${l / 2 - 4},${fw / 2} ${l / 2},${fw / 2} ${l / 2},0 Z`,
           fill: c,
           ...stroke
+        },
+        gg
+      );
+      /* wie die Fahrzeuge der Strasse: Frontscheibe, beim Jet Triebwerke unter den Flügeln */
+      if (!prop)
+        for (const sy of [-1, 1])
+          el(
+            "ellipse",
+            {
+              cx: wingX - sweep * 0.45 - chord * 0.35,
+              cy: sy * s * 0.24,
+              rx: Math.max(1.6, l * 0.07),
+              ry: Math.max(0.9, fw * 0.3),
+              fill: "#d9d9d9",
+              ...stroke
+            },
+            gg
+          );
+      el(
+        "path",
+        {
+          d: `M${l / 2 - 4.2},${-fw * 0.32} Q${l / 2 - 2.2},0 ${l / 2 - 4.2},${fw * 0.32}`,
+          fill: "none",
+          stroke: "#2c3e50",
+          "stroke-width": 0.9,
+          "stroke-linecap": "round"
         },
         gg
       );
@@ -1374,7 +1420,9 @@ export function start(root, OPTS = {}) {
     const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (opt.neu || !eigen || FFB.istForm(eigen)) {
-      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
+      const vorlage = opt.neu
+        ? FFB.leer(OPTS.form || "kachel")
+        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FFB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openFlugFormBau({
         slot,
         data: vorlage,
@@ -1386,6 +1434,7 @@ export function start(root, OPTS = {}) {
         onSave,
         onDelete
       });
+      bauHuelle({ slot, api: fbApi, welt: "flug", form: OPTS.form, orte: d => FFB.orte(d).ziel, fz: ["Flugzeug", "Flugzeuge"] });
       return;
     }
     openBau({

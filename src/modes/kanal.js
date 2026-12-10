@@ -12,10 +12,13 @@ import { openKanalFormBau } from "./kanal-formbau.js";
 import { FORM_LEVELS } from "../levels/kanal-formen.js";
 import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
+import { schiffOben } from "../draw/fahrzeuge-form.js";
+import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import * as NB from "../engine/netzbau.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
+import { bauHuelle } from "./form-bauhuelle.js";
 
 const KIND = "kanal";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -271,6 +274,22 @@ export function start(root, OPTS = {}) {
                 [cx - r, cy + r]
               ];
       el("polygon", { points: pts.map(p => p.join(",")).join(" "), fill: "#fbfaf4", stroke: "#e3dccb", "stroke-width": 0.4 }, gStat);
+    }
+    /* Umgebung wie bei der Strasse: Bäume, Felder, Gras, Häuser bei den Häfen (nie im Wasser oder auf Namen) */
+    if (L.form) {
+      const ab = abstandZuLinien(
+        Object.values(L.wege).map(w => Object.assign(w.pts.slice(), { breite: wb(K.ART[w.art] ? K.ART[w.art].b : 3) + 6 }))
+      );
+      landschaft(svg, gStat, {
+        L,
+        K: KACHEL,
+        frei: (x, y, r) => ab(x, y) > r + 2,
+        orte: Object.values(L.wege)
+          .filter(w => w.station)
+          .map(w => [w.station, ...w.pts[Math.floor(w.pts.length / 2)]]),
+        namen: (L.deco || {}).namen,
+        dicht: (L.deco || {}).meer ? 0.5 : 1
+      });
     }
     const D = L.deco || {};
     for (const d of D.meer || []) el("path", { d, fill: WASSER, stroke: UFER, "stroke-width": 0.5 }, gStat);
@@ -668,40 +687,21 @@ export function start(root, OPTS = {}) {
       const off = line.map(p => [p[0] + nq[0] * lat, p[1] + nq[1] * lat]);
       const w = t.b * SB() - 0.4;
       const gg = el("g", { class: "kship hit", "data-i": i }, gShip);
-      el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: "#1d1d1d", "stroke-width": w + 0.9, "stroke-linejoin": "round" }, gg);
-      el("path", { d: P(off.slice(0, -1)), fill: "none", stroke: col(i), "stroke-width": w, "stroke-linejoin": "round" }, gg);
-      /* Bug (Spitze) */
-      const f = off[off.length - 1],
-        f0 = off[off.length - 2],
-        l = Math.hypot(f[0] - f0[0], f[1] - f0[1]) || 1,
-        dx = (f[0] - f0[0]) / l,
-        dy = (f[1] - f0[1]) / l;
-      el(
-        "path",
-        {
-          d:
-            P([
-              [f0[0] - dy * (w / 2 + 0.45), f0[1] + dx * (w / 2 + 0.45)],
-              [f[0] + dx * 1.2, f[1] + dy * 1.2],
-              [f0[0] + dy * (w / 2 + 0.45), f0[1] - dx * (w / 2 + 0.45)]
-            ]) + "Z",
-          fill: col(i),
-          stroke: "#1d1d1d",
-          "stroke-width": 0.45,
-          "stroke-linejoin": "round"
-        },
+      /* Schiff von oben wie die Fahrzeuge der Strasse (src/draw/fahrzeuge-form.js): starr von Heck zu Bug */
+      const hk = off[0],
+        bg = off[off.length - 1],
+        lang = Math.hypot(bg[0] - hk[0], bg[1] - hk[1]) || 1,
+        wink = (Math.atan2(bg[1] - hk[1], bg[0] - hk[0]) * 180) / Math.PI;
+      const sg0 = el(
+        "g",
+        { transform: `translate(${((hk[0] + bg[0]) / 2).toFixed(2)} ${((hk[1] + bg[1]) / 2).toFixed(2)}) rotate(${wink.toFixed(1)})` },
         gg
       );
-      if (t.ks) el("circle", { cx: f0[0], cy: f0[1], r: 0.9, fill: "#fff" }, gg);
-      else {
-        const m = off[Math.floor(off.length / 2)];
-        txt(gg, m[0], m[1] + Math.min(1.1, w * 0.35), String(t.b), {
-          size: Math.min(3.2, w * 0.95),
-          cls: "sans",
-          bold: true,
-          fill: "#fff"
-        });
-      }
+      schiffOben(sg0, L.schiffe[i].typ, lang, w, col(i), {
+        breite: t.ks ? null : t.b,
+        lesbar: Math.abs(wink) > 90,
+        faehrt: !!anim && !s.done
+      });
       /* Name neben das Schiff, auf der Seite seiner Spur (nicht über ein anderes Schiff) */
       const mm = off[Math.floor(off.length / 2)],
         ma = off[Math.max(0, Math.floor(off.length / 2) - 1)],
@@ -1270,7 +1270,9 @@ export function start(root, OPTS = {}) {
     const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (opt.neu || !eigen || KFB.istForm(eigen)) {
-      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
+      const vorlage = opt.neu
+        ? KFB.leer(OPTS.form || "kachel")
+        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openKanalFormBau({
         slot,
         data: vorlage,
@@ -1282,6 +1284,7 @@ export function start(root, OPTS = {}) {
         onSave,
         onDelete
       });
+      bauHuelle({ slot, api: fbApi, welt: "kanal", form: OPTS.form, orte: KFB.orte, fz: ["Schiff", "Schiffe"] });
       return;
     }
     openBau({
