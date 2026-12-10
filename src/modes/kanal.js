@@ -16,6 +16,7 @@ import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import * as NB from "../engine/netzbau.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
+import { bauHuelle } from "./form-bauhuelle.js";
 
 const KIND = "kanal";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -1270,7 +1271,9 @@ export function start(root, OPTS = {}) {
     const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (opt.neu || !eigen || KFB.istForm(eigen)) {
-      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
+      const vorlage = opt.neu
+        ? KFB.leer(OPTS.form || "kachel")
+        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openKanalFormBau({
         slot,
         data: vorlage,
@@ -1282,6 +1285,7 @@ export function start(root, OPTS = {}) {
         onSave,
         onDelete
       });
+      bauHuelle({ slot, api: fbApi, welt: "kanal", form: OPTS.form, orte: KFB.orte, fz: ["Schiff", "Schiffe"] });
       return;
     }
     openBau({

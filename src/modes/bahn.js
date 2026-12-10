@@ -16,6 +16,7 @@ import * as NB from "../engine/netzbau.js";
 import * as FB from "../engine/bahnformbau.js";
 import { openFormBau } from "./bahn-formbau.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
+import { bauHuelle } from "./form-bauhuelle.js";
 import { FORM_LEVELS } from "../levels/bahn-formen.js";
 
 const KIND = "bahn";
@@ -1009,7 +1010,9 @@ export function start(root, OPTS = {}) {
     const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
     /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
     if (opt.neu || !eigen || istForm(eigen)) {
-      const vorlage = opt.neu ? null : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
+      const vorlage = opt.neu
+        ? FB.leer(OPTS.form || "kachel")
+        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
       fbApi = openFormBau({
         slot,
         data: vorlage,
@@ -1021,6 +1024,7 @@ export function start(root, OPTS = {}) {
         onSave,
         onDelete
       });
+      bauHuelle({ slot, api: fbApi, welt: "bahn", form: OPTS.form, orte: FB.orte, fz: ["Zug", "Züge"] });
       return;
     }
     openBau({
