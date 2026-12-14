@@ -326,7 +326,37 @@ export function bahnSicht(X) {
     }
     const now = X.Wd.start + X.round;
     box.hidden = false;
+    /* Rückmeldung 11.12.2026: Das Feld braucht viel Platz. Darum zu Beginn zugeklappt (eine Zeile), Antippen klappt auf. Gemerkt auf dem Gerät. */
+    let offen = false;
+    try {
+      offen = localStorage.getItem("av5-fahrplan") === "1";
+    } catch (e) {
+      /* ohne Speicher: zu */
+    }
+    const titel = X.Wd.trains.length ? "Fahrplan" : bl.length ? "Meldungen" : "Verkehr",
+      kurz = [
+        X.Wd.trains.length ? `${X.Wd.trains.length} ${X.Wd.trains.length === 1 ? "Zug" : "Züge"}` : "",
+        bl.length ? `${bl.length} ${bl.length === 1 ? "Sperrung" : "Sperrungen"}` : "",
+        vk ? "Verkehr" : ""
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    box.classList.toggle("zu", !offen);
+    box.onclick = e => {
+      if (e.target.closest && e.target.closest("a,button:not(.fpkopf),input,select")) return;
+      try {
+        localStorage.setItem("av5-fahrplan", offen ? "0" : "1");
+      } catch (err) {
+        /* */
+      }
+      renderFahrplan();
+    };
+    if (!offen) {
+      box.innerHTML = `<button type="button" class="fpkopf" aria-expanded="false">▸ <b>${titel}</b> <span class="meta">${kurz} · antippen zum Aufklappen</span></button>`;
+      return;
+    }
     box.innerHTML =
+      `<button type="button" class="fpkopf" aria-expanded="true" aria-label="Zuklappen">▾</button>` +
       vk +
       (X.Wd.trains.length || bl.length ? (X.Wd.trains.length ? `<b>Fahrplan</b>` : `<b>Meldungen</b>`) : "") +
       bl
@@ -604,6 +634,7 @@ export function bahnSicht(X) {
   function drawTunnels(g) {
     Object.values(X.Wd.tiles).forEach(t => {
       if (t.type !== "strasse" || !t.tunnel) return;
+      const gT = el("g", { class: "p3d" }, g); /* p3d: im Cockpit steht der Tunnel in 3D, die flache Zeichnung fällt weg */
       const x0 = t.x * T,
         y0 = t.y * T,
         ns = t.arms.includes("N");
@@ -611,11 +642,11 @@ export function bahnSicht(X) {
       const r = ns ? [x0 + HT - h, y0 + 10, 2 * h, T - 20] : [x0 + 10, y0 + HT - h, T - 20, 2 * h];
       /* Der Tunnel liegt im Berg: die Decke ist Fels wie auf der Bergkachel, an beiden Enden ein Portal mit Bogen */
       const clip = "tclip" + t.x + "_" + t.y,
-        cp = el("clipPath", { id: clip }, g);
+        cp = el("clipPath", { id: clip }, gT);
       el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], rx: 10 }, cp);
-      el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "#d9cfba", rx: 10 }, g); /* Fels auch in den Ecken */
-      drawBerg(el("g", { "clip-path": `url(#${clip})` }, g), x0, y0, { ohneGipfel: true });
-      el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "none", stroke: C.pencil, "stroke-width": 0.9, rx: 10 }, g);
+      el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "#d9cfba", rx: 10 }, gT); /* Fels auch in den Ecken */
+      drawBerg(el("g", { "clip-path": `url(#${clip})` }, gT), x0, y0, { ohneGipfel: true });
+      el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "none", stroke: C.pencil, "stroke-width": 0.9, rx: 10 }, gT);
       const rw = STREETS[t.kind].w / 2 + 3; /* halbe Breite der Öffnung */
       [0, 1].forEach(e => {
         /* Portal: Steinrahmen quer über die Strasse, davor die dunkle Öffnung als Bogen (von oben gesehen: halbe Ellipse) */
@@ -643,11 +674,11 @@ export function bahnSicht(X) {
         const [p0x, p0y] = P(-rw, 0),
           [p1x, p1y] = P(rw, 0),
           [qx, qy] = P(0, -d * 2);
-        el("path", { d: `M${p0x} ${p0y} Q${qx} ${qy} ${p1x} ${p1y} Z`, fill: "#3a352e", stroke: C.pencil, "stroke-width": 0.7 }, g);
+        el("path", { d: `M${p0x} ${p0y} Q${qx} ${qy} ${p1x} ${p1y} Z`, fill: "#3a352e", stroke: C.pencil, "stroke-width": 0.7 }, gT);
         for (let k = -2; k <= 2; k++) {
           /* Steine im Rahmen */
           const [sx, sy] = P(k * (rw / 2.2), -d - 1.5);
-          el("circle", { cx: sx, cy: sy, r: 0.9, fill: C.pencil, opacity: 0.5 }, g);
+          el("circle", { cx: sx, cy: sy, r: 0.9, fill: C.pencil, opacity: 0.5 }, gT);
         }
       });
       el(

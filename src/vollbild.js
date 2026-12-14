@@ -23,7 +23,7 @@ try {
 } catch (e) {}
 export const kann = () => !!(D.fullscreenEnabled || D.webkitFullscreenEnabled);
 export const ist = () => !!(D.fullscreenElement || D.webkitFullscreenElement);
-const ein = () => {
+export const ein = () => {
   const e = D.documentElement,
     f = e.requestFullscreen || e.webkitRequestFullscreen;
   if (!f) return Promise.resolve(false);
@@ -35,7 +35,7 @@ const ein = () => {
     return Promise.resolve(false);
   }
 };
-const aus = () => {
+export const aus = () => {
   const f = D.exitFullscreen || D.webkitExitFullscreen;
   try {
     if (f && ist()) return Promise.resolve(f.call(D)).catch(() => {});

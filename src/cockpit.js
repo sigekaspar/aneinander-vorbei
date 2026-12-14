@@ -204,8 +204,7 @@ export function createCockpit(A) {
 .viewsw[hidden]{display:none}
 .viewlock{font-size:13px;color:var(--muted)}
 body.v-top #ck{display:none!important}
-body.v-ck #mapbox,body.v-ck #dock,body.v-ck .toolbar .zoom{display:none!important}
-body.v-ck{padding-bottom:0}
+body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 `;
   const style = document.createElement("style");
   style.textContent = css;
@@ -1366,6 +1365,75 @@ body.v-ck{padding-bottom:0}
     spital: [250, 140, 120, 0],
     sport: [120, 40, 20, 0]
   };
+  /* Tunnel in 3D: ein Felsrücken über der Strasse mit gewölbter Öffnung an beiden Enden (Portal aus Stein).
+     Innen dunkel, man sieht durch bis zum anderen Ende. Fahrzeuge fahren hinein (die Öffnung ist höher als ein Bus). */
+  function tunnel3d(p) {
+    const T = 150,
+      len = T - 20,
+      rw = p.w / 2 + 3 /* halbe Breite der Öffnung wie in der Draufsicht */,
+      wallH = 30,
+      ow = p.w + 70,
+      oh = wallH + rw + 34;
+    /* Bogen als «C» ohne Boden: so liegt in der Öffnung nichts auf der Strasse */
+    const band = (rIn, outer) => {
+      const sh = new THREE.Shape();
+      outer(sh);
+      sh.lineTo(rIn, 0);
+      sh.lineTo(rIn, wallH);
+      sh.absarc(0, wallH, rIn, 0, Math.PI, false);
+      sh.lineTo(-rIn, 0);
+      sh.closePath();
+      return sh;
+    };
+    const archOut = r => sh => {
+      sh.moveTo(-r, 0);
+      sh.lineTo(-r, wallH);
+      sh.absarc(0, wallH, r, Math.PI, 0, true);
+      sh.lineTo(r, 0);
+    };
+    const ext = (sh, depth) => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 12 });
+    const g = new THREE.Group();
+    /* Felsrücken */
+    const geo = ext(
+      band(rw + 2, sh => {
+        sh.moveTo(-ow / 2, 0);
+        sh.lineTo(-ow / 2 + 12, oh * 0.7);
+        sh.quadraticCurveTo(0, oh * 1.25, ow / 2 - 12, oh * 0.7);
+        sh.lineTo(ow / 2, 0);
+      }),
+      len
+    );
+    const rock = new THREE.Mesh(geo, inkMat("#cfc4ae", 1));
+    g.add(rock);
+    edgeLines(geo, rock, 0);
+    /* innen dunkel */
+    g.add(new THREE.Mesh(ext(band(rw, archOut(rw + 2)), len), new THREE.MeshBasicMaterial({ color: "#4a443b", side: THREE.DoubleSide })));
+    /* Portal: Steinrahmen um die Öffnung, an beiden Enden */
+    [0, len].forEach(z => {
+      const rg = ext(band(rw, archOut(rw + 8)), 4),
+        rm = new THREE.Mesh(rg, inkMat("#a89e8c", 1));
+      rm.position.z = z ? len : -4;
+      g.add(rm);
+      edgeLines(rg, rm, 0);
+    });
+    /* Berg obendrauf */
+    [
+      [-0.22, 0.3, 34, 46],
+      [0.18, 0.62, 30, 40]
+    ].forEach(([u, v, r, H], j) => {
+      const cg = new THREE.ConeGeometry(r, H, 9, 1),
+        cm = new THREE.Mesh(cg, inkMat(j ? "#d9cfbd" : "#cfc4ae", 1));
+      cm.position.set(u * ow, oh * 0.85 + H / 2 - 8, v * len);
+      g.add(cm);
+      edgeLines(cg, cm, 0);
+    });
+    if (p.ns) g.position.set(p.x * T + T / 2, 0, p.y * T + 10);
+    else {
+      g.rotation.y = Math.PI / 2;
+      g.position.set(p.x * T + 10, 0, p.y * T + T / 2);
+    }
+    world.add(g);
+  }
   /* Liegt ein Punkt (Weltkoordinaten) auf einer Strassenfläche der Draufsicht? */
   function roadTester(svg) {
     const L = [...svg.querySelectorAll(".road")].map(el => {
@@ -1438,6 +1506,10 @@ body.v-ck{padding-bottom:0}
         stadtHouses(p.x, p.y, extraT);
         return;
       }
+      if (k === "tunnel") {
+        tunnel3d(p);
+        return;
+      }
       if (k === "berg") {
         [
           [0.3, 0.62, 0.42, 0.5, 120],
@@ -1472,34 +1544,49 @@ body.v-ck{padding-bottom:0}
       const E0 = ap(m, (p.x || 0) + 50, (p.y || 0) + (up ? 0 : 60)),
         /* Strasse: Haus bei x,y; Kachelwelt: Gruppe mit eigener Lage (x = y = 0) */ aw = up ? ay : [-ay[0], -ay[1]],
         at = (dd, along = 0) => [E0[0] + aw[0] * dd + ax[0] * along, E0[1] + aw[1] * dd + ax[1] * along];
-      const sz = k === "bild" ? [60, 30, 60, 0] : SZ[k] || SZ.haus,
-        [w, d, H, R] = sz;
-      let off = d / 2 + 4,
-        c = at(off);
+      const sz = k === "bild" ? [60, 30, 60, 0] : SZ[k] || SZ.haus;
+      let [w, d, H, R] = sz;
       /* nie auf der Strasse: so weit nach aussen schieben, bis kein Eckpunkt mehr auf einer Strasse liegt */
       /* mit 6 mm Abstand rundum (Platzplan: Strasse, Busspur, Ausweichstelle, Gleis, Wasser) */
-      const W2 = w + 12,
-        D2 = d + 12,
-        hits = cc =>
-          [
-            [0, 0],
-            [-0.5, -0.5],
-            [0.5, -0.5],
-            [-0.5, 0.5],
-            [0.5, 0.5],
-            [0, -0.5],
-            [0, 0.5],
-            [-0.5, 0],
-            [0.5, 0],
-            [-0.25, -0.5],
-            [0.25, -0.5],
-            [-0.25, 0.5],
-            [0.25, 0.5]
-          ].some(([u, v]) => onRoad(cc[0] + ax[0] * u * W2 + aw[0] * v * D2, cc[1] + ax[1] * u * W2 + aw[1] * v * D2));
-      for (let n = 0; n < 60 && hits(c); n++) {
-        off += 5;
+      let W2 = w + 12,
+        D2 = d + 12;
+      const hits = cc =>
+        [
+          [0, 0],
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [-0.5, 0.5],
+          [0.5, 0.5],
+          [0, -0.5],
+          [0, 0.5],
+          [-0.5, 0],
+          [0.5, 0],
+          [-0.25, -0.5],
+          [0.25, -0.5],
+          [-0.25, 0.5],
+          [0.25, 0.5]
+        ].some(([u, v]) => onRoad(cc[0] + ax[0] * u * W2 + aw[0] * v * D2, cc[1] + ax[1] * u * W2 + aw[1] * v * D2));
+      /* Nur wenig nach aussen schieben (höchstens 6 cm). Hat es dort keinen Platz (viele Orte an einer Kachel),
+         wird das Haus kleiner; passt es auch klein nicht, steht kein Haus – sonst landet es weit weg auf einer anderen Strasse. */
+      let off = d / 2 + 4,
+        c = at(off),
+        frei = false;
+      for (const f of [1, 0.8, 0.65, 0.5]) {
+        W2 = sz[0] * f + 12;
+        D2 = sz[1] * f + 12;
+        off = (sz[1] * f) / 2 + 4;
         c = at(off);
+        for (let n = 0; n < 12 && hits(c); n++) {
+          off += 5;
+          c = at(off);
+        }
+        if (!hits(c)) {
+          [w, d, H, R] = sz.map(q => q * f);
+          frei = true;
+          break;
+        }
       }
+      if (!frei) return;
       const at2 = (dd, al = 0) => at(dd + off - (d / 2 + 4), al);
       let r = null;
       if (k === "bild") {

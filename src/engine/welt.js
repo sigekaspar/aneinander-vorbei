@@ -123,6 +123,21 @@ function lotKeyOf(W, t) {
     m = !u || t.x < u.x || t.y < u.y ? t : u;
   return m.x + "," + m.y;
 }
+/* Wegpunkt «über D4»: Die Linie (oder das Fahrzeug) fährt über diese Kachel, ohne dort zu halten.
+   So legen die Kinder im Baukasten selbst fest, welche Strassen der Bus nimmt (Rückmeldung 11.12.2026). */
+function viaKachel(n) {
+  const m = /^über\s+([A-Za-z]+)\s*(\d+)$/.exec(String(n || "").trim());
+  if (!m) return null;
+  let x = 0;
+  for (const c of m[1].toUpperCase()) x = x * 26 + (c.charCodeAt(0) - 64);
+  return { x: x - 1, y: +m[2] - 1 };
+}
+function placeOrVia(W, n) {
+  if (W.places[n]) return W.places[n];
+  const k = viaKachel(n);
+  if (!k || !roadTile(W, k.x, k.y)) return null;
+  return { name: String(n).trim(), x: k.x, y: k.y, kind: "via" };
+}
 function kachelName(x, y) {
   let c = "",
     n = x;
@@ -698,14 +713,20 @@ function parseWorld0(txt) {
       v.from = wps[0];
       v.to = wps[wps.length - 1];
     }
-    const missing = wps.filter(n => !W.places[n]);
+    const missing = wps.filter(n => !placeOrVia(W, n));
     if (missing.length) {
-      W.errors.push(`${v.person}: Ort „${missing[0]}“ fehlt.`);
+      W.errors.push(
+        viaKachel(missing[0]) ? `${v.person}: «${missing[0]}» – dort ist keine Strasse.` : `${v.person}: Ort „${missing[0]}“ fehlt.`
+      );
+      return;
+    }
+    if (viaKachel(wps[0]) || viaKachel(wps[wps.length - 1])) {
+      W.errors.push(`${v.person}: Der Weg muss bei einem Ort beginnen und enden («über …» nur dazwischen).`);
       return;
     }
     const r = buildRoute(
       W,
-      wps.map(n => W.places[n]),
+      wps.map(n => placeOrVia(W, n)),
       v
     );
     if (r.error) {
@@ -729,7 +750,7 @@ function parseWorld0(txt) {
       v.key === "pizza"
         ? r.marks
             .slice(0, -1)
-            .filter(m => m.kind !== "halt")
+            .filter(m => m.kind !== "halt" && m.kind !== "via")
             .map(m => ({ name: m.name, s0: m.s0 + 2, s1: m.s0 + 3, tile: m.tile, deliver: 1 }))
         : r.stops;
     v.s0 = 0;
@@ -1419,7 +1440,7 @@ function routeRestore(W, j) {
   if (!j) return null;
   const segs = j.segs.map(s => {
     const o = { tile: W.tiles[s.x + "," + s.y], entry: s.entry, exit: s.exit };
-    if (s.mark && W.places[s.mark]) o.mark = W.places[s.mark];
+    if (s.mark && placeOrVia(W, s.mark)) o.mark = placeOrVia(W, s.mark);
     if (s.goal) o.goal = true;
     if (s.off) o.off = true;
     return o;
@@ -1463,7 +1484,7 @@ function geometry(W, segs, stops, rail) {
         const u = k / K,
           q = segPoint(b.tile, b.entry, b.exit, u),
           w = wAt(b.tile, b.entry, b.exit, u);
-        BP.push({ s: s1 + u * b.n, x: q.x, y: q.y, tx: q.tx, ty: q.ty, hl: w.hl, hr: w.hr, t: b.tile, v: lim(b.tile) });
+        BP.push({ s: s1 + u * b.n, x: q.x, y: q.y, tx: q.tx, ty: q.ty, hl: w.hl, hr: w.hr, t: b.tile, v: lim(b.tile), w });
       }
       s1 += b.n;
     });
@@ -1479,7 +1500,8 @@ function geometry(W, segs, stops, rail) {
     s = sk;
     if (sk > bs - 1e-6 && BP.length) {
       const q = BP[Math.max(0, Math.min(BP.length - 1, Math.round((sk - BP[0].s) / STEP)))];
-      push(q.x, q.y, q.tx, q.ty, q.hl, q.hr, q.t, q.v);
+      /* Busspur, Insel usw. auch hinter dem Start: sonst steht ein langer Bus am Start schräg (Busspur als eigene Spur gezählt) */
+      push(q.x, q.y, q.tx, q.ty, q.hl, q.hr, q.t, q.v, q.w.isl, q.w.bR, q.w.bL, q.w.vel, q.w.drei);
     } else {
       const d = (bs - sk) * 30;
       push(
@@ -2176,7 +2198,8 @@ function dynBlocks(W, c) {
         dyn: 1,
         x: o.x,
         y: o.y,
-        zone: dynZone(W, o.x, o.y, o.ns, o.block, t.kind, o.art === "brücke" ? TILE / 2 : o.art === "fels" ? 20 : 16)
+        /* Klappbrücke: bis knapp an die Kachelkante. Wer direkt davor wartet (z.B. am Start, die Nase an der Kante), steht nicht darauf. */
+        zone: dynZone(W, o.x, o.y, o.ns, o.block, t.kind, o.art === "brücke" ? TILE / 2 - 8 : o.art === "fels" ? 20 : 16)
       };
     });
 }
@@ -2191,14 +2214,16 @@ function dynSoon(W, c, w) {
     });
   return res;
 }
-/* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
+/* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung?
+   Ein Feld = 30 mm, dazu etwas Spielraum: Wer in ganzen Feldern fährt, darf nicht genau zwischen «zu weit weg» und «schon in der Sperrung» hängen bleiben. */
+const BLAU_RAND = 36;
 function clearsBlock(W, v, body, b) {
   if (!b.need || v.key !== b.need) return false;
   const P = b.zone.poly,
-    x0 = P[0][0] - 30,
-    y0 = P[0][1] - 30,
-    x1 = P[2][0] + 30,
-    y1 = P[2][1] + 30;
+    x0 = P[0][0] - BLAU_RAND,
+    y0 = P[0][1] - BLAU_RAND,
+    x1 = P[2][0] + BLAU_RAND,
+    y1 = P[2][1] + BLAU_RAND;
   const Z = {
     cx: (x0 + x1) / 2,
     cy: (y0 + y1) / 2,
@@ -2216,7 +2241,7 @@ function clearsBlock(W, v, body, b) {
 /* Blaulicht-Bereich: Sperrung plus ein Feld (30 mm) rundherum. Wie viele Felder entlang der eigenen Route bis dorthin? */
 function blauZone(b) {
   const P = b.zone.poly;
-  return { x0: P[0][0] - 30, y0: P[0][1] - 30, x1: P[2][0] + 30, y1: P[2][1] + 30 };
+  return { x0: P[0][0] - BLAU_RAND, y0: P[0][1] - BLAU_RAND, x1: P[2][0] + BLAU_RAND, y1: P[2][1] + BLAU_RAND };
 }
 function blauFelder(W, v, st, b) {
   const ln = st.ln || 0;
@@ -3033,6 +3058,7 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
   return null;
 }
 export {
+  viaKachel,
   haltLinien,
   haltHat,
   isLot,

@@ -101,6 +101,7 @@
 #ed .ihead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #ed .stops{margin:6px 0;padding-left:22px}
 #ed .stops li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:2px 0}
+#ed .stops li.via{color:var(--muted);font-style:italic}
 #ed .rk{font-size:14px;display:flex;gap:4px;align-items:center;margin-left:auto}
 #ed #lvtext{min-height:320px}
 #ed .drawer .builder{grid-template-columns:1fr}

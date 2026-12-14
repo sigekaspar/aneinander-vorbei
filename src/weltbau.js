@@ -550,6 +550,8 @@ export function attachWeltBau(B, OPTS) {
       return;
     }
     e.preventDefault();
+    /* Linie: «↝ + über Kachel» wartet auf eine angetippte Kachel */
+    if (B.pick && B.pick(x, y)) return;
     if ((brush === "select" || brush === "ort" || brush === "fahrzeug") && B.vehAt) {
       const vi = B.vehAt(p.x * B.T, p.y * B.T);
       if (vi >= 0) {

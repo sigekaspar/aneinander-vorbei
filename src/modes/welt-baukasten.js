@@ -1158,8 +1158,9 @@ export function baukasten(X) {
         core = loop ? stops.slice(0, -1) : stops;
       const r = h("div", { class: "vcard box" });
       r.innerHTML = `<div class="vtop"><b class="hand">Linie ${esc(ln)}</b><label class="rk"><input type="checkbox" id="lR${ln}" ${loop ? "checked" : ""}> Rundkurs</label><button type="button" id="lX${ln}" aria-label="Linie entfernen">✕</button></div>
-      <ol class="stops">${core.map((n, j) => `<li><span>${esc(n)}</span><span class="ctl"><button type="button" data-up="${j}" ${j ? "" : "disabled"} aria-label="früher">↑</button><button type="button" data-dn="${j}" ${j < core.length - 1 ? "" : "disabled"} aria-label="später">↓</button><button type="button" data-rm="${j}" aria-label="entfernen">✕</button></span></li>`).join("")}</ol>
-      <div class="frow"><select id="lA${ln}" aria-label="Halt hinzufügen">${nameOpts("")}</select><button type="button" id="lAB${ln}">+ Halt</button></div>`;
+      <ol class="stops">${core.map((n, j) => `<li${E.viaKachel(n) ? ' class="via"' : ""}><span>${E.viaKachel(n) ? `↝ ${esc(n)} <span class="meta">(ohne Halt)</span>` : esc(n)}</span><span class="ctl"><button type="button" data-up="${j}" ${j ? "" : "disabled"} aria-label="früher">↑</button><button type="button" data-dn="${j}" ${j < core.length - 1 ? "" : "disabled"} aria-label="später">↓</button><button type="button" data-rm="${j}" aria-label="entfernen">✕</button></span></li>`).join("")}</ol>
+      <div class="frow"><select id="lA${ln}" aria-label="Halt hinzufügen">${nameOpts("")}</select><button type="button" id="lAB${ln}">+ Halt</button></div>
+      <div class="frow"><button type="button" id="lV${ln}" title="Der Bus fährt über diese Kachel. So legst du fest, welche Strassen er nimmt.">↝ + über Kachel</button><span class="meta">Dann auf der Karte die Strasse antippen und mit ↑ ↓ an die richtige Stelle schieben.</span></div>`;
       ll.appendChild(r);
       const save = a => {
         M.lines[ln] = X.$("lR" + ln).checked && a.length > 1 ? a.concat(a[0]) : a;
@@ -1171,6 +1172,23 @@ export function baukasten(X) {
         commit(true);
       });
       bind("lAB" + ln, "click", () => save(core.concat(X.$("lA" + ln).value)));
+      bind("lV" + ln, "click", () => {
+        X.say(`Linie ${ln}: Tippe auf der Karte die Strasse an, über die der Bus fahren soll.`, "good");
+        viaPick = (x, y) => {
+          const t = M.tiles[x + "," + y];
+          if (!t || t.type !== "strasse") {
+            X.say("Dort ist keine Strasse. Tippe eine Strassenkachel an.", "bad");
+            return false;
+          }
+          /* vor dem letzten Halt einfügen (beim Rundkurs vor der Rückkehr), sonst ans Ende */
+          const a = core.slice(),
+            at = a.length > 1 ? a.length - (X.$("lR" + ln).checked ? 0 : 1) : a.length;
+          a.splice(at, 0, "über " + E.kachelName(x, y));
+          save(a);
+          X.say(`Linie ${ln} fährt jetzt über Kachel ${E.kachelName(x, y)}. Mit ↑ ↓ an die richtige Stelle schieben.`, "good");
+          return true;
+        };
+      });
       r.querySelectorAll("[data-up]").forEach(
         b =>
           (b.onclick = () => {
@@ -1754,6 +1772,7 @@ export function baukasten(X) {
   }
 
   /* ---------- Pinsel und Zufall ---------- */
+  let viaPick = null; /* Linie: nächste angetippte Kachel wird ein Wegpunkt «über …» */
   let brush = "select",
     brushKind = "hauptstrasse",
     painting = false,
@@ -2100,6 +2119,11 @@ export function baukasten(X) {
     }
   });
   function cellDown(x, y, e) {
+    if (viaPick) {
+      e.preventDefault();
+      if (viaPick(x, y)) viaPick = null;
+      return;
+    }
     if (brush === "select") {
       sel = [x, y];
       drawGrid();
@@ -2717,6 +2741,12 @@ export function baukasten(X) {
     },
     get normTile() {
       return normTile;
+    },
+    /* wartende Wegwahl einer Linie: true = Tippen verbraucht */
+    pick(x, y) {
+      if (!viaPick) return false;
+      if (viaPick(x, y)) viaPick = null;
+      return true;
     },
     strokeStart() {
       strokePrev = null;
