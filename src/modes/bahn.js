@@ -418,33 +418,54 @@ export function start(root, OPTS = {}) {
         },
         gDyn
       );
-      /* Weichenstellung auf den Bögen: befahrener Weg dunkel, der andere Zweig grau gestrichelt */
+      /* Weichenstellung auf den Bögen: befahrener Weg kräftig grün, der andere Zweig grau gestrichelt mit rotem Balken */
       const stueck = c => {
         const a = arm(d.id, c);
-        return a ? B.subpath(a, 0, Math.min(11, B.plen(a))) : [[x, y]];
+        return a ? B.subpath(a, 0, Math.min(16, B.plen(a))) : [[x, y]];
       };
       const sa = stueck(d.stem),
         sb = stueck(d.branches[g.W[d.id]]);
       /* Stellung: befahrener Weg als Strich zwischen den Schienen, der andere Ast dünn gestrichelt */
       d.branches.forEach((c, k) => {
         if (k === g.W[d.id]) return;
-        el("path", { d: P(stueck(c)), fill: "none", stroke: "#8a8a8a", "stroke-width": 0.8, "stroke-dasharray": "1.4 1.1" }, gDyn);
+        const st = stueck(c);
+        el("path", { d: P(st), fill: "none", stroke: "#8a8a8a", "stroke-width": 0.8, "stroke-dasharray": "1.4 1.1" }, gDyn);
+        /* gesperrter Ast: roter Querbalken am Ende */
+        if (st.length > 1) {
+          const q = st[st.length - 1],
+            p0 = st[st.length - 2],
+            l = Math.hypot(q[0] - p0[0], q[1] - p0[1]) || 1,
+            n = [-(q[1] - p0[1]) / l, (q[0] - p0[0]) / l];
+          el(
+            "path",
+            {
+              d: P([
+                [q[0] + n[0] * 2.6, q[1] + n[1] * 2.6],
+                [q[0] - n[0] * 2.6, q[1] - n[1] * 2.6]
+              ]),
+              stroke: "#c0392b",
+              "stroke-width": 1.3,
+              "stroke-linecap": "round"
+            },
+            gDyn
+          );
+        }
       });
       el(
         "path",
         {
           d: P(sa.slice().reverse().concat(sb.slice(1))),
           fill: "none",
-          stroke: occ ? "#999" : "#1d1d1d",
-          "stroke-width": 1.1,
-          "stroke-opacity": 0.85,
+          stroke: occ ? "#999" : "#1f8a4c",
+          "stroke-width": 2.8,
+          "stroke-opacity": 0.9,
           "stroke-linecap": "round",
           "stroke-linejoin": "round"
         },
         gDyn
       );
       const e = sb[sb.length - 1],
-        b = [(e[0] - x) / 11, (e[1] - y) / 11];
+        b = [(e[0] - x) / 16, (e[1] - y) / 16];
       const lab = (d.names || [])[g.W[d.id]] || "";
       el(
         "circle",
@@ -605,8 +626,8 @@ export function start(root, OPTS = {}) {
       <p class="meta">${
         N.R.halbe
           ? "1 Feld = 1 Kachel. Tempo = Felder pro Runde (1 Runde = 1 Minute), pro Runde ±1. Digital auch halbe Felder."
-          : `1 Kachel/Wabe = 5 Felder (3 cm), 1 Feld pro Runde = ${N.R.kmh} km/h (1 Runde = 1 Minute), pro Runde ±${N.R.schritt}.`
-      } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof/Weiche ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
+          : `1 Kachel/Wabe = 5 Felder (3 cm), 1 Feld pro Runde = ${N.R.kmh} km/h (1 Runde = 1 Minute), pro Runde schneller: IC +${B.aufOf(N, "IC")}, Regio +${B.aufOf(N, "Regio")}, Güterzug +${B.aufOf(N, "Güterzug")}, langsamer −${N.R.schritt}.`
+      } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof ${N.R.lim.bahnhof}, Weiche gerade ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
       Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Kacheln, Waben und Zugkarten: Druckvorlage «18 Zugwelt Kacheln und Waben».</p>`
     );
     document.body.appendChild(d);
@@ -829,7 +850,19 @@ export function start(root, OPTS = {}) {
     if (NET.go()) return;
     runMove();
   }
+  /* Gibt es mit den jetzigen Weichen und Signalen ein Tempo für alle Züge ohne Zusammenstoss? */
+  function ohneCrash(g0) {
+    const lists = g0.S.map((_, i) => B.allowed(N, g0, i));
+    let n = 0;
+    const rec = (i, sp) => {
+      if (++n > 4000) return true; /* zu viele Möglichkeiten: nicht weiter suchen */
+      if (i === lists.length) return !B.step(N, B.clone(g0), sp).crash;
+      return lists[i].some(v => rec(i + 1, sp.concat(v)));
+    };
+    return rec(0, []);
+  }
   function runMove(after) {
+    $("undo").classList.remove("blink");
     if (anim || finished) return;
     const before = B.clone(g);
     turnPlan.forEach((on, i) => {
@@ -859,9 +892,13 @@ export function start(root, OPTS = {}) {
         crashAt = res.crash.cell;
         if (sound.on) honk();
         say(
-          `Zusammenstoss! ${L.trains[res.crash.a].id} und ${L.trains[res.crash.b].id} wollten ins gleiche Feld. Die Runde gilt nicht – Signale und Weichen prüfen.`,
+          `Zusammenstoss! ${L.trains[res.crash.a].id} und ${L.trains[res.crash.b].id} wollten ins gleiche Feld. Die Runde gilt nicht – ` +
+            (ohneCrash(g)
+              ? "Signale, Weichen und Tempo prüfen."
+              : "mit dieser Stellung geht kein Tempo mehr gut. Weiche oder Signal umstellen – oder «Runde zurück» und früher bremsen."),
           "bad"
         );
+        if (hist.length && !ohneCrash(g)) $("undo").classList.add("blink");
         update();
         NET.afterAnim();
         return;
@@ -1022,11 +1059,11 @@ export function start(root, OPTS = {}) {
       ${
         fein
           ? `<li><b>Massstab</b> wie bei den Autos: 1 ${L && L.form === "waben" ? "Wabe" : "Kachel"} = 15 cm = 5 Felder. 1 Feld pro Runde = ${R.kmh} km/h (1 Runde = 1 Minute).</li>
-      <li><b>Tempo</b> = Felder pro Runde. Pro Runde höchstens ${R.schritt} Felder schneller oder langsamer. IC bis ${v.IC} (${kmh(v.IC)} km/h), Regio ${v.Regio} (${kmh(v.Regio)}), Güterzug ${v.Güterzug} (${kmh(v.Güterzug)}).</li>`
+      <li><b>Tempo</b> = Felder pro Runde. Pro Runde schneller: IC höchstens ${(R.auf || {}).IC || R.schritt} Felder (+${kmh((R.auf || {}).IC || R.schritt)} km/h), Regio und Güterzug ${(R.auf || {}).Regio || R.schritt}; langsamer höchstens ${R.schritt} Felder. IC bis ${v.IC} (${kmh(v.IC)} km/h), Regio ${v.Regio} (${kmh(v.Regio)}), Güterzug ${v.Güterzug} (${kmh(v.Güterzug)}).</li>`
           : `<li><b>Tempo</b> = Felder pro Runde (1 Runde = 1 Minute), auch halbe Felder (25 km/h). Pro Runde höchstens 1 Feld schneller oder langsamer. IC bis 4 (200 km/h), Regio 3, Güterzug 2.</li>
       <li><b>Halbe Felder:</b> Fährt ein Zug z. B. 1½, steht er danach zwischen zwei Feldern – vorne halb im neuen, hinten halb im alten. Er belegt dann beide Abschnitte. Steht er halb auf einer Weiche, lässt sie sich nicht umstellen.</li>`
       }
-      <li><b>Höchsttempo:</b> <span class="bsw" style="background:${GLEIS}"></span> Strecke ${l.strecke} · <span class="bsw" style="background:${KURVE}"></span> Kurve ${l.kurve} · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel ${l.tunnel} · Bahnhof, Weiche und Feld daneben ${l.bahnhof === l.knoten ? l.knoten : l.bahnhof + "/" + l.knoten} · abzweigen ${l.ab}.</li>
+      <li><b>Höchsttempo:</b> <span class="bsw" style="background:${GLEIS}"></span> Strecke ${l.strecke} · <span class="bsw" style="background:${KURVE}"></span> Kurve ${l.kurve} · <span class="bsw" style="background:${TUNNEL}"></span> Tunnel ${l.tunnel} · Bahnhof ${l.bahnhof} · Weiche gerade ${l.knoten}${l.neben < l.strecke ? ` (Feld daneben ${l.neben})` : ""} · Weiche abbiegen ${l.ab}.</li>
       <li><b>Halt</b> am Bahnsteig 2 Minuten (Tempo 0), Kieswerk 3 Minuten. Der ganze Zug muss am Bahnsteig stehen. Umkehren: 1 Runde stehen.</li>
       <li><b>Zwangsbremsung</b> bei rotem Signal, zu schnell, falscher Weiche oder Gleisende: der Zug steht 2 Runden.</li>
       <li>Sterne: je Zug bis zur Wunschzeit (mit allen Halten), einer fürs Stellwerk ohne Zwangsbremsung.</li>
@@ -1150,6 +1187,8 @@ function addStyle() {
   .bahnwelt .bregeln ul{margin:6px 0 4px;padding-left:20px;line-height:1.45}
   .bahnwelt .bsw{display:inline-block;width:18px;height:10px;border:1px solid #7a7a7a;vertical-align:middle}
   .bahnwelt [id^=turn][aria-pressed=true]{background:#ffd23a}
+  #undo.blink{animation:undoblink 1s ease-in-out 4;box-shadow:0 0 0 3px #ffd23a}
+  @keyframes undoblink{50%{background:#ffd23a}}
   .bahnwelt .pips{font-size:12px;color:#555}
   #bdruck{display:none}
   @media print{
