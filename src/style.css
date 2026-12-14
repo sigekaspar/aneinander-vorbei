@@ -82,6 +82,7 @@ a.door.soon{box-shadow:none;border-style:dashed}
 :root{--p1:#ff5a4e;--p2:#3aa0ff;--p3:#ff9a3a;--p4:#a777ff;--npc:#ffffff;--pencil:#1d1d1d}
 .fahrplan{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;font-size:16px}
 .fahrplan .train{display:inline-flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.fahrplan{cursor:pointer}.fahrplan.zu{padding:3px 12px;font-size:14px}.fahrplan .fpkopf{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:baseline;font:inherit}.fahrplan .fpkopf:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .fahrplan .npcchip{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--npc);border:1.4px solid var(--ink);vertical-align:-1px;margin-right:2px}
 .tlogo{display:inline-block;background:#e5372a;color:#fff;border-radius:4px;padding:0 6px;font-weight:700;font-size:14px}
 .meta{font-size:13px;color:var(--muted)} .driver{margin:2px 0 0;font-weight:700;color:var(--pc)} .owner{margin:0;font-size:13px;color:var(--muted)}
@@ -354,3 +355,13 @@ body.start-analog .doors.start .seite>section{display:none}
 .auftraege .aulist li{border:1.5px dashed #bbb;border-radius:10px;padding:6px 10px}
 .auftraege .aulist button{margin-top:4px}
 .lchead .lcextra{margin-left:auto}
+/* Grossbild (Rückmeldung 11.12.2026): Karte bzw. Cockpit füllen den Bildschirm, Uhr, Meldung und Steuerleiste bleiben */
+body.grossbild header.bar{min-height:0;gap:6px}
+body.grossbild header.bar > :not(.clockbox){display:none!important}
+body.grossbild header.bar .clockbox{margin-left:auto;transform:scale(.8);transform-origin:right center}
+body.grossbild #storybox,body.grossbild #fahrplan,body.grossbild #people,body.grossbild #bauslot,body.grossbild #netslot,body.grossbild .auftraege{display:none!important}
+body.grossbild .mapwrap{height:calc(100dvh - var(--gb-rest,190px));min-height:220px;overflow:auto}
+body.grossbild .ckview{aspect-ratio:auto;max-height:none;height:calc(100dvh - var(--gb-rest,190px));min-height:220px}
+body.grossbild .toolbar #grossbild,.toolbar #grossbild[aria-pressed=true]{background:var(--ink);color:#fff}
+/* Steuerleiste mit «Los!»/«Bereit?» auch in der Cockpit-Sicht immer zeigen */
+body.v-ck #dock:not([hidden]){display:flex!important}

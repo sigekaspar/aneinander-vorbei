@@ -592,6 +592,11 @@ export function makeKarte(S_) {
     S_.bahnSicht.gTrain = S_.el("g", { "clip-path": "url(#mapclip)" }, S_.svg);
     S_.gTop = S_.el("g", {}, S_.svg);
     S_.bahnSicht.drawTunnels(S_.gTop);
+    /* Tunnel im Cockpit: in 3D (die flache Zeichnung fällt dort weg, siehe drawTunnels) */
+    Object.values(S_.Wd.tiles).forEach(t => {
+      if (t.type === "strasse" && t.tunnel)
+        S_.CK_PL.push({ kind: "tunnel", x: t.x, y: t.y, ns: t.arms.includes("N"), w: S_.STREETS[t.kind].w, tile: true });
+    });
     S_.gFog = S_.el("g", {}, S_.svg);
     S_.gFx = S_.el("g", {}, S_.svg);
     S_.gHit = S_.el("g", {}, S_.svg);

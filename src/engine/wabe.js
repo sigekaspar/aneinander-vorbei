@@ -477,10 +477,10 @@ function dynState(W,c){const out=[];(W.dyn||[]).forEach((d,k)=>{
 function dynBlocks(W,c){return dynState(W,c).filter(o=>o.block!=null&&o.art!=="schiff").map(o=>{const t=tileAt(W,o.x,o.y);return{art:o.art,dyn:1,x:o.x,y:o.y,zone:dynZone(W,o.x,o.y,o.ns,o.block,t.kind,o.art==="brücke"?TILE/2:o.art==="fels"?20:16)};});}
 function dynSoon(W,c,w){const now=new Set(dynBlocks(W,c).map(b=>b.art+b.x+","+b.y)),res=[];for(let m=1;m<=w;m++)dynBlocks(W,c+m).forEach(b=>{const key=b.art+b.x+","+b.y;if(now.has(key)||res.some(r=>r.key===key))return;res.push({key,art:b.art,at:c+m,x:b.x,y:b.y,zone:b.zone});});return res;}
 /* Blaulicht räumt: stand das passende Fahrzeug diese Runde still und höchstens ein Feld neben der Sperrung? */
-function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const [bx0,by0,bx1,by1]=bbox(b.zone.poly),x0=bx0-30,y0=by0-30,x1=bx1+30,y1=by1+30;
+function clearsBlock(W,v,body,b){if(!b.need||v.key!==b.need)return false;const [bx0,by0,bx1,by1]=bbox(b.zone.poly),x0=bx0-36,y0=by0-36,x1=bx1+36,y1=by1+36;
   const Z={cx:(x0+x1)/2,cy:(y0+y1)/2,ax:1,ay:0,poly:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};return touch(body,Z);}
 /* Blaulicht-Bereich: Sperrung plus ein Feld (30 mm) rundherum. Wie viele Felder entlang der eigenen Route bis dorthin? */
-function blauZone(b){const [x0,y0,x1,y1]=bbox(b.zone.poly);return{x0:x0-30,y0:y0-30,x1:x1+30,y1:y1+30};}
+function blauZone(b){const [x0,y0,x1,y1]=bbox(b.zone.poly);return{x0:x0-36,y0:y0-36,x1:x1+36,y1:y1+36};}
 function blauFelder(W,v,st,b){const ln=st.ln||0;if(clearsBlock(W,v,bodyAt(v,st.s,ln),b))return 0;
   for(let k=1;k<=40;k++){if(st.s+k<=v.route.total+2&&clearsBlock(W,v,bodyAt(v,st.s+k,ln),b))return k;if(st.s-k>=-4&&clearsBlock(W,v,bodyAt(v,st.s-k,ln),b))return -k;}return null;}
 /* Spur: 0 rechts, 1 links (überholen), -1 Busspur. Nur wer fährt, wechselt. Der Wechsel dauert einen Schritt;

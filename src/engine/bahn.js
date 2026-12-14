@@ -33,14 +33,22 @@ export const REGELN = {
     kmh: 20,
     vmax: { IC: 10, Regio: 7, Güterzug: 5 },
     schritt: 2,
+    /* Rückmeldung 10.12.2026: Züge beschleunigen verschieden (IC +3 Felder = +60 km/h pro Runde), bremsen weiterhin 2 */
+    auf: { IC: 3, Regio: 2, Güterzug: 2 },
     halbe: false,
     takte: 20,
-    lim: { strecke: 7, bahnhof: 4, tunnel: 10, kurve: 5, stadt: 2, neben: 4, knoten: 4, ab: 2 },
+    /* Rückmeldung 10.12.2026: Weiche gerade 140 km/h (7 Felder), abbiegen 80 km/h (4 Felder) */
+    lim: { strecke: 7, bahnhof: 4, tunnel: 10, kurve: 5, stadt: 2, neben: 7, knoten: 7, ab: 4 },
     len: { IC: 10, Regio: 5, Güterzug: 15 }
   }
 };
 export const regeln = level => REGELN[(level && level.massstab) || "klassisch"];
 export const vmaxOf = (N, typ) => (N ? N.R : REGELN.klassisch).vmax[typ];
+/* Beschleunigen pro Runde (Felder); bremsen geht immer um «schritt» */
+export const aufOf = (N, typ) => {
+  const R = N ? N.R : REGELN.klassisch;
+  return (R.auf && R.auf[typ]) || R.schritt;
+};
 export const TAKTE = 8; /* halbe Felder pro Runde bei Tempo 4 */
 /* Felder, die ein Zug bei Tempo v neu befährt (h: steht er schon halb im nächsten Feld?) */
 export const eintritte = (v, h) => (h ? Math.floor(v) : Math.ceil(v));
@@ -285,10 +293,11 @@ export function allowed(N, g, i) {
   const s = g.S[i],
     tr = N.level.trains[i],
     vmax = N.R.vmax[tr.typ],
-    sch = N.R.schritt;
+    sch = N.R.schritt,
+    auf = aufOf(N, tr.typ);
   if (s.done || s.zw > 0 || g.round < startOf(N.level, tr)) return [0];
   const out = [];
-  for (let v = Math.max(0, s.v - sch); v <= Math.min(vmax, s.v + sch) + 1e-9; v += N.R.halbe ? 0.5 : 1) out.push(v);
+  for (let v = Math.max(0, s.v - sch); v <= Math.min(vmax, s.v + auf) + 1e-9; v += N.R.halbe ? 0.5 : 1) out.push(v);
   return out;
 }
 
@@ -526,7 +535,7 @@ export function stars(N, g) {
 }
 
 /* Knoten vor dem Zug (für die Suche) */
-function knotenVorne(N, g, i, n = Math.max(5, Math.max(...Object.values(N.R.vmax)) + N.R.schritt)) {
+function knotenVorne(N, g, i, n = Math.max(5, Math.max(...Object.values(N.R.vmax)) + Math.max(N.R.schritt, ...Object.values(N.R.auf || {})))) {
   const s = g.S[i],
     out = [];
   let c = s.cells[0],

@@ -423,7 +423,9 @@ export function start(root, OPTS) {
     }
   };
   /* nur die 5 gewählten Levels (src/levels/auswahl.js), neu nummeriert */
-  const LV = AUF ? [AU.AUFTRAG_TEXT] : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
+  const LV = AUF
+    ? [AU.AUFTRAG_TEXT]
+    : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
   const NB = LV.length,
     getText = i => (i < NB ? LV[i] : customs[i - NB]),
     setText = (i, t) => {
@@ -2278,7 +2280,7 @@ export function start(root, OPTS) {
   }
   function fitZoom() {
     const w = $("mapwrap").clientWidth - 6,
-      hh = Math.max(420, window.innerHeight * 0.78);
+      hh = document.body.classList.contains("grossbild") ? $("mapwrap").clientHeight - 6 : Math.max(420, window.innerHeight * 0.78);
     setZoom(Math.max(0.55, Math.min(1.7, w / VB.w, hh / VB.h)));
   }
 
@@ -2596,6 +2598,7 @@ export function start(root, OPTS) {
     $("gridBtn").textContent = "Kacheln: " + (showGrid ? "sichtbar" : "aus");
     buildMap();
   };
+  addEventListener("av-grossbild", () => fitZoom()); /* Grossbild an/aus: Karte passend einpassen */
   $("zoomIn").onclick = () => zoomKeep($("zoomIn"), $("mapwrap"), () => setZoom(zoom * 1.2));
   $("zoomOut").onclick = () => zoomKeep($("zoomOut"), $("mapwrap"), () => setZoom(zoom / 1.2));
 
@@ -3158,6 +3161,7 @@ export function start(root, OPTS) {
         baukasten.strokeStart();
       },
       paintCell: (x, y) => baukasten.paintCell(x, y),
+      pick: (x, y) => baukasten.pick(x, y),
       fixAround: (x, y) => {
         if (baukasten.M && baukasten.inside(x, y)) {
           baukasten.normTile(x, y);

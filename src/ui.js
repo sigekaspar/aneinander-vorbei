@@ -1,7 +1,7 @@
 /* Gemeinsame Bedienung für alle Spielarten: Kopf mit Uhr, Levels, Geschichte, Meldung, Karte, Personenkarten, Knöpfe. */
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
 import { attachMelden } from "./melden.js";
-import { vollbildKnopf } from "./vollbild.js";
+import { kann as vollKann, ist as vollIst, ein as vollEin, aus as vollAus } from "./vollbild.js";
 import { SPUR } from "./spur.js";
 
 export const $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ export function shell(root, title) {
   </div>`;
   const face = clockSvg(19);
   $("clockface").appendChild(face);
-  vollbildKnopf($("snd") && $("snd").parentNode, $("snd")); /* nur auf Handy und Tablet */
+  grossbildKnopf(); /* Karte bzw. Cockpit bildschirmfüllend, auf allen Geräten; die Steuerleiste bleibt */
   attachMelden($("melden"), () => ({
     art: title,
     seite: `${($("lvname") || {}).textContent || ""} · ${($("clocktxt") || {}).textContent || ""}`,
@@ -89,6 +89,62 @@ export function shell(root, title) {
       $("clocktxt").textContent = fmtDigi(m);
     }
   };
+}
+/* Grossbild (Rückmeldung 11.12.2026): Draufsicht oder Cockpit füllen den Bildschirm, auch am Computer und Tablet.
+   Kopfzeile, Geschichte, Fahrplan und Personenkarten treten zurück; die Uhr, die Meldung und die Steuerleiste
+   mit «Los!» bzw. «Bereit?» bleiben sichtbar. Wo der Browser es kann, geht zusätzlich das echte Vollbild an (Esc beendet beides). */
+function grossbildKnopf() {
+  const tb = document.querySelector(".toolbar"),
+    zo = $("zoomOut");
+  if (!tb) return;
+  const b = h("button", { type: "button", id: "grossbild", class: "grossbild", "aria-pressed": "false", title: "Karte gross" });
+  b.innerHTML = `⛶<span class="lb"> Gross</span>`;
+  tb.insertBefore(b, zo && zo.parentNode === tb ? zo : null);
+  let durchVoll = false;
+  const masse = () => {
+    if (!document.body.classList.contains("grossbild")) return;
+    const ziel = [$("mapbox"), document.querySelector("#ck .ckview")].find(e => e && e.offsetParent),
+      top = ziel ? ziel.getBoundingClientRect().top + scrollY : 120,
+      d = $("dock"),
+      tbh = tb.offsetHeight + 12,
+      unten = d && !d.hidden && getComputedStyle(d).display !== "none" ? d.offsetHeight + 8 : 0 /* fest unten: offsetParent ist null */,
+      /* die Werkzeugleiste steht unter der Karte */
+      rest = Math.round(top + tbh + unten + 10);
+    document.body.style.setProperty("--gb-rest", rest + "px");
+  };
+  const setze = an => {
+    document.body.classList.toggle("grossbild", an);
+    b.setAttribute("aria-pressed", String(an));
+    b.title = an ? "Grossbild beenden" : "Karte gross";
+    if (an && vollKann() && !vollIst()) {
+      durchVoll = true;
+      vollEin();
+    } else if (!an && durchVoll && vollIst()) vollAus();
+    if (!an) durchVoll = false;
+    scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      masse();
+      dispatchEvent(new Event("resize"));
+      dispatchEvent(new Event("av-grossbild"));
+    });
+  };
+  b.onclick = () => setze(!document.body.classList.contains("grossbild"));
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(ev =>
+    document.addEventListener(ev, () => {
+      if (!vollIst() && durchVoll && document.body.classList.contains("grossbild")) setze(false);
+      else requestAnimationFrame(masse);
+    })
+  );
+  addEventListener("resize", () => requestAnimationFrame(masse));
+  /* Sicht gewechselt (Draufsicht/Cockpit/beides): neu messen */
+  try {
+    new MutationObserver(() => requestAnimationFrame(masse)).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  } catch (e) {
+    /* alt */
+  }
+  addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.body.classList.contains("grossbild") && !vollIst()) setze(false);
+  });
 }
 /* Steuerleiste unten: immer erreichbar, ohne Scrollen. Spiegelt die Knöpfe der Personenkarten.
    Fahrzeug wählen: Chip antippen oder Fahrzeug auf der Karte antippen. */
