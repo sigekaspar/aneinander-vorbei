@@ -263,9 +263,19 @@ export function ausLevel(lv) {
     name: lv.name.replace(/^[^:]*:\s*/, "") + " (Kopie)",
     story: lv.story || "",
     ...(lv.form === "strecke" ? { abschnitte: kopie(lv.abschnitte) } : { kacheln: kopie(lv.kacheln) }),
-    zuege: kopie(lv.zuege),
+    zuege: zuegeInMinuten(lv),
     ...mehr(lv)
   };
+}
+/* Abfahrten der Züge und an Halten («7:34») im Baukasten als Minuten nach dem Start */
+function zuegeInMinuten(lv) {
+  const start = uhrzeit(lv.uhr || "") || 480,
+    min = t => (typeof t === "string" && uhrzeit(t) != null ? uhrzeit(t) - start : t);
+  return kopie(lv.zuege).map(z => ({
+    ...z,
+    ...(z.ab != null ? { ab: min(z.ab) } : {}),
+    halte: (z.halte || []).map(h => (typeof h === "string" || h.ab == null ? h : { ...h, ab: min(h.ab) }))
+  }));
 }
 /* Feinheiten (Stufe 3): Reisende, Störungen, Orte, Startzeit, Schlusssatz */
 const MEHR = ["reisende", "stoerungen", "orte", "uhr", "schluss"];

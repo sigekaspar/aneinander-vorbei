@@ -365,10 +365,29 @@ def zugkarten():
     return page(210, 297, "\n".join(b))
 
 
+def ausmalseite(wagen, nr, titel, eigener=False):
+    """Züge 1:1 (1 Wagen = 1 Kachel = 15 cm) zum Ausmalen und Ausschneiden, gezeichnet wie im Spiel, nur ohne Farbe."""
+    b = [T(15, 22, titel, 12, HAND),
+         T(15, 30, "1:1 – ein Wagen ist so lang wie eine Kachel (15 cm). Ausmalen, auf Karton kleben, ausschneiden.", 3.6, SANS, fill="#555")]
+    y = 46
+    for w in wagen:
+        b.append(T(15, y - 2, w["name"], 4.2, SANS, "bold") + T(195, y - 2, "Name: ______________", 3.6, SANS, anchor="end", fill="#777"))
+        b.append(f'<rect x="{30 - 2.5}" y="{y}" width="{K * S + 5:.1f}" height="{8 * S:.1f}" rx="2" fill="none" stroke="#999" stroke-width="0.3" stroke-dasharray="1.5 1"/>')
+        b.append(f'<g transform="translate(30 {y + 4 * S:.2f}) scale({S})">{w["svg"]}</g>')
+        y += 8 * S + 8
+    if eigener:
+        b.append(T(15, y - 2, "Dein eigener Wagen", 4.2, SANS, "bold") + T(195, y - 2, "Ladung: ______________", 3.6, SANS, anchor="end", fill="#777"))
+        b.append(f'<rect x="30" y="{y + 0.5 * S:.2f}" width="{K * S:.1f}" height="{7 * S:.1f}" rx="1" fill="#fff" stroke="#1d1d1d" stroke-width="0.9"/>')
+    b.append(fuss(nr, titel))
+    return page(210, 297, "\n".join(b))
+
+
 if __name__ == "__main__":
     levels = json.loads(subprocess.run(["node", os.path.join(OUT, "formen-zaehlen.mjs")], capture_output=True, text=True, check=True, cwd=ROOT).stdout)
-    seiten = [("fz-1", uebersicht(levels)), ("fz-2", liste(levels)), ("fz-3", zugkarten())]
-    nr = 4
+    wagen = json.loads(subprocess.run(["node", os.path.join(OUT, "zuege-ausmalen.mjs")], capture_output=True, text=True, check=True, cwd=ROOT).stdout)
+    seiten = [("fz-1", uebersicht(levels)), ("fz-2", liste(levels)), ("fz-3", zugkarten()),
+              ("fz-3a", ausmalseite(wagen[:6], 4, "Züge zum Ausmalen")), ("fz-3b", ausmalseite(wagen[6:], 5, "Güterwagen zum Ausmalen", eigener=True))]
+    nr = 6
     for form, teile in (("kachel", KACHEL_TEILE), ("waben", WABEN_TEILE)):
         for art in teile:
             seiten.append((f"fz-{nr:02d}-{form}-{art}", kachelseite(form, art, nr)))

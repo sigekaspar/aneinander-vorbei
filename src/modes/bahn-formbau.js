@@ -481,7 +481,13 @@ export function openFormBau(opts) {
         <label>von <select class="nbstart">${opt(orte, z.start)}</select></label>
         <label>nach <select class="nbziel">${opt(orte, z.ziel)}</select></label>
         <label>ab <input class="nbab" type="number" min="0" max="60" value="${+z.ab || 0}"> Min.</label>
-        <span class="nbhalte">Halt: ${orte.map(o => `<label><input type="checkbox" value="${esc(o)}"${haltBei(z, o) ? " checked" : ""}>${esc(o)}</label>`).join(" ")}</span>
+        <span class="nbhalte">Halt: ${orte
+          .map(o => {
+            const hb = haltBei(z, o),
+              ab = hb && typeof hb === "object" && hb.ab != null ? hb.ab : "";
+            return `<label><input type="checkbox" value="${esc(o)}"${hb ? " checked" : ""}>${esc(o)}</label><label class="nbhab"${hb ? "" : " hidden"} title="Fahrplan: fährt hier nicht vor dieser Minute weiter">ab <input type="number" min="0" max="120" data-at="${esc(o)}" value="${ab}" placeholder="–" style="width:3.2em"> Min.</label>`;
+          })
+          .join(" ")}</span>
         <label>Wunsch <input class="nbw" type="number" min="1" max="200" value="${z.wunsch || ""}" placeholder="auto"> Min.</label>
         <button type="button" class="small nbx" aria-label="Zug entfernen">✕</button>`;
       row.querySelector(".nbid").oninput = e => (z.id = e.target.value);
@@ -490,12 +496,23 @@ export function openFormBau(opts) {
       row.querySelector(".nbziel").onchange = e => ((z.ziel = e.target.value), check());
       row.querySelector(".nbab").oninput = e => (z.ab = +e.target.value || 0);
       row.querySelector(".nbw").oninput = e => (z.wunsch = +e.target.value || undefined);
-      /* Halte mit Fahrplan-Abfahrt (aus eingebauten Levels) bleiben erhalten */
-      row
-        .querySelectorAll(".nbhalte input")
-        .forEach(
-          c => (c.onchange = () => (z.halte = [...row.querySelectorAll(".nbhalte input:checked")].map(x => haltBei(z, x.value) || x.value)))
-        );
+      /* Halte: Häkchen = hält hier; daneben die Fahrplan-Abfahrt (Minuten nach dem Start, leer = sobald alle ein- und ausgestiegen sind) */
+      const halteLesen = () =>
+        (z.halte = [...row.querySelectorAll(".nbhalte input[type=checkbox]:checked")].map(x => {
+          const feld = row.querySelector(`.nbhab input[data-at="${CSS.escape(x.value)}"]`),
+            ab = feld && feld.value !== "" ? Math.max(0, +feld.value) : null,
+            alt = haltBei(z, x.value);
+          if (ab == null) return alt && typeof alt === "object" && alt.min != null ? { at: x.value, min: alt.min } : x.value;
+          return { ...(typeof alt === "object" ? alt : {}), at: x.value, ab };
+        }));
+      row.querySelectorAll(".nbhalte input[type=checkbox]").forEach(
+        c =>
+          (c.onchange = () => {
+            c.parentElement.nextElementSibling.hidden = !c.checked;
+            halteLesen();
+          })
+      );
+      row.querySelectorAll(".nbhab input").forEach(c => (c.oninput = halteLesen));
       row.querySelector(".nbx").onclick = () => {
         data.zuege.splice(k, 1);
         fzList();
