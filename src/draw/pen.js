@@ -59,6 +59,8 @@ export function pen(svg) {
   return RC;
 }
 const sd = () => seedN++;
+/* Ist der Filzstift für dieses Bild bereit? (pen(svg) wurde aufgerufen) */
+export const hatchBereit = () => !!RC;
 const add = (p, n) => {
   p.appendChild(n);
   return n;
@@ -75,7 +77,7 @@ export function hatch(p, kind, args, col, o = {}) {
     hachureGap: o.gap ?? 2.2,
     fillWeight: o.fw ?? 2.4,
     hachureAngle: o.ang ?? -40,
-    seed: sd()
+    seed: o.seed ?? sd()
   });
   if (o.off !== 0) f.setAttribute("transform", `translate(${o.off ?? 1.2} ${(o.off ?? 1.2) * 0.7})`);
   f.setAttribute("opacity", o.op ?? ".9");

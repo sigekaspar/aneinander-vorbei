@@ -1,0 +1,34 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Züge im Strassen-Strich</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff}svg{display:block}</style>
+<svg id="s" width="1400" height="760" viewBox="0 0 175 95"></svg>
+<script type="module">
+/* Vorschau der Zugzeichnung (src/draw/gleis.js · zug): IC, Regio, Güterzug mit allen Ladungen, gerade und in der Kurve.
+   Aufruf: npx vite, dann http://localhost:5173/tools/fahrzeug-vorschau/zuege.html */
+import { zug, gleis } from "/src/draw/gleis.js";
+import { pen, txt } from "/src/draw/pen.js";
+const svg = document.getElementById("s");
+pen(svg);
+/* Wagen von der Spitze nach hinten, jeder Linienzug vorne zuerst (Fahrt nach rechts) */
+const gerade = (x, y, n) => Array.from({ length: n }, (_, k) => [[x + 40 * (n - k), y], [x + 40 * (n - k - 1), y]]);
+const reihe = [
+  ["IC (2 Wagen)", "IC", 2, "#d8343a"],
+  ["Regio (1 Wagen)", "Regio", 1, "#2f6fd1"],
+  ["Güterzug: Lok, Container, Kies", "Güterzug", 3, "#8a5a2b"]
+];
+reihe.forEach(([t, typ, n, f], r) => {
+  const y = 10 + r * 16;
+  gleis(svg, [[2, y], [172, y]]);
+  zug(svg, gerade(4, y, n), f, { typ });
+  txt(svg, 4, y - 5, t, { size: 3.4, anchor: "start", cls: "sans" });
+});
+const y = 58;
+gleis(svg, [[2, y], [172, y]]);
+zug(svg, gerade(4, y, 4), "#8a5a2b", { typ: "Güterzug", ladung: ["holz", "autos", "tank"] });
+txt(svg, 4, y - 5, "Güterzug mit Holz und Autos", { size: 3.4, anchor: "start", cls: "sans" });
+/* Kurve */
+const bogen = [];
+for (let k = 0; k <= 40; k++) { const a = Math.PI * (k / 40); bogen.push([100 + 22 * Math.cos(a), 92 - 22 * Math.sin(a)]); }
+gleis(svg, bogen);
+zug(svg, [bogen.slice(20).reverse(), bogen.slice(0, 21).reverse()], "#d8343a", { typ: "IC" });
+document.title = "fertig";
+</script></html>

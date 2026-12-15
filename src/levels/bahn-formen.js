@@ -226,6 +226,78 @@ export const FORM_LEVELS = [
     zuege: [Z("IC 1", "IC", "Seedorf", "Talstadt"), Z("R 2", "Regio", "Talstadt", "Seedorf", { halte: ["Bergli"] })]
   },
 
+  /* ---------- Grosse Karte (Dez. 2026): so dicht wie die Strassenwelt «Schwabibunz» ----------
+     Fahrplan mit Abfahrtszeiten, Reisende, Bahnübergang, Störungen (Traktor, eingefrorene Weiche, Verspätung) */
+  {
+    kap: "Kachel",
+    form: "kachel",
+    name: "Kachel 6: Ein Morgen im Tal",
+    uhr: "7:30",
+    story:
+      "Ein ganzer Morgen auf der Talbahn: Der IC nach Talstadt, der Kieszug vom Kieswerk, zwei Regios mit vielen Reisenden. Nur in Bergli können sich Züge kreuzen. Lies die Durchsagen – heute klemmt eine Weiche, und am Bahnübergang steckt ein Traktor fest.",
+    schluss: "Alle sind da. Der Kies ist in Seedorf, und Grosi trinkt in Mühle ihren Kaffee.",
+    kacheln: [
+      E(0, 3, "O", bhf("Seedorf")),
+      ...reihe(1, 2, 3, bhf("Seedorf")),
+      E(0, 2, "O", bhf("Seedorf", "2")),
+      ...reihe(1, 2, 2, bhf("Seedorf", "2")),
+      G(3, 2, "W", "S"),
+      W(3, 3, "O", "W", "N"),
+      G(4, 3, "W", "O", { uebergang: "Dorfstrasse" }),
+      ...reihe(5, 6, 3, { tunnel: true }),
+      W(7, 3, "W", "O", "N"),
+      G(7, 2, "S", "O"),
+      ...reihe(8, 9, 2, bhf("Bergli", "2")),
+      ...reihe(8, 9, 3, bhf("Bergli", "1")),
+      G(10, 2, "W", "S"),
+      W(10, 3, "O", "W", "N"),
+      W(11, 3, "W", "O", "S"),
+      G(11, 4, "N", "S", bhf("Kieswerk")),
+      G(11, 5, "N", "S", bhf("Kieswerk")),
+      E(11, 6, "N", bhf("Kieswerk")),
+      W(12, 3, "W", "O", "N"),
+      G(12, 2, "S", "N"),
+      G(12, 1, "S", "O"),
+      G(13, 1, "W", "O", bhf("Mühle")),
+      E(14, 1, "W", bhf("Mühle")),
+      W(13, 3, "W", "O", "N"),
+      G(13, 2, "S", "O"),
+      ...reihe(14, 15, 2, bhf("Talstadt", "2")),
+      E(16, 2, "W", bhf("Talstadt", "2")),
+      ...reihe(14, 15, 3, bhf("Talstadt")),
+      E(16, 3, "W", bhf("Talstadt"))
+    ],
+    orte: [
+      { name: "Schulhaus", x: 1, y: 5 },
+      { name: "Bäckerei", x: 3, y: 5 },
+      { name: "Bauernhof", x: 5, y: 1 },
+      { name: "Sägerei", x: 6, y: 6 },
+      { name: "Käserei", x: 8, y: 5 },
+      { name: "Kiesgrube", x: 13, y: 5 },
+      { name: "Spital", x: 15, y: 5 },
+      { name: "Kirche", x: 16, y: 5 }
+    ],
+    zuege: [
+      Z("IC 1", "IC", "Seedorf", "Talstadt"),
+      Z("R 4", "Regio", "Seedorf", "Mühle", { halte: ["Bergli"], ab: "7:34" }),
+      Z("G 3", "Güterzug", "Kieswerk", "Seedorf", { wagen: ["kies"] }),
+      Z("R 2", "Regio", "Talstadt", "Seedorf", { halte: [{ at: "Bergli", ab: "7:46" }] })
+    ],
+    reisende: [
+      { name: "Lionel", von: "Seedorf", nach: "Talstadt" },
+      { name: "Grosi", von: "Seedorf", nach: "Mühle" },
+      { name: "Fredi", von: "Bergli", nach: "Mühle" },
+      { name: "Housi", von: "Talstadt", nach: "Bergli" },
+      { name: "Käthi", von: "Talstadt", nach: "Seedorf" },
+      { name: "Joli", von: "Bergli", nach: "Seedorf" }
+    ],
+    stoerungen: [
+      { art: "verspaetung", zug: "IC 1", min: 2, grund: "Die Lokführerin hat verschlafen" },
+      { art: "sperrung", x: 4, y: 3, von: "7:37", bis: "7:41", grund: "Traktor steckt am Bahnübergang fest" },
+      { art: "weiche", x: 10, y: 3, stellung: 0, von: "7:44", bis: "7:54", grund: "Weiche eingefroren" }
+    ]
+  },
+
   /* ---------- Waben: alles in Waben ---------- */
   {
     kap: "Waben",

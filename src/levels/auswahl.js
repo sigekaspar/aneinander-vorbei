@@ -32,7 +32,9 @@ export const AUSWAHL = {
       "Kachel 3: Der Kieszug",
       "Kachel 4: Die Kreuzung",
       "Doppelspur 2: Überholen",
-      "Kachel 5: Durchs ganze Tal"
+      "Kachel 5: Durchs ganze Tal",
+      /* grosse Karte mit Fahrplan, Reisenden und Störungen (Dez. 2026) */
+      "Kachel 6: Ein Morgen im Tal"
     ],
     waben: [
       "Waben 1: Sanfte Kurven",
@@ -56,7 +58,7 @@ export function formWahl(LEVELS, welt, form) {
     const idx = namen
       ? namen.map(n => LEVELS.findIndex(l => l.name === n)).filter(i => i >= 0)
       : LEVELS.map((l, i) => (l.form === f ? i : -1)).filter(i => i >= 0);
-    return idx.slice(0, 5);
+    return idx.slice(0, Math.max(5, namen ? namen.length : 0));
   };
   const formen = FORMEN.includes(form) ? [form] : FORMEN;
   const zeig = formen.flatMap(proForm);

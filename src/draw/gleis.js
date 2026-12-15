@@ -1,7 +1,7 @@
 /* Bahnwelt · Gleise im Stil eines Gleisplans: Schotterbett, Schwellen und zwei Schienen.
    Ecken werden gerundet, Weichen bekommen Bögen statt Knicke. Gleiche Zeichnung für Bahnwelt und Gesamtmodus. */
 import * as B from "../engine/bahn.js";
-import { el } from "./pen.js";
+import { el, hatch, hatchBereit } from "./pen.js";
 
 export const SCHOTTER = "#e6e0d3",
   KURVE = "#f6d29a",
@@ -243,70 +243,188 @@ export function netz(parent, L, F, o = {}) {
   }
 }
 
-/* Zug zeichnen: ein Wagen pro Feld, mit Lücke dazwischen; der erste Wagen (Lok) hat eine runde Nase vorne.
-   wagen: Liste von Linienzügen, von der Spitze nach hinten, jeweils in Fahrtrichtung (vorne zuerst) */
+/* Zug zeichnen im Strich der Strassenfahrzeuge (Wunsch 15.12.2026): dünne schwarze Kontur, weisse Fläche,
+   Farbe als Filzstift-Schraffur, Fenster, Türen, Dachausrüstung – so lässt er sich auch ausmalen.
+   wagen: Liste von Linienzügen, von der Spitze nach hinten, jeweils in Fahrtrichtung (vorne zuerst).
+   o: { typ: "IC" | "Regio" | "Güterzug", ohneNase, ladung: ["container" | "kies" | "tank" | "holz" | "autos"] } */
+const INK = "#1d1d1d",
+  GLAS = "#e8f4ff";
+/* Linienzug mit veränderlicher Breite: Punkte links (−) und rechts (+) */
+function band(pts, breite, step = 0.8) {
+  const L0 = B.plen(pts),
+    n = Math.max(2, Math.ceil(L0 / step)),
+    li = [],
+    re = [];
+  for (let k = 0; k <= n; k++) {
+    const s = Math.min((L0 * k) / n, L0 - 0.001),
+      q = B.at(pts, s),
+      w = breite(s, L0);
+    li.push([q.p[0] + q.d[1] * w, q.p[1] - q.d[0] * w]);
+    re.push([q.p[0] - q.d[1] * w, q.p[1] + q.d[0] * w]);
+  }
+  return { li, re };
+}
+const zu = (li, re) => P(li.concat(re.slice().reverse())) + " Z";
+/* Viereck entlang der Mitte von sA bis sB, seitlich von oA bis oB */
+function streifen(pts, sA, sB, oA, oB) {
+  const sp = B.subpath(pts, Math.max(0, sA), Math.min(B.plen(pts), sB));
+  return zu(versetzt(sp, oA, 0.6), versetzt(sp, oB, 0.6));
+}
 export function zug(parent, wagen, farbe, o = {}) {
-  const lk = 0.9;
-  wagen.forEach((pts, k) => {
-    const L0 = B.plen(pts);
-    if (L0 < 1.6) return;
-    const s = B.subpath(pts, k === 0 && !o.ohneNase ? lk + 2.6 : lk, L0 - lk);
-    if (k === 0 && !o.ohneNase) {
-      /* Nase: runde Spitze vorne */
-      const q = B.at(pts, lk + 2.6);
-      el("circle", { cx: q.p[0], cy: q.p[1], r: 3.5, fill: farbe, stroke: "#1d1d1d", "stroke-width": 0.7 }, parent);
-    }
-    el("path", { d: P(s), fill: "none", stroke: "#1d1d1d", "stroke-width": 7, "stroke-linejoin": "round" }, parent);
-    const innen = B.subpath(pts, k === 0 && !o.ohneNase ? lk + 2.6 : lk + 0.7, L0 - lk - 0.7);
-    el("path", { d: P(innen), fill: "none", stroke: farbe, "stroke-width": 5.6, "stroke-linejoin": "round" }, parent);
-    /* Wagen von oben wie die Fahrzeuge der Strasse: Dach, Fenster an beiden Seiten, beim Güterzug die Ladung */
-    const gueter = /Güter|Kies/i.test(o.typ || "");
-    if (gueter && !(k === 0 && !o.ohneNase)) {
-      el("path", { d: P(innen), fill: "none", stroke: "#8a7a62", "stroke-width": 3.4, "stroke-linejoin": "round" }, parent);
-      el(
-        "path",
-        { d: P(innen), fill: "none", stroke: "#6d5f4a", "stroke-width": 3.4, "stroke-dasharray": "0.5 1.6", "stroke-linejoin": "round" },
-        parent
+  const typ = o.typ || "",
+    gueter = /Güter|Kies/i.test(typ),
+    ic = typ === "IC",
+    W = 3.5,
+    LUECKE = 0.7,
+    NASE = 3.2,
+    ladung = o.ladung && o.ladung.length ? o.ladung : /Kies/i.test(typ) ? ["kies"] : ["container", "kies", "tank"];
+  const pfad = (d, a) => el("path", { d, ...a }, parent);
+  wagen.forEach((pts0, k) => {
+    const L0 = B.plen(pts0);
+    if (L0 < 2) return;
+    const pts = B.subpath(pts0, LUECKE, L0 - LUECKE),
+      L = B.plen(pts),
+      lok = k === 0 && !o.ohneNase,
+      /* Personenzüge haben hinten einen Steuerwagen (auch mit Nase) */
+      steuer = !gueter && k === wagen.length - 1 && wagen.length > 1 && !o.ohneNase,
+      guterWagen = gueter && !lok;
+    /* Umriss: vorne (und beim Steuerwagen hinten) gerundete Nase */
+    const breite = (s, Lg) => {
+      const r = Math.min(NASE, Lg / 3);
+      let f = 1;
+      if (lok && s < r) f = 0.45 + 0.55 * Math.sqrt(s / r);
+      if (steuer && Lg - s < r) f = 0.45 + 0.55 * Math.sqrt((Lg - s) / r);
+      return W * f;
+    };
+    const { li, re } = band(pts, breite),
+      d = zu(li, re);
+    /* weisse Fläche, Farbe als Schraffur leicht daneben (wie die Autos), darüber die Kontur */
+    pfad(d, { fill: "#fff" });
+    if (hatchBereit())
+      hatch(parent, "path", [d], guterWagen ? "#9a8a70" : farbe, { gap: 1.05, fw: 0.9, off: 0.35, rough: 0.15, ang: -40, seed: 17 + k });
+    else pfad(d, { fill: farbe, "fill-opacity": 0.35 });
+    pfad(d, { fill: "none", stroke: INK, "stroke-width": 0.55, "stroke-linejoin": "round" });
+    const glas = (sA, sB, oA, oB, sw = 0.3) => pfad(streifen(pts, sA, sB, oA, oB), { fill: GLAS, stroke: INK, "stroke-width": sw });
+    const strich = (sA, sB, off, a = {}) =>
+      pfad(P(versetzt(B.subpath(pts, Math.max(0, sA), Math.min(L, sB)), off, 0.6)), {
+        fill: "none",
+        stroke: INK,
+        "stroke-width": 0.3,
+        ...a
+      });
+    const quer = (s, o1, o2, a = {}) => {
+      const q = B.at(pts, Math.max(0, Math.min(L - 0.01, s)));
+      pfad(
+        P([
+          [q.p[0] + q.d[1] * o1, q.p[1] - q.d[0] * o1],
+          [q.p[0] + q.d[1] * o2, q.p[1] - q.d[0] * o2]
+        ]),
+        {
+          stroke: INK,
+          "stroke-width": 0.35,
+          "stroke-linecap": "round",
+          ...a
+        }
       );
-    } else {
-      el(
-        "path",
-        { d: P(innen), fill: "none", stroke: "#fff", "stroke-width": 1.6, "stroke-opacity": 0.35, "stroke-linejoin": "round" },
-        parent
-      );
-      for (const d of [-2.1, 2.1])
+    };
+    /* Stromabnehmer: Raute auf dem Dach */
+    const pantograph = s => {
+      const q = B.at(pts, Math.min(L - 0.01, s)),
+        n = [q.d[1], -q.d[0]],
+        P0 = (a, b) => [q.p[0] + q.d[0] * a + n[0] * b, q.p[1] + q.d[1] * a + n[1] * b];
+      pfad(P([P0(-1.3, 0), P0(0, -1.8), P0(1.3, 0), P0(0, 1.8), P0(-1.3, 0)]), { fill: "none", stroke: INK, "stroke-width": 0.35 });
+      pfad(P([P0(0, -2.3), P0(0, 2.3)]), { stroke: INK, "stroke-width": 0.5, "stroke-linecap": "round" });
+    };
+    if (lok || steuer) {
+      /* Führerstand: Frontscheibe quer */
+      const s = lok ? 1.1 : L - 2.3;
+      glas(s, s + 1.2, -W * 0.72, W * 0.72, 0.35);
+      /* Scheinwerfer */
+      const sv = lok ? 0.35 : L - 0.35;
+      for (const sd of [-1, 1]) {
+        const q = B.at(pts, sv);
         el(
-          "path",
+          "circle",
           {
-            d: P(versetzt(innen, d)),
-            fill: "none",
-            stroke: "#e8f4ff",
-            "stroke-width": 0.9,
-            "stroke-dasharray": "1.9 1.1",
-            "stroke-linejoin": "round"
+            cx: q.p[0] + q.d[1] * sd * W * 0.32,
+            cy: q.p[1] - q.d[0] * sd * W * 0.32,
+            r: 0.38,
+            fill: "#fff3a0",
+            stroke: INK,
+            "stroke-width": 0.2
           },
           parent
         );
+      }
     }
-    if (k === 0 && !o.ohneNase) {
-      /* Führerstand: Frontscheibe dunkel */
-      const q = B.at(pts, lk + 3.2),
-        d = q.d || [1, 0],
-        nx = -d[1],
-        ny = d[0];
-      el(
-        "line",
-        {
-          x1: q.p[0] + nx * 2.4,
-          y1: q.p[1] + ny * 2.4,
-          x2: q.p[0] - nx * 2.4,
-          y2: q.p[1] - ny * 2.4,
-          stroke: "#2c3e50",
-          "stroke-width": 1.3,
-          "stroke-linecap": "round"
-        },
-        parent
-      );
+    if (lok && gueter) {
+      /* Güterlok: zweiter Führerstand hinten, Lüftergitter, zwei Stromabnehmer */
+      glas(L - 2.3, L - 1.1, -W * 0.72, W * 0.72, 0.35);
+      for (let s = 4; s < L - 4; s += 1.1) quer(s, -W * 0.45, W * 0.45, { "stroke-width": 0.25 });
+      pantograph(L * 0.25);
+      pantograph(L * 0.75);
+    } else if (!guterWagen) {
+      /* Personenwagen: Fenster an beiden Seiten, Türen, Dach */
+      const a0 = lok ? 3.4 : 1.4,
+        a1 = steuer ? L - 3.4 : L - 1.4;
+      const tuer = [a0 + 0.3, a1 - 1.3];
+      for (const t of tuer) for (const sd of [-1, 1]) quer(t + 0.5, sd * (W - 0.05), sd * (W - 1), { "stroke-width": 0.9, stroke: "#555" });
+      const fl = ic ? 2.2 : 2.6,
+        gap = ic ? 0.7 : 0.9;
+      for (let s = a0 + 1.8; s + fl < a1 - 1.6; s += fl + gap) for (const sd of [-1, 1]) glas(s, s + fl, sd * (W - 0.55), sd * (W - 1.45));
+      /* Dach: IC Doppelstock mit zwei Dachkanten, Regio mit Klimagerät */
+      if (ic) {
+        strich(a0, a1, 1.1);
+        strich(a0, a1, -1.1);
+      } else pfad(streifen(pts, L / 2 - 2, L / 2 + 2, -1, 1), { fill: "#f4f4f4", stroke: INK, "stroke-width": 0.3 });
+      if (lok) pantograph(Math.min(L - 3, 6.5));
+    } else {
+      /* Güterwagen nach Ladung */
+      const art = ladung[(k - 1) % ladung.length],
+        i0 = 1.2,
+        i1 = L - 1.2;
+      if (art === "kies") {
+        pfad(streifen(pts, i0, i1, -W + 0.8, W - 0.8), { fill: "#e9dfc9", stroke: INK, "stroke-width": 0.35 });
+        for (let s = i0 + 0.6; s < i1 - 0.3; s += 0.9)
+          for (const off of [-1.6, -0.2, 1.2]) {
+            const q = B.at(pts, s + (off > 0 ? 0.35 : 0)),
+              x = q.p[0] + q.d[1] * off,
+              y = q.p[1] - q.d[0] * off;
+            el("circle", { cx: x, cy: y, r: 0.28, fill: "#8a7a62" }, parent);
+          }
+      } else if (art === "tank") {
+        const { li: tl, re: tr } = band(
+          B.subpath(pts, i0, i1),
+          (s, Lg) => (W - 0.9) * (s < 1.6 ? 0.6 + 0.4 * Math.sqrt(s / 1.6) : Lg - s < 1.6 ? 0.6 + 0.4 * Math.sqrt((Lg - s) / 1.6) : 1)
+        );
+        pfad(zu(tl, tr), { fill: "#f7f7f7", stroke: INK, "stroke-width": 0.35 });
+        for (const f of [0.33, 0.66]) quer(i0 + (i1 - i0) * f, -(W - 0.9), W - 0.9);
+        const q = B.at(pts, L / 2);
+        el("circle", { cx: q.p[0], cy: q.p[1], r: 0.9, fill: "#fff", stroke: INK, "stroke-width": 0.3 }, parent);
+      } else if (art === "holz") {
+        for (const off of [-1.6, 0, 1.6]) strich(i0, i1, off, { "stroke-width": 1.2, stroke: "#b07a43" });
+        for (const off of [-1.6, 0, 1.6]) strich(i0, i1, off, { "stroke-width": 0.25 });
+      } else if (art === "autos") {
+        /* Autotransport: drei Autos von oben */
+        const n = 3,
+          l = (i1 - i0) / n;
+        for (let a = 0; a < n; a++) {
+          const s0 = i0 + a * l + 0.4,
+            s1 = i0 + (a + 1) * l - 0.4;
+          pfad(streifen(pts, s0, s1, -W + 1, W - 1), { fill: ["#ff5a4e", "#3aa0ff", "#ffd23a"][a], stroke: INK, "stroke-width": 0.35 });
+          glas(s0 + l * 0.55, s0 + l * 0.75, -W + 1.5, W - 1.5, 0.25);
+        }
+      } else {
+        /* Container: zwei Kisten mit Rippen */
+        const m = (i0 + i1) / 2;
+        for (const [a, b] of [
+          [i0, m - 0.3],
+          [m + 0.3, i1]
+        ]) {
+          pfad(streifen(pts, a, b, -W + 0.6, W - 0.6), { fill: "#fff", stroke: INK, "stroke-width": 0.35 });
+          for (let s = a + 0.8; s < b - 0.4; s += 0.8) quer(s, -W + 0.9, W - 0.9, { "stroke-width": 0.2 });
+        }
+      }
     }
   });
 }

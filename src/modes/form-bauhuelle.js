@@ -49,7 +49,7 @@ export function bauHuelle(o) {
   const st = (sel, s) => sec.querySelectorAll(sel).forEach(e => (e.dataset.st = s));
   st("#fbhilfe, #nbtools, #fbstrecke", "1");
   st("#fbschleusen, #fbfh", "1 2");
-  st(".nbrow, #nbtxtbox", "3");
+  st(".nbrow, #nbtxtbox, #fbmehr", "3");
   const fzKopf = sec.querySelector("#nbfz") && sec.querySelector("#nbfz").previousElementSibling;
   if (fzKopf && fzKopf.tagName === "H3") fzKopf.dataset.st = "2";
   st("#nbfz", "2");

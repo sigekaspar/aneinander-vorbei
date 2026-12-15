@@ -136,7 +136,12 @@ export function spurwechselForm(form, t) {
     w1 = weicheForm(form, { ...t, arme: [a1, b1, "X"] }, SW_ZUNGE),
     w2 = weicheForm(form, { ...t, arme: [a2, b2, "X"] }, SW_ZUNGE),
     d = Math.hypot(w2.start[0] - w1.start[0], w2.start[1] - w1.start[1]) * 0.45,
-    x = kubisch(w1.start, [w1.start[0] + w1.s[0] * d, w1.start[1] + w1.s[1] * d], [w2.start[0] + w2.s[0] * d, w2.start[1] + w2.s[1] * d], w2.start);
+    x = kubisch(
+      w1.start,
+      [w1.start[0] + w1.s[0] * d, w1.start[1] + w1.s[1] * d],
+      [w2.start[0] + w2.s[0] * d, w2.start[1] + w2.s[1] * d],
+      w2.start
+    );
   return { w1, w2, x };
 }
 
@@ -535,19 +540,41 @@ function signale(tracks) {
   return out;
 }
 
+/* Uhrzeit «8:07» → Minuten nach Mitternacht (Zahlen bleiben Runden ab Start) */
+export const uhrzeit = t => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+/* Zeitangabe → Runde ab Start */
+const runde = (t, start) => (t == null || t === "" ? null : typeof t === "number" ? t : uhrzeit(t) != null ? uhrzeit(t) - start : null);
+
 /* Ein Form-Level in ein Bahnwelt-Level umwandeln.
-   lv: { form, name, story, kacheln | abschnitte, zuege: [{ id, typ, start, ziel, halte, ab, wunsch }], deco? } */
+   lv: { form, name, story, kacheln | abschnitte, zuege: [{ id, typ, start, ziel, halte, ab, wunsch }], deco?,
+         uhr? (Startzeit «7:30», sonst 8:00), schluss? (Satz am Ende),
+         stoerungen?: [{ art: "sperrung", x, y, von, bis, grund } | { art: "weiche", x, y, stellung, von, bis, grund }
+                      | { art: "verspaetung", zug, min, grund }],
+         reisende?: [{ name, von, nach }], orte?: [{ name, x, y }] (Häuser mit Namen auf leeren Kacheln) }
+   Halte: «Bergli» oder { at: "Bergli", min?, ab?: "8:07" (fährt nicht vor dieser Zeit ab), grund? } */
 export function formLevel(lv) {
   const form = lv.form,
     kacheln = form === "strecke" ? streckeZuKacheln(lv.abschnitte) : lv.kacheln,
     netz = netzAusKacheln(form === "waben" ? "waben" : "kachel", kacheln),
     R = REGELN.fein,
-    errors = netz.errors.slice();
+    errors = netz.errors.slice(),
+    start = uhrzeit(lv.uhr || "") || 480,
+    kf = form === "waben" ? "waben" : "kachel";
   const statGl = {};
   Object.entries(netz.tracks).forEach(([id, t]) => t.bahnhof && (statGl[t.station] = statGl[t.station] || []).push(id));
   const besetzt = new Set();
   const trains = (lv.zuege || []).map(z => {
-    const tr = { id: z.id, typ: z.typ, len: R.len[z.typ] || 5, ab: z.ab || 0, ziel: z.ziel, halte: (z.halte || []).slice() };
+    const halte = (z.halte || []).map(h => (typeof h === "string" ? h : { ...h, min: h.min == null ? 2 : h.min, ab: runde(h.ab, start) }));
+    const tr = { id: z.id, typ: z.typ, len: R.len[z.typ] || 5, ab: runde(z.ab, start) || 0, ziel: z.ziel, halte };
+    const vs = (lv.stoerungen || []).find(st => st.art === "verspaetung" && st.zug === z.id);
+    if (vs) {
+      tr.ab += vs.min || 0;
+      tr.verspaetet = { min: vs.min || 0, grund: vs.grund || "" };
+    }
+    if (z.wagen) tr.wagen = z.wagen.slice();
     if (z.wunsch) tr.wunsch = z.wunsch;
     const gl = (statGl[z.start] || []).filter(g => !besetzt.has(g) && (!z.gleis || netz.tracks[g].gleis === String(z.gleis)));
     const g = gl.find(w => netz.tracks[w].n >= tr.len) || gl[0];
@@ -583,6 +610,29 @@ export function formLevel(lv) {
       cy = belegt ? Math.max(...pts.map(p => p[1])) + KACHEL / 2 + 10 : oben - KACHEL / 2 - 4;
     namen.push([nm, cx, cy, 9]);
   }
+  /* Störungen auf Kacheln: Mitte der Kachel (Sperrung) bzw. Weiche der Kachel */
+  const mitten = kacheln.map(t => mitte(kf, t));
+  const stoerungen = (lv.stoerungen || [])
+    .filter(st => st.art === "sperrung" || st.art === "weiche")
+    .map(st => {
+      const o = { art: st.art, grund: st.grund || "", von: runde(st.von, start) || 0, bis: runde(st.bis, start), x: st.x, y: st.y };
+      if (st.art === "sperrung") Object.assign(o, { mitte: mitte(kf, st), mitten });
+      else {
+        const t = kacheln.find(k => k.x === st.x && k.y === st.y);
+        if (!t || teileVon(t).every(e => e.art !== "weiche")) errors.push(`Störung: auf Kachel ${st.x},${st.y} liegt keine Weiche.`);
+        Object.assign(o, { knoten: "K" + st.x + "_" + st.y, stellung: st.stellung || 0 });
+      }
+      return o;
+    });
+  /* Orte (Häuser mit Namen) auf leeren Kacheln */
+  const gebaeude = (lv.orte || []).map(o => {
+    const [cx, cy] = mitte(kf, o);
+    return [cx - 9, cy - 5, 18, 11, o.name];
+  });
+  const ueber = kacheln.filter(t => t.uebergang).map(t => ({ p: mitte(kf, t), strasse: t.uebergang, arme: teileVon(t)[0].arme }));
+  const deco = { namen, ...(lv.deco || {}) };
+  if (gebaeude.length) deco.gebaeude = [...(deco.gebaeude || []), ...gebaeude];
+  if (ueber.length) deco.uebergaenge = ueber;
   return {
     id: "form-" + form,
     form,
@@ -597,9 +647,12 @@ export function formLevel(lv) {
     signalSide: 1,
     signals: signale(netz.tracks),
     kacheln,
-    deco: { namen, ...(lv.deco || {}) },
+    deco,
     trains,
-    start: 480,
+    start,
+    ...(stoerungen.length ? { stoerungen } : {}),
+    ...(lv.reisende && lv.reisende.length ? { reisende: lv.reisende.map(p => ({ ...p })) } : {}),
+    ...(lv.schluss ? { schluss: lv.schluss } : {}),
     errors
   };
 }
