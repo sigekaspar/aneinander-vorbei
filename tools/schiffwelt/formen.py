@@ -18,8 +18,8 @@ KMH = 5
 WASSER, UFER, KAMMER, ROT = "#bfe0f5", "#7fb3d5", "#dff0fa", "#d0302b"
 NAMEN = {"gerade": "Kanal", "kurve": "Kanal in der Kurve", "ausweiche": "Ausweichstelle", "fluss": "Fluss", "flusskurve": "Fluss in der Kurve",
          "seekanal": "Seekanal", "see": "See", "meer": "Meer", "hafen": "Hafen", "schleuse": "Schleuse", "doppelschleuse": "Doppelschleuse",
-         "abzweig": "Abzweig", "kreuzung": "Kreuzung"}
-KURZ = ["Kanal", "Kurve", "Ausw.", "Fluss", "Fl. ⌒", "Seek.", "See", "Meer", "Hafen", "Schl.", "Doppel", "Abzw.", "Kreuz."]
+         "abzweig": "Abzweig", "kreuzung": "Kreuzung", "bruecke": "Kanal mit Klappbrücke"}
+KURZ = ["Kanal", "Kurve", "Ausw.", "Fluss", "Fl. ⌒", "Seek.", "See", "Meer", "Hafen", "Schl.", "Doppel", "Abzw.", "Kreuz.", "Brücke"]
 ART = D["art"]
 
 
@@ -95,6 +95,13 @@ def teil_svg(t):
         gesehen.add((w["b"], w["art"]))
         (x, y), (dx, dy) = at(w["pts"], plen(w["pts"]) * 0.3)
         o.append(zahl(x - dy * (wb(w["b"]) / 2 + 2.2), y + dx * (wb(w["b"]) / 2 + 2.2), w["b"]))
+    if t["id"] == "bruecke":
+        # Strasse quer über den Kanal, zwei Brückenklappen (Stein darauf = zu, Autos fahren; weg = offen, Schiffe fahren)
+        o.append(f'<rect x="-6" y="{-K/2}" width="12" height="{K}" fill="#e6e6e6" opacity="0.75"/>'
+                 f'<line x1="-6" y1="{-K/2}" x2="-6" y2="{K/2}" stroke="#555" stroke-width="0.3"/><line x1="6" y1="{-K/2}" x2="6" y2="{K/2}" stroke="#555" stroke-width="0.3"/>')
+        for y in (-3.7, 0.2):
+            o.append(f'<rect x="-6" y="{y}" width="12" height="3.5" fill="#fff" stroke="#1d1d1d" stroke-width="0.3"/>')
+        o.append(f'<circle cx="11" cy="-9" r="1.6" fill="#fff" stroke="{ROT}" stroke-width="0.15"/>' + T(11, -5.6, "zu", 1.2, SANS, "normal", "middle", fill="#2a6a96"))
     return "".join(o)
 
 
@@ -104,6 +111,8 @@ def info(t):
         n = sum(1 for w in t["wege"] if w["art"] == "kammer")
         kb = t["wege"][0]["b"]
         return f"{'Zwei Kammern' if n == 2 else 'Kammer'} 5 Felder lang, {kb} breit · hinein höchstens 2 ({2*KMH} km/h) · Wasser wechseln 2 Min."
+    if t["id"] == "bruecke":
+        return "5 Felder · Breite 3 · hohe Schiffe nur bei offener Brücke · Stein im Kreis = zu (Autos fahren)"
     if t["id"] == "hafen":
         return f"4 Felder Wasser, dann der Hafen (Breite 12, Höchsttempo 2 = {2*KMH} km/h) · Name hineinschreiben"
     w = ws[0]

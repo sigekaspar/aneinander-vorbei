@@ -83,3 +83,26 @@ table.kompakt td{padding:.25mm 1.4mm;vertical-align:middle}table.kompakt td svg{
 .cards.quer .card .cb{font-size:7.8pt}.cards.quer .card .cb ul{margin:0;padding-left:4mm;columns:2;column-gap:5mm}.cards.quer .card .cb li{break-inside:avoid}
 .page.eng{padding:7mm 10mm 11mm}.page.eng>.pc>header{margin-bottom:1mm}
 .page.nofoot>.foot{display:none}.page.nofoot{padding-bottom:8mm}
+
+/* Ausmalbogen: Fahrzeuge nebeneinander, Name darunter */
+.malen{display:flex;flex-wrap:wrap;gap:3.2mm 7mm;align-items:flex-end}
+.malen figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:1.2mm}
+.malen figure.breit{flex-basis:100%;align-items:flex-start}
+.malen figure svg{display:block}
+.malen figcaption{font-size:8pt;text-align:center}
+/* grosse Level-Karte: ein ganzes Blatt A4 quer */
+.cards.quer .card.gross{grid-column:1/-1;grid-row:1/-1;border:none;font-size:8.6pt;padding:7mm 9mm 6mm}
+.cards.quer .card.gross .ch span{font-size:14pt}
+.cards.quer .card.gross table.ct{font-size:8pt}
+.cards.quer .card.gross .cb{font-size:8pt}
+
+/* Spielkarten (24): Karten zum Ausschneiden, 4 nebeneinander */
+.kgrid{display:grid;grid-template-columns:repeat(4,1fr);border-top:.3mm dashed #999;border-left:.3mm dashed #999}
+.kk{border-right:.3mm dashed #999;border-bottom:.3mm dashed #999;padding:2mm 2.4mm;min-height:31mm;display:flex;flex-direction:column;gap:1.2mm;font-size:8pt;line-height:1.25}
+.kgrid.klein .kk{min-height:22mm}
+.kk .kt{border:.3mm solid var(--ink);border-radius:1.6mm;padding:.6mm 1.6mm;font-size:8.4pt}
+.kk .kf{margin-top:auto;font-size:6.6pt;color:#666}
+.kk .kr{display:flex;gap:2mm;align-items:center}
+.steine{display:flex;flex-direction:column;gap:2.4mm;font-size:8.6pt}
+.steine svg{display:inline-block;margin:1mm 1.6mm 0 0;vertical-align:middle}
+table.plan td{height:8.2mm;border:.25mm solid #999}table.plan th{border:.25mm solid #999;font-size:8pt}

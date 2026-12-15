@@ -13,7 +13,7 @@ KURVE_C, TUNNEL_C, PERRON = "#f6d29a", "#6a6a6a", "#efe3b8"
 E = {"N": (0, -1), "S": (0, 1), "O": (1, 0), "W": (-1, 0), "NO": (0.5, -H), "NW": (-0.5, -H), "SO": (0.5, H), "SW": (-0.5, H)}
 GEG = {"N": "S", "S": "N", "O": "W", "W": "O", "NO": "SW", "SW": "NO", "NW": "SO", "SO": "NW"}
 # Höchsttempo in Feldern pro Runde (Regeln «fein», src/engine/bahn.js)
-LIM = {"strecke": 7, "kurve": 5, "tunnel": 10, "bahnhof": 4, "knoten": 4, "ab": 2}
+LIM = {"strecke": 7, "kurve": 5, "tunnel": 10, "bahnhof": 4, "knoten": 7, "ab": 4}  # wie REGELN.fein in src/engine/bahn.js
 KMH = 20
 ROOT = os.path.abspath(os.path.join(OUT, "..", ".."))
 
@@ -224,16 +224,27 @@ def teil(form, art):
             o.append(felder(p, 5) + prellbock(p))
         o.append(perron([kante("O"), kante("W")], 0))
         return "".join(o), f"Zwei Gleise mit Prellbock und Bahnsteig dazwischen · höchstens {LIM['bahnhof']} pro Runde"
+    if art == "uebergang":
+        # Strasse quer über das Gleis, Schranken auf beiden Seiten (rot-weiss)
+        p = weg(*D)
+        o.append(f'<rect x="-7" y="{-K/2}" width="14" height="{K}" fill="#e6e6e6"/>'
+                 f'<line x1="-7" y1="{-K/2}" x2="-7" y2="{K/2}" stroke="#555" stroke-width="0.3"/><line x1="7" y1="{-K/2}" x2="7" y2="{K/2}" stroke="#555" stroke-width="0.3"/>')
+        o.append(bett(p) + felder(p, 5))
+        for x, y in ((-8.5, -7), (8.5, 7)):
+            o.append(f'<line x1="{x}" y1="{y}" x2="{-x*0.95}" y2="{y}" stroke="#fff" stroke-width="1.1"/>'
+                     f'<line x1="{x}" y1="{y}" x2="{-x*0.95}" y2="{y}" stroke="#d0302b" stroke-width="1.1" stroke-dasharray="1.6 1.6"/>'
+                     f'<circle cx="{x}" cy="{y}" r="1" fill="#fff" stroke="#1d1d1d" stroke-width="0.25"/>')
+        return "".join(o), f"5 Felder · höchstens {LIM['strecke']} pro Runde · Störung «Traktor steckt fest»: Gleis gesperrt"
     raise ValueError(art)
 
 
 NAMEN = {"gerade": "Gleis gerade", "kurve": "Kurve", "weicheR": "Weiche rechts", "weicheL": "Weiche links", "kreuzung": "Kreuzung",
          "tunnel": "Tunnel", "bahnhof": "Bahnhof", "bahnhofende": "Bahnhof mit Prellbock", "bahnhofkurve": "Bahnhof in der Kurve",
          "doppel": "Doppelspur", "doppelkurve": "Doppelspur in der Kurve", "yweiche": "Weiche zur Doppelspur",
-         "spurwechsel": "Spurwechsel", "doppelende": "Doppelspur-Bahnhof mit Prellbock"}
+         "spurwechsel": "Spurwechsel", "doppelende": "Doppelspur-Bahnhof mit Prellbock", "uebergang": "Bahnübergang"}
 DOPPEL_TEILE = ["doppel", "doppelkurve", "yweiche", "spurwechsel", "doppelende"]
-KACHEL_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende"] + DOPPEL_TEILE
-WABEN_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"] + DOPPEL_TEILE
+KACHEL_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende"] + DOPPEL_TEILE + ["uebergang"]
+WABEN_TEILE = ["gerade", "kurve", "weicheR", "weicheL", "kreuzung", "tunnel", "bahnhof", "bahnhofende", "bahnhofkurve"] + DOPPEL_TEILE + ["uebergang"]
 
 
 def fuss(nr, txt):
@@ -269,7 +280,7 @@ def uebersicht(levels):
     b.append(T(20, y + 13.5, "1 Runde = 1 Minute. Gleiches Mass für Schiffe (5 km/h pro Feld) und Flugzeuge (100 km/h pro Feld).", 3.8))
     y += 28
     b.append(T(15, y, "So fahrt ihr", 7, HAND)); y += 7
-    regeln = ["1  Jeder Zug hat ein Tempo in Feldern pro Runde. Pro Runde geht es höchstens 2 Felder hinauf oder hinunter.",
+    regeln = ["1  Jeder Zug hat ein Tempo in Feldern pro Runde. Pro Runde schneller: IC 3, Regio und Güterzug 2. Bremsen: 2.",
               "2  Signale stehen vor jeder Weiche, vor jeder Kreuzung und an jedem Bahnhofsende.",
               "    Ein Signal wird nur grün, wenn bis zum nächsten Signal alles frei ist.",
               "3  An einer Weiche geht es nur vom Stamm (dicker Strich) in einen Ast – nie von Ast zu Ast.",
@@ -280,7 +291,7 @@ def uebersicht(levels):
     y += 4
     b.append(T(15, y, "Höchsttempo (Felder pro Runde)", 7, HAND)); y += 4
     rows = [("Strecke", LIM["strecke"], SCHOTTER), ("Kurve (orange)", LIM["kurve"], KURVE_C), ("Tunnel (dunkel)", LIM["tunnel"], TUNNEL_C),
-            ("Bahnhof, Weiche, Kreuzung", LIM["knoten"], PERRON), ("abzweigen (in den Ast der Weiche)", LIM["ab"], SCHOTTER)]
+            ("Bahnhof", LIM["bahnhof"], PERRON), ("Weiche gerade, Kreuzung", LIM["knoten"], SCHOTTER), ("abzweigen (in den Ast der Weiche)", LIM["ab"], SCHOTTER)]
     for name, v, c in rows:
         y += 7
         b.append(f'<rect x="15" y="{y-4}" width="12" height="5" fill="{c}" stroke="#b9ad97" stroke-width="0.4"/>')
@@ -293,7 +304,7 @@ def uebersicht(levels):
         b.append(T(31, y, typ, 3.9, SANS, "bold") + T(62, y, f"{lang} Felder lang ({lang*3} cm) · höchstens {vmax} Felder pro Runde ({vmax*KMH} km/h)", 3.9))
     y += 13
     b.append(T(15, y, "Was in dieser Vorlage ist", 7, HAND)); y += 7
-    b.append(T(15, y, "Seite 3: Zugkarten · Seiten 4–16: Kacheln · Seiten 17–30: Waben (je mit Doppelspur). Die Strecke («hin und her») baut ihr mit den Kacheln.", 3.8)); y += 6
+    b.append(T(15, y, f"Seite 3: Zugkarten · 4–5: Züge zum Ausmalen · {6}–{5 + len(KACHEL_TEILE)}: Kacheln · {6 + len(KACHEL_TEILE)}–{5 + len(KACHEL_TEILE) + len(WABEN_TEILE)}: Waben. Die Strecke («hin und her») baut ihr mit den Kacheln.", 3.8)); y += 6
     b.append(T(15, y, "Druckt die Teile so oft, wie ihr sie braucht (Liste auf Seite 2). In 100 % drucken, nicht an die Seite anpassen.", 3.8)); y += 6
     b.append(T(15, y, "Weiche rechts und links sind verschieden: Eine Weiche dreht ihr, aber ihr könnt sie nicht umdrehen.", 3.8))
     b.append(fuss(1, "Übersicht"))
