@@ -2,7 +2,7 @@
    Massstab: 1 Kachel/Wabe = 15 cm = 5 Felder zu 3 cm. In der Luft 1 Feld pro Runde = 100 km/h, am Boden 1 Strich = 10 km/h.
    Regeln wie in der Flugwelt (src/engine/flug.js), Kacheln siehe src/engine/flugform.js.
    Ganz am Schluss (damit die Sterne der anderen Levels bleiben): die nachgebaute gezeichnete Flugkarte (Kachel 6). */
-import { ZEICHNUNG } from "./flug-zeichnung.js";
+import { ZEICHNUNG, MORGEN } from "./flug-zeichnung.js";
 
 /* Luft */
 const S = (x, y, a, b, o = {}) => ({ x, y, art: "strecke", arme: [a, b], ...o });
@@ -343,5 +343,7 @@ export const FORM_LEVELS = [
   },
 
   /* ---------- Kachel 6: nach der gezeichneten Karte (Foto 15.12.2026) ---------- */
-  ZEICHNUNG
+  ZEICHNUNG,
+  /* ---------- Kachel 7: Detailstufe der Strasse (Flugplan, Reisende, Störungen) ---------- */
+  MORGEN
 ];

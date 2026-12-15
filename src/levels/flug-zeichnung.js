@@ -228,3 +228,58 @@ export const ZEICHNUNG = {
     ]
   }
 };
+
+/* «Ein Morgen über dem See» – die gezeichnete Karte auf der Detailstufe der Strasse (15.12.2026):
+   Flugplan mit Abflugzeiten, Reisende mit Umsteigen (Waldau, Seeburg), Störungen mit Uhrzeit (Gewitter zieht über den See,
+   Vogelschwarm, Nebel in Waldau, Schneeräumung in Seeburg, Verspätung), Orte auf dem Land. */
+export const MORGEN = {
+  kap: "Kachel",
+  form: "kachel",
+  extra: true,
+  name: "Kachel 7: Ein Morgen über dem See",
+  story:
+    "7 Uhr über dem See: neun Flüge, drei Flughäfen und viele Reisende. Die «Gotthard» fliegt quer über die ganze Karte von Hamburg nach Rom. Frau Rossi kommt mit der «Pilatus» aus Wien und steigt in Waldau in die «Föhn» nach Rom um. Familie Meier kommt mit dem Zeppelin «Bodensee» aus Hamburg und fliegt in Seeburg mit der «Säntis» weiter nach Paris. Aber Achtung: Ein Gewitter zieht über den See, in Waldau liegt Nebel, und in Seeburg wird die Piste vom Schnee geräumt. Die Durchsagen kommen 3 Minuten vorher. Bringt ihr alle pünktlich ans Ziel?",
+  uhr: "7:00",
+  schluss: "9:15",
+  /* Seeburg mit breiten Rollwegen, damit die Antonov zum grossen Gate A kommt */
+  kacheln: ZEICHNUNG.kacheln.map(t =>
+    t.flughafen === "Seeburg" || (t.y >= 5 && t.y <= 8 && t.x >= 12 && t.x <= 16 && (t.art === "rollweg" || t.art === "pistenende"))
+      ? { ...t, breit: true }
+      : t
+  ),
+  gelaende: ZEICHNUNG.gelaende,
+  flugzeuge: [
+    { id: "Piccolo", typ: "Propeller", start: "Fischinsel A", ziel: "Richtung Paris", ab: "7:00" },
+    { id: "Bodensee", typ: "Zeppelin", start: "Richtung Hamburg", ziel: "Seeburg H", ab: "7:00" },
+    { id: "Pilatus", typ: "A320", start: "Richtung Wien", ziel: "Waldau A", v: 400, ab: "7:00" },
+    { id: "Eiger", typ: "A350", start: "Richtung London", ziel: "Waldau D", v: 400, ab: "7:02" },
+    { id: "Gotthard", typ: "A320", start: "Richtung Hamburg", ziel: "Richtung Rom", v: 600, ab: "7:04" },
+    { id: "Rega", typ: "Helikopter", start: "Richtung Berlin", ziel: "Stadt", ab: "7:06" },
+    { id: "Säntis", typ: "A320", start: "Seeburg A", ziel: "Richtung Paris", ab: "7:14" },
+    { id: "Antonov", typ: "Antonov", start: "Richtung Hamburg", ziel: "Seeburg A", v: 400, ab: "7:20" },
+    { id: "Föhn", typ: "A320", start: "Waldau B", ziel: "Richtung Rom", ab: "8:15" }
+  ],
+  reisende: [
+    { name: "Frau Rossi", von: "Richtung Wien", nach: "Richtung Rom", ueber: "Waldau" },
+    { name: "Herr Keller", von: "Richtung London", nach: "Waldau" },
+    { name: "Fischer Nils", von: "Fischinsel", nach: "Richtung Paris" },
+    { name: "Lea", von: "Richtung Hamburg", nach: "Richtung Rom" },
+    { name: "Dr. Hug", von: "Richtung Berlin", nach: "Stadt" },
+    { name: "Familie Meier", von: "Richtung Hamburg", nach: "Richtung Paris", ueber: "Seeburg" }
+  ],
+  stoerungen: [
+    { art: "verspaetung", flugzeug: "Pilatus", min: 3, grund: "Gegenwind über den Alpen" },
+    { art: "voegel", x: 12, y: 12, von: "7:05", bis: "7:11", grund: "Vogelschwarm über dem Fluss" },
+    { art: "gewitter", x: 10, y: 8, von: "7:06", bis: "7:12", grund: "Gewitter über dem See" },
+    { art: "gewitter", x: 11, y: 11, von: "7:10", bis: "7:16", grund: "Das Gewitter zieht weiter" },
+    { art: "gewitter", x: 11, y: 14, von: "7:14", bis: "7:20", grund: "Das Gewitter zieht weiter" },
+    { art: "nebel", flughafen: "Waldau", von: "7:10", bis: "7:25", grund: "Nebel in Waldau" },
+    { art: "sperrung", x: 14, y: 7, von: "7:30", bis: "7:36", grund: "Schneeräumung" }
+  ],
+  orte: [
+    { name: "Bauernhof", x: 13, y: 4, icon: "🏡" },
+    { name: "Kirche", x: 17, y: 18, icon: "⛪" },
+    { name: "Schule", x: 16, y: 20, icon: "🏫" },
+    { name: "Zeltplatz", x: 5, y: 22, icon: "⛺" }
+  ]
+};

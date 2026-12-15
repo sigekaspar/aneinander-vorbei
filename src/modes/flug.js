@@ -9,7 +9,8 @@ import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
-import { el, txt } from "../draw/pen.js";
+import { el, txt, pen } from "../draw/pen.js";
+import { flugzeugOben } from "../draw/flugzeuge.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { gelaende, istWasser, muster, FARBE } from "../draw/gelaende.js";
 import { createNet } from "../net.js";
@@ -46,7 +47,18 @@ const WARUM = {
   vorfeld: "wartet auf den Schlepper",
   abhaengen: "der Schlepper hängt ab",
   ausgang: "auf dem Rollweg hinaus rollt jemand zur Piste – erst muss er auf die Piste",
-  route: "keine nächste Strecke gewählt – wähle unten die nächste Teilstrecke"
+  route: "keine nächste Strecke gewählt – wähle unten die nächste Teilstrecke",
+  gewitter: "dort ist ein Gewitter – warten oder eine andere Strecke wählen",
+  voegel: "dort fliegt ein Vogelschwarm – warten oder eine andere Strecke wählen",
+  pistezu: "die Piste ist gesperrt",
+  nebel: "Nebel: höchstens 400 km/h aufsetzen – vorher bremsen"
+};
+const STOER_ICON = { gewitter: "⛈", voegel: "🐦", sperrung: "🚧", nebel: "🌫", verspaetung: "⏱" };
+const STOER_WAS = {
+  gewitter: "Gewitter: Strecke gesperrt",
+  voegel: "Vogelschwarm: Strecke gesperrt",
+  sperrung: "Piste gesperrt",
+  nebel: "Nebel: Landen höchstens mit 400 km/h"
 };
 
 export function start(root, OPTS = {}) {
@@ -180,7 +192,7 @@ export function start(root, OPTS = {}) {
       const L0 = formLevel(FFB.alsLevel(d));
       if (L0.errors.length) return null;
       L0.flugzeuge.forEach(t => (t.wunsch = t.wunsch || 90));
-      return { ...L0, kap: "Meine", start: 480, netzName: d.name || "Eigener Flughafen", loesung: null };
+      return { ...L0, kap: "Meine", start: L0.start || 480, netzName: d.name || "Eigener Flughafen", loesung: null };
     }
     const { level } = NB.toLevel(d);
     if (!level) return null;
@@ -243,6 +255,7 @@ export function start(root, OPTS = {}) {
     buildMap();
     buildCards();
     fit();
+    durchsagen();
     if (!quiet) say(L.story);
     showBtns();
     update();
@@ -317,6 +330,7 @@ export function start(root, OPTS = {}) {
   }
   function buildMap() {
     svg.innerHTML = "";
+    pen(svg);
     const D = L.deco || {};
     const defs = el("defs", {}, svg);
     const pat = el(
@@ -728,6 +742,11 @@ export function start(root, OPTS = {}) {
     }
     for (const [name, x, y, size, anchor, fill] of D.namen || [])
       txt(gS, x, y, name, { size, anchor: anchor || "middle", fill: fill || "#333" });
+    /* Orte auf dem Land (Detailstufe): Haus mit Namen */
+    for (const [x, y, name, icon] of D.gebaeude || []) {
+      txt(gS, x, y + 12, icon || "🏠", { size: KACHEL * 0.32 });
+      txt(gS, x, y + KACHEL * 0.3, name, { size: KACHEL * 0.11, fill: "#333", halo: 3 });
+    }
     gDyn = el("g", {}, svg);
     gPlane = el("g", {}, svg);
   }
@@ -759,6 +778,8 @@ export function start(root, OPTS = {}) {
         el("path", { d: P(t.pts), fill: "none", stroke: ROT, "stroke-width": 1.2, "stroke-dasharray": "4 2", transform: "" }, gDyn);
       void pi;
     }
+    drawStoerungen();
+    drawReisende();
     if (crashAt != null) {
       const c = N.cells[crashAt];
       el("circle", { cx: c.x, cy: c.y, r: 18, fill: "none", stroke: "#cf2059", "stroke-width": 1.6, "stroke-dasharray": "3 2" }, gDyn);
@@ -793,6 +814,132 @@ export function start(root, OPTS = {}) {
         el("circle", { cx: e[0], cy: e[1], r: 1.8, fill: "#fff", stroke: col(i), "stroke-width": 1 }, gDyn);
       });
   }
+  /* Störungen auf der Karte: gestrichelt = angesagt, rot = jetzt (wie Zug und Schiff) */
+  function drawStoerungen() {
+    for (const st of N.stoer || []) {
+      if (st.art === "verspaetung") continue;
+      const jetzt = K.aktiv(st, g.round),
+        bald = !jetzt && g.round < st.von && g.round >= st.von - K.ANGEKUENDIGT;
+      if (!jetzt && !bald) continue;
+      const farbe = jetzt ? ROT : "#e08a2e",
+        lab = `${STOER_ICON[st.art] || "⚠"} ${jetzt ? (st.bis != null ? "bis " + fmtT(tm(st.bis)) : "jetzt") : "ab " + fmtT(tm(st.von))}`;
+      if (st.art === "sperrung" || st.art === "nebel") {
+        const pids = st.art === "sperrung" ? st.pisten : Object.keys(N.PI).filter(p => N.PI[p].fh === st.flughafen);
+        for (const pid of pids) {
+          const t = L.wege[pid];
+          el(
+            "path",
+            {
+              d: P(t.pts),
+              fill: "none",
+              stroke: st.art === "nebel" ? "#ffffff" : farbe,
+              "stroke-width": st.art === "nebel" ? 30 : 4,
+              "stroke-opacity": st.art === "nebel" ? (jetzt ? 0.75 : 0.35) : 0.9,
+              "stroke-dasharray": jetzt ? (st.art === "nebel" ? "" : "10 6") : "4 4",
+              "stroke-linecap": "round"
+            },
+            gDyn
+          );
+          const m = K.at(t.pts, K.plen(t.pts) / 2).p;
+          txt(gDyn, m[0], m[1] - 24, lab, { size: KACHEL * 0.13, bold: true, fill: farbe, halo: 3 });
+        }
+        continue;
+      }
+      if (!st.bereich) continue;
+      const [x, y, r] = st.bereich;
+      el(
+        "circle",
+        {
+          cx: x,
+          cy: y,
+          r: r * 0.92,
+          fill: jetzt ? (st.art === "gewitter" ? "rgba(70,80,110,.28)" : "rgba(216,52,58,.10)") : "none",
+          stroke: farbe,
+          "stroke-width": 2,
+          "stroke-dasharray": jetzt ? "" : "6 4"
+        },
+        gDyn
+      );
+      const ic = txt(gDyn, x, y + KACHEL * 0.12, STOER_ICON[st.art], { size: KACHEL * 0.36 });
+      if (!jetzt) ic.setAttribute("opacity", 0.5);
+      txt(gDyn, x, y - r * 0.5, lab, { size: KACHEL * 0.13, bold: true, fill: farbe, halo: 3 });
+    }
+  }
+  /* Wo warten Reisende? Flughafen: beim Namen; Ort am Rand: beim Ende der Strecke */
+  function ortPos(name) {
+    for (const [n, x, y] of (L.deco || {}).namen || []) if (n === name) return [x + KACHEL * 0.5, y + KACHEL * 0.25];
+    const c = N.cells.find(q => q.station === name && q.luft);
+    return c ? [c.x, c.y + KACHEL * 0.25] : null;
+  }
+  function drawReisende() {
+    if (!g.P) return;
+    const proOrt = {};
+    (L.reisende || []).forEach((p, k) => {
+      const q = g.P[k];
+      if (q.in != null || q.done) return;
+      (proOrt[q.at] = proOrt[q.at] || []).push(p.name);
+    });
+    for (const [ort, namen] of Object.entries(proOrt)) {
+      const pos = ortPos(ort);
+      if (!pos) continue;
+      namen.forEach((n, j) => {
+        txt(gDyn, pos[0] + j * KACHEL * 0.32, pos[1], "🧍", { size: KACHEL * 0.2 });
+        txt(gDyn, pos[0] + j * KACHEL * 0.32, pos[1] + KACHEL * 0.12, n, { size: KACHEL * 0.08, halo: 2 });
+      });
+    }
+  }
+  /* Kasten «Durchsagen» unter der Geschichte: Störungen, Verspätungen und Reisende (wie Zug und Schiff) */
+  function durchsagen() {
+    let box = $("fdurch");
+    const st = (N.stoer || []).filter(x => x.art !== "verspaetung"),
+      rs = L.reisende && L.reisende.length,
+      vs = L.flugzeuge.filter(t => t.verspaetet);
+    if (!st.length && !rs && !vs.length) {
+      if (box) box.hidden = true;
+      return;
+    }
+    if (!box) {
+      box = h("details", { class: "box fdurch", id: "fdurch", open: "" });
+      $("storybox").after(box);
+    }
+    box.hidden = false;
+    const zeile = x => {
+      const vorbei = x.bis != null && g.round >= x.bis,
+        aktiv = K.aktiv(x, g.round);
+      const wo_ =
+        x.art === "nebel"
+          ? x.flughafen
+          : x.art === "sperrung"
+            ? x.pisten.map(p => "Piste " + N.PI[p].name).join(", ")
+            : x.x != null
+              ? `Kachel ${x.x + 1}/${x.y + 1}`
+              : "";
+      return `<li class="${vorbei ? "vorbei" : aktiv ? "aktiv" : ""}">${STOER_ICON[x.art] || "⚠"} ${x.grund ? "<b>" + esc(x.grund) + ":</b> " : ""}${esc(STOER_WAS[x.art] || x.art)}${wo_ ? " (" + esc(wo_) + ")" : ""} ab ${fmtT(tm(x.von))}${x.bis != null ? " bis " + fmtT(tm(x.bis)) : ""}.${vorbei ? " ✓ vorbei" : aktiv ? " <b>jetzt</b>" : ""}</li>`;
+    };
+    const rz = (p, k) => {
+      const q = g.P ? g.P[k] : {};
+      const wo_ = q.done
+        ? `✓ in ${esc(p.nach)} (${fmtT(tm(q.arr))})`
+        : q.in != null
+          ? `in der ${esc(L.flugzeuge[q.in].id)}`
+          : `wartet in ${esc(q.at || p.von)}${p.ab ? " ab " + fmtT(tm(p.ab)) : ""}`;
+      return `<li>🧍 <b>${esc(p.name)}</b> ${esc(p.von)} → ${p.ueber ? esc(p.ueber) + " (umsteigen) → " : ""}${esc(p.nach)} · <span class="meta">${wo_}</span></li>`;
+    };
+    box.innerHTML =
+      `<summary class="hand">📢 Durchsagen${rs ? " und Reisende" : ""}</summary>` +
+      (st.length || vs.length
+        ? `<ul>${st
+            .slice()
+            .sort((a, b) => a.von - b.von)
+            .map(zeile)
+            .join(
+              ""
+            )}${vs.map(t => `<li>⏱ ${esc(t.id)} fliegt ${t.verspaetet.min} Min. später ab (neu ${fmtT(tm(t.ab || 0))})${t.verspaetet.grund ? " – " + esc(t.verspaetet.grund) : ""}.</li>`).join("")}</ul>`
+        : "") +
+      (rs
+        ? `<p class="meta">Reisende steigen am Gate (oder vor dem Einflug) in ein Flugzeug, das zu ihrem nächsten Ziel fliegt, und steigen bei der Ankunft aus.${L.schluss ? " Alle sollten bis " + esc(L.schluss) + " angekommen sein." : ""}</p><ul>${L.reisende.map(rz).join("")}</ul>`
+        : "");
+  }
   /* Flugzeug von oben: Rumpf, Flügel, Leitwerk; Spitze in Richtung d */
   function drawPlane(par, x, y, d, typ, c, opts = {}) {
     const gg = el(
@@ -804,89 +951,8 @@ export function start(root, OPTS = {}) {
       },
       par
     );
-    const l = typ.l,
-      s = typ.span;
-    const stroke = { stroke: "#1d1d1d", "stroke-width": 0.5, "stroke-linejoin": "round" };
-    if (typ.name === "Helikopter") {
-      el("ellipse", { cx: 0, cy: 0, rx: 7, ry: 4.5, fill: c, ...stroke }, gg);
-      el("path", { d: `M-6,0 L-${l / 2},0`, stroke: "#1d1d1d", "stroke-width": 1.4 }, gg);
-      el("circle", { cx: 0, cy: 0, r: s / 2, fill: "none", stroke: "#555", "stroke-width": 0.6, "stroke-dasharray": "2 1.5" }, gg);
-    } else if (typ.name === "Zeppelin") {
-      el("ellipse", { cx: 0, cy: 0, rx: l / 2, ry: s / 2, fill: c, ...stroke }, gg);
-      el(
-        "path",
-        {
-          d: `M${-l / 2 + 2},-${s / 2 - 1} L${-l / 2 - 3},-${s / 2 + 2} L${-l / 2 - 3},${s / 2 + 2} L${-l / 2 + 2},${s / 2 - 1} Z`,
-          fill: c,
-          ...stroke
-        },
-        gg
-      );
-      el("rect", { x: -4, y: -2, width: 8, height: 4, rx: 1, fill: "#fff", stroke: "#1d1d1d", "stroke-width": 0.4 }, gg);
-    } else {
-      const fw = Math.max(3.2, l * 0.11),
-        prop = typ.name === "Propellerflugzeug";
-      const wingX = prop ? 2 : l * 0.06,
-        sweep = prop ? 0 : l * 0.2,
-        chord = prop ? l * 0.18 : l * 0.16;
-      el(
-        "path",
-        {
-          d: `M${wingX},${-fw / 2} L${wingX - sweep},${-s / 2} L${wingX - sweep - chord},${-s / 2} L${wingX - chord * 1.6},${-fw / 2} Z M${wingX},${fw / 2} L${wingX - sweep},${s / 2} L${wingX - sweep - chord},${s / 2} L${wingX - chord * 1.6},${fw / 2} Z`,
-          fill: c,
-          ...stroke
-        },
-        gg
-      );
-      const tx = -l / 2 + 3,
-        ts = s * 0.36;
-      el(
-        "path",
-        {
-          d: `M${tx + 3},${-fw / 2} L${tx - 1},${-ts / 2} L${tx - 4},${-ts / 2} L${tx - 3},0 L${tx - 4},${ts / 2} L${tx - 1},${ts / 2} L${tx + 3},${fw / 2} Z`,
-          fill: c,
-          ...stroke
-        },
-        gg
-      );
-      el(
-        "path",
-        {
-          d: `M${l / 2},0 C${l / 2},${-fw / 2} ${l / 2 - 4},${-fw / 2} ${l / 2 - 6},${-fw / 2} L${-l / 2 + 1},${-fw / 2 + 0.6} L${-l / 2 + 1},${fw / 2 - 0.6} L${l / 2 - 6},${fw / 2} C${l / 2 - 4},${fw / 2} ${l / 2},${fw / 2} ${l / 2},0 Z`,
-          fill: c,
-          ...stroke
-        },
-        gg
-      );
-      /* wie die Fahrzeuge der Strasse: Frontscheibe, beim Jet Triebwerke unter den Flügeln */
-      if (!prop)
-        for (const sy of [-1, 1])
-          el(
-            "ellipse",
-            {
-              cx: wingX - sweep * 0.45 - chord * 0.35,
-              cy: sy * s * 0.24,
-              rx: Math.max(1.6, l * 0.07),
-              ry: Math.max(0.9, fw * 0.3),
-              fill: "#d9d9d9",
-              ...stroke
-            },
-            gg
-          );
-      el(
-        "path",
-        {
-          d: `M${l / 2 - 4.2},${-fw * 0.32} Q${l / 2 - 2.2},0 ${l / 2 - 4.2},${fw * 0.32}`,
-          fill: "none",
-          stroke: "#2c3e50",
-          "stroke-width": 0.9,
-          "stroke-linecap": "round"
-        },
-        gg
-      );
-      if (prop) el("line", { x1: l / 2 + 0.6, y1: -5, x2: l / 2 + 0.6, y2: 5, stroke: "#1d1d1d", "stroke-width": 0.9 }, gg);
-      if (typ.gross) el("path", { d: `M${-l / 2 + 6},0 L${l / 2 - 8},0`, stroke: "#fff", "stroke-width": 0.8, opacity: 0.7 }, gg);
-    }
+    const l = typ.l;
+    flugzeugOben(gg, typ, c);
     if (opts.schlepper) {
       el("rect", { x: -l / 2 - 9, y: -3, width: 7, height: 6, rx: 1, fill: "#f2c200", stroke: "#1d1d1d", "stroke-width": 0.4 }, gg);
       if (typ.schlepper > 1)
@@ -1209,8 +1275,13 @@ export function start(root, OPTS = {}) {
     const s = g.S[i],
       f = L.flugzeuge[i];
     if (s.done) return `✓ angekommen ${fmtT(tm(s.arr))}${s.arr <= f.wunsch ? " ★" : " (zu spät)"}`;
-    if (!s.aktiv) return f.ab ? `kommt um ${fmtT(tm(f.ab))}` : "wartet";
-    const parts = [MODUS[K.modus(N, g, i)] || ""];
+    const anBord = g.P ? L.reisende.filter((p, k) => g.P[k].in === i).map(p => p.name) : [];
+    const bord = anBord.length ? "🧍 an Bord: " + anBord.join(", ") : "";
+    if (!s.aktiv)
+      return [f.ab ? `${s.ph === "L" ? "kommt" : "Abflug"} um ${fmtT(tm(f.ab))}${f.verspaetet ? " (verspätet)" : ""}` : "wartet", bord]
+        .filter(Boolean)
+        .join(" · ");
+    const parts = [MODUS[K.modus(N, g, i)] || "", bord];
     if (!selbst[i]) parts.push("fliegt selbst");
     if (s.loop) parts.push(s.sprung ? `🪂 Springer springen (${s.loop} Min.)` : `⟲ Warteschlaufe noch ${s.loop} Min.`);
     const b = K.braucht(N, g, i);
@@ -1266,6 +1337,7 @@ export function start(root, OPTS = {}) {
   function update() {
     if (!L) return;
     clk.setTime(tm(g.round));
+    durchsagen();
     drawDyn();
     if (!anim) drawPlanes(nowPos());
     L.flugzeuge.forEach((f, i) => {
@@ -1433,7 +1505,9 @@ export function start(root, OPTS = {}) {
       } catch (e) {
         /* Auswertung ist Zugabe: Spiel läuft weiter */
       }
-      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit).`;
+      const R = L.reisende || [],
+        rAn = g.P ? g.P.filter(q => q.done).length : 0;
+      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Flugzeug bis zur Wunschzeit${R.length ? ", einer für alle Reisenden" : ""}).${R.length ? ` Reisende angekommen: ${rAn} von ${R.length}.` : ""}${L.schluss ? ` Ziel war ${L.schluss}.` : ""}`;
       endMsg = () => {
         say(
           txt,
@@ -1459,9 +1533,18 @@ export function start(root, OPTS = {}) {
         return ` Auf der ${P.name} darf es höchstens ${P.vland} km/h schnell landen – rechtzeitig bremsen (100 pro Runde).`;
       if (e.why === "landefreigabe") return " Der Tower muss zuerst die Landefreigabe geben (Knopf 🛬 beim Flugzeug).";
       if (e.why === "piste" && P) return ` Erst wenn die ${P.name} frei ist, darf es landen.`;
+      if (e.why === "nebel") return " Im Nebel langsamer anfliegen.";
       return "";
     };
+    for (const e of by("ansage"))
+      msgs.push(
+        `📢 ${e.jetzt ? "Jetzt" : "In 3 Minuten"}: ${e.st.grund || STOER_WAS[e.st.art] || e.st.art}${e.st.grund && STOER_WAS[e.st.art] ? " – " + STOER_WAS[e.st.art] : ""}${e.st.bis != null ? " bis " + fmtT(tm(e.st.bis)) : ""}.`
+      );
     for (const e of by("ziel")) msgs.push(`✓ ${nm(e.i)} ist angekommen (${fmtT(tm(e.round))}).`);
+    const aus = by("aus"),
+      ein = by("ein");
+    if (aus.length) msgs.push(`🧍 ${aus.map(e => L.reisende[e.p].name).join(", ")} steigt aus in ${aus[0].at}.`);
+    if (ein.length) msgs.push(`🧍 ${ein.map(e => L.reisende[e.p].name + " steigt in die " + nm(e.i)).join(", ")}.`);
     for (const e of by("landung")) msgs.push(`🛬 ${nm(e.i)} ist mit ${e.v} km/h gelandet und bremst.`);
     for (const e of by("abheben")) msgs.push(`🛫 ${nm(e.i)} hebt ab!`);
     for (const e of by("sprung")) msgs.push(`🪂 Über ${e.at} springen die Fallschirmspringer aus der ${nm(e.i)}.`);
@@ -1586,7 +1669,7 @@ export function start(root, OPTS = {}) {
     function rechne(level) {
       if (!level) return { fehler: "Die Flugwelt ist noch nicht fertig." };
       const N2 = K.build(level),
-        L0 = 480;
+        L0 = level.start || 480;
       const r = K.loese(N2, { maxR: 150 });
       if (!r) return { fehler: "Nicht alle Flugzeuge kommen an. Fehlt eine Piste, ein Rollweg, ein Gate oder eine Strecke?" };
       const m = level.flugzeuge.length === 1 ? 2 : 3;
@@ -1649,7 +1732,15 @@ export function start(root, OPTS = {}) {
   NET.boot();
 }
 
+function addStyleDurch() {
+  if (document.getElementById("fdurch-css")) return;
+  const st = document.createElement("style");
+  st.id = "fdurch-css";
+  st.textContent = `.fdurch ul{margin:4px 0;padding-left:18px;line-height:1.45} .fdurch li.aktiv{color:#cf2059} .fdurch li.vorbei{color:#999} .fdurch p{margin:6px 0 0}`;
+  document.head.appendChild(st);
+}
 function addStyle() {
+  addStyleDurch();
   if (document.getElementById("flugstyle")) return;
   const s = document.createElement("style");
   s.id = "flugstyle";

@@ -3,7 +3,7 @@
    Nochmals antippen dreht es weiter (auch gespiegelt). Mit den Werkzeugen Namen geben (Flughafen, Ort, Piste),
    Strecken zweispurig, Rollwege breit und Gates gross machen. Strecke: Abschnitte von links nach rechts. */
 import * as FB from "../engine/flugformbau.js";
-import { formLevel, netzAusKacheln, streckeZuKacheln, KACHEL as K, BODEN } from "../engine/flugform.js";
+import { formLevel, netzAusKacheln, streckeZuKacheln, KACHEL as K, BODEN, LUFT as LUFT_ARTEN } from "../engine/flugform.js";
 import { mitte as mitte40, kante as kante40, KACHEL as K40 } from "../engine/bahnform.js";
 import { $, h, esc, say } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
@@ -42,7 +42,8 @@ export function openFlugFormBau(opts) {
   data.flugzeuge = data.flugzeuge || [];
   data.flughaefen = data.flughaefen || {};
   let teil = "strecke",
-    tool = "teil";
+    tool = "teil",
+    stoerIdx = 0;
   slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Luft</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
@@ -55,6 +56,17 @@ export function openFlugFormBau(opts) {
     <h3 class="hand">Flugzeuge</h3>
     <div id="nbfz"></div>
     <div class="opts"><button type="button" id="nbadd">+ Flugzeug</button></div>
+    <div id="fbmehr">
+      <h3 class="hand">Reisende</h3>
+      <p class="meta">Wer will von wo nach wo? Reisende steigen am Gate (oder vor dem Einflug) in ein Flugzeug, das zu ihrem nächsten Ziel fliegt. Mit «umsteigen in» fliegen sie zuerst dorthin und dann mit einem anderen Flugzeug weiter.</p>
+      <div id="fbreise"></div>
+      <div class="opts"><button type="button" id="fbreiseadd" class="small">+ Reisende Person</button></div>
+      <h3 class="hand">Störungen und Durchsagen</h3>
+      <p class="meta">Zeiten in Minuten nach dem Start. Eine Störung wird 3 Minuten vorher angesagt. Ort: «📍» drücken, dann auf die Kachel tippen (Gewitter und Vögel: eine Strecke, Sperrung: eine Piste).</p>
+      <div id="fbstoer"></div>
+      <div class="opts"><button type="button" id="fbstoeradd" class="small">+ Störung</button>
+        <label class="meta">Start um <input id="fbuhr" maxlength="5" placeholder="8:00" style="width:4em"></label></div>
+    </div>
     <div class="opts nbbtns">
       <button type="button" id="nbtest">▶ Ausprobieren</button>
       <button type="button" id="nbzeit">⏱ Wunschzeiten rechnen</button>
@@ -137,6 +149,7 @@ export function openFlugFormBau(opts) {
       ["spur", "‖ Zweispurig", "Strecke antippen: zweispurig (eine Spur pro Richtung) an/aus"],
       ["breit", "⇔ Breit / gross", "Rollweg oder Pistenende: breit für A380 und Antonov. Vorfeld oder Gate: grosses Gate."],
       ["halte", "⛔ Haltelinie", "Pistenende oder kurze Piste antippen: Haltelinie vor der Piste an/aus"],
+      ["ort", "🏠 Ort", "Leere Kachel antippen: Haus mit Namen (Bauernhof, Schule …). Nochmals: weg."],
       ["weg", "🧽 Wegnehmen", "Teil antippen, um es zu löschen"]
     ]) {
       const b = h("button", { type: "button", class: "small", title: tip, "aria-pressed": tool === t });
@@ -293,6 +306,17 @@ export function openFlugFormBau(opts) {
       }
     gateNamen(f, ks);
     namenZeichnen(f, ks);
+    for (const o of data.orte || []) {
+      const c = mitte(f, o);
+      txt(svg, c[0], c[1] + 8, o.icon || "🏠", { size: K * 0.3 });
+      txt(svg, c[0], c[1] + K * 0.32, o.name, { size: 13, halo: 3 });
+    }
+    (data.stoerungen || []).forEach((st, k) => {
+      if (st.x == null) return;
+      const c = mitte(f, st);
+      el("circle", { cx: c[0], cy: c[1], r: K * 0.4, fill: "none", stroke: "#d8343a", "stroke-width": 3, "stroke-dasharray": "8 5" }, svg);
+      txt(svg, c[0], c[1] - K * 0.18, `${STOER_ICON[st.art] || "⚠"} ${k + 1}`, { size: 20, bold: true, fill: "#d8343a", halo: 3 });
+    });
     /* fremde Teile grau zudecken */
     if (teilFn)
       for (const z of Z)
@@ -323,6 +347,17 @@ export function openFlugFormBau(opts) {
     for (const t of ks) teilZeichnen(svg, f, t);
     gateNamen(f, ks);
     namenZeichnen(f, ks);
+    for (const o of data.orte || []) {
+      const c = mitte(f, o);
+      txt(svg, c[0], c[1] + 8, o.icon || "🏠", { size: K * 0.3 });
+      txt(svg, c[0], c[1] + K * 0.32, o.name, { size: 13, halo: 3 });
+    }
+    (data.stoerungen || []).forEach((st, k) => {
+      if (st.x == null) return;
+      const c = mitte(f, st);
+      el("circle", { cx: c[0], cy: c[1], r: K * 0.4, fill: "none", stroke: "#d8343a", "stroke-width": 3, "stroke-dasharray": "8 5" }, svg);
+      txt(svg, c[0], c[1] - K * 0.18, `${STOER_ICON[st.art] || "⚠"} ${k + 1}`, { size: 20, bold: true, fill: "#d8343a", halo: 3 });
+    });
     check();
   }
 
@@ -358,6 +393,29 @@ export function openFlugFormBau(opts) {
         }
       }
       flugzeugListe();
+    } else if (tool === "ort") {
+      if (t) return say("Ein Ort kommt auf eine leere Kachel.", "bad");
+      data.orte = data.orte || [];
+      const da = data.orte.findIndex(o => o.x === x && o.y === y);
+      if (da >= 0) data.orte.splice(da, 1);
+      else {
+        const nm = prompt("Name des Orts (z. B. Bauernhof, Schule, Kirche):", HAUS_NAMEN[data.orte.length % HAUS_NAMEN.length]);
+        if (!nm || !nm.trim()) return;
+        data.orte.push({ name: nm.trim(), x, y });
+      }
+    } else if (tool === "stoerort") {
+      const st = (data.stoerungen || [])[stoerIdx];
+      if (!st) return;
+      if (!t) return say("Die Störung kommt auf eine Strecke oder eine Piste.", "bad");
+      const piste = ["piste", "pistenende", "kurzpiste"].includes(t.art),
+        luft = LUFT_ARTEN.includes(t.art);
+      if (st.art === "sperrung" && !piste) return say("Eine Sperrung kommt auf eine Piste.", "bad");
+      if (st.art !== "sperrung" && !luft) return say("Gewitter und Vögel kommen auf eine Strecke in der Luft.", "bad");
+      st.x = x;
+      st.y = y;
+      tool = "teil";
+      tools();
+      stoerListe();
     } else if (!t) return;
     else if (tool === "weg") data.kacheln = data.kacheln.filter(k => k !== t);
     else if (tool === "name") {
@@ -555,6 +613,101 @@ export function openFlugFormBau(opts) {
       box.appendChild(row);
     });
   }
+  /* ---------- Stufe 3: Reisende, Störungen, Startzeit ---------- */
+  function reiseListe() {
+    const box = $("fbreise"),
+      orte = FB.reiseOrte(data),
+      opt = (cur, leer) =>
+        (leer ? `<option value="">–</option>` : "") + orte.map(o => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("");
+    data.reisende = data.reisende || [];
+    box.innerHTML = data.reisende.length ? "" : `<p class="meta">Noch niemand.</p>`;
+    data.reisende.forEach((p, k) => {
+      const row = h("div", { class: "nbfz" });
+      row.innerHTML = `🧍 <input class="fbrn" value="${esc(p.name || "")}" maxlength="16" aria-label="Name">
+        <label>von <select class="fbrv">${opt(p.von)}</select></label>
+        <label>umsteigen in <select class="fbru">${opt(p.ueber, true)}</select></label>
+        <label>nach <select class="fbrz">${opt(p.nach)}</select></label>
+        <button type="button" class="small nbx" aria-label="Person entfernen">✕</button>`;
+      row.querySelector(".fbrn").oninput = e => (p.name = e.target.value);
+      row.querySelector(".fbrv").onchange = e => (p.von = e.target.value);
+      row.querySelector(".fbru").onchange = e => (e.target.value ? (p.ueber = e.target.value) : delete p.ueber);
+      row.querySelector(".fbrz").onchange = e => (p.nach = e.target.value);
+      row.querySelector(".nbx").onclick = () => (data.reisende.splice(k, 1), reiseListe());
+      box.appendChild(row);
+    });
+  }
+  $("fbreiseadd").onclick = () => {
+    const orte = FB.reiseOrte(data);
+    if (orte.length < 2) return say("Zuerst einen Flughafen und einen Ort zum Ein- oder Ausfliegen bauen.", "bad");
+    const namen = ["Frau Rossi", "Nils", "Aylin", "Herr Keller", "Mia", "Jonas", "Lou", "Ben"];
+    data.reisende = data.reisende || [];
+    data.reisende.push({ name: namen[data.reisende.length % namen.length], von: orte[0], nach: orte[orte.length - 1] });
+    reiseListe();
+  };
+  function stoerListe() {
+    const box = $("fbstoer"),
+      fhs = FB.orte(data).flughaefen;
+    data.stoerungen = data.stoerungen || [];
+    box.innerHTML = data.stoerungen.length ? "" : `<p class="meta">Keine Störungen – alles läuft nach Plan.</p>`;
+    const arten = data.form === "strecke" ? ARTEN.filter(a => a[0] === "verspaetung" || a[0] === "nebel") : ARTEN;
+    data.stoerungen.forEach((st, k) => {
+      const row = h("div", { class: "nbfz" }),
+        opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(n)}</option>`).join(""),
+        gr = (GRUENDE[st.art] || []).map(g => `<option>${esc(g)}</option>`).join("");
+      const zeit = `<label>ab <input class="fbsv" type="number" min="0" max="120" value="${st.von || 0}"> bis <input class="fbsb" type="number" min="1" max="200" value="${st.bis || 5}"> Min.</label>`;
+      const ort =
+        st.art === "verspaetung"
+          ? `<label>Flugzeug <select class="fbsz">${data.flugzeuge.map(z => `<option${z.id === st.flugzeug ? " selected" : ""}>${esc(z.id)}</option>`).join("")}</select></label>
+             <label>um <input class="fbsm" type="number" min="1" max="30" value="${st.min || 2}"> Min.</label>`
+          : st.art === "nebel"
+            ? `<label>Flughafen <select class="fbsf">${fhs.map(n => `<option${n === st.flughafen ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>${zeit}`
+            : `<button type="button" class="small fbso" title="Ort auf der Karte wählen">📍 ${st.x != null ? "Ort ✓" : "Ort wählen"}</button>${zeit}`;
+      row.innerHTML = `<b>${k + 1}</b> <select class="fbsa">${opt(arten, st.art)}</select>
+        <input class="fbsg" list="fbsgl${k}" value="${esc(st.grund || "")}" maxlength="50" placeholder="Grund" aria-label="Grund"><datalist id="fbsgl${k}">${gr}</datalist>
+        ${ort}
+        <button type="button" class="small nbx" aria-label="Störung entfernen">✕</button>`;
+      const q = c => row.querySelector(c);
+      q(".fbsa").onchange = e => {
+        st.art = e.target.value;
+        st.grund = GRUENDE[st.art][0];
+        if (st.art === "verspaetung") st.flugzeug = st.flugzeug || (data.flugzeuge[0] || {}).id;
+        if (st.art === "nebel") st.flughafen = st.flughafen || fhs[0];
+        if (st.art === "sperrung" || st.art === "nebel" || st.art === "verspaetung") (delete st.x, delete st.y);
+        stoerListe();
+        draw();
+      };
+      q(".fbsg").oninput = e => (st.grund = e.target.value);
+      if (q(".fbsz")) q(".fbsz").onchange = e => (st.flugzeug = e.target.value);
+      if (q(".fbsf")) q(".fbsf").onchange = e => (st.flughafen = e.target.value);
+      if (q(".fbsm")) q(".fbsm").oninput = e => (st.min = +e.target.value || 1);
+      if (q(".fbsv")) q(".fbsv").oninput = e => (st.von = +e.target.value || 0);
+      if (q(".fbsb")) q(".fbsb").oninput = e => (st.bis = +e.target.value || 1);
+      if (q(".fbso"))
+        q(".fbso").onclick = () => {
+          stoerIdx = k;
+          tool = "stoerort";
+          tools();
+          say(`Tippe auf die ${st.art === "sperrung" ? "Piste" : "Strecke"} für Störung ${k + 1}.`);
+        };
+      q(".nbx").onclick = () => {
+        data.stoerungen.splice(k, 1);
+        stoerListe();
+        draw();
+      };
+      box.appendChild(row);
+    });
+    $("fbuhr").value = data.uhr || "";
+  }
+  $("fbuhr").oninput = e => (data.uhr = /^\d{1,2}:\d{2}$/.test(e.target.value.trim()) ? e.target.value.trim() : undefined);
+  $("fbstoeradd").onclick = () => {
+    data.stoerungen = data.stoerungen || [];
+    data.stoerungen.push(
+      data.form === "strecke"
+        ? { art: "verspaetung", flugzeug: (data.flugzeuge[0] || {}).id, min: 2, grund: GRUENDE.verspaetung[0] }
+        : { art: "gewitter", grund: GRUENDE.gewitter[0], von: 3, bis: 8 }
+    );
+    stoerListe();
+  };
   const NAMEN_F = ["Säntis", "Pilatus", "Léman", "Aare", "Rigi", "Piccolo", "Gurten", "Jura"];
   $("nbadd").onclick = () => {
     const O = FB.orte(data),
@@ -584,7 +737,7 @@ export function openFlugFormBau(opts) {
     if (!Object.keys(L.flughaefen).length) errors.push("Es gibt noch keinen Flughafen.");
     if (!data.flugzeuge.length) errors.push("Es gibt noch kein Flugzeug.");
     data.flugzeuge.forEach(z => z.start === z.ziel && !(z.halte || []).length && errors.push(`${z.id}: Start und Ziel sind gleich.`));
-    if (!errors.length && opts.pruefe) errors.push(...opts.pruefe({ ...L, start: 480 }));
+    if (!errors.length && opts.pruefe) errors.push(...opts.pruefe({ ...L, start: L.start || 480 }));
     return { level: errors.length ? null : L, errors: [...new Set(errors)] };
   }
   function check() {
@@ -656,6 +809,8 @@ export function openFlugFormBau(opts) {
     streckeListe();
     draw();
     flugzeugListe();
+    reiseListe();
+    stoerListe();
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -675,6 +830,22 @@ export function openFlugFormBau(opts) {
   };
 }
 
+const HAUS_NAMEN = ["Bauernhof", "Schule", "Kirche", "Zeltplatz", "Bahnhof", "Schwimmbad"];
+const STOER_ICON = { gewitter: "⛈", voegel: "🐦", sperrung: "🚧", nebel: "🌫", verspaetung: "⏱" };
+const ARTEN = [
+  ["gewitter", "Gewitter (Strecke zu)"],
+  ["voegel", "Vogelschwarm (Strecke zu)"],
+  ["sperrung", "Piste gesperrt"],
+  ["nebel", "Nebel am Flughafen"],
+  ["verspaetung", "Flugzeug verspätet"]
+];
+const GRUENDE = {
+  gewitter: ["Gewitter", "Das Gewitter zieht weiter", "Hagel"],
+  voegel: ["Vogelschwarm", "Störche ziehen nach Süden"],
+  sperrung: ["Schneeräumung", "Ölfleck auf der Piste", "Reparatur"],
+  nebel: ["Nebel", "Dichter Herbstnebel"],
+  verspaetung: ["Gegenwind", "Gepäck kommt zu spät", "Viele Reisende steigen ein"]
+};
 function fbStyle() {
   if (document.getElementById("ffbstyle")) return;
   const s = document.createElement("style");
