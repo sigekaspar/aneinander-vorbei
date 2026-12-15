@@ -57,5 +57,19 @@ for (const f of ["kachel", "waben"]) {
   ok(`${f}: zwei Züge kreuzen auf der Doppelspur`, !!r && r.arr.every(a => a < 20), JSON.stringify(r && r.arr));
   ok(`${f}: kein Signal auf dem Spurwechsel`, Object.values(L.tracks).some(t => t.ohneSignal) && L.signals.every(([id]) => !L.tracks[id].ohneSignal));
 }
+/* Fahrplan im Baukasten: Abfahrten als Minuten nach dem Start, auch an Halten */
+{
+  const tal = FORM_LEVELS.find(l => /Morgen im Tal/.test(l.name)),
+    d = FB.ausLevel(tal),
+    r4 = d.zuege.find(z => z.id === "R 4"),
+    r2 = d.zuege.find(z => z.id === "R 2");
+  ok("Kopie: Abfahrt 7:34 wird 4 Min. nach dem Start", r4.ab === 4, JSON.stringify(r4.ab));
+  const berg = r2.halte.find(h => typeof h === "object" && h.at === "Bergli");
+  ok("Kopie: Halt Bergli ab 7:50 wird 20 Min.", berg && berg.ab === 20, JSON.stringify(r2.halte));
+  berg.ab = 25;
+  const L = formLevel(FB.alsLevel(d)),
+    t = L.trains.find(z => z.id === "R 2");
+  ok("Eigene Abfahrt am Halt kommt ins Spiel", t.halte.some(h => h.at === "Bergli" && h.ab === 25), JSON.stringify(t.halte));
+}
 console.log(bad ? `${bad} FEHLER` : "alles gut");
 process.exit(bad ? 1 : 0);
