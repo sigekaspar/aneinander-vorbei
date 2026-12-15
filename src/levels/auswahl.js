@@ -58,7 +58,8 @@ export function formWahl(LEVELS, welt, form) {
     const idx = namen
       ? namen.map(n => LEVELS.findIndex(l => l.name === n)).filter(i => i >= 0)
       : LEVELS.map((l, i) => (l.form === f ? i : -1)).filter(i => i >= 0);
-    return idx.slice(0, Math.max(5, namen ? namen.length : 0));
+    /* 5 pro Form, dazu Levels mit «extra» (nachgebaute gezeichnete Karten, Dez. 2026) */
+    return idx.filter((i, k) => k < 5 || LEVELS[i].extra);
   };
   const formen = FORMEN.includes(form) ? [form] : FORMEN;
   const zeig = formen.flatMap(proForm);

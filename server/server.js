@@ -69,6 +69,43 @@ function readGame(cb) {
   if (!GAMEFILE) return cb(new Error("Spieldatei fehlt neben server.js"));
   fs.readFile(GAMEFILE, cb);
 }
+/* Spiel einmal vorbereiten: gepackt (gzip, etwa halb so gross) und mit Fingerabdruck (ETag).
+   So lädt ein Handy im WLAN die 6 MB nur einmal; beim nächsten Seitenwechsel antwortet der Server «unverändert» (304). */
+const zlib = require("zlib");
+let gameCache = null;
+function readGamePacked(cb) {
+  const key = sea ? "sea" : GAMEFILE && fs.existsSync(GAMEFILE) ? String(fs.statSync(GAMEFILE).mtimeMs) + ":" + fs.statSync(GAMEFILE).size : "";
+  if (gameCache && gameCache.key === key) return cb(null, gameCache);
+  readGame((e, b) => {
+    if (e) return cb(e);
+    zlib.gzip(b, { level: 6 }, (ze, gz) => {
+      gameCache = { key, raw: b, gz: ze ? null : gz, etag: '"' + crypto.createHash("sha1").update(b).digest("hex").slice(0, 20) + '"' };
+      cb(null, gameCache);
+    });
+  });
+}
+function sendGame(req, res) {
+  readGamePacked((e, g) => {
+    if (e) {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(e.message);
+      return;
+    }
+    /* «no-cache»: der Browser fragt jedes Mal nach, ob es eine neue Version gibt (Updates kommen sofort an) */
+    const head = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ETag: g.etag, Vary: "Accept-Encoding" };
+    if (String(req.headers["if-none-match"] || "").split(/\s*,\s*/).includes(g.etag)) {
+      res.writeHead(304, head);
+      res.end();
+      return;
+    }
+    const gz = g.gz && /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+    if (gz) head["Content-Encoding"] = "gzip";
+    const body = gz ? g.gz : g.raw;
+    head["Content-Length"] = body.length;
+    res.writeHead(200, head);
+    res.end(req.method === "HEAD" ? undefined : body);
+  });
+}
 function readDruck(name, cb) {
   if (sea) {
     try {
@@ -384,15 +421,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   // alles andere: das Spiel (eine Datei, entscheidet selbst anhand der Adresse)
-  readGame((e, b) => {
-    if (e) {
-      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(e.message);
-      return;
-    }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(b);
-  });
+  sendGame(req, res);
 });
 
 let tries = 0;
