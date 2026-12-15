@@ -1,7 +1,8 @@
 /* Bahnwelt: rechnet für jedes Level eine Lösung (Löser in src/engine/bahn.js) und schreibt
    src/levels/bahn-loesungen.js mit Musterlösung und Wunschzeiten (Ankunft + Reserve).
    Aufruf: node tools/bahn-loesen.mjs [Levelnummern, z.B. 1,2,19] [Sekunden pro Level]
-   Bereits gerechnete Levels mit gleichem Schlüssel werden übersprungen (ausser mit NEU=1). */
+   Bereits gerechnete Levels mit gleichem Schlüssel werden übersprungen (ausser mit NEU=1).
+   Für grosse Karten hilft eine vorgegebene Planungsreihenfolge, z.B. REIHENFOLGE=3,1,2,5,4 (Zugnummern ab 1). */
 import fs from "fs";
 import * as B from "../src/engine/bahn.js";
 import { LEVELS, levelOf, levelKey } from "../src/levels/bahn.js";
@@ -10,6 +11,7 @@ import ALT from "../src/levels/bahn-loesungen.js";
 const FILE = new URL("../src/levels/bahn-loesungen.js", import.meta.url);
 const only = process.argv[2] ? process.argv[2].split(",").map(x => +x - 1) : LEVELS.map((_, i) => i);
 const SEK = +(process.argv[3] || 120);
+const orders = process.env.REIHENFOLGE ? [process.env.REIHENFOLGE.split(",").map(x => +x - 1)] : undefined;
 const reserve = n => (n === 1 ? 2 : 3);
 const out = { ...ALT };
 for (const i of only) {
@@ -33,8 +35,8 @@ for (const i of only) {
   };
   if (ALT[lv.name]) prueft({ replay: ALT[lv.name].replay, allein: ALT[lv.name].allein }, "bisher");
   const bis = performance.now() + SEK * 1000;
-  prueft(B.loese(N, { until: performance.now() + SEK * 500 }), "ganz");
-  if (performance.now() < bis - 3000) prueft(B.loese(N, { until: bis, halbe: true }), "halb");
+  prueft(B.loese(N, { until: performance.now() + SEK * 500, orders }), "ganz");
+  if (performance.now() < bis - 3000) prueft(B.loese(N, { until: bis, halbe: true, orders }), "halb");
   if (!kand.length) {
     console.log(i + 1, lv.name, "KEINE LÖSUNG");
     continue;
