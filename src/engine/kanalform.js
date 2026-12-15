@@ -12,8 +12,14 @@
    wasser: kanal (Breite 3, Standard), fluss (4), seekanal (4), see (8), meer (12).
    ausweiche: true = Ausweichstelle (breiter). strom: Arm, zu dem das Wasser fliesst (nur Fluss).
    hafen: Name des Hafens (bei «wasser»: Anlegestelle unterwegs). schleuse: Name; unten: Arm auf der unteren Seite.
-   Arme Kachel: N O S W. Arme Wabe: O NO NW W SW SO. */
-import { KACHEL, FELDER, GEGEN, kante, mitte, weg, EINHEIT } from "./bahnform.js";
+   bruecke: Name einer Klappbrücke (nur «wasser»): hohe Schiffe kommen nur durch, wenn sie offen ist.
+   Arme Kachel: N O S W. Arme Wabe: O NO NW W SW SO.
+
+   Detailstufe (wie Zug): uhr «7:30» (Start), schluss, orte [{name, x, y}] (Häuser auf leeren Kacheln),
+   reisende [{name, von, nach}], Schiffe mit ab (Uhrzeit oder Minuten), beladen, halte [{at, min?, ab?, laden?, loeschen?}],
+   stoerungen [{art: sperrung|niedrigwasser|nebel|schleuse|verspaetung, x, y (Kachel) oder schleuse (Name), von, bis, grund,
+   schiff + min (Verspätung)}]. Uhrzeiten werden Runden nach dem Start. */
+import { KACHEL, FELDER, GEGEN, kante, mitte, weg, EINHEIT, uhrzeit } from "./bahnform.js";
 
 export { KACHEL, FELDER };
 export const KMH = 5; /* 1 Feld (3 cm) pro Runde = 5 km/h */
@@ -69,6 +75,7 @@ export function netzAusKacheln(form, kacheln) {
       if (t.ausweiche) w.zones = [[0, FELDER - 1, "ausweiche"]];
       if (strom) w.strom = strom;
       if (t.hafen) w.station = t.hafen;
+      if (t.bruecke) w.bruecke = t.bruecke;
       wege[id(t)] = w;
       rand(t, a, id(t) + ".a");
       rand(t, b, id(t) + ".b");
@@ -178,8 +185,13 @@ export function formLevel(lv) {
   }
   /* ohne Angabe: Wasser unten; bei der Doppelschleuse die zweite Kammer oben */
   for (const [k, w] of Object.entries(wege)) if (w.schleuse && !wasser[k]) wasser[k] = / rechts$/.test(w.schleuse.name) ? "o" : "u";
+  /* Uhr: Runde 0 = Startzeit; Uhrzeiten («7:42») werden Runden */
+  const start = uhrzeit(lv.uhr || "") || 480,
+    runde = t => (t == null || t === "" ? null : typeof t === "number" ? t : uhrzeit(t) != null ? uhrzeit(t) - start : null);
   const schiffe = (lv.schiffe || []).map(s => {
     const o = { ...s };
+    if (s.ab != null) o.ab = runde(s.ab) || 0;
+    if (s.halte) o.halte = s.halte.map(h => (typeof h === "string" ? h : { ...h, ...(h.ab != null ? { ab: runde(h.ab) } : {}) }));
     if (Array.isArray(s.start)) {
       const t = kacheln.find(q => q.x === s.start[0] && q.y === s.start[1]);
       const w = t && Object.keys(wege).find(k => k === id(t) || k.startsWith(id(t)));
@@ -212,6 +224,37 @@ export function formLevel(lv) {
     else namen.push([n, c[0], c[1] - KACHEL / 2 + (t.art === "hafen" ? 6 : 3), t.art === "hafen" ? 6 : 4.6]);
   }
   const tiles = kacheln.map(t => ({ x: t.x, y: t.y, c: sh(mitte(form, t)) }));
+  /* Störungen: Kachel → Wege (alle Wege, deren Id mit der Kachel beginnt) */
+  const wegeBei = (x, y) => Object.keys(wege).filter(k => new RegExp(`^W${x}_${y}(?![0-9])`).test(k));
+  const stoerungen = (lv.stoerungen || []).map(st => {
+    const o = { art: st.art, grund: st.grund || "", von: runde(st.von) || 0, bis: runde(st.bis), x: st.x, y: st.y };
+    if (st.art === "verspaetung") {
+      const sch = schiffe.find(z => z.id === st.schiff);
+      if (!sch) errors.push(`Störung: Schiff ${st.schiff} fehlt`);
+      else ((sch.ab = (sch.ab || 0) + (st.min || 0)), (sch.verspaetet = { min: st.min || 0, grund: st.grund || "" }));
+      return { ...o, schiff: st.schiff, min: st.min || 0, wege: [] };
+    }
+    if (st.art === "schleuse") {
+      o.wege = st.schleuse ? kammern(st.schleuse) : wegeBei(st.x, st.y).filter(k => wege[k].schleuse);
+      o.schleuse = st.schleuse || (o.wege[0] && wege[o.wege[0]].schleuse.name.replace(/ (links|rechts)$/, ""));
+      if (!o.wege.length) errors.push(`Störung: keine Schleuse ${st.schleuse || st.x + "," + st.y}`);
+    } else {
+      o.wege = wegeBei(st.x, st.y);
+      if (!o.wege.length) errors.push(`Störung: keine Kachel bei ${st.x},${st.y}`);
+    }
+    if (st.x == null && o.wege.length) {
+      const t = kacheln.find(q => wegeBei(q.x, q.y).includes(o.wege[0]));
+      if (t) ((o.x = t.x), (o.y = t.y));
+    }
+    const t = kacheln.find(q => q.x === o.x && q.y === o.y);
+    if (t) o.p = sh(mitte(form, t));
+    return o;
+  });
+  /* Orte (Häuser mit Namen) auf leeren Kacheln, Brücken mit Strasse */
+  const gebaeude = (lv.orte || []).map(o => {
+    const [cx, cy] = sh(mitte(form, o));
+    return [cx - 9, cy - 5, 18, 11, o.name];
+  });
   return {
     form: lv.form,
     kmh: KMH,
@@ -224,7 +267,11 @@ export function formLevel(lv) {
     wasser,
     schiffe,
     kacheln: tiles,
-    deco: { namen },
+    deco: { namen, ...(gebaeude.length ? { gebaeude } : {}) },
+    start,
+    ...(lv.schluss ? { schluss: lv.schluss } : {}),
+    ...(lv.reisende ? { reisende: lv.reisende } : {}),
+    ...(stoerungen.length ? { stoerungen } : {}),
     errors
   };
 }
