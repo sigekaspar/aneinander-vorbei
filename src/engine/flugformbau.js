@@ -256,7 +256,8 @@ export function ausLevel(lv) {
     story: lv.story || "",
     ...(lv.form === "strecke" ? { abschnitte: kopie(lv.abschnitte) } : { kacheln: kopie(lv.kacheln) }),
     flughaefen: kopie(lv.flughaefen || {}),
-    flugzeuge: kopie(lv.flugzeuge)
+    flugzeuge: kopie(lv.flugzeuge),
+    ...(lv.gelaende ? { gelaende: kopie(lv.gelaende) } : {})
   };
 }
 export function vorlage(form) {
@@ -274,6 +275,7 @@ export function alsLevel(d) {
   };
   if (d.form === "strecke") lv.abschnitte = d.abschnitte || [];
   else lv.kacheln = kopie(d.kacheln || []);
+  if (d.gelaende) lv.gelaende = kopie(d.gelaende);
   return lv;
 }
 export const istForm = d => !!d && d.kind === "flugform";

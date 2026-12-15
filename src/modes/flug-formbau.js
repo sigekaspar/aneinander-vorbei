@@ -11,7 +11,7 @@ import { addStyle } from "./netzbau.js";
 
 const M = K / K40,
   HX = Math.sqrt(3) / 2,
-  LUFT = "#9fcbea",
+  LUFT = "#f6b779" /* hellorange wie die Fluglinien auf der gezeichneten Karte */,
   PISTE = "#6e6e6e",
   BETON = "#c9c9c9",
   GRAS = "#e3efd6";
