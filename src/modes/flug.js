@@ -11,6 +11,7 @@ import { KACHEL, formLevel } from "../engine/flugform.js";
 import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
+import { gelaende, istWasser, muster, FARBE } from "../draw/gelaende.js";
 import { createNet } from "../net.js";
 import { openBau } from "./netzbau.js";
 import { openFlugFormBau } from "./flug-formbau.js";
@@ -27,7 +28,10 @@ const LAND = "#f6f3e8",
   GRAS = "#e3efd6",
   BETON = "#c9c9c9",
   PISTE = "#6e6e6e",
-  LUFT = "#9fcbea",
+  /* Fluglinien orange wie auf der gezeichneten Flugkarte (15.12.2026) */
+  LUFT = "#e07a1f",
+  LUFTDUNKEL = "#a8510f",
+  LUFTBAND = "#fff4e6",
   ROT = "#d8343a",
   GRUEN = "#2e9d5b";
 const STORE = "av5-flug-sterne";
@@ -324,6 +328,11 @@ export function start(root, OPTS = {}) {
     el("line", { x1: 0, y1: 0, x2: 0, y2: 4, stroke: "#9a9a9a", "stroke-width": 1.1 }, pat);
     el("rect", { width: L.size[0], height: L.size[1], fill: LAND }, svg);
     const gS = el("g", {}, svg);
+    /* Landschaft wie auf der gezeichneten Flugkarte: Land grün schraffiert, See blau mit gelbem Ufer (nur Kachel/Waben) */
+    const G = L.gelaende || null;
+    if (G) gelaende(svg, gS, defs, G, L.size);
+    else if (L.form && L.form !== "strecke")
+      el("rect", { width: L.size[0], height: L.size[1], fill: muster(defs, "g-land", FARBE.land, FARBE.landStrich, "land") }, gS);
     /* Luft «Normal» (Wunsch 10.12.2026): eine durchgehende Flugstrecke ohne Kacheln – Landschaft, darin der Flughafen
        als eine grüne Fläche mit Zaun (statt einzelner Kacheln) */
     const NORMAL = L.form === "strecke";
@@ -361,7 +370,8 @@ export function start(root, OPTS = {}) {
         );
       }
     }
-    /* Formen: Kacheln bzw. Waben als feine Linien (wie bei Strasse, Bahn und Schiff), Boden-Kacheln grün */
+    /* Formen: Kacheln bzw. Waben als feine Linien (wie bei Strasse, Bahn und Schiff); der Flughafen ist eine helle Fläche
+       mit dunkelgrünem Rand wie auf der Zeichnung */
     for (const t of NORMAL ? [] : L.kacheln || []) {
       const [cx, cy] = t.c,
         r = KACHEL / 2,
@@ -379,9 +389,39 @@ export function start(root, OPTS = {}) {
               ];
       el(
         "polygon",
-        { points: pts.map(p => p.join(",")).join(" "), fill: t.boden ? GRAS : "#fbfaf4", stroke: "#e3dccb", "stroke-width": 0.6 },
+        {
+          points: pts.map(p => p.join(",")).join(" "),
+          fill: t.boden ? "#f7f7f2" : "none",
+          stroke: "rgba(70,70,50,0.18)",
+          "stroke-width": 0.6
+        },
         gS
       );
+    }
+    if (!NORMAL && L.form === "kachel") {
+      const bo = new Set((L.kacheln || []).filter(t => t.boden).map(t => t.x + "," + t.y)),
+        r = KACHEL / 2;
+      for (const t of (L.kacheln || []).filter(t => t.boden))
+        for (const [dx, dy, a, b] of [
+          [0, -1, [-r, -r], [r, -r]],
+          [1, 0, [r, -r], [r, r]],
+          [0, 1, [-r, r], [r, r]],
+          [-1, 0, [-r, -r], [-r, r]]
+        ])
+          if (!bo.has(t.x + dx + "," + (t.y + dy)))
+            el(
+              "line",
+              {
+                x1: t.c[0] + a[0],
+                y1: t.c[1] + a[1],
+                x2: t.c[0] + b[0],
+                y2: t.c[1] + b[1],
+                stroke: "#1f7a3c",
+                "stroke-width": 7,
+                "stroke-linecap": "square"
+              },
+              gS
+            );
     }
     for (const [x, y, w, hh] of D.gras || []) el("rect", { x, y, width: w, height: hh, rx: 6, fill: GRAS }, gS);
     for (const d of D.see || []) el("path", { d, fill: "#bfe0f5", stroke: "#7fb3d5", "stroke-width": 0.6 }, gS);
@@ -402,12 +442,14 @@ export function start(root, OPTS = {}) {
         L: { ...L, origin: L.origin || [0, 0] },
         K: KACHEL,
         frei: (x, y, r) =>
-          ab(x, y) > r + 6 && !boden.some(t => Math.abs(t.c[0] - x) < KACHEL / 2 + r && Math.abs(t.c[1] - y) < KACHEL / 2 + r),
+          ab(x, y) > r + 6 &&
+          !istWasser(G, x, y) &&
+          !boden.some(t => Math.abs(t.c[0] - x) < KACHEL / 2 + r && Math.abs(t.c[1] - y) < KACHEL / 2 + r),
         orte: Object.values(L.wege)
           .filter(w => w.station && w.art === "strecke")
           .map(w => [w.station, ...w.pts[Math.floor(w.pts.length / 2)]]),
         namen: D.namen,
-        dicht: 0.8
+        dicht: G ? 0.35 : 0.8
       });
     }
     /* Luft «Normal»: ein paar Wolken über den Luftstrecken (Himmel statt Kacheln) */
@@ -442,18 +484,19 @@ export function start(root, OPTS = {}) {
         {
           d: P(t.pts),
           fill: "none",
-          stroke: "#e3f1fb",
+          stroke: LUFTBAND,
+          opacity: 0.8,
           "stroke-width": w2 ? 16 : 10,
           "stroke-linecap": "round",
           "stroke-linejoin": "round"
         },
         gA
       );
-      el("path", { d: P(t.pts), fill: "none", stroke: LUFT, "stroke-width": 0.8, "stroke-dasharray": w2 ? "none" : "3 2" }, gA);
+      if (!w2) el("path", { d: P(t.pts), fill: "none", stroke: LUFT, "stroke-width": 2.2, "stroke-linecap": "round" }, gA);
       if (w2)
         for (const o of [-4, 4]) {
           const off = offsetPts(t.pts, o);
-          el("path", { d: P(off), fill: "none", stroke: LUFT, "stroke-width": 0.6, "stroke-dasharray": "2.5 1.5" }, gA);
+          el("path", { d: P(off), fill: "none", stroke: LUFT, "stroke-width": 1.2 }, gA);
         }
       const L0 = K.plen(t.pts);
       for (let k = 1; k < t.n; k++) {
@@ -481,7 +524,7 @@ export function start(root, OPTS = {}) {
           const p = e === "a" ? t.pts[0] : t.pts[t.pts.length - 1];
           const q = nbPos(sp, p);
           if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) > 1)
-            el("path", { d: P([p, q]), stroke: LUFT, "stroke-width": 0.8, "stroke-dasharray": "3 2", fill: "none" }, gA);
+            el("path", { d: P([p, q]), stroke: LUFT, "stroke-width": 2.2, fill: "none" }, gA);
         }
       if (t.station) {
         const q = K.at(t.pts, L0 / 2);
@@ -489,19 +532,34 @@ export function start(root, OPTS = {}) {
           for (const r of [9, 5.5, 2])
             el("circle", { cx: q.p[0], cy: q.p[1], r, fill: r === 2 ? ROT : "none", stroke: ROT, "stroke-width": 0.7 }, gA);
           txt(gA, q.p[0], q.p[1] - 12, "🪂 " + t.station, { size: 5, cls: "sans", fill: "#a32", halo: 1 });
-        } else txt(gA, q.p[0], q.p[1] - 8, "➜ " + t.station, { size: 5, cls: "sans", fill: "#2a6a96", halo: 1 });
+        } else txt(gA, q.p[0], q.p[1] - 8, "➜ " + t.station, { size: 5, cls: "sans", fill: LUFTDUNKEL, halo: 1 });
       } else if (t.name) {
         const q = K.at(t.pts, L0 / 2),
           o = w2 ? 13 : 10,
           x = q.p[0] - q.d[1] * o,
           y = q.p[1] + q.d[0] * o;
-        el("circle", { cx: x, cy: y, r: 4.6, fill: "#fff", stroke: "#2a6a96", "stroke-width": 0.6 }, gA);
-        txt(gA, x, y + 1.8, t.name, { size: t.name.length > 2 ? 4 : 5, cls: "sans", bold: true, fill: "#2a6a96" });
-        if (w2) txt(gA, x, y + 8.5, "zweispurig", { size: 3, cls: "sans", fill: "#2a6a96", halo: 0.8 });
+        el("circle", { cx: x, cy: y, r: 4.6, fill: "#fff", stroke: LUFTDUNKEL, "stroke-width": 0.6 }, gA);
+        txt(gA, x, y + 1.8, t.name, { size: t.name.length > 2 ? 4 : 5, cls: "sans", bold: true, fill: LUFTDUNKEL });
+        if (w2) txt(gA, x, y + 8.5, "zweispurig", { size: 3, cls: "sans", fill: LUFTDUNKEL, halo: 0.8 });
       }
     }
     for (const c of N.cells)
-      if (c.knoten && c.luft) el("circle", { cx: c.x, cy: c.y, r: 5, fill: "#e3f1fb", stroke: LUFT, "stroke-width": 0.8 }, gA);
+      if (c.knoten && c.luft) {
+        /* Luftkreuzung als Stern wie auf der Zeichnung */
+        const r = 11,
+          q = 2;
+        el(
+          "path",
+          {
+            d: `M${c.x} ${c.y - r} Q${c.x + q} ${c.y - q} ${c.x + r} ${c.y} Q${c.x + q} ${c.y + q} ${c.x} ${c.y + r} Q${c.x - q} ${c.y + q} ${c.x - r} ${c.y} Q${c.x - q} ${c.y - q} ${c.x} ${c.y - r}Z`,
+            fill: LUFTBAND,
+            stroke: LUFT,
+            "stroke-width": 1.2,
+            "stroke-linejoin": "round"
+          },
+          gA
+        );
+      }
     /* Boden: Vorfeld schraffiert, Rollwege grau mit gelber Mittellinie, Pisten dunkel */
     const gB = el("g", {}, gS);
     for (const [id, t] of Object.entries(L.wege)) {

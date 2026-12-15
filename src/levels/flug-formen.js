@@ -1,6 +1,8 @@
 /* Flugwelt in den drei Formen wie die Strasse: «Eine Strecke», Kachel und Waben (je 5 Levels).
    Massstab: 1 Kachel/Wabe = 15 cm = 5 Felder zu 3 cm. In der Luft 1 Feld pro Runde = 100 km/h, am Boden 1 Strich = 10 km/h.
-   Regeln wie in der Flugwelt (src/engine/flug.js), Kacheln siehe src/engine/flugform.js. */
+   Regeln wie in der Flugwelt (src/engine/flug.js), Kacheln siehe src/engine/flugform.js.
+   Ganz am Schluss (damit die Sterne der anderen Levels bleiben): die nachgebaute gezeichnete Flugkarte (Kachel 6). */
+import { ZEICHNUNG } from "./flug-zeichnung.js";
 
 /* Luft */
 const S = (x, y, a, b, o = {}) => ({ x, y, art: "strecke", arme: [a, b], ...o });
@@ -338,5 +340,8 @@ export const FORM_LEVELS = [
       F("Rhone", "A320", "Bern B", "Richtung Wien", { ab: 1 }),
       F("Pilatus", "A320", "Richtung Wien", "Bern A", { v: 400, ab: 6 })
     ]
-  }
+  },
+
+  /* ---------- Kachel 6: nach der gezeichneten Karte (Foto 15.12.2026) ---------- */
+  ZEICHNUNG
 ];
