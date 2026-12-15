@@ -339,9 +339,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     sw.hidden = true;
     return STUB;
   }
-  R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  /* Handy (Finger, kleiner Bildschirm): weniger Bildpunkte und kleinere Bodenbilder. Sonst stockt das Cockpit
+     bei grossen Karten (z. B. Bodenkarte Busstadt) und der Speicher wird knapp (Rückmeldung 14.12.2026). */
+  const HANDY = (() => {
+    try {
+      return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+    } catch (e) {
+      return false;
+    }
+  })();
+  R.setPixelRatio(Math.min(HANDY ? 1.5 : 2, window.devicePixelRatio || 1));
   R.autoClear = false;
-  const MAXTEX = Math.min(4096, R.capabilities.maxTextureSize || 4096),
+  const MAXTEX = Math.min(HANDY ? 2896 : 4096, R.capabilities.maxTextureSize || 4096),
+    BODEN_PX = HANDY ? 8e6 : 16e6 /* Bildpunkte für den ganzen Boden */,
+    NAH_PX = HANDY ? 1536 : 2304 /* Kantenlänge des scharfen Bodens vor dem Fahrzeug */,
     ANISO = R.capabilities.getMaxAnisotropy();
 
   /* ---------- Szene ---------- */
@@ -1925,7 +1936,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   async function doGlobal() {
     const VB = A.vb();
     if (!VB) return;
-    const sc = Math.min(MAXTEX / VB.w, MAXTEX / VB.h, 6, Math.sqrt(16e6 / (VB.w * VB.h)));
+    const sc = Math.min(MAXTEX / VB.w, MAXTEX / VB.h, 6, Math.sqrt(BODEN_PX / (VB.w * VB.h)));
     useNear = sc < 4.2;
     gScale = sc;
     const c = await raster(VB.x, VB.y, VB.w, VB.h, Math.round(VB.w * sc), Math.round(VB.h * sc), !useNear);
@@ -1985,7 +1996,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   async function doNear() {
     if (!useNear || !camState) return;
     const NW = 460,
-      px = Math.min(2304, MAXTEX),
+      px = Math.min(NAH_PX, MAXTEX),
       cx = camState.x + camState.dx * 170,
       cy = camState.y + camState.dy * 170;
     const c = await raster(cx - NW / 2, cy - NW / 2, NW, NW, px, px, true);
@@ -2739,7 +2750,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   }
   /* Nur bei extrem langsamen Geräten (dauerhaft unter 3 Bildern pro Sekunde, z.B. ohne Grafikkarte) die Bildschärfe senken.
    Einzelne langsame Bilder (Karte wird neu gezeichnet) zählen nicht; auf normalen Handys bleibt das Bild immer scharf. */
-  const PR0 = Math.min(2, window.devicePixelRatio || 1),
+  const PR0 = Math.min(HANDY ? 1.5 : 2, window.devicePixelRatio || 1),
     GAPS = [];
   function adapt(gap) {
     if (!gap || gap > 15000 || rasterBusy) return;

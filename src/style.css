@@ -83,6 +83,7 @@ a.door.soon{box-shadow:none;border-style:dashed}
 .fahrplan{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 16px;font-size:16px}
 .fahrplan .train{display:inline-flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .fahrplan{cursor:pointer}.fahrplan.zu{padding:3px 12px;font-size:14px}.fahrplan .fpkopf{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:baseline;font:inherit}.fahrplan .fpkopf:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (pointer:coarse){.fahrplan .fpkopf{min-height:40px}}
 .fahrplan .npcchip{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--npc);border:1.4px solid var(--ink);vertical-align:-1px;margin-right:2px}
 .tlogo{display:inline-block;background:#e5372a;color:#fff;border-radius:4px;padding:0 6px;font-weight:700;font-size:14px}
 .meta{font-size:13px;color:var(--muted)} .driver{margin:2px 0 0;font-weight:700;color:var(--pc)} .owner{margin:0;font-size:13px;color:var(--muted)}
