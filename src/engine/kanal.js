@@ -23,21 +23,30 @@
      Zusammenstoss, die Runde gilt nicht.
    - Schiffe, die selbst fahren: so schnell es geht, halten vor Toren, warten, wenn vorne kein Platz ist,
      und fahren nicht in eine enge Strecke, in der ihnen ein Schiff entgegenkommt, an dem sie nicht vorbeikommen.
-   - Ankunft: Spitze im Zielhafen, Tempo 0, alle Halte erledigt. Halt: Tempo 0 im Hafen, so viele Minuten wie verlangt. */
+   - Ankunft: Spitze im Zielhafen, Tempo 0, alle Halte erledigt. Halt: Tempo 0 im Hafen, so viele Minuten wie verlangt.
+   Detailstufe (15.12.2026, wie Strasse und Zug):
+   - Fahrplan: Schiff fährt erst ab Runde «ab»; Halt {at, min, ab} gilt erst ab Runde ab als erledigt.
+   - Ladung: Halt {at, laden: true} belädt, {at, loeschen: true} entlädt. Beladene Schiffe mit Tiefgang (Fracht-, Sand-,
+     Containerschiff) dürfen bei Niedrigwasser nicht in die betroffenen Felder.
+   - Klappbrücke (Feld mit «bruecke»): hohe Schiffe (Segelboot, Container-, Kreuzfahrtschiff) kommen nur durch, wenn sie offen ist.
+     Auf- und zuklappen darf man jederzeit, zu nur, wenn kein Schiff darunter ist. Solange sie offen ist, warten Autos.
+   - Störungen mit Uhrzeit (3 Minuten vorher angesagt): Sperrung (Treibholz, Regatta), Niedrigwasser, Nebel (höchstens 2),
+     Schleuse defekt (nicht bedienbar), Verspätung (Abfahrt später).
+   - Reisende warten im Hafen und steigen in ein Schiff, das dort hält und noch zu ihrem Ziel fährt. */
 
 export const KMH = 2.5; /* 1 Feld pro Runde ≈ 2,5 km/h (nur zur Anzeige) */
 export const FELD = 7.5; /* mm pro Feld auf dem Plan */
 export const TYP = {
   Paddelboot: { name: "Paddelboot", b: 1, l: 1, v: 2, wendig: true, icon: "🛶" },
-  Segelboot: { name: "Segelboot", b: 1, l: 1, v: 6, icon: "⛵" },
+  Segelboot: { name: "Segelboot", b: 1, l: 1, v: 6, hoch: true, icon: "⛵" },
   Yacht: { name: "Yacht", b: 1, l: 2, v: 10, icon: "🛥" },
-  Frachtschiff: { name: "Frachtschiff", b: 2, l: 3, v: 8, icon: "🚢" },
-  Sandschiff: { name: "Sandschiff", b: 2, l: 3, v: 8, icon: "🚢" },
+  Frachtschiff: { name: "Frachtschiff", b: 2, l: 3, v: 8, tief: true, icon: "🚢" },
+  Sandschiff: { name: "Sandschiff", b: 2, l: 3, v: 8, tief: true, icon: "🚢" },
   Flusskreuzer: { name: "Flusskreuzfahrtschiff", b: 2, l: 3, v: 8, icon: "🛳" },
   Passagierschiff: { name: "Passagierschiff", b: 2, l: 3, v: 8, icon: "🛳" },
   Autofaehre: { name: "Autofähre", b: 3, l: 2, v: 8, icon: "⛴" },
-  Containerschiff: { name: "Containerschiff", b: 3, l: 4, v: 10, icon: "🚢" },
-  Kreuzfahrtschiff: { name: "Kreuzfahrtschiff", b: 3, l: 4, v: 10, icon: "🛳" },
+  Containerschiff: { name: "Containerschiff", b: 3, l: 4, v: 10, hoch: true, tief: true, icon: "🚢" },
+  Kreuzfahrtschiff: { name: "Kreuzfahrtschiff", b: 3, l: 4, v: 10, hoch: true, icon: "🛳" },
   Kontrollschiff: { name: "Kontrollschiff", b: 1, l: 1, v: 12, wendig: true, ks: true, icon: "🚤" }
 };
 export const ART = {
@@ -53,6 +62,7 @@ export const ART = {
 export const FUELL = 2; /* Wasser wechseln: 2 Runden */
 export const HALT = 2;
 export const ACC = 4; /* schneller werden: höchstens +4 pro Runde */
+export const ANGEKUENDIGT = 3; /* Störungen sind so viele Minuten vorher angesagt */
 const VMAX = 12;
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -178,6 +188,20 @@ export function build(level) {
   for (const s of Object.values(SL)) s.zwilling = Object.values(SL).filter(x => x.u === s.u && x.o === s.o).map(x => x.id);
   const stations = [...new Set(cells.filter(c => c.station).map(c => c.station))];
   const N = { level, cells, T, K, SL, errors, stations, dm: {} };
+  /* Klappbrücken: das mittlere Feld des Wegs */
+  N.BR = {};
+  for (const [id, t] of Object.entries(level.wege))
+    if (t.bruecke) {
+      const c = T[id][Math.floor(T[id].length / 2)];
+      cells[c].bruecke = t.bruecke;
+      (N.BR[t.bruecke] = N.BR[t.bruecke] || { name: t.bruecke, cells: [] }).cells.push(c);
+    }
+  /* Störungen: Wege → Felder */
+  N.stoer = (level.stoerungen || []).map(st => ({
+    ...st,
+    zellen: (st.wege || []).flatMap(w => T[w] || []),
+    kammern: st.art === "schleuse" ? (st.wege || []).filter(w => SL[w]) : []
+  }));
   /* Wege der Schiffe (Doppelschleuse: zuerst die erste Kammer, im Spiel wählt das offene Tor) */
   N.routes = (level.schiffe || []).map(s => {
     const typ = TYP[s.typ];
@@ -301,9 +325,19 @@ export function newGame(N) {
     haltN: 0,
     done: false,
     arr: null,
-    ziel: TYP[s.typ] && TYP[s.typ].ks ? null : undefined
+    ziel: TYP[s.typ] && TYP[s.typ].ks ? null : undefined,
+    beladen: !!s.beladen
   }));
-  return { SS, S, round: 0, log: [] };
+  const BR = {};
+  for (const name of Object.keys(N.BR || {})) BR[name] = { offen: false, autos: 0 };
+  const g = { SS, S, BR, round: 0, log: [] };
+  /* Reisende: wer im Starthafen eines Schiffs wartet, das zu seinem Ziel fährt, ist schon an Bord */
+  g.P = (L.reisende || []).map(p => ({ at: p.von, in: null, done: false }));
+  (L.reisende || []).forEach((p, k) => {
+    const j = S.findIndex((s, i) => !TYP[L.schiffe[i].typ].ks && N.cells[s.c].station === p.von && faehrtNach(N, g, i, p.nach));
+    if (j >= 0) Object.assign(g.P[k], { at: null, in: j });
+  });
+  return g;
 }
 export const clone = g => JSON.parse(JSON.stringify(g));
 export const isKS = (N, i) => !!TYP[N.level.schiffe[i].typ].ks;
@@ -322,8 +356,73 @@ export function torZwischen(N, g, a, b) {
   if (!side) return null;
   return { id: k, side, offen: !!g.SS[k].tor[side] };
 }
-/* Höchsttempo beim Hineinfahren in b (von a aus), mit Strömung */
-export function limitIn(N, a, b) {
+/* ---------- Störungen ---------- */
+export const aktiv = (st, r) => r >= st.von && (st.bis == null || r < st.bis);
+export function stoerungenBei(N, r) {
+  return (N.stoer || []).filter(st => st.art !== "verspaetung" && aktiv(st, r));
+}
+export function angekuendigt(N, r) {
+  return (N.stoer || []).filter(st => st.art !== "verspaetung" && r < st.von && r >= st.von - ANGEKUENDIGT);
+}
+/* Darf Schiff i in Feld c? Sonst der Grund: sperrung | seicht | bruecke */
+export function sperrGrund(N, g, i, c) {
+  const r = g.round,
+    t = typOf(N, i),
+    s = g.S[i];
+  for (const st of N.stoer || []) {
+    if (!aktiv(st, r) || !st.zellen.includes(c)) continue;
+    if (st.art === "sperrung") return { grund: "sperrung", st };
+    if (st.art === "niedrigwasser" && t.tief && s.beladen) return { grund: "seicht", st };
+  }
+  const br = N.cells[c].bruecke;
+  if (br && t.hoch && !(g.BR && g.BR[br] && g.BR[br].offen)) return { grund: "bruecke", br };
+  return null;
+}
+export function schleuseDefekt(N, r, id) {
+  return (N.stoer || []).find(st => st.art === "schleuse" && aktiv(st, r) && st.kammern.includes(id)) || null;
+}
+/* Klappbrücke auf/zu (act "auf"/"zu" oder umschalten) */
+export function klappe(N, g, name, act) {
+  const B = N.BR[name],
+    st = g.BR && g.BR[name];
+  if (!B || !st) return { err: "Diese Brücke gibt es nicht." };
+  const want = act === "auf" ? true : act === "zu" ? false : !st.offen;
+  if (want === st.offen) return { ok: true };
+  if (!want && g.S.some(s => !s.done && s.cells.some(c => B.cells.includes(c))))
+    return { err: `Die ${name} geht nicht zu: Ein Schiff ist darunter.` };
+  st.offen = want;
+  return { ok: true, ev: want ? "auf" : "zu" };
+}
+/* Fährt Schiff i noch nach Ort o (Ziel oder offener Halt)? */
+export function faehrtNach(N, g, i, o) {
+  const sh = N.level.schiffe[i],
+    s = g.S[i];
+  if (isKS(N, i) || s.done) return false;
+  return sh.ziel === o || (sh.halte || []).some((h, k) => !s.halts[k] && (typeof h === "string" ? h : h.at) === o);
+}
+function reisendeRunde(N, g, ev) {
+  (N.level.reisende || []).forEach((p, k) => {
+    const P = g.P[k];
+    if (P.done) return;
+    if (P.in != null) {
+      const j = P.in,
+        s = g.S[j];
+      if (s.v === 0 && N.cells[s.c].station === p.nach) {
+        Object.assign(P, { in: null, done: true, at: p.nach });
+        ev.push({ type: "aus", p: k, i: j, at: p.nach });
+      }
+      return;
+    }
+    const j = g.S.findIndex((s, i) => !isKS(N, i) && !s.done && s.v === 0 && N.cells[s.c].station === P.at && faehrtNach(N, g, i, p.nach));
+    if (j >= 0) {
+      P.in = j;
+      P.at = null;
+      ev.push({ type: "ein", p: k, i: j, at: p.von });
+    }
+  });
+}
+/* Höchsttempo beim Hineinfahren in b (von a aus), mit Strömung (und Nebel, wenn der Spielstand g dabei ist) */
+export function limitIn(N, a, b, g) {
   const cb = N.cells[b];
   let lim = cb.lim;
   if (cb.strom && !isRampe(N, a, b)) {
@@ -332,6 +431,7 @@ export function limitIn(N, a, b) {
     const mitStrom = (cb.strom === "b") === toB;
     if (!mitStrom) lim = Math.max(2, lim - 2);
   }
+  if (g && (N.stoer || []).some(st => st.art === "nebel" && aktiv(st, g.round) && st.zellen.includes(b))) lim = Math.min(lim, 2);
   return lim;
 }
 /* Platz: Breite aller Schiffe in Feld c (ohne Schiff i) */
@@ -359,14 +459,14 @@ function naechsterHalt(N, g, i) {
   const k = s.halts.findIndex(x => !x);
   if (k >= 0) {
     const h = sh.halte[k];
-    return typeof h === "string" ? { at: h, min: HALT } : { at: h.at, min: h.min || HALT };
+    return typeof h === "string" ? { at: h, min: HALT } : { at: h.at, min: h.min || HALT, ab: h.ab };
   }
   return { at: sh.ziel, min: 1, ziel: true };
 }
 export function allowed(N, g, i) {
   const s = g.S[i],
     t = typOf(N, i);
-  if (s.done) return [0];
+  if (s.done || g.round < (N.level.schiffe[i].ab || 0)) return [0];
   const hi = t.wendig ? t.v : Math.min(t.v, s.v + ACC);
   const out = [];
   for (let v = 0; v <= hi; v += 2) out.push(v);
@@ -478,7 +578,7 @@ export function fahrer(N, g, i) {
   if (al.length === 1) return al[0];
   const r = s.r,
     h = naechsterHalt(N, g, i);
-  if (N.cells[s.c].station === h.at && !h.ziel && !(s.haltSt === h.at && s.haltN >= h.min)) return 0;
+  if (N.cells[s.c].station === h.at && !h.ziel && !(s.haltSt === h.at && s.haltN >= h.min && (h.ab == null || g.round >= h.ab))) return 0;
   if (N.cells[s.c].station === h.at && h.ziel) return 0;
   let best = 0;
   for (let d = 1; d <= al[al.length - 1]; d++) {
@@ -492,7 +592,8 @@ export function fahrer(N, g, i) {
     if (kb && N.cells[a].kammer !== kb && (g.SS[kb].fuell > 0 || !kammerPlatz(N, g, i, x))) break;
     if (belegt(N, g, b, i) + t.b > N.cells[b].b) break;
     if (engeStrecke(N, g, i, d) != null) break;
-    if (limitIn(N, a, b) < d) break;
+    if (limitIn(N, a, b, g) < d) break;
+    if (sperrGrund(N, g, i, b)) break;
     best = d;
     if (N.cells[b].station === h.at) break;
   }
@@ -524,6 +625,8 @@ export function bediene(N, g, ks, id, act) {
   if (!S) return { err: "Diese Schleuse gibt es nicht." };
   const titel = /^Schleuse/.test(S.name) ? S.name : "Schleuse " + S.name;
   if (ks == null || !isKS(N, ks) || !anSchleuse(N, g, ks, id)) return { err: `Zuerst muss ein Kontrollschiff zur ${titel} fahren.` };
+  const def = schleuseDefekt(N, g.round, id);
+  if (def) return { err: `Die ${titel} ist gerade defekt${def.grund ? " (" + def.grund + ")" : ""}.` };
   if (act === "w") {
     if (st.fuell > 0 && st.seit === g.round) {
       st.fuell = 0;
@@ -607,6 +710,12 @@ export function step(N, g0, plan) {
         stop[i] = rampe[i] = true;
         continue;
       }
+      const sp = sperrGrund(N, g, i, nx);
+      if (sp) {
+        stop[i] = true;
+        if (self[i] && !ev.some(e => e.type === sp.grund && e.i === i)) ev.push({ type: sp.grund, i, br: sp.br, grund: sp.st && sp.st.grund });
+        continue;
+      }
       const tor = torZwischen(N, g, s.c, nx);
       const kb = N.cells[nx].kammer;
       if ((tor && !tor.offen) || (kb && g.SS[kb].fuell > 0 && N.cells[s.c].kammer !== kb)) {
@@ -614,9 +723,9 @@ export function step(N, g0, plan) {
         if (self[i] && !ev.some(e => e.type === "tor" && e.i === i)) ev.push({ type: "tor", i, id: tor ? tor.id : kb });
         continue;
       }
-      if (tick > limitIn(N, s.c, nx)) {
+      if (tick > limitIn(N, s.c, nx, g)) {
         stop[i] = true;
-        if (self[i]) ev.push({ type: "langsam", i, lim: limitIn(N, s.c, nx) });
+        if (self[i]) ev.push({ type: "langsam", i, lim: limitIn(N, s.c, nx, g) });
         continue;
       }
       if (!hatPlatz(N, g, i, nx)) {
@@ -666,9 +775,11 @@ export function step(N, g0, plan) {
     (sh.halte || []).forEach((h, k) => {
       const at_ = typeof h === "string" ? h : h.at,
         need = typeof h === "string" ? HALT : h.min || HALT;
-      if (!s.halts[k] && st === at_ && s.haltN >= need && (k === 0 || s.halts[k - 1])) {
+      if (!s.halts[k] && st === at_ && s.haltN >= need && (k === 0 || s.halts[k - 1]) && (typeof h === "string" || h.ab == null || g.round >= h.ab)) {
         s.halts[k] = true;
         ev.push({ type: "halt", i, at: at_ });
+        if (typeof h === "object" && h.laden && !s.beladen) ((s.beladen = true), ev.push({ type: "laden", i, at: at_ }));
+        if (typeof h === "object" && h.loeschen && s.beladen) ((s.beladen = false), ev.push({ type: "loeschen", i, at: at_ }));
       }
     });
     if (st && st === sh.ziel && s.halts.every(Boolean) && s.k === s.r.length - 1) {
@@ -677,6 +788,11 @@ export function step(N, g0, plan) {
       ev.push({ type: "ziel", i, round: g.round });
     }
   }
+  if (g.P) reisendeRunde(N, g, ev);
+  /* Autos vor offenen Klappbrücken */
+  for (const b of Object.values(g.BR || {})) if (b.offen) b.autos++;
+  /* neue Ansagen */
+  for (const st of N.stoer || []) if (st.art !== "verspaetung" && st.von - ANGEKUENDIGT === g.round) ev.push({ type: "ansage", st });
   return { g, ev, moves };
 }
 export function fertig(N, g) {
@@ -697,7 +813,7 @@ export function spur(N, g, i, v) {
         if (d === 1) out.push(nx);
         break;
       }
-      if (limitIn(N, c, nx) < d) break;
+      if (limitIn(N, c, nx, g) < d) break;
       out.push(nx);
       c = nx;
     }
@@ -708,7 +824,8 @@ export function spur(N, g, i, v) {
       b = s.r[s.k + d],
       t = torZwischen(N, g, a, b);
     if (t && !t.offen) break;
-    if (limitIn(N, a, b) < d) break;
+    if (limitIn(N, a, b, g) < d) break;
+    if (sperrGrund(N, g, i, b)) break;
     out.push(b);
   }
   return out;
@@ -725,7 +842,12 @@ export function vorschau(N, g, i, n = 12) {
       out.tor = { d, id: t.id };
       break;
     }
-    out.lim.push(limitIn(N, a, b));
+    const sp = sperrGrund(N, g, i, b);
+    if (sp) {
+      out.sperr = { d, ...sp };
+      break;
+    }
+    out.lim.push(limitIn(N, a, b, g));
     if (out.eng == null && belegt(N, g, b, i) + typOf(N, i).b > N.cells[b].b) out.eng = d;
   }
   return out;
@@ -741,6 +863,10 @@ export function stars(N, g) {
     const s = g.S[i];
     if (s.done && s.arr <= sh.wunsch) n++;
   });
+  if ((N.level.reisende || []).length) {
+    max++;
+    if (g.P && g.P.every(p => p.done)) n++;
+  }
   return { n, max };
 }
 
@@ -876,10 +1002,28 @@ export function meister(N, g, P = {}) {
   }
   return { acts, ks, W };
 }
+/* Brückenwärter für die Musterlösung: auf, wenn ein hohes Schiff bald kommt; zu, sobald keines mehr da ist */
+function brueckenWuensche(N, g) {
+  const out = [];
+  for (const [name, B] of Object.entries(N.BR || {})) {
+    const need = g.S.some((s, i) => {
+      if (s.done || isKS(N, i) || !typOf(N, i).hoch) return false;
+      if (s.cells.some(c => B.cells.includes(c))) return true;
+      return s.r.slice(s.k + 1, s.k + 1 + typOf(N, i).v + 2).some(c => B.cells.includes(c));
+    });
+    if (need !== g.BR[name].offen) out.push(["BR:" + name, need ? "auf" : "zu"]);
+  }
+  return out;
+}
+/* Eine Aktion aus der Musterlösung: Schleuse (Kontrollschiff i) oder Brücke («BR:Name») */
+export function tueAktion(N, g, i, id, act) {
+  return String(id).startsWith("BR:") ? klappe(N, g, id.slice(3), act) : bediene(N, g, i, id, act);
+}
 export function meisterRunde(N, g, P) {
   const m = meister(N, g, P);
   const y = clone(g);
   const ok = [];
+  for (const [id, act] of brueckenWuensche(N, y)) if (klappe(N, y, id.slice(3), act).ok) ok.push([-1, id, act]);
   for (const [i, id, act] of m.acts) {
     const x = bediene(N, y, i, id, act);
     if (x.ok) ok.push([i, id, act]);
@@ -928,7 +1072,7 @@ export function nachspielen(N, replay) {
   let g = newGame(N);
   for (const [r, st] of replay.entries()) {
     for (const [i, id, act] of st.acts) {
-      const x = bediene(N, g, +i, id, act);
+      const x = tueAktion(N, g, +i, id, act);
       if (x.err) return { error: `Runde ${r + 1}: ${x.err}` };
     }
     for (const [i, [z]] of Object.entries(st.ks)) g.S[i].ziel = z;

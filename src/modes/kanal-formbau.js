@@ -42,7 +42,8 @@ export function openKanalFormBau(opts) {
   data.schiffe = data.schiffe || [];
   data.wasser = data.wasser || {};
   let teil = "gerade",
-    tool = "teil";
+    tool = "teil",
+    stoerIdx = 0;
   slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Wasser</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
@@ -55,6 +56,17 @@ export function openKanalFormBau(opts) {
     <h3 class="hand">Schiffe</h3>
     <div id="nbfz"></div>
     <div class="opts"><button type="button" id="nbadd">+ Schiff</button><button type="button" id="nbaddks">+ Kontrollschiff</button></div>
+    <div id="fbmehr">
+      <h3 class="hand">Reisende</h3>
+      <p class="meta">Wer will von wo nach wo? Reisende steigen in ein Schiff, das in ihrem Hafen hält und noch zu ihrem Ziel fährt.</p>
+      <div id="fbreise"></div>
+      <div class="opts"><button type="button" id="fbreiseadd" class="small">+ Reisende Person</button></div>
+      <h3 class="hand">Störungen und Durchsagen</h3>
+      <p class="meta">Zeiten in Minuten nach dem Start. Eine Störung wird 3 Minuten vorher angesagt. Ort: «📍» drücken, dann auf die Kachel tippen.</p>
+      <div id="fbstoer"></div>
+      <div class="opts"><button type="button" id="fbstoeradd" class="small">+ Störung</button>
+        <label class="meta">Start um <input id="fbuhr" maxlength="5" placeholder="8:00" style="width:4em"></label></div>
+    </div>
     <div class="opts nbbtns">
       <button type="button" id="nbtest">▶ Ausprobieren</button>
       <button type="button" id="nbzeit">⏱ Wunschzeiten rechnen</button>
@@ -127,6 +139,12 @@ export function openKanalFormBau(opts) {
       ["wasser", "🌊 Wasser", "Antippen: Kanal → Fluss → Seekanal → See → Meer"],
       ["ausweiche", "⇆ Ausweichstelle", "Kanal antippen: breiter (4), dort kommen Schiffe aneinander vorbei"],
       ["richtung", "↔ Strömung / unten", "Fluss: Strömung umdrehen. Schleuse: untere und obere Seite tauschen."],
+      [
+        "bruecke",
+        "🌉 Klappbrücke",
+        "Gerades Wasser antippen: Strasse mit Klappbrücke darüber. Hohe Schiffe kommen nur durch, wenn sie offen ist. Nochmals: weg."
+      ],
+      ["ort", "🏠 Ort", "Leere Kachel antippen: Haus mit Namen (Schulhaus, Bauernhof …). Nochmals: weg."],
       ["weg", "🧽 Wegnehmen", "Teil antippen, um es zu löschen"]
     ]) {
       const b = h("button", { type: "button", class: "small", title: tip, "aria-pressed": tool === t });
@@ -300,6 +318,24 @@ export function openKanalFormBau(opts) {
         el("circle", { cx: E[0], cy: E[1], r: 2.6, fill: "#e74c3c", stroke: "#fff", "stroke-width": 0.8 }, svg);
       }
     namenZeichnen(f, ks, 6);
+    /* Klappbrücken, Orte und Störungen */
+    for (const t of ks)
+      if (t.bruecke) {
+        const [cx, cy] = mitte(f, t);
+        txt(svg, cx, cy + 3, "🌉", { size: 10, cls: "sans" });
+        txt(svg, cx, cy + K / 2 - 4, t.bruecke, { size: 4.5, halo: 1.5 });
+      }
+    for (const o of data.orte || []) {
+      const [cx, cy] = mitte(f, o);
+      el("rect", { x: cx - 9, y: cy - 5, width: 18, height: 11, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.5 }, svg);
+      txt(svg, cx, cy - 7, o.name, { size: 5, halo: 1.5 });
+    }
+    (data.stoerungen || []).forEach((st, k) => {
+      if (st.x == null || st.art === "verspaetung") return;
+      const [cx, cy] = mitte(f, st);
+      el("circle", { cx: cx + K / 2 - 7, cy: cy - K / 2 + 7, r: 5.5, fill: "#fff", stroke: "#cf2059", "stroke-width": 0.9 }, svg);
+      txt(svg, cx + K / 2 - 7, cy - K / 2 + 9.3, String(k + 1), { size: 6.5, cls: "sans", bold: true, fill: "#cf2059" });
+    });
     /* fremde Teile grau zudecken */
     if (teilFn)
       for (const z of Z)
@@ -341,6 +377,47 @@ export function openKanalFormBau(opts) {
     if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
+    if (tool === "stoerort") {
+      const st = (data.stoerungen || [])[stoerIdx];
+      if (st) {
+        if (!t) return say("Eine Störung gehört auf Wasser.", "bad");
+        st.x = x;
+        st.y = y;
+        if (st.art === "schleuse") st.schleuse = t.schleuse || st.schleuse;
+      }
+      tool = "teil";
+      tools();
+      stoerListe();
+      draw();
+      return;
+    }
+    if (tool === "ort") {
+      data.orte = data.orte || [];
+      const o = data.orte.find(q => q.x === x && q.y === y);
+      if (o) data.orte = data.orte.filter(q => q !== o);
+      else {
+        if (t) return say("Ein Ort geht nur auf eine leere Kachel.", "bad");
+        const nm = prompt("Name des Orts (z.B. Schulhaus, Bauernhof):", "");
+        if (!nm) return;
+        data.orte.push({ name: nm.trim().slice(0, 24), x, y });
+      }
+      draw();
+      return;
+    }
+    if (tool === "bruecke") {
+      if (!t || t.art !== "wasser" || t.arme.length !== 2) return say("Eine Klappbrücke geht nur über ein Stück Wasser.", "bad");
+      if (t.bruecke) delete t.bruecke;
+      else {
+        const nm = prompt(
+          "Name der Brücke:",
+          ["Rheinbrücke", "Kanalbrücke", "Hafenbrücke", "Dorfbrücke"].find(n => !data.kacheln.some(q => q.bruecke === n)) || "Brücke"
+        );
+        if (!nm) return;
+        t.bruecke = nm.trim().slice(0, 24);
+      }
+      draw();
+      return;
+    }
     if (tool === "teil") {
       const T = FB.TEILE[f].find(u => u.id === teil),
         e0 = t && FB.erkenne(f, t);
@@ -498,7 +575,7 @@ export function openKanalFormBau(opts) {
     data.schiffe.forEach((z, k) => {
       if (!orte.includes(z.start)) z.start = orte[k % 2 ? orte.length - 1 : 0] || "";
       if (z.ziel !== undefined && !orte.includes(z.ziel)) z.ziel = orte.find(o => o !== z.start) || "";
-      z.halte = (z.halte || []).filter(o => orte.includes(o));
+      z.halte = (z.halte || []).filter(o => orte.includes(typeof o === "string" ? o : o.at));
       if (z.schleusen) z.schleusen = z.schleusen.filter(n => sl.includes(n));
     });
     data.schiffe.forEach((z, k) => {
@@ -513,7 +590,15 @@ export function openKanalFormBau(opts) {
           ks
             ? `<span class="nbhalte">bedient: ${sl.map(o => `<label><input type="checkbox" value="${esc(o)}"${(z.schleusen || []).includes(o) ? " checked" : ""}>${esc(o)}</label>`).join(" ")}</span>`
             : `<label>nach <select class="nbziel">${opt(orte, z.ziel)}</select></label>
-        <span class="nbhalte">Halt: ${orte.map(o => `<label><input type="checkbox" value="${esc(o)}"${(z.halte || []).includes(o) ? " checked" : ""}>${esc(o)}</label>`).join(" ")}</span>
+        <label>ab <input class="nbab" type="number" min="0" max="120" value="${+z.ab || 0}" style="width:3.2em"> Min.</label>
+        <span class="nbhalte">Halt: ${orte
+          .map(o => {
+            const hb = haltBei(z, o),
+              ob = hb && typeof hb === "object" ? hb : {};
+            return `<label><input type="checkbox" value="${esc(o)}"${hb ? " checked" : ""}>${esc(o)}</label><span class="nbhab"${hb ? "" : " hidden"}><label title="Fahrplan: fährt hier nicht vor dieser Minute weiter">ab <input type="number" min="0" max="120" data-at="${esc(o)}" data-f="ab" value="${ob.ab != null ? ob.ab : ""}" placeholder="–" style="width:3.2em"></label><label title="Hier Fracht laden"><input type="checkbox" data-at="${esc(o)}" data-f="laden"${ob.laden ? " checked" : ""}>📦</label></span>`;
+          })
+          .join(" ")}</span>
+        <label title="Fährt beladen los (Tiefgang!)"><input type="checkbox" class="nbbel"${z.beladen ? " checked" : ""}> beladen</label>
         <label>Wunsch <input class="nbw" type="number" min="1" max="200" value="${z.wunsch || ""}" placeholder="auto"> Min.</label>`
         }
         <button type="button" class="small nbx" aria-label="Schiff entfernen">✕</button>`;
@@ -522,15 +607,28 @@ export function openKanalFormBau(opts) {
       row.querySelector(".nbstart").onchange = e => ((z.start = e.target.value), check());
       if (row.querySelector(".nbziel")) row.querySelector(".nbziel").onchange = e => ((z.ziel = e.target.value), check());
       if (row.querySelector(".nbw")) row.querySelector(".nbw").oninput = e => (z.wunsch = +e.target.value || undefined);
-      row.querySelectorAll(".nbhalte input").forEach(
+      if (row.querySelector(".nbab")) row.querySelector(".nbab").oninput = e => (z.ab = +e.target.value || 0);
+      if (row.querySelector(".nbbel")) row.querySelector(".nbbel").onchange = e => (z.beladen = e.target.checked || undefined);
+      /* Halte: Häkchen = hält hier; daneben Fahrplan-Abfahrt (Minuten nach dem Start) und 📦 laden */
+      const halteLesen = () =>
+        (z.halte = [...row.querySelectorAll(".nbhalte > label > input[type=checkbox]:checked")].map(x => {
+          const f_ = n => row.querySelector(`.nbhab input[data-at="${CSS.escape(x.value)}"][data-f="${n}"]`),
+            ab = f_("ab") && f_("ab").value !== "" ? Math.max(0, +f_("ab").value) : null,
+            laden = f_("laden") && f_("laden").checked;
+          return ab == null && !laden ? x.value : { at: x.value, ...(ab != null ? { ab } : {}), ...(laden ? { laden: true } : {}) };
+        }));
+      row.querySelectorAll(".nbhalte > label > input[type=checkbox]").forEach(
         c =>
           (c.onchange = () => {
-            const v = [...row.querySelectorAll(".nbhalte input:checked")].map(x => x.value);
-            if (ks) z.schleusen = v;
-            else z.halte = v;
+            if (ks) z.schleusen = [...row.querySelectorAll(".nbhalte input:checked")].map(x => x.value);
+            else {
+              c.parentElement.nextElementSibling.hidden = !c.checked;
+              halteLesen();
+            }
             check();
           })
       );
+      row.querySelectorAll(".nbhab input").forEach(c => (c.oninput = c.onchange = halteLesen));
       row.querySelector(".nbx").onclick = () => {
         data.schiffe.splice(k, 1);
         schiffeListe();
@@ -539,6 +637,115 @@ export function openKanalFormBau(opts) {
       box.appendChild(row);
     });
   }
+  const haltBei = (z, o) => (z.halte || []).find(h => (typeof h === "string" ? h : h.at) === o);
+  /* ---------- Reisende und Störungen (Stufe 3) ---------- */
+  function reiseListe() {
+    const box = $("fbreise"),
+      orte = FB.orte(data),
+      opt = cur => orte.map(o => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("");
+    data.reisende = data.reisende || [];
+    box.innerHTML = data.reisende.length ? "" : `<p class="meta">Noch niemand.</p>`;
+    data.reisende.forEach((p, k) => {
+      const row = h("div", { class: "nbfz" });
+      row.innerHTML = `🧍 <input class="fbrn" value="${esc(p.name || "")}" maxlength="16" aria-label="Name">
+        <label>von <select class="fbrv">${opt(p.von)}</select></label>
+        <label>nach <select class="fbrz">${opt(p.nach)}</select></label>
+        <button type="button" class="small nbx" aria-label="Person entfernen">✕</button>`;
+      row.querySelector(".fbrn").oninput = e => (p.name = e.target.value);
+      row.querySelector(".fbrv").onchange = e => (p.von = e.target.value);
+      row.querySelector(".fbrz").onchange = e => (p.nach = e.target.value);
+      row.querySelector(".nbx").onclick = () => (data.reisende.splice(k, 1), reiseListe());
+      box.appendChild(row);
+    });
+  }
+  $("fbreiseadd").onclick = () => {
+    const orte = FB.orte(data);
+    if (orte.length < 2) return say("Zuerst zwei Häfen bauen.", "bad");
+    const namen = ["Oma Gret", "Nils", "Aylin", "Paul", "Mia", "Jonas", "Lou", "Ben"];
+    data.reisende = data.reisende || [];
+    data.reisende.push({ name: namen[data.reisende.length % namen.length], von: orte[0], nach: orte[orte.length - 1] });
+    reiseListe();
+  };
+  const ARTEN = [
+    ["sperrung", "Durchfahrt gesperrt"],
+    ["niedrigwasser", "Niedrigwasser"],
+    ["nebel", "Nebel"],
+    ["schleuse", "Schleuse defekt"],
+    ["verspaetung", "Schiff verspätet"]
+  ];
+  const GRUENDE = {
+    sperrung: ["Treibholz", "Ruderregatta", "Baustelle", "Bergung eines Bootes"],
+    niedrigwasser: ["Trockener Sommer", "Wenig Regen"],
+    nebel: ["Nebel", "Dichter Herbstnebel"],
+    schleuse: ["Tor klemmt", "Stromausfall", "Wartung"],
+    verspaetung: ["Motor springt nicht an", "Viele Reisende steigen ein", "Ladung kommt zu spät"]
+  };
+  function stoerListe() {
+    const box = $("fbstoer");
+    data.stoerungen = data.stoerungen || [];
+    box.innerHTML = data.stoerungen.length ? "" : `<p class="meta">Keine Störungen – alles läuft nach Plan.</p>`;
+    const schiffe = data.schiffe.filter(z => z.typ !== "Kontrollschiff");
+    const arten = data.form === "strecke" ? ARTEN.filter(a => a[0] === "verspaetung" || a[0] === "schleuse") : ARTEN;
+    data.stoerungen.forEach((st, k) => {
+      const row = h("div", { class: "nbfz" }),
+        opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(n)}</option>`).join(""),
+        gr = (GRUENDE[st.art] || []).map(g => `<option>${esc(g)}</option>`).join("");
+      const zeit = `<label>ab <input class="fbsv" type="number" min="0" max="120" value="${st.von || 0}"> bis <input class="fbsb" type="number" min="1" max="200" value="${st.bis || 5}"> Min.</label>`;
+      const ort =
+        st.art === "verspaetung"
+          ? `<label>Schiff <select class="fbsz">${schiffe.map(z => `<option${z.id === st.schiff ? " selected" : ""}>${esc(z.id)}</option>`).join("")}</select></label>
+             <label>um <input class="fbsm" type="number" min="1" max="30" value="${st.min || 2}"> Min.</label>`
+          : st.art === "schleuse"
+            ? `<label>Schleuse <select class="fbssl">${FB.schleusen(data)
+                .map(n => `<option${n === st.schleuse ? " selected" : ""}>${esc(n)}</option>`)
+                .join("")}</select></label>${zeit}`
+            : `<button type="button" class="small fbso" title="Ort auf der Karte wählen">📍 ${st.x != null ? "Ort ✓" : "Ort wählen"}</button>${zeit}`;
+      row.innerHTML = `<b>${k + 1}</b> <select class="fbsa">${opt(arten, st.art)}</select>
+        <input class="fbsg" list="fbsgl${k}" value="${esc(st.grund || "")}" maxlength="50" placeholder="Grund" aria-label="Grund"><datalist id="fbsgl${k}">${gr}</datalist>
+        ${ort}
+        <button type="button" class="small nbx" aria-label="Störung entfernen">✕</button>`;
+      row.querySelector(".fbsa").onchange = e => {
+        st.art = e.target.value;
+        st.grund = GRUENDE[st.art][0];
+        if (st.art === "verspaetung") st.schiff = st.schiff || (schiffe[0] || {}).id;
+        if (st.art === "schleuse") st.schleuse = st.schleuse || FB.schleusen(data)[0];
+        stoerListe();
+        draw();
+      };
+      row.querySelector(".fbsg").oninput = e => (st.grund = e.target.value);
+      const q = c => row.querySelector(c);
+      if (q(".fbsz")) q(".fbsz").onchange = e => (st.schiff = e.target.value);
+      if (q(".fbssl")) q(".fbssl").onchange = e => (st.schleuse = e.target.value);
+      if (q(".fbsm")) q(".fbsm").oninput = e => (st.min = +e.target.value || 1);
+      if (q(".fbsv")) q(".fbsv").oninput = e => (st.von = +e.target.value || 0);
+      if (q(".fbsb")) q(".fbsb").oninput = e => (st.bis = +e.target.value || 1);
+      if (q(".fbso"))
+        q(".fbso").onclick = () => {
+          stoerIdx = k;
+          tool = "stoerort";
+          tools();
+          say(`Tippe auf die Kachel für Störung ${k + 1}.`);
+        };
+      row.querySelector(".nbx").onclick = () => {
+        data.stoerungen.splice(k, 1);
+        stoerListe();
+        draw();
+      };
+      box.appendChild(row);
+    });
+    $("fbuhr").value = data.uhr || "";
+  }
+  $("fbuhr").oninput = e => (data.uhr = /^\d{1,2}:\d{2}$/.test(e.target.value.trim()) ? e.target.value.trim() : undefined);
+  $("fbstoeradd").onclick = () => {
+    data.stoerungen = data.stoerungen || [];
+    const sch = data.schiffe.find(z => z.typ !== "Kontrollschiff");
+    data.stoerungen.push(
+      data.form === "strecke"
+        ? { art: "verspaetung", schiff: sch && sch.id, min: 2, grund: GRUENDE.verspaetung[0] }
+        : { art: "sperrung", grund: GRUENDE.sperrung[0], von: 3, bis: 8 }
+    );
+    stoerListe();
+  };
   const NAMEN_S = ["Rhenus", "Alster", "Möwe", "Blitz", "Perle", "Basilea", "Hanse", "Aurora"];
   $("nbadd").onclick = () => {
     const orte = FB.orte(data),
@@ -576,6 +783,9 @@ export function openKanalFormBau(opts) {
     if (FB.schleusen(data).length && !data.schiffe.some(s => s.typ === "Kontrollschiff"))
       errors.push("Für die Schleusen braucht es ein Kontrollschiff.");
     data.schiffe.forEach(z => z.typ !== "Kontrollschiff" && z.start === z.ziel && errors.push(`${z.id}: Start und Ziel sind gleich.`));
+    (data.stoerungen || []).forEach((st, k) => {
+      if (st.art !== "verspaetung" && st.art !== "schleuse" && st.x == null) errors.push(`Störung ${k + 1}: Ort fehlt (📍).`);
+    });
     if (!errors.length && opts.pruefe) errors.push(...opts.pruefe(L));
     return { level: errors.length ? null : L, errors: [...new Set(errors)] };
   }
@@ -648,6 +858,8 @@ export function openKanalFormBau(opts) {
     streckeListe();
     draw();
     schiffeListe();
+    reiseListe();
+    stoerListe();
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });

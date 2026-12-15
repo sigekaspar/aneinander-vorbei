@@ -1,7 +1,9 @@
 /* Schiffe von oben im Stil der Strassen-Fahrzeuge (Wunsch 10.12.2026: «Schiffe dürfen detaillierter sein»):
    Rumpf mit spitzem Bug in der Spielerfarbe, schwarze Tuschekontur, darauf je nach Schiff Laderaum, Steuerhaus, Aufbauten
-   mit Fensterreihen, Container, Autos oder Segel. Gezeichnet in eigenen Koordinaten: x = Länge (Bug bei +len/2), y = Breite. */
-import { el } from "./pen.js";
+   mit Fensterreihen, Container, Autos oder Segel. Gezeichnet in eigenen Koordinaten: x = Länge (Bug bei +len/2), y = Breite.
+   15.12.2026: Rumpf wie Züge und Autos im Filzstift-Strich (weiss, Farbe als Schraffur), so lässt er sich auch ausmalen.
+   o.beladen === false: leerer Laderaum (Fracht, Sand, Container). */
+import { el, hatch, hatchBereit } from "./pen.js";
 
 const INK = "#1d1d1d",
   GLAS = "#cfe8ff",
@@ -9,6 +11,7 @@ const INK = "#1d1d1d",
 const CONT = ["#d8343a", "#2f6fd0", "#f2a000", "#27ae60", "#9b51e0", "#e86f2c"];
 
 const f = n => +n.toFixed(2);
+let CLIP = 0;
 function rumpf(len, w, spitzHinten) {
   const l = len / 2,
     h = w / 2,
@@ -64,7 +67,24 @@ export function schiffOben(par, typ, len, w, col, o = {}) {
       },
       g
     );
-  el("path", { d: rumpf(len, w, kanu), fill: col, stroke: INK, "stroke-width": f(sw), "stroke-linejoin": "round" }, g);
+  if (hatchBereit() && !o.voll && w < 2.5)
+    /* kleine Boote: zu schmal für eine Schraffur, darum hell getönt */
+    el(
+      "path",
+      { d: rumpf(len, w, kanu), fill: col, "fill-opacity": 0.45, stroke: INK, "stroke-width": f(sw), "stroke-linejoin": "round" },
+      g
+    );
+  else if (hatchBereit() && !o.voll) {
+    el("path", { d: rumpf(len, w, kanu), fill: "#fff", stroke: "none" }, g);
+    /* Schraffur genau im Rumpf (zugeschnitten), auch bei kleinen Booten dicht genug */
+    const id = "rumpf" + ++CLIP,
+      cp = el("clipPath", { id }, g);
+    el("path", { d: rumpf(len, w, kanu) }, cp);
+    const gap = Math.max(0.16, Math.min(0.5, w * 0.17)),
+      hg = el("g", { "clip-path": `url(#${id})` }, g);
+    hatch(hg, "path", [rumpf(len, w, kanu)], col, { gap, fw: gap * 0.75, off: 0, rough: 0.1, ang: -40, seed: 11 + Math.round(len) });
+    el("path", { d: rumpf(len, w, kanu), fill: "none", stroke: INK, "stroke-width": f(sw), "stroke-linejoin": "round" }, g);
+  } else el("path", { d: rumpf(len, w, kanu), fill: col, stroke: INK, "stroke-width": f(sw), "stroke-linejoin": "round" }, g);
   /* Schanzkleid: helle Linie innen am Rand */
   el("path", { d: rumpf(len - w * 0.35, w * 0.72, kanu), fill: "none", stroke: "#ffffff", "stroke-width": f(sw * 0.7), opacity: 0.55 }, g);
   const steuerhaus = (x0, x1) => {
@@ -74,7 +94,8 @@ export function schiffOben(par, typ, len, w, col, o = {}) {
   if (/Fracht|Sand/.test(name)) {
     const a = -l + len * 0.3,
       b = vorn - w * 0.15;
-    if (/Sand/.test(name)) {
+    if (o.beladen === false) rect(g, a, b, -h * 0.6, h * 0.6, "#efe9dc", sw * 0.7);
+    else if (/Sand/.test(name)) {
       rect(g, a, b, -h * 0.6, h * 0.6, "#e8c872", sw * 0.7);
       for (let x = a + w * 0.4; x < b; x += w * 0.7)
         el("circle", { cx: f(x), cy: f(((x * 7) % 1) * h * 0.5 - h * 0.25), r: f(w * 0.07), fill: "#b8913f" }, g);
@@ -87,7 +108,8 @@ export function schiffOben(par, typ, len, w, col, o = {}) {
   } else if (/Container/.test(name)) {
     const a = -l + len * 0.24,
       b = vorn - w * 0.1,
-      n = Math.max(2, Math.floor((b - a) / (w * 0.42)));
+      n = o.beladen === false ? 0 : Math.max(2, Math.floor((b - a) / (w * 0.42)));
+    if (!n) rect(g, a, b, -h * 0.66, h * 0.66, "#efe9dc", sw * 0.5);
     for (let k = 0; k < n; k++)
       for (const [y0, y1, s] of [
         [-h * 0.66, -h * 0.02, 0],

@@ -159,7 +159,7 @@ export function start(root, OPTS = {}) {
       const L0 = formLevel(KFB.alsLevel(d));
       if (L0.errors.length) return null;
       L0.schiffe.forEach(t => (t.wunsch = t.wunsch || 90));
-      return { ...L0, kap: "Meine", start: 480, netzName: d.name || "Eigener Kanal", loesung: null };
+      return { ...L0, kap: "Meine", start: L0.start || 480, netzName: d.name || "Eigener Kanal", loesung: null };
     }
     const { level } = NB.toLevel(d);
     if (!level) return null;
@@ -303,6 +303,10 @@ export function start(root, OPTS = {}) {
         el("circle", { cx: cx + rnd() * 14 * s, cy: cy + rnd() * 9 * s, r: (6.5 + rnd() * 1.5) * s, fill: "#dcefd2" }, gStat);
     for (const [x, y, w, hh] of D.haeuser || [])
       el("rect", { x, y, width: w, height: hh, rx: 0.8, fill: "#e6e6e6", stroke: "#bdbdbd", "stroke-width": 0.3 }, gStat);
+    for (const [x, y, w, hh, name] of D.gebaeude || []) {
+      el("rect", { x, y, width: w, height: hh, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.4 }, gStat);
+      if (name) txt(gStat, x + w / 2, y - 2, name, { size: 5 });
+    }
     /* Wasser: jedes Feld so breit, wie es Platz hat */
     const gW = el("g", {}, gStat),
       gW2 = el("g", {}, gStat);
@@ -553,6 +557,9 @@ export function start(root, OPTS = {}) {
       }
       void t;
     }
+    drawBruecken();
+    drawStoerungen();
+    drawReisende();
     if (crashAt != null) {
       const c = N.cells[crashAt];
       el("circle", { cx: c.x, cy: c.y, r: 9, fill: "none", stroke: "#cf2059", "stroke-width": 1.6, "stroke-dasharray": "3 2" }, gDyn);
@@ -588,6 +595,174 @@ export function start(root, OPTS = {}) {
         const e = pts[pts.length - 1];
         el("circle", { cx: e[0], cy: e[1], r: 1.6, fill: "#fff", stroke: col(i), "stroke-width": 0.9 }, gDyn);
       });
+  }
+  /* Klappbrücken: Strasse quer über das Wasser; zu = durchgehend, offen = zwei hochgeklappte Hälften. Antippen klappt. */
+  function drawBruecken() {
+    for (const [name, B] of Object.entries(N.BR || {})) {
+      const c = B.cells[0],
+        p = mid(c),
+        d = dirAt(c, null),
+        q = [-d[1], d[0]],
+        halb = KACHEL / 2,
+        st = g.BR[name],
+        gg = el("g", { class: "hit kbr", "data-br": name, style: "cursor:pointer" }, gDyn);
+      const A = [p[0] - q[0] * halb, p[1] - q[1] * halb],
+        E = [p[0] + q[0] * halb, p[1] + q[1] * halb];
+      el("line", { x1: A[0], y1: A[1], x2: E[0], y2: E[1], stroke: "transparent", "stroke-width": 12 }, gg);
+      if (!st.offen) {
+        el("line", { x1: A[0], y1: A[1], x2: E[0], y2: E[1], stroke: "#1d1d1d", "stroke-width": 5.4 }, gg);
+        el("line", { x1: A[0], y1: A[1], x2: E[0], y2: E[1], stroke: "#d9d4c7", "stroke-width": 4.6 }, gg);
+        el("line", { x1: A[0], y1: A[1], x2: E[0], y2: E[1], stroke: "#fff", "stroke-width": 0.4, "stroke-dasharray": "1.6 1.2" }, gg);
+      } else
+        for (const [a, b] of [
+          [A, p],
+          [E, p]
+        ]) {
+          const m = [a[0] + (b[0] - a[0]) * 0.55, a[1] + (b[1] - a[1]) * 0.55];
+          el("line", { x1: a[0], y1: a[1], x2: m[0], y2: m[1], stroke: "#1d1d1d", "stroke-width": 5.4 }, gg);
+          el("line", { x1: a[0], y1: a[1], x2: m[0], y2: m[1], stroke: "#f2efe6", "stroke-width": 4.6 }, gg);
+          el(
+            "line",
+            { x1: m[0], y1: m[1], x2: m[0] - (m[0] - a[0]) * 0.25, y2: m[1] - (m[1] - a[1]) * 0.25, stroke: ROT, "stroke-width": 1.2 },
+            gg
+          );
+        }
+      const tx = E[0] + q[0] * 3,
+        ty = E[1] + q[1] * 3 + 1.2;
+      txt(gg, tx, ty, `${name} · ${st.offen ? "offen" : "zu"}${st.offen ? " · 🚗 warten" : ""}`, {
+        size: 3,
+        cls: "sans",
+        bold: true,
+        fill: st.offen ? ROT : "#555",
+        halo: 1,
+        anchor: q[0] < -0.3 ? "end" : q[0] > 0.3 ? "start" : "middle"
+      });
+      gg.addEventListener("click", () => brueckeTipp(name));
+    }
+  }
+  const STOER_ICON = { sperrung: "🪵", niedrigwasser: "🏜", nebel: "🌫", schleuse: "🔧" };
+  /* Störungen auf der Karte: gestrichelt = angesagt, rot = jetzt */
+  function drawStoerungen() {
+    for (const st of N.stoer || []) {
+      if (st.art === "verspaetung" || !st.p) continue;
+      const jetzt = K.aktiv(st, g.round),
+        bald = !jetzt && g.round < st.von && g.round >= st.von - K.ANGEKUENDIGT;
+      if (!jetzt && !bald) continue;
+      const r = KACHEL * 0.46;
+      el(
+        "rect",
+        {
+          x: st.p[0] - r,
+          y: st.p[1] - r,
+          width: 2 * r,
+          height: 2 * r,
+          rx: 3,
+          fill: jetzt ? (st.art === "nebel" ? "rgba(255,255,255,.55)" : "rgba(216,52,58,.10)") : "none",
+          stroke: jetzt ? ROT : "#e08a2e",
+          "stroke-width": 1,
+          "stroke-dasharray": jetzt ? "" : "3 2"
+        },
+        gDyn
+      );
+      txt(
+        gDyn,
+        st.p[0],
+        st.p[1] - r + 5,
+        `${STOER_ICON[st.art] || "⚠"} ${jetzt ? (st.bis != null ? "bis " + fmtT(tm(st.bis)) : "jetzt") : "ab " + fmtT(tm(st.von))}`,
+        {
+          size: 3.4,
+          cls: "sans",
+          bold: true,
+          fill: jetzt ? ROT : "#b35f00",
+          halo: 1.1
+        }
+      );
+    }
+  }
+  /* Wartende Reisende als Figuren beim Hafennamen */
+  function drawReisende() {
+    if (!g.P) return;
+    const pos = {};
+    for (const [n, x, y] of (L.deco || {}).namen || []) pos[n] = pos[n] || [x, y];
+    const proOrt = {};
+    (L.reisende || []).forEach((p, k) => {
+      const q = g.P[k];
+      if (q.in != null || q.done || !pos[q.at]) return;
+      (proOrt[q.at] = proOrt[q.at] || []).push(p.name);
+    });
+    for (const [ort, namen] of Object.entries(proOrt)) {
+      const [x, y] = pos[ort];
+      namen.forEach(
+        (nm, j) =>
+          txt(gDyn, x - 6 + j * 7, y + 6, "🧍", { size: 4.4 }) &&
+          txt(gDyn, x - 6 + j * 7, y + 8.8, nm, { size: 2.2, cls: "sans", halo: 0.7 })
+      );
+    }
+  }
+  function brueckeTipp(name) {
+    if (anim || finished || demo) return;
+    if (NET.mode === "player") {
+      say("Die Brücke bedient, wer das Spiel leitet.", "warn");
+      return;
+    }
+    const r = K.klappe(N, g, name);
+    if (r.err) {
+      say(r.err, "bad");
+      return;
+    }
+    uiAudio();
+    say(
+      r.ev === "auf" ? `${name} ist offen – hohe Schiffe kommen durch, die Autos warten.` : `${name} ist wieder zu – die Autos fahren.`,
+      "good"
+    );
+    update();
+  }
+  /* Kasten «Durchsagen» unter der Geschichte: Störungen und Reisende (wie in der Zugwelt) */
+  function durchsagen() {
+    let box = $("kdurch");
+    const st = (N.stoer || []).filter(x => x.art !== "verspaetung"),
+      rs = L.reisende && L.reisende.length,
+      vs = L.schiffe.filter(t => t.verspaetet);
+    if (!st.length && !rs && !vs.length) {
+      if (box) box.hidden = true;
+      return;
+    }
+    if (!box) {
+      box = h("details", { class: "box kdurch", id: "kdurch", open: "" });
+      $("storybox").after(box);
+    }
+    box.hidden = false;
+    const WAS = {
+      sperrung: "Durchfahrt gesperrt",
+      niedrigwasser: "Niedrigwasser: beladene Schiffe mit Tiefgang kommen nicht durch",
+      nebel: "Nebel: höchstens 10 km/h",
+      schleuse: "Schleuse ausser Betrieb"
+    };
+    const zeile = x => {
+      const vorbei = x.bis != null && g.round >= x.bis,
+        aktiv = K.aktiv(x, g.round);
+      const wo_ = x.schleuse ? x.schleuse : x.x != null ? `Kachel ${x.x + 1}/${x.y + 1}` : "";
+      return `<li class="${vorbei ? "vorbei" : aktiv ? "aktiv" : ""}">${STOER_ICON[x.art] || "⚠"} ${x.grund ? "<b>" + esc(x.grund) + ":</b> " : ""}${esc(WAS[x.art] || x.art)}${wo_ ? " (" + esc(wo_) + ")" : ""} ab ${fmtT(tm(x.von))}${x.bis != null ? " bis " + fmtT(tm(x.bis)) : ""}.${vorbei ? " ✓ vorbei" : aktiv ? " <b>jetzt</b>" : ""}</li>`;
+    };
+    const rz = (p, k) => {
+      const q = g.P ? g.P[k] : {};
+      const wo_ = q.done ? `✓ in ${esc(p.nach)}` : q.in != null ? `auf der ${esc(L.schiffe[q.in].id)}` : `wartet in ${esc(p.von)}`;
+      return `<li>🧍 <b>${esc(p.name)}</b> ${esc(p.von)} → ${esc(p.nach)} · <span class="meta">${wo_}</span></li>`;
+    };
+    box.innerHTML =
+      `<summary class="hand">📢 Durchsagen${rs ? " und Reisende" : ""}</summary>` +
+      (st.length || vs.length
+        ? `<ul>${st
+            .slice()
+            .sort((a, b) => a.von - b.von)
+            .map(zeile)
+            .join(
+              ""
+            )}${vs.map(t => `<li>⏱ ${esc(t.id)} fährt ${t.verspaetet.min} Min. später ab${t.verspaetet.grund ? " – " + esc(t.verspaetet.grund) : ""}.</li>`).join("")}</ul>`
+        : "") +
+      (rs
+        ? `<p class="meta">Reisende steigen in ein Schiff, das in ihrem Hafen hält und noch zu ihrem Ziel fährt.</p><ul>${L.reisende.map(rz).join("")}</ul>`
+        : "");
   }
   /* Mitte eines Felds */
   function mid(c) {
@@ -700,6 +875,7 @@ export function start(root, OPTS = {}) {
       );
       schiffOben(sg0, L.schiffe[i].typ, lang, w, col(i), {
         breite: t.ks ? null : t.b,
+        beladen: t.tief ? !!s.beladen : undefined,
         lesbar: Math.abs(wink) > 90,
         faehrt: !!anim && !s.done
       });
@@ -865,7 +1041,7 @@ export function start(root, OPTS = {}) {
       showBtns();
       return;
     }
-    for (const [i, id, a] of st.acts) K.bediene(N, g, +i, id, a);
+    for (const [i, id, a] of st.acts) K.tueAktion(N, g, +i, id, a);
     for (const [i, [z, v]] of Object.entries(st.ks)) {
       g.S[i].ziel = z;
       plan[i] = v;
@@ -1005,6 +1181,11 @@ export function start(root, OPTS = {}) {
     if (v > 0 && vs.lim.slice(0, v).some((x, k) => x < k + 1)) parts.push(`⚠ so schnell geht es hier nicht`);
     if (v > 0 && vs.tor && vs.tor.d <= v) parts.push("⚠ Tor zu – das Schiff hält davor");
     if (v > 0 && vs.eng != null && vs.eng <= v) parts.push("⚠ vorne kein Platz – Zusammenstoss!");
+    if (vs.sperr) {
+      const wv = { sperrung: "gesperrt", seicht: "zu seicht für die Ladung", bruecke: `${vs.sperr.br} ist zu` }[vs.sperr.grund];
+      parts.push(`⚠ ${wv} ${vs.sperr.d <= 1 ? "direkt vorne" : "in " + (vs.sperr.d - 1) + " Feld" + (vs.sperr.d - 1 === 1 ? "" : "ern")}`);
+    }
+    if (sh.ab && g.round < sh.ab) parts.push(`fährt ab ${fmtT(tm(sh.ab))}`);
     if (vs.tor)
       parts.push(`Tor zu ${vs.tor.d <= 1 ? "direkt vorne" : "in " + (vs.tor.d - 1) + " Feld" + (vs.tor.d - 1 === 1 ? "" : "ern")}`);
     const st = N.cells[s.c].station;
@@ -1017,6 +1198,7 @@ export function start(root, OPTS = {}) {
   function update() {
     if (!L) return;
     clk.setTime(tm(g.round));
+    durchsagen();
     drawDyn();
     if (!anim) drawShips(g.S.map(s => s.cells));
     L.schiffe.forEach((sh, i) => {
@@ -1070,8 +1252,18 @@ export function start(root, OPTS = {}) {
       }
       const hp = $("halte" + i);
       if (hp) {
-        const hl = (sh.halte || []).map((x, k) => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`) + (s.halts[k] ? " ✓" : ""));
-        hp.textContent = t.ks ? "" : hl.length ? "Halt: " + hl.join(", ") : "";
+        const hl = (sh.halte || []).map(
+          (x, k) =>
+            (typeof x === "string"
+              ? x
+              : `${x.at} (${x.min || K.HALT} Min.${x.ab != null ? ", ab " + fmtT(tm(x.ab)) : ""}${x.laden ? ", laden" : ""}${x.loeschen ? ", löschen" : ""})`) +
+            (s.halts[k] ? " ✓" : "")
+        );
+        const zus = [];
+        if (sh.ab) zus.push(`Abfahrt ${fmtT(tm(sh.ab))}${sh.verspaetet ? " (verspätet)" : ""}`);
+        if (t.tief) zus.push(s.beladen ? "beladen (Tiefgang!)" : "leer");
+        if (t.hoch) zus.push("hoch: braucht offene Klappbrücken");
+        hp.textContent = t.ks ? "" : [hl.length ? "Halt: " + hl.join(", ") : "", ...zus].filter(Boolean).join(" · ");
       }
       $("card" + i).classList.toggle("done", s.done);
     });
@@ -1184,7 +1376,7 @@ export function start(root, OPTS = {}) {
       } catch (e) {
         /* Auswertung ist Zugabe: Spiel läuft weiter */
       }
-      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit).`;
+      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Schiff bis zur Wunschzeit${(L.reisende || []).length ? ", dazu einer, wenn alle Reisenden angekommen sind" : ""}).${L.schluss ? " " + L.schluss : ""}`;
       endMsg = () => {
         say(
           txt,
@@ -1201,9 +1393,21 @@ export function start(root, OPTS = {}) {
       endMsg();
       return;
     }
+    const neu = [];
+    for (const e of ev) {
+      const n_ = e.i != null && L.schiffe[e.i] ? L.schiffe[e.i].id : "";
+      if (e.type === "ansage") neu.push(`📢 Durchsage: ${e.st.grund || e.st.art} ab ${fmtT(tm(e.st.von))}.`);
+      if (e.type === "ein") neu.push(`🧍 ${L.reisende[e.p].name} steigt in ${e.at} in die ${n_}.`);
+      if (e.type === "aus") neu.push(`🧍 ${L.reisende[e.p].name} ist in ${e.at} angekommen.`);
+      if (e.type === "laden") neu.push(`📦 ${n_} ist in ${e.at} beladen.`);
+      if (e.type === "loeschen") neu.push(`📦 ${n_} hat in ${e.at} gelöscht.`);
+      if (e.type === "bruecke") neu.push(`${n_} wartet vor der ${e.br} – sie ist zu. Tippe auf die Brücke.`);
+      if (e.type === "seicht") neu.push(`${n_} ist beladen und kommt beim Niedrigwasser nicht durch.`);
+      if (e.type === "sperrung") neu.push(`${n_} hält: ${e.grund || "gesperrt"}.`);
+    }
     if (zi.length) {
       if (sound.on) ding();
-      say(zi.map(e => `${L.schiffe[e.i].id} ist angekommen (${fmtT(tm(e.round))}).`).join(" "), "good");
+      say([...zi.map(e => `${L.schiffe[e.i].id} ist angekommen (${fmtT(tm(e.round))}).`), ...neu].join(" "), "good");
       return;
     }
     if (wa.length) {
@@ -1215,10 +1419,10 @@ export function start(root, OPTS = {}) {
       return;
     }
     if (ha.length) {
-      say(ha.map(e => `${L.schiffe[e.i].id}: Halt in ${e.at} erledigt.`).join(" "), "good");
+      say([...ha.map(e => `${L.schiffe[e.i].id}: Halt in ${e.at} erledigt.`), ...neu].join(" "), "good");
       return;
     }
-    say("");
+    say(neu.join(" "), neu.some(x => /wartet|kommt|hält/.test(x)) ? "warn" : "good");
   }
   function undo() {
     if (anim || !hist.length || NET.mode === "player" || RP.running) return;
@@ -1386,7 +1590,15 @@ export function start(root, OPTS = {}) {
   NET.boot();
 }
 
+function addStyleDurch() {
+  if (document.getElementById("kdurch-css")) return;
+  const st = document.createElement("style");
+  st.id = "kdurch-css";
+  st.textContent = `.kdurch ul{margin:4px 0;padding-left:18px;line-height:1.45} .kdurch li.aktiv{color:#cf2059} .kdurch li.vorbei{color:#999} .kdurch p{margin:6px 0 0}`;
+  document.head.appendChild(st);
+}
 function addStyle() {
+  addStyleDurch();
   if (document.getElementById("kanalstyle")) return;
   const s = document.createElement("style");
   s.id = "kanalstyle";

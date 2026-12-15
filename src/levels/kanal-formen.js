@@ -227,6 +227,100 @@ export const FORM_LEVELS = [
     ]
   },
 
+  /* Grosse Karte auf Strassen-Detailstufe (Wunsch 15.12.2026, Vorbild Schwabibunz): Fahrplan, Fracht mit Tiefgang,
+     Klappbrücken für hohe Schiffe, Reisende und Störungen mit Uhrzeit */
+  {
+    kap: "Kachel",
+    form: "kachel",
+    extra: true,
+    name: "Kachel 6: Ein Tag am Strom",
+    uhr: "7:30",
+    story:
+      "Auf dem Strom von Basel nach Rotterdam ist viel los: oben der Kanal nach Mulhouse mit der Schleuse Niffer und der Kanalbrücke, unten der Ast zum Kieswerk, dazu die Rheinbrücke, die für hohe Schiffe aufgeklappt werden muss. Die Rhenus lädt in Breisach Fracht und hat dann Tiefgang. Zwei Kontrollschiffe bedienen die vier Schleusen. Lies die Durchsagen: Treibholz, eine defekte Schleuse und später Niedrigwasser.",
+    schluss: "Alle sind da. Die Fracht ist in Rotterdam, und Oma Gret winkt in Basel vom Ufer.",
+    kacheln: [
+      /* der Strom (fliesst nach Osten) */
+      H(0, 4, "O", "Basel", { wasser: "fluss" }),
+      F(1, 4, "W", "O"),
+      SL(2, 4, "W", "O", "Kembs", "W"),
+      F(3, 4, "W", "O"),
+      A(4, 4, "W", "O", "N"),
+      K(5, 4, "W", "O", { wasser: "see", hafen: "Breisach" }),
+      F(6, 4, "W", "O"),
+      F(7, 4, "W", "O", { bruecke: "Rheinbrücke" }),
+      A(8, 4, "W", "O", "S"),
+      DS(9, 4, "W", "O", "Iffezheim", "W"),
+      F(10, 4, "W", "O"),
+      A(11, 4, "W", "O", "N"),
+      A(12, 4, "W", "O", "S"),
+      F(13, 4, "W", "O"),
+      H(14, 4, "W", "Rotterdam", { wasser: "fluss" }),
+      /* Kanal nach Mulhouse und zurück zum Strom */
+      K(4, 3, "S", "N"),
+      SL(4, 2, "S", "N", "Niffer", "S"),
+      A(4, 1, "S", "O", "W"),
+      H(3, 1, "O", "Mulhouse"),
+      K(5, 1, "W", "O"),
+      K(6, 1, "W", "O", { hafen: "Neuenburg" }),
+      K(7, 1, "W", "O", { bruecke: "Kanalbrücke" }),
+      K(8, 1, "W", "O", { ausweiche: true }),
+      K(9, 1, "W", "O"),
+      K(10, 1, "W", "O"),
+      K(11, 1, "W", "S"),
+      SL(11, 2, "N", "S", "Gambsheim", "S"),
+      K(11, 3, "N", "S"),
+      /* Ast zur Werft mit eigener Schleuse */
+      SL(12, 5, "N", "S", "Werftschleuse", "N"),
+      K(12, 6, "N", "S", { ausweiche: true }),
+      H(12, 7, "N", "Werft"),
+      /* Ast zum Kieswerk */
+      K(8, 5, "N", "S"),
+      K(8, 6, "N", "S", { hafen: "Kiesgrube" }),
+      H(8, 7, "N", "Kieswerk")
+    ],
+    wasser: { Kembs: "u", Niffer: "u", Gambsheim: "o", Iffezheim: ["u", "o"], Werftschleuse: "u" },
+    orte: [
+      { name: "Münster", x: 1, y: 3 },
+      { name: "Fischerhaus", x: 1, y: 5 },
+      { name: "Bauernhof", x: 6, y: 2 },
+      { name: "Schulhaus", x: 7, y: 0 },
+      { name: "Kirche", x: 9, y: 2 },
+      { name: "Turnhalle", x: 13, y: 2 },
+      { name: "Zollhaus", x: 10, y: 5 },
+      { name: "Sägerei", x: 6, y: 6 },
+      { name: "Bootsbauer", x: 13, y: 6 },
+      { name: "Leuchtturm", x: 14, y: 5 }
+    ],
+    schiffe: [
+      S("Rhenus", "Frachtschiff", "Basel", "Rotterdam", { halte: [{ at: "Breisach", laden: true }] }),
+      S("Kiesel", "Sandschiff", "Kieswerk", "Mulhouse", { beladen: true }),
+      S("Möwe", "Segelboot", "Mulhouse", "Rotterdam", { halte: ["Neuenburg"], ab: "7:33" }),
+      S("Europa", "Kreuzfahrtschiff", "Rotterdam", "Basel", { halte: [{ at: "Breisach", ab: "8:05" }] }),
+      S("Lörrach", "Passagierschiff", "Rotterdam", "Mulhouse", { halte: ["Neuenburg"], ab: "7:36" }),
+      S("Blitz", "Yacht", "Rotterdam", "Kieswerk"),
+      S("Atlantik", "Containerschiff", "Werft", "Basel", { beladen: true, ab: "7:40" }),
+      KS("Süd", "Basel", ["Kembs", "Niffer"]),
+      KS("Nord", "Rotterdam", ["Iffezheim", "Gambsheim"]),
+      KS("Werkboot", "Werft", ["Werftschleuse"])
+    ],
+    reisende: [
+      { name: "Oma Gret", von: "Rotterdam", nach: "Basel" },
+      { name: "Nils", von: "Basel", nach: "Breisach" },
+      { name: "Aylin", von: "Neuenburg", nach: "Mulhouse" },
+      { name: "Paul", von: "Mulhouse", nach: "Rotterdam" },
+      { name: "Mia", von: "Neuenburg", nach: "Rotterdam" },
+      { name: "Jonas", von: "Rotterdam", nach: "Breisach" },
+      { name: "Lou", von: "Kieswerk", nach: "Mulhouse" }
+    ],
+    stoerungen: [
+      { art: "schleuse", schleuse: "Kembs", von: "7:30", bis: "7:38", grund: "Tor klemmt" },
+      { art: "sperrung", x: 10, y: 1, von: "7:44", bis: "7:50", grund: "Treibholz im Kanal" },
+      { art: "verspaetung", schiff: "Blitz", min: 3, grund: "Motor springt nicht an" },
+      { art: "nebel", x: 13, y: 4, von: "7:50", bis: "8:00", grund: "Nebel am Strom" },
+      { art: "niedrigwasser", x: 6, y: 4, von: "7:58", bis: "8:10", grund: "Trockener Sommer" }
+    ]
+  },
+
   /* ---------- Waben: alles in Waben ---------- */
   {
     kap: "Waben",

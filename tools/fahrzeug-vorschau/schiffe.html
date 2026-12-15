@@ -1,0 +1,31 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Schiffe im Strassen-Strich</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff}svg{display:block}</style>
+<svg id="s" width="1400" height="800" viewBox="0 0 140 80"></svg>
+<script type="module">
+/* Vorschau der Schiffszeichnung (src/draw/fahrzeuge-form.js · schiffOben): alle Schiffsarten, Fracht beladen und leer.
+   Aufruf: npx vite, dann http://localhost:5173/tools/fahrzeug-vorschau/schiffe.html */
+import { schiffOben } from "/src/draw/fahrzeuge-form.js";
+import { pen, txt, el } from "/src/draw/pen.js";
+import { TYP } from "/src/engine/kanal.js";
+const svg = document.getElementById("s");
+pen(svg);
+const FARBEN = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b", "#f2a000"];
+const liste = [
+  ...Object.keys(TYP).map(k => [k, undefined]),
+  ["Frachtschiff", false],
+  ["Sandschiff", false],
+  ["Containerschiff", false]
+];
+liste.forEach(([typ, beladen], k) => {
+  const t = TYP[typ],
+    x = 6 + (k % 2) * 70,
+    y = 6 + Math.floor(k / 2) * 11;
+  const len = t.l * 7.5 * 1.6,
+    w = t.b * 1.6 * 1.6;
+  el("rect", { x: x - 2, y: y - 3, width: 66, height: 10, fill: "#bfe0f5" }, svg);
+  const g = el("g", { transform: `translate(${x + 4 + len / 2} ${y + 2})` }, svg);
+  schiffOben(g, typ, len, w, FARBEN[k % FARBEN.length], { breite: t.ks ? null : t.b, beladen });
+  txt(svg, x + 40, y + 3, t.name + (beladen === false ? " (leer)" : ""), { size: 2.6, anchor: "start", cls: "sans" });
+});
+document.title = "fertig";
+</script></html>

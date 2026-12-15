@@ -6,7 +6,7 @@
    Gespeichert wie die eingebauten Levels in src/levels/kanal-formen.js:
    { v: 1, kind: "kanalform", form, name, story, kacheln | abschnitte, wasser, schiffe } */
 import { FORM_LEVELS } from "../levels/kanal-formen.js";
-import { GEGEN } from "./bahnform.js";
+import { GEGEN, uhrzeit } from "./bahnform.js";
 import { nachbar } from "./kanalform.js";
 
 export const DIRS = { kachel: ["O", "S", "W", "N"], waben: ["O", "SO", "SW", "W", "NW", "NO"] };
@@ -73,11 +73,12 @@ export function offen(form, kacheln, t) {
   });
 }
 /* Eigenschaften, die beim Neu-Legen und Drehen bleiben */
-const BLEIBT = ["hafen", "schleuse", "wasser", "ausweiche", "breite"];
+const BLEIBT = ["hafen", "schleuse", "wasser", "ausweiche", "breite", "bruecke"];
 function mitnehmen(alt, neu) {
   if (!alt) return neu;
   for (const f of BLEIBT) if (alt[f] !== undefined) neu[f] = alt[f];
   if (neu.art !== "wasser") delete neu.ausweiche;
+  if (neu.art !== "wasser" || neu.arme.length !== 2) delete neu.bruecke;
   if (!["hafen", "wasser"].includes(neu.art)) delete neu.hafen;
   if (!["schleuse", "doppelschleuse"].includes(neu.art)) delete neu.schleuse;
   /* untere Seite und Strömung gehen mit dem Arm mit (gleiche Nummer) */
@@ -150,6 +151,28 @@ export function schleusen(d) {
 }
 
 const kopie = o => JSON.parse(JSON.stringify(o));
+/* Feinheiten (Stufe 3): Reisende, Störungen, Orte, Startzeit, Schlusssatz. Uhrzeiten («7:37») im Baukasten als Minuten nach dem Start */
+const MEHR = ["reisende", "stoerungen", "orte", "uhr", "schluss"];
+function mehr(lv) {
+  const o = {};
+  for (const k of MEHR) if (lv[k] != null && !(Array.isArray(lv[k]) && !lv[k].length)) o[k] = kopie(lv[k]);
+  const start = uhrzeit(lv.uhr || "") || 480,
+    min = t => (typeof t === "string" && uhrzeit(t) != null ? uhrzeit(t) - start : t);
+  for (const st of o.stoerungen || []) {
+    if (st.von != null) st.von = min(st.von);
+    if (st.bis != null) st.bis = min(st.bis);
+  }
+  return o;
+}
+function schiffeInMinuten(lv) {
+  const start = uhrzeit(lv.uhr || "") || 480,
+    min = t => (typeof t === "string" && uhrzeit(t) != null ? uhrzeit(t) - start : t);
+  return kopie(lv.schiffe || []).map(z => ({
+    ...z,
+    ...(z.ab != null ? { ab: min(z.ab) } : {}),
+    ...(z.halte ? { halte: z.halte.map(h => (typeof h === "string" || h.ab == null ? h : { ...h, ab: min(h.ab) })) } : {})
+  }));
+}
 export function leer(form) {
   return form === "strecke"
     ? {
@@ -177,7 +200,8 @@ export function ausLevel(lv) {
     story: lv.story || "",
     ...(lv.form === "strecke" ? { abschnitte: kopie(lv.abschnitte) } : { kacheln: kopie(lv.kacheln) }),
     wasser: kopie(lv.wasser || {}),
-    schiffe: kopie(lv.schiffe)
+    schiffe: schiffeInMinuten(lv),
+    ...mehr(lv)
   };
 }
 export function vorlage(form) {
@@ -191,8 +215,11 @@ export function alsLevel(d) {
     kap: "Meine",
     story: d.story || "",
     wasser: d.wasser || {},
-    schiffe: d.schiffe || []
+    schiffe: d.schiffe || [],
+    ...mehr(d)
   };
+  /* Störungen ohne Ort weglassen */
+  if (lv.stoerungen) lv.stoerungen = lv.stoerungen.filter(st => st.art === "verspaetung" || st.x != null || st.schleuse);
   if (d.form === "strecke") lv.abschnitte = d.abschnitte || [];
   else lv.kacheln = kopie(d.kacheln || []);
   return lv;

@@ -289,7 +289,7 @@ export function ablaufKanal(K, N, replay) {
     start = N.level.start || 0;
   const pos = s => (s.cells || []).join(",") + "/" + s.k + "/" + s.c;
   for (const st of replay) {
-    for (const [i, id, act] of st.acts) K.bediene(N, g, +i, id, act);
+    for (const [i, id, act] of st.acts) K.tueAktion(N, g, +i, id, act);
     for (const [i, [z]] of Object.entries(st.ks)) g.S[i].ziel = z;
     const plan = g.S.map((_, i) => (st.ks[i] ? st.ks[i][1] : null));
     const res = K.step(N, g, plan);
