@@ -232,6 +232,7 @@ export const FORM_LEVELS = [
     kap: "Kachel",
     form: "kachel",
     name: "Kachel 6: Ein Morgen im Tal",
+    extra: true,
     uhr: "7:30",
     story:
       "Ein ganzer Morgen auf der Talbahn: Der IC nach Talstadt, der Kieszug vom Kieswerk, zwei Regios mit vielen Reisenden. Nur in Bergli können sich Züge kreuzen. Lies die Durchsagen – heute klemmt eine Weiche, und am Bahnübergang steckt ein Traktor fest.",
