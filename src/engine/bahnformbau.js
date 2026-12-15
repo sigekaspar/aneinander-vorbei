@@ -5,7 +5,7 @@
    Gespeichert wird genau so, wie die eingebauten Levels in src/levels/bahn-formen.js aussehen:
    { v: 2, kind: "bahnform", form, name, story, kacheln | abschnitte, zuege: [{ id, typ, start, ziel, ab, halte, wunsch? }] } */
 import { FORM_LEVELS } from "../levels/bahn-formen.js";
-import { teileVon, gegen, richtung, kante, GEGEN } from "./bahnform.js";
+import { teileVon, gegen, richtung, kante, GEGEN, uhrzeit } from "./bahnform.js";
 
 /* Richtungen im Uhrzeigersinn (y nach unten): Drehen = um 1 weiter */
 export const DIRS = { kachel: ["O", "S", "W", "N"], waben: ["O", "SO", "SW", "W", "NW", "NO"] };
@@ -33,7 +33,15 @@ export const TEILE = {
     { id: "doppelkurve", name: "Doppelspur-Kurve", doppel: true, teile: DOPPEL(2, 3) },
     { id: "yweiche", name: "Weiche zur Doppelspur", doppel: true, art: "weiche", arme: [2, "0-", "0+"] },
     { id: "spurwechsel", name: "Spurwechsel", doppel: true, art: "spurwechsel", arme: ["2+", "0-", "0+", "2-"] },
-    { id: "doppelende", name: "Doppel-Prellbock", doppel: true, teile: [{ art: "ende", arme: ["0+"] }, { art: "ende", arme: ["0-"] }] }
+    {
+      id: "doppelende",
+      name: "Doppel-Prellbock",
+      doppel: true,
+      teile: [
+        { art: "ende", arme: ["0+"] },
+        { art: "ende", arme: ["0-"] }
+      ]
+    }
   ],
   waben: [
     { id: "gerade", name: "Gleis", art: "gleis", arme: [3, 0] },
@@ -46,7 +54,15 @@ export const TEILE = {
     { id: "doppelkurve", name: "Doppelspur-Kurve", doppel: true, teile: DOPPEL(3, 5) },
     { id: "yweiche", name: "Weiche zur Doppelspur", doppel: true, art: "weiche", arme: [3, "0-", "0+"] },
     { id: "spurwechsel", name: "Spurwechsel", doppel: true, art: "spurwechsel", arme: ["3+", "0-", "0+", "3-"] },
-    { id: "doppelende", name: "Doppel-Prellbock", doppel: true, teile: [{ art: "ende", arme: ["0+"] }, { art: "ende", arme: ["0-"] }] }
+    {
+      id: "doppelende",
+      name: "Doppel-Prellbock",
+      doppel: true,
+      teile: [
+        { art: "ende", arme: ["0+"] },
+        { art: "ende", arme: ["0-"] }
+      ]
+    }
   ]
 };
 export const RASTER = { kachel: [16, 9], waben: [16, 9] };
@@ -223,7 +239,19 @@ export function vorlage(form) {
 }
 export function leer(form) {
   return form === "strecke"
-    ? { v: 2, kind: "bahnform", form, name: "", story: "", abschnitte: [["bahnhof", "Seedorf", 1, 2], ["strecke", 4], ["bahnhof", "Talstadt", 1, 2]], zuege: [] }
+    ? {
+        v: 2,
+        kind: "bahnform",
+        form,
+        name: "",
+        story: "",
+        abschnitte: [
+          ["bahnhof", "Seedorf", 1, 2],
+          ["strecke", 4],
+          ["bahnhof", "Talstadt", 1, 2]
+        ],
+        zuege: []
+      }
     : { v: 2, kind: "bahnform", form, name: "", story: "", kacheln: [], zuege: [] };
 }
 /* Aus einem eingebauten Level eine Kopie zum Weiterbauen machen */
@@ -235,12 +263,29 @@ export function ausLevel(lv) {
     name: lv.name.replace(/^[^:]*:\s*/, "") + " (Kopie)",
     story: lv.story || "",
     ...(lv.form === "strecke" ? { abschnitte: kopie(lv.abschnitte) } : { kacheln: kopie(lv.kacheln) }),
-    zuege: kopie(lv.zuege)
+    zuege: kopie(lv.zuege),
+    ...mehr(lv)
   };
+}
+/* Feinheiten (Stufe 3): Reisende, Störungen, Orte, Startzeit, Schlusssatz */
+const MEHR = ["reisende", "stoerungen", "orte", "uhr", "schluss"];
+function mehr(lv) {
+  const o = {};
+  for (const k of MEHR) if (lv[k] != null && !(Array.isArray(lv[k]) && !lv[k].length)) o[k] = kopie(lv[k]);
+  /* Uhrzeiten («7:37») im Baukasten als Minuten nach dem Start */
+  const start = uhrzeit(lv.uhr || "") || 480,
+    min = t => (typeof t === "string" && uhrzeit(t) != null ? uhrzeit(t) - start : t);
+  for (const st of o.stoerungen || []) {
+    if (st.von != null) st.von = min(st.von);
+    if (st.bis != null) st.bis = min(st.bis);
+  }
+  return o;
 }
 /* Für das Spiel: gespeicherte Daten → Form-Level (Kacheln bekommen Gleisnummern) */
 export function alsLevel(d) {
-  const lv = { form: d.form, name: d.name || "Eigene Bahn", kap: "Meine", story: d.story || "", zuege: d.zuege || [] };
+  const lv = { form: d.form, name: d.name || "Eigene Bahn", kap: "Meine", story: d.story || "", zuege: d.zuege || [], ...mehr(d) };
+  /* Störungen ohne Ort und Reisende ohne Bahnhof weglassen */
+  if (lv.stoerungen) lv.stoerungen = lv.stoerungen.filter(st => st.art === "verspaetung" || st.x != null);
   if (d.form === "strecke") lv.abschnitte = d.abschnitte || [];
   else lv.kacheln = gleiseNummerieren(d.form, kopie(d.kacheln || []));
   return lv;
@@ -250,6 +295,7 @@ export function toText(d) {
 }
 export function fromText(s) {
   const d = JSON.parse(s);
-  if (!d || d.kind !== "bahnform" || !["strecke", "kachel", "waben"].includes(d.form)) throw new Error("Das ist keine Bahn in Strecke, Kachel oder Waben.");
+  if (!d || d.kind !== "bahnform" || !["strecke", "kachel", "waben"].includes(d.form))
+    throw new Error("Das ist keine Bahn in Strecke, Kachel oder Waben.");
   return d;
 }

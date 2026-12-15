@@ -41,8 +41,22 @@ const WHY = {
   signal: "fuhr auf ein rotes Signal zu",
   tempo: "war zu schnell für die Strecke",
   weiche: "stand vor einer falsch gestellten Weiche",
-  prellbock: "kam ans Gleisende (Prellbock)"
+  prellbock: "kam ans Gleisende (Prellbock)",
+  sperrung: "fuhr in eine Sperrung"
 };
+/* Störungen auf der Karte: Zeichen je nach Grund */
+const STOER_ICON = [
+  [/baum/i, "🌳"],
+  [/stein|fels/i, "🪨"],
+  [/kuh|tier|schaf|reh/i, "🐄"],
+  [/traktor|auto|lastwagen/i, "🚜"],
+  [/schnee|eis|frier/i, "❄"],
+  [/bau/i, "🚧"]
+];
+const stoerIcon = st => (STOER_ICON.find(([re]) => re.test(st.grund || "")) || [null, st.art === "weiche" ? "🔧" : "🚧"])[1];
+/* Halt als Text: «Bergli», «Bergli ab 7:45», «Kieswerk (3 Min.)» */
+const haltText = (h, fmt) =>
+  typeof h === "string" ? h : h.at + (h.ab != null ? " ab " + fmt(h.ab) : h.min && h.min !== B.HALT ? ` (${h.min} Min.)` : "");
 const STORE = "av5-bahn-sterne";
 
 export function start(root, OPTS = {}) {
@@ -86,6 +100,16 @@ export function start(root, OPTS = {}) {
   };
   const tm = r => L.start + r;
   const fmtT = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+  /* Meldung zu einer Störung, wie eine Durchsage */
+  const wo = st => {
+    if (st.art === "weiche") return "Weiche";
+    const z = st.zellen && st.zellen.map(c => N.cells[c]).find(c => c.station);
+    return z ? "Gleis in " + z.station : "Strecke";
+  };
+  const meldungText = st =>
+    `${stoerIcon(st)} ${st.grund || (st.art === "weiche" ? "Weichenstörung" : "Sperrung")}: ` +
+    (st.art === "weiche" ? `Weiche klemmt (${st.stellung ? "abzweigend" : "gerade"})` : `${wo(st)} gesperrt`) +
+    ` ${st.aktiv ? "jetzt" : "ab " + fmtT(tm(st.von))}${st.bis != null && st.bis < 9999 ? " bis " + fmtT(tm(st.bis)) : ""}.`;
   MELDE.text = () => JSON.stringify({ level: L && L.name, round: g && g.round, W: g && g.W, plan });
 
   /* ---------- Mehrspiel ---------- */
@@ -364,6 +388,60 @@ export function start(root, OPTS = {}) {
           gStat
         );
     else autoPerrons();
+    /* Bahnübergang: Strasse quer über das Gleis, mit Andreaskreuzen */
+    for (const u of D.uebergaenge || []) {
+      const a = u.arme[0],
+        dir = { N: [0, 1], S: [0, 1], O: [1, 0], W: [1, 0], NO: [0.5, -0.866], SW: [0.5, -0.866], NW: [-0.5, -0.866], SO: [-0.5, -0.866] }[
+          String(a).replace(/[+-]$/, "")
+        ] || [1, 0],
+        q = [-dir[1], dir[0]],
+        [x, y] = u.p,
+        r = KACHEL / 2;
+      el(
+        "path",
+        {
+          d: P([
+            [x - q[0] * r, y - q[1] * r],
+            [x + q[0] * r, y + q[1] * r]
+          ]),
+          stroke: "#cfcfcf",
+          "stroke-width": 11
+        },
+        gStat
+      );
+      el(
+        "path",
+        {
+          d: P([
+            [x - q[0] * r, y - q[1] * r],
+            [x + q[0] * r, y + q[1] * r]
+          ]),
+          stroke: "#eeeeee",
+          "stroke-width": 9.6
+        },
+        gStat
+      );
+      for (const sd of [-1, 1]) {
+        const cx = x + dir[0] * 9 * sd + q[0] * 7 * sd,
+          cy = y + dir[1] * 9 * sd + q[1] * 7 * sd;
+        el(
+          "path",
+          {
+            d: `M${cx - 1.8},${cy - 1.8} L${cx + 1.8},${cy + 1.8} M${cx - 1.8},${cy + 1.8} L${cx + 1.8},${cy - 1.8}`,
+            stroke: ROT,
+            "stroke-width": 0.9,
+            "stroke-linecap": "round"
+          },
+          gStat
+        );
+      }
+      if (typeof u.strasse === "string")
+        txt(gStat, x + q[0] * (r - 6) + dir[0] * 9, y + q[1] * (r - 6) + dir[1] * 9 + 1.5, u.strasse, {
+          size: 4,
+          cls: "sans",
+          fill: "#666"
+        });
+    }
     GL.netz(gStat, L, F, {
       gleisNr: (p, d, nr) => txt(gStat, p[0] - d[0] * 6.5, p[1] - d[1] * 6.5 + 1.8, nr, { size: 5, fill: "#555", cls: "sans", bold: true })
     });
@@ -508,6 +586,91 @@ export function start(root, OPTS = {}) {
         gDyn
       );
     }
+    /* Störungen: angekündigt gestrichelt, aktiv rot mit Zeichen */
+    for (const st of B.stoerungenBei(N, g.round)) {
+      const farbe = st.aktiv ? "#cf2059" : "#c27c0e";
+      if (st.art === "sperrung") {
+        const pts = st.zellen.map(c => [N.cells[c].x, N.cells[c].y]);
+        for (const [x, y] of pts)
+          el(
+            "circle",
+            {
+              cx: x,
+              cy: y,
+              r: 3.2,
+              fill: st.aktiv ? "#fbe3e3" : "none",
+              stroke: farbe,
+              "stroke-width": 0.7,
+              "stroke-dasharray": st.aktiv ? null : "1.2 1"
+            },
+            gDyn
+          );
+        const [mx, my] = st.mitte;
+        el(
+          "rect",
+          {
+            x: mx - 6.5,
+            y: my - 15.5,
+            width: 13,
+            height: 10,
+            rx: 2,
+            fill: "#fff",
+            stroke: farbe,
+            "stroke-width": 0.8,
+            "stroke-dasharray": st.aktiv ? null : "1.6 1.2"
+          },
+          gDyn
+        );
+        txt(gDyn, mx, my - 7.6, stoerIcon(st), { size: 7, cls: "sans" });
+        txt(gDyn, mx, my - 17.5, st.aktiv ? "bis " + fmtT(tm(st.bis)) : "ab " + fmtT(tm(st.von)), {
+          size: 4,
+          cls: "sans",
+          bold: true,
+          fill: farbe,
+          halo: 1.2
+        });
+      } else {
+        const d = N.KD[st.knoten];
+        if (!d) continue;
+        const [x, y] = d.pos;
+        el(
+          "circle",
+          { cx: x, cy: y, r: 13, fill: "none", stroke: farbe, "stroke-width": 1, "stroke-dasharray": st.aktiv ? null : "2 1.5" },
+          gDyn
+        );
+        txt(gDyn, x + 12, y - 9, stoerIcon(st), { size: 7, cls: "sans" });
+        txt(gDyn, x + 12, y - 17, st.aktiv ? "bis " + fmtT(tm(st.bis)) : "ab " + fmtT(tm(st.von)), {
+          size: 4,
+          cls: "sans",
+          bold: true,
+          fill: farbe,
+          halo: 1.2
+        });
+      }
+    }
+    /* Reisende, die am Bahnhof warten: kleine Figur mit Namen */
+    if (L.reisende && g.P) {
+      const proSt = {};
+      L.reisende.forEach((p, k) => {
+        if (g.P[k].zug != null || g.P[k].an != null) return;
+        (proSt[p.von] = proSt[p.von] || []).push(p);
+      });
+      for (const [stn, liste] of Object.entries(proSt)) {
+        const nm = (L.deco.namen || []).find(n => n[0] === stn);
+        if (!nm) continue;
+        liste.forEach((p, k) => {
+          const x = nm[1] + String(stn).length * 2.6 + 6 + k * 15,
+            y = nm[2] - 3;
+          el("circle", { cx: x, cy: y - 3.2, r: 1.6, fill: "#f2c9a0", stroke: "#1d1d1d", "stroke-width": 0.4 }, gDyn);
+          el(
+            "path",
+            { d: `M${x - 2},${y + 2} L${x},${y - 1.6} L${x + 2},${y + 2} Z`, fill: "#ffd23a", stroke: "#1d1d1d", "stroke-width": 0.4 },
+            gDyn
+          );
+          txt(gDyn, x, y + 5.5, p.name, { size: 3.4, cls: "sans", halo: 1 });
+        });
+      }
+    }
     if (crashAt != null) {
       const c = N.cells[crashAt];
       el("circle", { cx: c.x, cy: c.y, r: 13, fill: "none", stroke: "#cf2059", "stroke-width": 2, "stroke-dasharray": "4 3" }, gDyn);
@@ -569,7 +732,7 @@ export function start(root, OPTS = {}) {
         if (k % proWagen === 0) wg.push(pts.slice());
         else wg[wg.length - 1] = wg[wg.length - 1].concat(pts.slice(1));
       });
-      GL.zug(grp, wg, c, { typ: L.trains[i].typ });
+      GL.zug(grp, wg, c, { typ: L.trains[i].typ, ladung: L.trains[i].wagen });
       const f = hh
         ? { x: (N.cells[cells[0]].x + N.cells[cells[1]].x) / 2, y: (N.cells[cells[0]].y + N.cells[cells[1]].y) / 2 }
         : N.cells[cells[0]];
@@ -606,7 +769,7 @@ export function start(root, OPTS = {}) {
     const old = document.getElementById("bdruck");
     if (old) old.remove();
     const d = h("div", { id: "bdruck" });
-    const hl = t => (t.halte || []).map(x => (typeof x === "string" ? x : `${x.at} (${x.min} Min.)`)).join(", ") || "–";
+    const hl = t => (t.halte || []).map(x => haltText(x, r => fmtT(tm(r)))).join(", ") || "–";
     d.innerHTML = `<h1 class="hand">Schiene · ${esc(L.name)}</h1><p>${esc(L.story || "")}</p>`;
     const map = svg.cloneNode(true);
     map.removeAttribute("width");
@@ -630,6 +793,21 @@ export function start(root, OPTS = {}) {
       } Höchsttempo: Strecke ${N.R.lim.strecke}, Kurve ${N.R.lim.kurve}, Tunnel ${N.R.lim.tunnel}, Bahnhof ${N.R.lim.bahnhof}, Weiche gerade ${N.R.lim.knoten}, abzweigen ${N.R.lim.ab}.
       Halt 2 Minuten. Signal leer = Halt, grüner Stein = Fahrt frei. Kacheln, Waben und Zugkarten: Druckvorlage «18 Zugwelt Kacheln und Waben».</p>`
     );
+    /* Durchsagen und Reisende auch auf dem Papier */
+    const alle = [...N.sperr, ...Object.entries(N.klemm).map(([kid, k]) => ({ ...k, knoten: kid }))].sort((x, y) => x.von - y.von);
+    const vs = L.trains.filter(t => t.verspaetet);
+    if (alle.length || vs.length)
+      d.insertAdjacentHTML(
+        "beforeend",
+        `<h3>Durchsagen</h3><ul>${alle.map(x => `<li>${esc(meldungText({ ...x, aktiv: false }))}</li>`).join("")}${vs
+          .map(t => `<li>${esc(t.id)} fährt ${t.verspaetet.min} Min. später ab – ${esc(t.verspaetet.grund)}</li>`)
+          .join("")}</ul>`
+      );
+    if (L.reisende && L.reisende.length)
+      d.insertAdjacentHTML(
+        "beforeend",
+        `<h3>Reisende</h3><ul>${L.reisende.map(p => `<li>${esc(p.name)}: ${esc(p.von)} → ${esc(p.nach)}</li>`).join("")}</ul>`
+      );
     document.body.appendChild(d);
     document.body.classList.add("bprint");
     const done = () => {
@@ -726,6 +904,11 @@ export function start(root, OPTS = {}) {
       B.setSignal(g, key);
       uiAudio();
     } else if (what === "kn") {
+      const kl = B.klemmt(N, g.round, key);
+      if (kl) {
+        say(`Diese Weiche lässt sich nicht umstellen${kl.grund ? ": " + kl.grund : ""}. Sie bleibt so bis ${fmtT(tm(kl.bis))}.`, "bad");
+        return;
+      }
       if (!B.setWeiche(N, g, key)) {
         say("Auf dieser Weiche steht ein Zug. Umstellen geht erst, wenn sie frei ist.", "bad");
         return;
@@ -764,7 +947,7 @@ export function start(root, OPTS = {}) {
         NET.plan(i);
         update();
       };
-      const hl = (t.halte || []).map(h => (typeof h === "string" ? h : `${h.at} (${h.min} Min.)`));
+      const hl = (t.halte || []).map(hh => haltText(hh, r => fmtT(tm(r))));
       const r = c.querySelector(".route");
       const hp = h("p", { class: "meta bhalte", id: "halte" + i });
       hp.textContent = hl.length ? "Halt: " + hl.join(", ") : "ohne Halt";
@@ -789,20 +972,26 @@ export function start(root, OPTS = {}) {
       t = L.trains[i];
     if (s.done) return `✓ angekommen ${fmtT(tm(s.arr))}${s.arr <= t.wunsch ? " ★" : " (zu spät)"}`;
     if (s.zw > 0) return `Zwangsbremsung: steht noch ${s.zw} Runde${s.zw > 1 ? "n" : ""}.`;
-    if (g.round < (t.ab || 0)) return `Fährt ab ${fmtT(tm(t.ab))}.`;
+    if (g.round < (t.ab || 0))
+      return (
+        `Fährt ab ${fmtT(tm(t.ab))}.` +
+        (t.verspaetet ? ` ${t.verspaetet.min} Min. Verspätung${t.verspaetet.grund ? " – " + t.verspaetet.grund : ""}.` : "")
+      );
     const vs = B.vorschau(N, g, i, 8),
       parts = [],
       v = turnPlan[i] ? 0 : plan[i],
       e = B.eintritte(v, s.h);
     if (s.h) parts.push("steht zwischen zwei Feldern");
     if (v > 0 && vs.lim.slice(0, e).some(x => x < v)) parts.push(`⚠ ${B.kmh(v, N)} km/h ist hier zu schnell`);
-    if (e > 0 && ((vs.rot != null && vs.rot <= e) || (vs.weiche != null && vs.weiche <= e) || (vs.ende != null && vs.ende <= e)))
+    if (e > 0 && vs.sperr != null && vs.sperr <= e) parts.push("⚠ Sperrung");
+    else if (e > 0 && ((vs.rot != null && vs.rot <= e) || (vs.weiche != null && vs.weiche <= e) || (vs.ende != null && vs.ende <= e)))
       parts.push(
         vs.rot != null && vs.rot <= e ? "⚠ rotes Signal" : vs.weiche != null && vs.weiche <= e ? "⚠ Weiche falsch" : "⚠ Gleisende"
       );
     if (vs.lim.length) parts.push("Vorne: " + vs.lim.slice(0, 6).join(" "));
     const nach = k => (k <= 1 ? "direkt vorne" : `nach ${k - 1} Feld${k - 1 === 1 ? "" : "ern"}`);
-    if (vs.rot != null) parts.push(`rotes Signal ${nach(vs.rot)}`);
+    if (vs.sperr != null) parts.push(`Sperrung ${nach(vs.sperr)}`);
+    else if (vs.rot != null) parts.push(`rotes Signal ${nach(vs.rot)}`);
     else if (vs.weiche != null) parts.push(`Weiche falsch ${nach(vs.weiche)}`);
     else if (vs.ende != null) parts.push(`Gleisende ${nach(vs.ende)}`);
     const st = B.stationOf(N, s);
@@ -811,9 +1000,45 @@ export function start(root, OPTS = {}) {
   }
 
   /* ---------- Anzeige ---------- */
+  /* Kasten «Durchsagen» unter der Geschichte: Störungen und Reisende (wie der Fahrplan der Strasse) */
+  function durchsagen() {
+    let box = $("bdurch");
+    const st = N.sperr.length || Object.keys(N.klemm).length,
+      rs = L.reisende && L.reisende.length,
+      vs = L.trains.filter(t => t.verspaetet);
+    if (!st && !rs && !vs.length) {
+      if (box) box.hidden = true;
+      return;
+    }
+    if (!box) {
+      box = h("details", { class: "box bdurch", id: "bdurch", open: "" });
+      $("storybox").after(box);
+    }
+    box.hidden = false;
+    const alle = [...N.sperr, ...Object.entries(N.klemm).map(([kid, k]) => ({ ...k, knoten: kid }))].sort((a, b) => a.von - b.von);
+    const zeile = x => {
+      const vorbei = x.bis != null && g.round >= x.bis,
+        aktiv = g.round >= x.von && !vorbei;
+      return `<li class="${vorbei ? "vorbei" : aktiv ? "aktiv" : ""}">${esc(meldungText({ ...x, aktiv: false }))}${vorbei ? " ✓ vorbei" : aktiv ? " <b>jetzt</b>" : ""}</li>`;
+    };
+    const rz = (p, k) => {
+      const q = g.P ? g.P[k] : {};
+      const wo_ = q.an != null ? `✓ in ${esc(p.nach)}` : q.zug != null ? `im ${esc(L.trains[q.zug].id)}` : `wartet in ${esc(p.von)}`;
+      return `<li>🧍 <b>${esc(p.name)}</b> ${esc(p.von)} → ${esc(p.nach)} · <span class="meta">${wo_}</span></li>`;
+    };
+    box.innerHTML =
+      `<summary class="hand">📢 Durchsagen${rs ? " und Reisende" : ""}</summary>` +
+      (alle.length || vs.length
+        ? `<ul>${alle.map(zeile).join("")}${vs.map(t => `<li>⏱ ${esc(t.id)} fährt ${t.verspaetet.min} Min. später ab${t.verspaetet.grund ? " – " + esc(t.verspaetet.grund) : ""}.</li>`).join("")}</ul>`
+        : "") +
+      (rs
+        ? `<p class="meta">Reisende steigen in einen Zug, der in ihrem Bahnhof hält und noch zu ihrem Ziel fährt.</p><ul>${L.reisende.map(rz).join("")}</ul>`
+        : "");
+  }
   function update() {
     if (!L) return;
     clk.setTime(tm(g.round));
+    durchsagen();
     drawDyn();
     if (!anim) drawTrains(g.S);
     L.trains.forEach((t, i) => {
@@ -833,8 +1058,9 @@ export function start(root, OPTS = {}) {
       pp.textContent = B.feldText(plan[i]) + " Feld" + (plan[i] === 1 ? "" : "er");
       const hp = $("halte" + i);
       if (hp) {
-        const hl = (t.halte || []).map((hh, k) => (typeof hh === "string" ? hh : `${hh.at} (${hh.min} Min.)`) + (s.halts[k] ? " ✓" : ""));
-        hp.textContent = hl.length ? "Halt: " + hl.join(", ") : "ohne Halt";
+        const hl = (t.halte || []).map((hh, k) => haltText(hh, r => fmtT(tm(r))) + (s.halts[k] ? " ✓" : ""));
+        const an = (L.reisende || []).filter((p, k) => g.P && g.P[k].zug === i && g.P[k].an == null).map(p => `${p.name} → ${p.nach}`);
+        hp.textContent = (hl.length ? "Halt: " + hl.join(", ") : "ohne Halt") + (an.length ? " · an Bord: " + an.join(", ") : "");
       }
       $("card" + i).classList.toggle("done", s.done);
     });
@@ -956,7 +1182,11 @@ export function start(root, OPTS = {}) {
       } catch (e) {
         /* Auswertung ist Zugabe: Spiel läuft weiter */
       }
-      const txt = `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung).`;
+      const ohne = (L.reisende || []).filter((p, k) => g.P && g.P[k].an == null).map(p => p.name);
+      const txt =
+        `Geschafft um ${fmtT(tm(g.round))}! ${"★".repeat(st.n)}${"☆".repeat(st.max - st.n)} – ${st.n} von ${st.max} Sternen (je Zug bis zur Wunschzeit, einer fürs Stellwerk ohne Zwangsbremsung${L.reisende && L.reisende.length ? ", einer, wenn alle Reisenden ankommen" : ""}).` +
+        (ohne.length ? ` Nicht angekommen: ${ohne.join(", ")}.` : "") +
+        (L.schluss ? " " + L.schluss : "");
       endMsg = () => {
         say(
           txt,
@@ -979,7 +1209,7 @@ export function start(root, OPTS = {}) {
         z
           .map(
             e =>
-              `Zwangsbremsung! ${L.trains[e.i].id} ${WHY[e.why]}${e.why === "tempo" && e.lim != null ? ` (hier höchstens ${e.lim})` : ""}.`
+              `Zwangsbremsung! ${L.trains[e.i].id} ${WHY[e.why]}${e.why === "tempo" && e.lim != null ? ` (hier höchstens ${e.lim})` : ""}${e.grund ? ` (${e.grund})` : ""}.`
           )
           .join(" ") + ` Der Zug steht ${B.ZWANG} Runden.`,
         "bad"
@@ -991,8 +1221,24 @@ export function start(root, OPTS = {}) {
       say(zi.map(e => `${L.trains[e.i].id} ist angekommen (${fmtT(tm(e.round))}).`).join(" "), "good");
       return;
     }
-    if (ha.length) {
-      say(ha.map(e => `${L.trains[e.i].id}: Halt in ${e.at} erledigt.`).join(" "), "good");
+    const rs = ev.filter(e => e.type === "ein" || e.type === "aus");
+    if (ha.length || rs.length) {
+      say(
+        [
+          ...ha.map(e => `${L.trains[e.i].id}: Halt in ${e.at} erledigt.`),
+          ...rs.map(
+            e =>
+              `${L.reisende[e.p].name} ${e.type === "ein" ? "steigt in den " + L.trains[e.i].id + " ein" : "ist in " + L.reisende[e.p].nach + " angekommen"}.`
+          )
+        ].join(" "),
+        "good"
+      );
+      return;
+    }
+    /* neue Störung angekündigt? */
+    const neu = B.stoerungenBei(N, g.round).filter(st => g.round === st.von - B.ANGEKUENDIGT || (st.aktiv && g.round === st.von));
+    if (neu.length) {
+      say(neu.map(st => meldungText(st)).join(" "), "bad");
       return;
     }
     say("");
@@ -1190,6 +1436,10 @@ function addStyle() {
   #undo.blink{animation:undoblink 1s ease-in-out 4;box-shadow:0 0 0 3px #ffd23a}
   @keyframes undoblink{50%{background:#ffd23a}}
   .bahnwelt .pips{font-size:12px;color:#555}
+  .bahnwelt .bdurch ul{margin:4px 0;padding-left:18px;line-height:1.45}
+  .bahnwelt .bdurch li.aktiv{color:#cf2059}
+  .bahnwelt .bdurch li.vorbei{color:#999}
+  .bahnwelt .bdurch p{margin:6px 0 0}
   #bdruck{display:none}
   @media print{
     @page{size:A4 landscape;margin:10mm}

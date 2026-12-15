@@ -100,5 +100,70 @@ const ok = (c, m, x) => {
   ok(imStadt >= 4 && zu >= 4, `Gesamt: Züge fahren durch die Stadt (${imStadt} Runden), Schranke zu (${zu} Runden)`);
   ok(autoGestoppt, "Gesamt: Auto vor geschlossener Schranke wird aufgehalten");
 }
+/* Detailstufe wie die Strasse (Dez. 2026): Fahrplan, Reisende, Störungen */
+{
+  const { formLevel } = await import("../src/engine/bahnform.js");
+  const lv = {
+    form: "strecke",
+    name: "T",
+    uhr: "7:30",
+    abschnitte: [["bahnhof", "A", 1, 2], ["strecke", 3], ["halt", "M", 1], ["strecke", 3], ["bahnhof", "Z", 1, 2]],
+    zuege: [{ id: "R 1", typ: "Regio", start: "A", ziel: "Z", halte: [{ at: "M", ab: "7:45" }], ab: 0 }],
+    stoerungen: [
+      { art: "sperrung", x: 3, y: 2, von: "7:30", bis: "7:36", grund: "Baum" },
+      { art: "verspaetung", zug: "R 1", min: 1, grund: "Tür klemmt" }
+    ],
+    reisende: [
+      { name: "Grosi", von: "A", nach: "M" },
+      { name: "Housi", von: "M", nach: "Z" }
+    ]
+  };
+  const L = formLevel(lv);
+  ok(!L.errors.length && L.start === 450, "Detail: Uhr 7:30, keine Fehler", L.errors.join(" "));
+  ok(L.trains[0].halte[0].ab === 15 && L.trains[0].ab === 1, "Detail: Abfahrt nach Fahrplan (7:45 = Runde 15) und Verspätung 1 Min.");
+  const N = B.build(L);
+  ok(N.sperr[0].zellen.length === 5, "Detail: Sperrung belegt die 5 Felder ihrer Kachel");
+  let g = B.newGame(N);
+  for (const k in g.G) g.G[k] = true;
+  ok(g.P[0].zug === 0 && g.P[1].zug == null, "Detail: Grosi steigt am Start ein, Housi wartet in M");
+  /* Fahren bis in die Sperrung: Zwangsbremsung */
+  let z = null;
+  for (let r = 0; r < 6 && !z; r++) {
+    const res = B.step(N, g, [B.allowed(N, g, 0).slice(-1)[0]]);
+    z = res.ev.find(e => e.type === "zwang");
+    g = res.g;
+    for (const k in g.G) g.G[k] = true;
+  }
+  ok(z && z.why === "sperrung" && z.grund === "Baum", "Detail: In die Sperrung fahren = Zwangsbremsung mit Grund");
+  const r = B.loese(N, { until: performance.now() + 20000 });
+  ok(r && B.nachspielen(N, r.replay).arr, "Detail: Löser wartet die Sperrung und den Fahrplan ab");
+  /* Lösung nachspielen: beide Reisenden kommen an, Halt in M erst ab 7:45 */
+  g = B.newGame(N);
+  let haltR = null;
+  for (const st of r.replay) {
+    for (const k in g.G) g.G[k] = true;
+    const res = B.step(N, g, st.plan);
+    if (res.ev.some(e => e.type === "halt")) haltR = res.g.round;
+    g = res.g;
+  }
+  ok(g.P.every(p => p.an != null), "Detail: Grosi und Housi sind angekommen");
+  ok(haltR >= 15, "Detail: Halt in M erst nach der Abfahrtszeit erledigt", haltR);
+  ok(B.stars(N, g).max === 3, "Detail: ein Stern mehr für die Reisenden");
+}
+/* Weiche klemmt: Umstellen geht nicht, Löser hält sich daran */
+{
+  const { formLevel } = await import("../src/engine/bahnform.js");
+  const { FORM_LEVELS } = await import("../src/levels/bahn-formen.js");
+  const lv = JSON.parse(JSON.stringify(FORM_LEVELS.find(l => l.name === "Kachel 5: Durchs ganze Tal")));
+  lv.stoerungen = [{ art: "weiche", x: 2, y: 3, stellung: 0, von: 0, bis: 4, grund: "Weiche eingefroren" }];
+  const L = formLevel(lv),
+    N = B.build(L),
+    g = B.newGame(N);
+  ok(!L.errors.length && B.klemmt(N, 0, "K2_3"), "Klemmt: Weiche K2_3 klemmt am Anfang", L.errors.join(" "));
+  ok(!B.setWeiche(N, g, "K2_3", 1), "Klemmt: Umstellen geht nicht");
+  g.round = 4;
+  ok(B.setWeiche(N, g, "K2_3", 1), "Klemmt: nach der Störung geht es wieder");
+  ok(B.stoerungenBei(N, 0).length === 1 && B.stoerungenBei(N, 0)[0].aktiv, "Klemmt: Störung wird gemeldet");
+}
 console.log(bad ? `FEHLER: ${bad}` : "Bahn neu ok");
 process.exit(bad ? 1 : 0);

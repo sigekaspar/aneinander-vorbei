@@ -8,7 +8,9 @@ export const LEVELS = FORM_LEVELS;
 
 export function levelKey(i) {
   const lv = LEVELS[i];
-  const txt = JSON.stringify(["v3", lv.form, lv.kacheln || lv.abschnitte, lv.zuege]);
+  /* Störungen, Reisende und Uhr zählen nur mit, wenn das Level welche hat (ältere Schlüssel bleiben gleich) */
+  const mehr = lv.stoerungen || lv.reisende || lv.uhr ? [lv.stoerungen || null, lv.reisende || null, lv.uhr || null] : [];
+  const txt = JSON.stringify(["v3", lv.form, lv.kacheln || lv.abschnitte, lv.zuege, ...mehr]);
   let h = 5381;
   for (let k = 0; k < txt.length; k++) h = ((h * 33) ^ txt.charCodeAt(k)) >>> 0;
   return h.toString(36);

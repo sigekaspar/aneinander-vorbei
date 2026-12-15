@@ -217,7 +217,96 @@ export function build(level) {
     SG.push({ key: from + ">" + to, from, to, track: tid, end: e, p: q.p, dir, side: sd });
   }
   const stations = [...new Set(cells.filter(c => c.station).map(c => c.station))];
-  return { level, R, cells, T, K, KD, SG, errors, stations };
+  const N = { level, R, cells, T, K, KD, SG, errors, stations };
+  stoerungenBauen(N);
+  return N;
+}
+
+/* ---------- Störungen, Fahrplan und Reisende (Dez. 2026: Detailstufe wie die Strasse) ----------
+   level.stoerungen: [{ art, von, bis, grund, ... }] – von/bis in Runden ab Spielbeginn, gilt für Runden von ≤ r < bis.
+     «sperrung»: Gleis gesperrt (Baustelle, Steinschlag, Baum, Kuh, Traktor am Bahnübergang). mitte: [x, y] der Kachel,
+                 mitten: alle Kachelmitten (jedes Feld gehört zur nächsten Kachel). Hineinfahren = Zwangsbremsung.
+     «weiche»: Weiche klemmt (eingefroren, Störung): knoten, stellung (0 = gerade, 1 = abzweigend). Umstellen geht nicht.
+     Angekündigt wird jede Störung ANGEKUENDIGT Runden vorher (auf der Karte gestrichelt).
+   level.reisende: [{ name, von, nach }] – steigen in einen Zug, der in «von» hält und noch nach «nach» fährt. */
+export const ANGEKUENDIGT = 3;
+function stoerungenBauen(N) {
+  const L = N.level;
+  N.sperr = [];
+  N.klemm = {};
+  N.zeitEnde = 0;
+  for (const st of L.stoerungen || []) {
+    const von = st.von || 0,
+      bis = st.bis == null ? 9999 : st.bis;
+    if (st.art === "sperrung") {
+      const mitten = st.mitten || [st.mitte],
+        nah = (x, y) => {
+          let best = null,
+            bd = 1e9;
+          mitten.forEach((m, k) => {
+            const d = Math.hypot(m[0] - x, m[1] - y);
+            if (d < bd) ((bd = d), (best = k));
+          });
+          return mitten[best];
+        };
+      const zellen = st.mitte ? N.cells.filter(c => nah(c.x, c.y) === nah(st.mitte[0], st.mitte[1])).map(c => c.id) : [];
+      if (!zellen.length) N.errors.push(`Sperrung ${st.grund || ""}: kein Gleis auf dieser Kachel.`);
+      N.sperr.push({ ...st, von, bis, zellen });
+    } else if (st.art === "weiche") {
+      if (!N.KD[st.knoten] || N.KD[st.knoten].pairs) N.errors.push(`Störung: keine Weiche ${st.knoten}.`);
+      else N.klemm[st.knoten] = { ...st, von, bis, stellung: st.stellung || 0 };
+    }
+    if (bis < 9999) N.zeitEnde = Math.max(N.zeitEnde, bis);
+    else N.zeitEnde = Math.max(N.zeitEnde, von);
+  }
+  for (const tr of L.trains || []) for (const h of tr.halte || []) if (h && h.ab != null) N.zeitEnde = Math.max(N.zeitEnde, h.ab);
+}
+/* Sperrung, die in Runde r das Feld c sperrt (oder null) */
+export function gesperrt(N, r, c) {
+  return (N.sperr || []).find(s => r >= s.von && r < s.bis && s.zellen.includes(c)) || null;
+}
+/* Klemmt die Weiche kid in Runde r? Gibt die Störung zurück (mit stellung) */
+export function klemmt(N, r, kid) {
+  const k = N.klemm && N.klemm[kid];
+  return k && r >= k.von && r < k.bis ? k : null;
+}
+/* Störungen, die in Runde r angekündigt (noch nicht aktiv) oder aktiv sind */
+export function stoerungenBei(N, r) {
+  const alle = [...(N.sperr || []), ...Object.entries(N.klemm || {}).map(([kid, k]) => ({ ...k, knoten: kid }))];
+  return alle
+    .filter(s => r >= s.von - ANGEKUENDIGT && r < s.bis)
+    .map(s => ({ ...s, aktiv: r >= s.von }));
+}
+/* Halt erledigt? Bahnhof, Mindestzeit und Abfahrt nach Fahrplan (h.ab, Runde ab Start) */
+const haltAt = h => (typeof h === "string" ? h : h.gleis ? "gleis:" + h.gleis : h.at);
+const haltMin = h => (typeof h === "string" ? HALT : h.min == null ? HALT : h.min);
+/* Fährt Zug i (Zustand s) noch nach «ort»? (noch nicht erledigter Halt oder Ziel) */
+export function faehrtNach(tr, s, ort) {
+  if (s.done) return false;
+  if (tr.ziel === ort) return true;
+  return (tr.halte || []).some((h, k) => !s.halts[k] && haltAt(h) === ort);
+}
+/* Reisende ein- und aussteigen lassen (nach jeder Runde und am Anfang) */
+export function reisendeRunde(N, g, ev) {
+  const L = N.level;
+  if (!L.reisende || !g.P) return;
+  L.reisende.forEach((p, k) => {
+    const q = g.P[k];
+    if (q.an != null) return;
+    if (q.zug == null) {
+      const i = g.S.findIndex((s, j) => s.v === 0 && stationOf(N, s) === p.von && faehrtNach(L.trains[j], s, p.nach));
+      if (i >= 0) {
+        q.zug = i;
+        ev && ev.push({ type: "ein", p: k, i });
+      }
+      return;
+    }
+    const s = g.S[q.zug];
+    if (s.v === 0 && stationOf(N, s) === p.nach) {
+      q.an = g.round;
+      ev && ev.push({ type: "aus", p: k, i: q.zug });
+    }
+  });
 }
 
 /* ---------- Spielstand ---------- */
@@ -248,7 +337,13 @@ export function newGame(N) {
       turned: false
     };
   });
-  return { W, G, S, round: 0, zwang: 0, log: [] };
+  const g = { W, G, S, round: 0, zwang: 0, log: [] };
+  if (L.reisende) {
+    g.P = L.reisende.map(() => ({ zug: null, an: null }));
+    reisendeRunde(N, g, null);
+  }
+  for (const [kid, k] of Object.entries(N.klemm || {})) if (k.von <= 0) W[kid] = k.stellung;
+  return g;
 }
 export const clone = g => JSON.parse(JSON.stringify(g));
 
@@ -330,7 +425,8 @@ export function vorschau(N, g, i, n = 8) {
   const lim = [];
   let rot = null,
     ende = null,
-    weiche = null;
+    weiche = null,
+    sperr = null;
   for (let k = 1; k <= n; k++) {
     const r = next(N, g.W, c, p);
     if (r.prellbock) {
@@ -342,6 +438,10 @@ export function vorschau(N, g, i, n = 8) {
       break;
     }
     const key = c + ">" + r.c;
+    if (gesperrt(N, g.round, r.c)) {
+      sperr = k;
+      break;
+    }
     if (key in g.G && !g.G[key] && rot == null) rot = k;
     if (N.cells[r.c].knoten && next(N, g.W, r.c, c).weiche) {
       weiche = k;
@@ -352,7 +452,7 @@ export function vorschau(N, g, i, n = 8) {
     c = r.c;
     if (rot != null) break;
   }
-  return { lim, rot, ende, weiche };
+  return { lim, rot, ende, weiche, sperr };
 }
 
 /* Belegte Halbfelder eines Zugs: «c:a», «c:b» (Gleis) oder «c:k» (Knoten, immer ganz) */
@@ -383,8 +483,10 @@ export function step(N, g0, plan) {
   const g = clone(g0),
     L = N.level,
     ev = [],
-    moves = g.S.map(() => []),
-    snaps = [snap(g)];
+    moves = g.S.map(() => []);
+  /* klemmende Weichen bleiben in ihrer Stellung */
+  for (const [kid, k] of Object.entries(N.klemm || {})) if (klemmt(N, g.round, kid)) g.W[kid] = k.stellung;
+  const snaps = [snap(g)];
   const v = g.S.map((s, i) => {
     const a = allowed(N, g0, i);
     return a.some(x => Math.abs(x - plan[i]) < 1e-9) ? plan[i] : Math.max(0, Math.min(plan[i] || 0, ...a));
@@ -410,7 +512,8 @@ export function step(N, g0, plan) {
       else if (r.weiche) why = "weiche";
       else {
         const key = front + ">" + r.c;
-        if (key in g.G && !g.G[key]) why = "signal";
+        if (gesperrt(N, g.round, r.c)) why = "sperrung";
+        else if (key in g.G && !g.G[key]) why = "signal";
         else if (N.cells[r.c].knoten && next(N, g.W, r.c, front).weiche) why = "weiche";
         else if (v[i] > limitIn(N, g.W, r.c, front)) why = "tempo";
       }
@@ -419,7 +522,14 @@ export function step(N, g0, plan) {
         v[i] = (tick - 1) / 2; /* tatsächlich gefahrene Felder */
         g.S[i].zw = ZWANG + 1; /* wird am Rundenende um 1 kleiner */
         g.zwang++;
-        ev.push({ type: "zwang", i, why, cell: front, lim: r.c != null ? limitIn(N, g.W, r.c, front) : null });
+        ev.push({
+          type: "zwang",
+          i,
+          why,
+          cell: front,
+          lim: r.c != null ? limitIn(N, g.W, r.c, front) : null,
+          ...(why === "sperrung" ? { grund: gesperrt(N, g.round, r.c).grund } : {})
+        });
         continue;
       }
       const key = front + ">" + r.c;
@@ -475,9 +585,10 @@ export function step(N, g0, plan) {
       s.haltSt = null;
     }
     (tr.halte || []).forEach((h, k) => {
-      const at = typeof h === "string" ? h : h.gleis ? "gleis:" + h.gleis : h.at,
-        need = typeof h === "string" ? HALT : h.min;
-      if (!s.halts[k] && st === at && s.haltN >= need && (k === 0 || s.halts[k - 1] || typeof h === "string" || h.any)) {
+      const at = haltAt(h),
+        need = haltMin(h),
+        abOk = typeof h === "string" || h.ab == null || g.round >= h.ab;
+      if (!s.halts[k] && st === at && s.haltN >= need && abOk && (k === 0 || s.halts[k - 1] || typeof h === "string" || h.any)) {
         s.halts[k] = true;
         ev.push({ type: "halt", i, at });
       }
@@ -488,6 +599,7 @@ export function step(N, g0, plan) {
       ev.push({ type: "ziel", i, round: g.round });
     }
   }
+  reisendeRunde(N, g, ev);
   return { g, ev, moves, snaps };
 }
 /* Ort, an dem der Zug steht: Bahnhof, sonst ein ganzes Gleis («gleis:WA2») – für Wartehalte des Lösers */
@@ -512,7 +624,7 @@ export function occupied(g, c) {
 export function setWeiche(N, g, kid, idx) {
   const d = N.KD[kid];
   if (!d || d.pairs) return false;
-  if (occupied(g, d.cell)) return false;
+  if (occupied(g, d.cell) || klemmt(N, g.round, kid)) return false;
   g.W[kid] = idx == null ? (g.W[kid] + 1) % d.branches.length : idx;
   return true;
 }
@@ -531,9 +643,17 @@ export function stars(N, g) {
     if (s.done && s.arr <= tr.wunsch) n++;
   });
   if (g.zwang === 0 && g.S.every(s => s.done)) n++;
-  return { n, max: L.trains.length + 1 };
+  /* ein Stern, wenn alle Reisenden angekommen sind */
+  const mitR = !!(L.reisende && L.reisende.length && g.P);
+  if (mitR && g.P.every(p => p.an != null)) n++;
+  return { n, max: L.trains.length + 1 + (mitR ? 1 : 0) };
 }
 
+/* mögliche Stellungen einer Weiche in der Suche (klemmt sie, nur die eine) */
+const stellungen = (N, x, k) => {
+  const kl = klemmt(N, x.round, k);
+  return kl ? [kl.stellung] : N.KD[k].branches.map((_, b) => b);
+};
 /* Knoten vor dem Zug (für die Suche) */
 function knotenVorne(N, g, i, n = Math.max(5, Math.max(...Object.values(N.R.vmax)) + Math.max(N.R.schritt, ...Object.values(N.R.auf || {})))) {
   const s = g.S[i],
@@ -583,6 +703,7 @@ function allein0(N, i, maxR) {
       x.S[i].halts,
       x.S[i].haltN,
       x.round >= startOf(N.level, N.level.trains[i]),
+      Math.min(x.round, N.zeitEnde || 0),
       x.W
     ]);
   let front = [g];
@@ -592,7 +713,7 @@ function allein0(N, i, maxR) {
     for (const x of front) {
       const ks = knotenVorne(N, x, i);
       let combos = [{}];
-      for (const k of ks) combos = combos.flatMap(c => N.KD[k].branches.map((_, b) => ({ ...c, [k]: b })));
+      for (const k of ks) combos = combos.flatMap(c => stellungen(N, x, k).map(b => ({ ...c, [k]: b })));
       const turns = canTurn(N, x, i) && stationOf(N, x.S[i]) ? [false, true] : [false];
       for (const tu of turns)
         for (const W of combos)
@@ -827,7 +948,7 @@ function planTrain(N, i, n, occ, wres, maxR, until) {
       const x = node.g;
       const ks = knotenVorne(N, x, i);
       let combos = [{}];
-      for (const k of ks) combos = combos.flatMap(c => N.KD[k].branches.map((_, b) => ({ ...c, [k]: b })));
+      for (const k of ks) combos = combos.flatMap(c => stellungen(N, x, k).map(b => ({ ...c, [k]: b })));
       const turns = canTurn(N, x, i) && stationOf(N, x.S[i]) ? [false, true] : [false];
       for (const tu of turns)
         for (const W of combos)

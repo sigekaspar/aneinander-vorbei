@@ -34,7 +34,8 @@ export function openFormBau(opts) {
   data.zuege = data.zuege || [];
   let teil = "gerade",
     tool = "teil",
-    lastName = "";
+    lastName = "",
+    stoerIdx = -1;
   slot.innerHTML = `<section class="box netzbau fbau"><h2 class="hand">Eigenes Level bauen · Schiene</h2>
     <div class="nbtools" id="fbform"></div>
     <p class="meta" id="fbhilfe"></p>
@@ -46,6 +47,17 @@ export function openFormBau(opts) {
     <h3 class="hand">Züge</h3>
     <div id="nbfz"></div>
     <div class="opts"><button type="button" id="nbadd">+ Zug</button></div>
+    <div id="fbmehr">
+      <h3 class="hand">Reisende</h3>
+      <p class="meta">Wer will von wo nach wo? Reisende steigen in einen Zug, der in ihrem Bahnhof hält und noch zu ihrem Ziel fährt.</p>
+      <div id="fbreise"></div>
+      <div class="opts"><button type="button" id="fbreiseadd" class="small">+ Reisende Person</button></div>
+      <h3 class="hand">Störungen und Durchsagen</h3>
+      <p class="meta">Zeiten in Minuten nach dem Start. Eine Störung wird 3 Minuten vorher angesagt. Ort: «📍» drücken, dann auf die Kachel tippen.</p>
+      <div id="fbstoer"></div>
+      <div class="opts"><button type="button" id="fbstoeradd" class="small">+ Störung</button>
+        <label class="meta">Start um <input id="fbuhr" maxlength="5" placeholder="8:00" style="width:4em"></label></div>
+    </div>
     <div class="opts nbbtns">
       <button type="button" id="nbtest">▶ Ausprobieren</button>
       <button type="button" id="nbzeit">⏱ Wunschzeiten rechnen</button>
@@ -115,6 +127,8 @@ export function openFormBau(opts) {
     for (const [t, lab, tip] of [
       ["bahnhof", "🚉 Bahnhof", "Gleis antippen: wird zum Bahnhof (Name eingeben). Nochmals antippen: Bahnhof weg."],
       ["tunnel", "⛰ Tunnel", "Gleis antippen: Tunnel an/aus. Im Tunnel darf man schnell fahren."],
+      ["uebergang", "🚸 Bahnübergang", "Gerades Gleis antippen: Strasse quer darüber (für Störungen wie einen Traktor). Nochmals: weg."],
+      ["ort", "🏠 Ort", "Leere Kachel antippen: Haus mit Namen (Schule, Bauernhof …). Nochmals antippen: weg."],
       ["weg", "🧽 Wegnehmen", "Teil antippen, um es zu löschen"]
     ]) {
       const b = h("button", { type: "button", class: "small", title: tip, "aria-pressed": tool === t });
@@ -173,7 +187,19 @@ export function openFormBau(opts) {
     for (const w of wege) GL.gleis(parent, w.pts, { nurBett: true, bett: w.tunnel ? GL.TUNNEL : undefined });
     for (const w of wege) GL.gleis(parent, w.pts, { ohneBett: true, bett: w.tunnel ? GL.TUNNEL : undefined });
     for (const { p, d } of prell)
-      el("line", { x1: p[0] - d[1] * 4.6, y1: p[1] + d[0] * 4.6, x2: p[0] + d[1] * 4.6, y2: p[1] - d[0] * 4.6, stroke: "#c0392b", "stroke-width": 2.4, "stroke-linecap": "round" }, parent);
+      el(
+        "line",
+        {
+          x1: p[0] - d[1] * 4.6,
+          y1: p[1] + d[0] * 4.6,
+          x2: p[0] + d[1] * 4.6,
+          y2: p[1] - d[0] * 4.6,
+          stroke: "#c0392b",
+          "stroke-width": 2.4,
+          "stroke-linecap": "round"
+        },
+        parent
+      );
   }
   function draw() {
     svg.innerHTML = "";
@@ -208,6 +234,23 @@ export function openFormBau(opts) {
         cy = Math.min(...p.map(q => q[1])) - K / 2 + 7;
       txt(svg, cx, cy, nm, { size: 8, halo: 2 });
     }
+    /* Bahnübergänge, Orte und Störungen */
+    for (const t of ks)
+      if (t.uebergang) {
+        const [cx, cy] = mitte(f, t);
+        txt(svg, cx, cy - K / 2 + 16, "🚸", { size: 9, cls: "sans" });
+      }
+    for (const o of data.orte || []) {
+      const [cx, cy] = mitte(f, o);
+      el("rect", { x: cx - 9, y: cy - 5, width: 18, height: 11, rx: 1.5, fill: "#efe6da", stroke: "#b9a68c", "stroke-width": 0.5 }, svg);
+      txt(svg, cx, cy - 7, o.name, { size: 5, halo: 1.5 });
+    }
+    (data.stoerungen || []).forEach((st, k) => {
+      if (st.x == null || st.art === "verspaetung") return;
+      const [cx, cy] = mitte(f, st);
+      el("circle", { cx: cx + K / 2 - 7, cy: cy - K / 2 + 7, r: 5.5, fill: "#fff", stroke: "#cf2059", "stroke-width": 0.9 }, svg);
+      txt(svg, cx + K / 2 - 7, cy - K / 2 + 9.3, String(k + 1), { size: 6.5, cls: "sans", bold: true, fill: "#cf2059" });
+    });
     /* fremde Teile grau zudecken */
     if (teilFn)
       for (const z of Z)
@@ -267,6 +310,39 @@ export function openFormBau(opts) {
     if (teilFn && !teilFn(best.z)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
     const { x, y } = best.z,
       t = data.kacheln.find(k => k.x === x && k.y === y);
+    if (tool === "stoerort") {
+      const st = (data.stoerungen || [])[stoerIdx];
+      if (st) {
+        st.x = x;
+        st.y = y;
+      }
+      tool = "teil";
+      tools();
+      stoerListe();
+      draw();
+      return;
+    }
+    if (tool === "ort") {
+      data.orte = data.orte || [];
+      const o = data.orte.find(q => q.x === x && q.y === y);
+      if (o) data.orte = data.orte.filter(q => q !== o);
+      else {
+        if (t) return say("Ein Ort geht nur auf eine leere Kachel.", "bad");
+        const nm = prompt("Name des Orts (z.B. Schulhaus, Bauernhof):", "");
+        if (!nm) return;
+        data.orte.push({ name: nm.trim().slice(0, 24), x, y });
+      }
+      draw();
+      return;
+    }
+    if (tool === "uebergang") {
+      if (!t || !teileVon(t).every(e => e.art === "gleis") || teileVon(t).length !== 1)
+        return say("Ein Bahnübergang geht nur auf ein einfaches Gleis.", "bad");
+      if (t.uebergang) delete t.uebergang;
+      else t.uebergang = prompt("Name der Strasse:", "Dorfstrasse") || true;
+      draw();
+      return;
+    }
     if (tool === "teil") {
       const T = FB.TEILE[f].find(u => u.id === teil),
         e0 = t && FB.erkenne(f, t);
@@ -366,8 +442,15 @@ export function openFormBau(opts) {
       const b = h("button", { type: "button", class: "small" });
       b.textContent = "+ " + nm;
       b.onclick = () => {
-        const frei = ["Bergli", "Mühle", "Wiesen", "Hof", "Seeblick", "Kieswerk"].find(n => !FB.orte(data).includes(n)) || "Bahnhof " + (FB.orte(data).length + 1),
-          neu = id === "strecke" || id === "tunnel" || id === "doppelspur" ? [id, 3] : id === "bahnhof" ? ["bahnhof", frei, 2, 2] : [id, frei, 2];
+        const frei =
+            ["Bergli", "Mühle", "Wiesen", "Hof", "Seeblick", "Kieswerk"].find(n => !FB.orte(data).includes(n)) ||
+            "Bahnhof " + (FB.orte(data).length + 1),
+          neu =
+            id === "strecke" || id === "tunnel" || id === "doppelspur"
+              ? [id, 3]
+              : id === "bahnhof"
+                ? ["bahnhof", frei, 2, 2]
+                : [id, frei, 2];
         A.splice(A.length - 1, 0, neu);
         alles();
       };
@@ -377,6 +460,7 @@ export function openFormBau(opts) {
   }
 
   /* ---------- Züge ---------- */
+  const haltBei = (z, o) => (z.halte || []).find(h => (typeof h === "string" ? h : h.at) === o);
   function fzList() {
     const box = $("nbfz"),
       orte = FB.orte(data),
@@ -387,7 +471,7 @@ export function openFormBau(opts) {
     data.zuege.forEach((z, k) => {
       if (!orte.includes(z.start)) z.start = orte[k % 2 ? orte.length - 1 : 0] || "";
       if (!orte.includes(z.ziel)) z.ziel = orte.find(o => o !== z.start) || "";
-      z.halte = (z.halte || []).filter(o => orte.includes(o));
+      z.halte = (z.halte || []).filter(o => orte.includes(typeof o === "string" ? o : o.at));
     });
     data.zuege.forEach((z, k) => {
       const row = h("div", { class: "nbfz" }),
@@ -397,7 +481,7 @@ export function openFormBau(opts) {
         <label>von <select class="nbstart">${opt(orte, z.start)}</select></label>
         <label>nach <select class="nbziel">${opt(orte, z.ziel)}</select></label>
         <label>ab <input class="nbab" type="number" min="0" max="60" value="${+z.ab || 0}"> Min.</label>
-        <span class="nbhalte">Halt: ${orte.map(o => `<label><input type="checkbox" value="${esc(o)}"${(z.halte || []).includes(o) ? " checked" : ""}>${esc(o)}</label>`).join(" ")}</span>
+        <span class="nbhalte">Halt: ${orte.map(o => `<label><input type="checkbox" value="${esc(o)}"${haltBei(z, o) ? " checked" : ""}>${esc(o)}</label>`).join(" ")}</span>
         <label>Wunsch <input class="nbw" type="number" min="1" max="200" value="${z.wunsch || ""}" placeholder="auto"> Min.</label>
         <button type="button" class="small nbx" aria-label="Zug entfernen">✕</button>`;
       row.querySelector(".nbid").oninput = e => (z.id = e.target.value);
@@ -406,7 +490,12 @@ export function openFormBau(opts) {
       row.querySelector(".nbziel").onchange = e => ((z.ziel = e.target.value), check());
       row.querySelector(".nbab").oninput = e => (z.ab = +e.target.value || 0);
       row.querySelector(".nbw").oninput = e => (z.wunsch = +e.target.value || undefined);
-      row.querySelectorAll(".nbhalte input").forEach(c => (c.onchange = () => (z.halte = [...row.querySelectorAll(".nbhalte input:checked")].map(x => x.value))));
+      /* Halte mit Fahrplan-Abfahrt (aus eingebauten Levels) bleiben erhalten */
+      row
+        .querySelectorAll(".nbhalte input")
+        .forEach(
+          c => (c.onchange = () => (z.halte = [...row.querySelectorAll(".nbhalte input:checked")].map(x => haltBei(z, x.value) || x.value)))
+        );
       row.querySelector(".nbx").onclick = () => {
         data.zuege.splice(k, 1);
         fzList();
@@ -415,10 +504,115 @@ export function openFormBau(opts) {
       box.appendChild(row);
     });
   }
+  /* ---------- Reisende und Störungen (Stufe 3) ---------- */
+  function reiseListe() {
+    const box = $("fbreise"),
+      orte = FB.orte(data),
+      opt = cur => orte.map(o => `<option${o === cur ? " selected" : ""}>${esc(o)}</option>`).join("");
+    data.reisende = data.reisende || [];
+    box.innerHTML = data.reisende.length ? "" : `<p class="meta">Noch niemand.</p>`;
+    data.reisende.forEach((p, k) => {
+      const row = h("div", { class: "nbfz" });
+      row.innerHTML = `🧍 <input class="fbrn" value="${esc(p.name || "")}" maxlength="16" aria-label="Name">
+        <label>von <select class="fbrv">${opt(p.von)}</select></label>
+        <label>nach <select class="fbrz">${opt(p.nach)}</select></label>
+        <button type="button" class="small nbx" aria-label="Person entfernen">✕</button>`;
+      row.querySelector(".fbrn").oninput = e => (p.name = e.target.value);
+      row.querySelector(".fbrv").onchange = e => (p.von = e.target.value);
+      row.querySelector(".fbrz").onchange = e => (p.nach = e.target.value);
+      row.querySelector(".nbx").onclick = () => (data.reisende.splice(k, 1), reiseListe());
+      box.appendChild(row);
+    });
+  }
+  $("fbreiseadd").onclick = () => {
+    const orte = FB.orte(data);
+    if (orte.length < 2) return say("Zuerst zwei Bahnhöfe bauen.", "bad");
+    const namen = ["Grosi", "Housi", "Käthi", "Fredi", "Joli", "Lionel", "Mira", "Ben"];
+    data.reisende = data.reisende || [];
+    data.reisende.push({ name: namen[data.reisende.length % namen.length], von: orte[0], nach: orte[orte.length - 1] });
+    reiseListe();
+  };
+  const ARTEN = [
+    ["sperrung", "Gleis gesperrt"],
+    ["weiche", "Weiche klemmt"],
+    ["verspaetung", "Zug verspätet"]
+  ];
+  const GRUENDE = {
+    sperrung: ["Baum auf dem Gleis", "Steinschlag", "Kuh auf dem Gleis", "Traktor steckt am Bahnübergang fest", "Baustelle"],
+    weiche: ["Weiche eingefroren", "Weichenstörung"],
+    verspaetung: ["Die Lokführerin hat verschlafen", "Viele Reisende steigen ein", "Tür klemmt"]
+  };
+  function stoerListe() {
+    const box = $("fbstoer");
+    data.stoerungen = data.stoerungen || [];
+    box.innerHTML = data.stoerungen.length ? "" : `<p class="meta">Keine Störungen – alles läuft nach Plan.</p>`;
+    const arten = data.form === "strecke" ? ARTEN.filter(a => a[0] === "verspaetung") : ARTEN;
+    data.stoerungen.forEach((st, k) => {
+      const row = h("div", { class: "nbfz" }),
+        opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(n)}</option>`).join(""),
+        gr = (GRUENDE[st.art] || []).map(g => `<option>${esc(g)}</option>`).join("");
+      const ort =
+        st.art === "verspaetung"
+          ? `<label>Zug <select class="fbsz">${data.zuege.map(z => `<option${z.id === st.zug ? " selected" : ""}>${esc(z.id)}</option>`).join("")}</select></label>
+             <label>um <input class="fbsm" type="number" min="1" max="30" value="${st.min || 2}"> Min.</label>`
+          : `<button type="button" class="small fbso" title="Ort auf der Karte wählen">📍 ${st.x != null ? "Ort ✓" : "Ort wählen"}</button>
+             <label>ab <input class="fbsv" type="number" min="0" max="120" value="${st.von || 0}"> bis <input class="fbsb" type="number" min="1" max="200" value="${st.bis || 5}"> Min.</label>
+             ${st.art === "weiche" ? `<label><select class="fbss"><option value="0"${!st.stellung ? " selected" : ""}>bleibt gerade</option><option value="1"${st.stellung ? " selected" : ""}>bleibt abzweigend</option></select></label>` : ""}`;
+      row.innerHTML = `<b>${k + 1}</b> <select class="fbsa">${opt(arten, st.art)}</select>
+        <input class="fbsg" list="fbsgl${k}" value="${esc(st.grund || "")}" maxlength="50" placeholder="Grund" aria-label="Grund"><datalist id="fbsgl${k}">${gr}</datalist>
+        ${ort}
+        <button type="button" class="small nbx" aria-label="Störung entfernen">✕</button>`;
+      row.querySelector(".fbsa").onchange = e => {
+        st.art = e.target.value;
+        st.grund = GRUENDE[st.art][0];
+        if (st.art === "verspaetung") st.zug = st.zug || (data.zuege[0] || {}).id;
+        stoerListe();
+        draw();
+      };
+      row.querySelector(".fbsg").oninput = e => (st.grund = e.target.value);
+      const q = c => row.querySelector(c);
+      if (q(".fbsz")) q(".fbsz").onchange = e => (st.zug = e.target.value);
+      if (q(".fbsm")) q(".fbsm").oninput = e => (st.min = +e.target.value || 1);
+      if (q(".fbsv")) q(".fbsv").oninput = e => (st.von = +e.target.value || 0);
+      if (q(".fbsb")) q(".fbsb").oninput = e => (st.bis = +e.target.value || 1);
+      if (q(".fbss")) q(".fbss").onchange = e => (st.stellung = +e.target.value);
+      if (q(".fbso"))
+        q(".fbso").onclick = () => {
+          stoerIdx = k;
+          tool = "stoerort";
+          tools();
+          say(`Tippe auf die Kachel für Störung ${k + 1}${st.art === "weiche" ? " (eine Weiche)" : ""}.`);
+        };
+      row.querySelector(".nbx").onclick = () => {
+        data.stoerungen.splice(k, 1);
+        stoerListe();
+        draw();
+      };
+      box.appendChild(row);
+    });
+    $("fbuhr").value = data.uhr || "";
+  }
+  $("fbuhr").oninput = e => (data.uhr = /^\d{1,2}:\d{2}$/.test(e.target.value.trim()) ? e.target.value.trim() : undefined);
+  $("fbstoeradd").onclick = () => {
+    data.stoerungen = data.stoerungen || [];
+    data.stoerungen.push(
+      data.form === "strecke"
+        ? { art: "verspaetung", zug: (data.zuege[0] || {}).id, min: 2, grund: GRUENDE.verspaetung[0] }
+        : { art: "sperrung", grund: GRUENDE.sperrung[0], von: 3, bis: 8 }
+    );
+    stoerListe();
+  };
   $("nbadd").onclick = () => {
     const orte = FB.orte(data),
       n = data.zuege.length + 1;
-    data.zuege.push({ id: "R " + n, typ: "Regio", start: orte[n % 2 ? 0 : orte.length - 1] || "", ziel: orte[n % 2 ? orte.length - 1 : 0] || "", ab: 0, halte: [] });
+    data.zuege.push({
+      id: "R " + n,
+      typ: "Regio",
+      start: orte[n % 2 ? 0 : orte.length - 1] || "",
+      ziel: orte[n % 2 ? orte.length - 1 : 0] || "",
+      ab: 0,
+      halte: []
+    });
     fzList();
     check();
   };
@@ -436,17 +630,24 @@ export function openFormBau(opts) {
     const errors = L.errors.slice();
     if (data.form !== "strecke") {
       const offen = data.kacheln.reduce((s, t) => s + FB.offen(kForm(), data.kacheln, t).length, 0);
-      if (offen) errors.unshift(`${offen} offene ${offen === 1 ? "Ende" : "Enden"} (rote Punkte): dort fehlt ein Gleis oder ein Prellbock.`);
+      if (offen)
+        errors.unshift(`${offen} offene ${offen === 1 ? "Ende" : "Enden"} (rote Punkte): dort fehlt ein Gleis oder ein Prellbock.`);
     }
     if (!FB.orte(data).length) errors.push("Es gibt noch keinen Bahnhof.");
     if (!data.zuege.length) errors.push("Es gibt noch keinen Zug.");
     data.zuege.forEach(z => z.start === z.ziel && errors.push(`${z.id}: Start und Ziel sind gleich.`));
+    (data.stoerungen || []).forEach(
+      (st, k) => st.art !== "verspaetung" && st.x == null && errors.push(`Störung ${k + 1}: Ort fehlt (📍).`)
+    );
     if (!errors.length && opts.pruefe) errors.push(...opts.pruefe(L));
     return { level: errors.length ? null : L, errors: [...new Set(errors)] };
   }
   function check() {
     const { level: L, errors } = level();
-    const n = data.form === "strecke" ? data.abschnitte.length + " Abschnitte" : data.kacheln.length + (data.form === "waben" ? " Waben" : " Kacheln");
+    const n =
+      data.form === "strecke"
+        ? data.abschnitte.length + " Abschnitte"
+        : data.kacheln.length + (data.form === "waben" ? " Waben" : " Kacheln");
     $("nbinfo").textContent = errors.length
       ? "⚠ " + errors.slice(0, 4).join(" · ")
       : `✓ ${n}, ${Object.keys(L.knoten).length} Weichen/Kreuzungen, ${data.zuege.length} Züge – bereit zum Ausprobieren.`;
@@ -461,7 +662,12 @@ export function openFormBau(opts) {
     await new Promise(r => setTimeout(r, 60));
     const res = await opts.rechne(data);
     if (!res || res.fehler) {
-      say(res && res.fehler ? res.fehler : "Ich finde keine Lösung, in der alle ankommen. Vielleicht fehlt ein Kreuzungsgleis oder eine Verbindung.", "bad");
+      say(
+        res && res.fehler
+          ? res.fehler
+          : "Ich finde keine Lösung, in der alle ankommen. Vielleicht fehlt ein Kreuzungsgleis oder eine Verbindung.",
+        "bad"
+      );
       return false;
     }
     res.wunsch.forEach((w, k) => w && (data.zuege[k].wunsch = w));
@@ -509,6 +715,8 @@ export function openFormBau(opts) {
     streckeListe();
     draw();
     fzList();
+    reiseListe();
+    stoerListe();
   }
   alles();
   slot.scrollIntoView({ behavior: "smooth", block: "start" });
