@@ -649,6 +649,40 @@ export function stars(N, g) {
   return { n, max: L.trains.length + 1 + (mitR ? 1 : 0) };
 }
 
+/* Suche auf grossen Karten: pro Runde höchstens BEAM Zustände weiterverfolgen, die besten nach Abstand zum
+   nächsten Halt bzw. Ziel (Felder im Netz, ohne Richtung) und Tempo (zuerst die Zahl der noch fehlenden Halte). Kleine Karten bleiben genau wie bisher. */
+export const BEAM = 1500;
+function abstandZu(N, ort) {
+  N._ab = N._ab || {};
+  if (N._ab[ort]) return N._ab[ort];
+  const d = new Array(N.cells.length).fill(1e6),
+    q = [];
+  N.cells.forEach((c, k) => {
+    if (c.station === ort) {
+      d[k] = 0;
+      q.push(k);
+    }
+  });
+  for (let h = 0; h < q.length; h++) for (const n of N.cells[q[h]].nb) if (d[n] > d[q[h]] + 1) ((d[n] = d[q[h]] + 1), q.push(n));
+  return (N._ab[ort] = d);
+}
+function wertung(N, x, i) {
+  const tr = N.level.trains[i],
+    s = x.S[i];
+  const k = (tr.halte || []).findIndex((h, j) => !s.halts[j]);
+  const ort = k >= 0 ? haltAt(tr.halte[k]) : tr.ziel;
+  const offen = k >= 0 ? (tr.halte || []).length - k : 0;
+  /* zuerst: wie viele Halte noch fehlen; dann der Weg bis zum nächsten; Tempo nur knapp (sonst verdrängen schnelle Vorbeifahrten das Halten) */
+  return offen * 1e4 + abstandZu(N, ort)[s.cells[0]] - s.v * 0.1;
+}
+function beam(N, layer, i, g = n => n.g) {
+  if (layer.length <= BEAM) return layer;
+  return layer
+    .map(n => [wertung(N, g(n), i), n])
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, BEAM)
+    .map(x => x[1]);
+}
 /* mögliche Stellungen einer Weiche in der Suche (klemmt sie, nur die eine) */
 const stellungen = (N, x, k) => {
   const kl = klemmt(N, x.round, k);
@@ -704,7 +738,8 @@ function allein0(N, i, maxR) {
       x.S[i].haltN,
       x.round >= startOf(N.level, N.level.trains[i]),
       Math.min(x.round, N.zeitEnde || 0),
-      x.W
+      /* nur Weichen unter dem Zug gehören zum Zustand: alle anderen stellt die Suche vor dem Zug neu */
+      x.S[i].cells.map(c => N.cells[c].knoten).filter(Boolean).map(k => x.W[k])
     ]);
   let front = [g];
   const seen = new Set([key(g)]);
@@ -733,7 +768,7 @@ function allein0(N, i, maxR) {
             nx.push(res.g);
           }
     }
-    front = nx;
+    front = beam(N, nx, i, x => x);
     if (!front.length) return null;
   }
   return null;
@@ -995,7 +1030,7 @@ function planTrain(N, i, n, occ, wres, maxR, until) {
             next_.push(nd);
           }
     }
-    layer = next_;
+    layer = beam(N, next_, i);
     if (!layer.length) return null;
   }
   return null;
