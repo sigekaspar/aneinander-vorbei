@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Vorschau der Flugzeuge im Strassen-Stil: npx vite, dann /tools/fahrzeug-vorschau/flugzeuge.html -->
+<html lang="de">
+  <meta charset="utf-8" />
+  <title>Flugzeuge – Vorschau</title>
+  <body style="margin:0;background:#f6f3e8">
+    <svg id="s" viewBox="0 0 420 120" width="1260" height="360"></svg>
+    <script type="module">
+      import { TYP } from "/src/engine/flug.js";
+      import { flugzeugOben } from "/src/draw/flugzeuge.js";
+      import { el, txt, pen } from "/src/draw/pen.js";
+      const svg = document.getElementById("s");
+      pen(svg);
+      const COL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
+      Object.values(TYP).forEach((t, k) => {
+        const x = 30 + (k % 4) * 100,
+          y = 32 + Math.floor(k / 4) * 60;
+        const g = el("g", { transform: `translate(${x},${y}) rotate(-90)` }, svg);
+        flugzeugOben(g, t, COL[k]);
+        txt(svg, x, y + 28, t.name, { size: 5 });
+      });
+    </script>
+  </body>
+</html>

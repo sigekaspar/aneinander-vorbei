@@ -12,7 +12,7 @@
                 «kurzpiste» (3 Arme: Piste in einer Kachel für Kleinflugzeuge, Rollweg zur dritten Seite)
    Gleiche Teile hintereinander werden zu einem Weg zusammengefügt: Strecken von Kreuzung zu Kreuzung, Rollwege, Pisten.
    Strecken bekommen Zahlen, Rollwege Buchstaben, Pisten Nummern (oder den Namen aus einer Kachel). */
-import { KACHEL as K40, FELDER, GEGEN, kante, mitte, weg, EINHEIT } from "./bahnform.js";
+import { KACHEL as K40, FELDER, GEGEN, kante, mitte, weg, EINHEIT, uhrzeit } from "./bahnform.js";
 
 export const KACHEL = 150; /* mm pro Kachel/Wabe auf dem Plan (wie im Spiel: 1 Feld = 30 mm) */
 const M = KACHEL / K40;
@@ -489,6 +489,38 @@ export function formLevel(lv) {
       namen.push([nm, c[0] - KACHEL * 0.46, c[1] + KACHEL * 0.44, 10, "start"]);
     }
   }
+  /* Detailstufe (wie Zug und Schiff, 15.12.2026): uhr «7:00» (Start), schluss, Flugzeuge mit ab (Uhrzeit oder Minuten),
+     reisende [{ name, von, nach, ueber?, ab? }], orte [{ name, x, y, icon? }] (Häuser auf leeren Kacheln),
+     stoerungen [{ art: gewitter|voegel|sperrung|nebel|verspaetung, x, y (Kachel) | flughafen | flugzeug, von, bis, grund, min }] */
+  const start = uhrzeit(lv.uhr || "") || 480,
+    runde = t => (t == null || t === "" ? null : typeof t === "number" ? t : uhrzeit(t) != null ? uhrzeit(t) - start : null);
+  const flugzeuge = (lv.flugzeuge || []).map(f => ({ ...f, ...(f.ab != null ? { ab: runde(f.ab) || 0 } : {}) }));
+  const tileBei = (x, y) => kacheln.find(q => q.x === x && q.y === y);
+  const stoerungen = (lv.stoerungen || []).map(st => {
+    const o = { art: st.art, grund: st.grund || "", von: runde(st.von) || 0, bis: runde(st.bis) };
+    if (st.art === "verspaetung") {
+      const f = flugzeuge.find(z => z.id === st.flugzeug);
+      if (!f) errors.push(`Störung: Flugzeug ${st.flugzeug} fehlt`);
+      else ((f.ab = (f.ab || 0) + (st.min || 0)), (f.verspaetet = { min: st.min || 0, grund: st.grund || "" }));
+      return { ...o, flugzeug: st.flugzeug, min: st.min || 0 };
+    }
+    if (st.art === "nebel") {
+      if (!flughaefen[st.flughafen]) errors.push(`Störung Nebel: Flughafen ${st.flughafen} fehlt`);
+      const gt = (fhKacheln[st.flughafen] || []).find(t => t.art === "piste" || t.art === "pistenende" || t.art === "kurzpiste");
+      return { ...o, flughafen: st.flughafen, ...(gt ? { p: sh(Mi(form, gt)), x: gt.x, y: gt.y } : {}) };
+    }
+    const t = tileBei(st.x, st.y);
+    if (!t) {
+      errors.push(`Störung ${st.grund || st.art}: keine Kachel bei ${st.x},${st.y}`);
+      return o;
+    }
+    const c = sh(Mi(form, t));
+    return { ...o, x: st.x, y: st.y, p: c, bereich: [c[0], c[1], KACHEL * (form === "waben" ? 0.5 : 0.56)] };
+  });
+  const gebaeude = (lv.orte || []).map(o => {
+    const [cx, cy] = sh(Mi(form, o));
+    return [cx, cy, o.name, o.icon || "🏠"];
+  });
   return {
     form: lv.form,
     name: lv.name,
@@ -498,11 +530,15 @@ export function formLevel(lv) {
     wege,
     knoten,
     flughaefen,
-    flugzeuge: (lv.flugzeuge || []).map(f => ({ ...f })),
+    start,
+    ...(lv.schluss ? { schluss: lv.schluss } : {}),
+    ...(lv.reisende ? { reisende: lv.reisende.map(p => ({ ...p, ...(p.ab != null ? { ab: runde(p.ab) || 0 } : {}) })) } : {}),
+    ...(stoerungen.length ? { stoerungen } : {}),
+    flugzeuge,
     kacheln: kacheln.map(t => ({ x: t.x, y: t.y, c: sh(Mi(form, t)), boden: BODEN.includes(t.art) })),
     /* Landschaft wie auf der gezeichneten Karte: Zeilen pro Kachelreihe, Inseln und Verzierung in Kacheln gemessen */
     ...(G ? { gelaende: { ...G, k: KACHEL, o: sh([0, 0]) } } : {}),
-    deco: { namen, tower },
+    deco: { namen, tower, ...(gebaeude.length ? { gebaeude } : {}) },
     errors
   };
 }

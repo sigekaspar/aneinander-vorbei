@@ -27,6 +27,8 @@ export const SCHLAUFE = 2; /* Warteschlaufe: 2 Minuten */
 export const SPRUNG = 1; /* Absprung: 1 Minute */
 export const ROLL = 40; /* Höchsttempo beim Rollen */
 export const SCHLEPP = 50; /* Höchsttempo mit Schlepper */
+export const NEBEL = 400; /* Nebel am Flughafen: höchstens so schnell aufsetzen */
+export const ANGEKUENDIGT = 3; /* Störungen werden 3 Minuten vorher angesagt */
 
 export const TYP = {
   Helikopter: { name: "Helikopter", v: 100, vmin: 0, platz: true, span: 22, l: 26, icon: "🚁", klein: true },
@@ -215,7 +217,53 @@ export function build(level) {
       if (pid && startPh(N, f, c0) === "B" && liftStriche(typ.lift) > PI[pid.weg].n * STRICH - 1) errors.push(`${f.id}: Piste ${PI[pid.weg].name} ist zu kurz zum Abheben`);
     }
   });
+  stoerungenBauen(N);
   return N;
+}
+/* ---------- Störungen (Detailstufe wie die Strasse, 15.12.2026) ----------
+   level.stoerungen: [{ art, grund?, von, bis, bereich?: [x, y, r], piste?, flughafen? }] (von/bis in Runden ab Spielbeginn)
+   art «gewitter» und «voegel»: die Luft-Felder im Bereich sind gesperrt (hineinfliegen geht nicht: Warteschlaufe,
+   starten in den Bereich auch nicht). «sperrung»: Piste gesperrt (z. B. Schneeräumung, keine Freigabe).
+   «nebel»: am Flughafen setzt man höchstens mit 400 km/h auf. «verspaetung» wirkt schon im Level (späterer Abflug). */
+function stoerungenBauen(N) {
+  N.stoer = (N.level.stoerungen || []).map(st => {
+    const o = { ...st, zellen: [], pisten: [] };
+    if (st.bereich) {
+      const [x, y, r] = st.bereich;
+      o.zellen = N.cells.filter(c => (st.art === "sperrung" ? c.piste : c.luft) && Math.hypot(c.x - x, c.y - y) < r).map(c => c.id);
+    }
+    if (st.art === "sperrung") {
+      o.pisten = [...new Set(o.zellen.map(c => N.cells[c].weg))];
+      if (st.piste) for (const [id, p] of Object.entries(N.PI)) if (p.name === String(st.piste) || id === st.piste) o.pisten.push(id);
+      o.zellen = [];
+    }
+    if ((st.art === "gewitter" || st.art === "voegel") && !o.zellen.length) N.errors.push(`Störung ${st.grund || st.art}: keine Strecke im Bereich`);
+    if (st.art === "sperrung" && !o.pisten.length) N.errors.push(`Störung ${st.grund || st.art}: keine Piste gefunden`);
+    o.set = new Set(o.zellen);
+    return o;
+  });
+}
+export const aktiv = (st, r) => st.von <= r && (st.bis == null || r < st.bis);
+export const stoerungenBei = (N, g) => (N.stoer || []).filter(st => st.art !== "verspaetung" && aktiv(st, g.round));
+export const angekuendigt = (N, g) =>
+  (N.stoer || []).filter(st => st.art !== "verspaetung" && g.round < st.von && g.round >= st.von - ANGEKUENDIGT);
+/* Luft-Feld gesperrt (Gewitter, Vogelschwarm)? Gibt die Störung zurück oder null */
+export function luftZu(N, g, c) {
+  for (const st of N.stoer || []) if (st.set && st.set.has(c) && aktiv(st, g.round)) return st;
+  return null;
+}
+export function pisteZu(N, g, pid) {
+  for (const st of N.stoer || []) if (st.art === "sperrung" && st.pisten.includes(pid) && aktiv(st, g.round)) return st;
+  return null;
+}
+export function nebelBei(N, g, fh) {
+  for (const st of N.stoer || []) if (st.art === "nebel" && st.flughafen === fh && aktiv(st, g.round)) return st;
+  return null;
+}
+/* Landetempo einer Piste im Moment (Nebel: höchstens NEBEL) */
+export function vlandJetzt(N, g, pid) {
+  const p = N.PI[pid];
+  return nebelBei(N, g, p.fh) ? Math.min(p.vland, NEBEL) : p.vland;
 }
 /* Striche, die man beim Bremsen von V (100er-Schritte) noch fliegt, inklusive der Runde mit V */
 export function bremsStriche(V) {
@@ -420,6 +468,10 @@ export function newGame(N, opts = {}) {
     };
   });
   const g = { S, round: 0 };
+  if ((L.reisende || []).length) {
+    g.P = L.reisende.map(p => ({ at: p.von, in: null, leg: 0, done: false, arr: null }));
+    reisendeRunde(N, g, []);
+  }
   /* Selbst planen: die Pilot:innen wählen Teilstrecke für Teilstrecke; am Anfang nur bis zur ersten Wahl */
   if (opts.manuell)
     S.forEach((s, i) => {
@@ -435,6 +487,54 @@ export function newGame(N, opts = {}) {
   return g;
 }
 export const clone = g => JSON.parse(JSON.stringify(g));
+/* ---------- Reisende (Umsteigen) ----------
+   level.reisende: [{ name, von, nach, ueber?, ab? }] – von/nach/ueber sind Flughäfen (Name) oder Orte am Rand.
+   Reisende steigen in ein Flugzeug, das an ihrem Flughafen noch beim Gate/Vorfeld steht (oder von ihrem Ort einfliegt
+   und noch nicht unterwegs ist) und zu ihrem nächsten Ziel fliegt (erst «ueber», dann «nach»). Sie steigen aus,
+   wenn das Flugzeug angekommen ist. */
+export function ortVon(N, station) {
+  const c = N.cells.find(x => x.station === station);
+  return c && c.fh && !c.luft ? c.fh : station;
+}
+export const startOrt = (N, i) => {
+  const f = N.level.flugzeuge[i];
+  return N.cells[(N.routes[i] || [])[0]] ? ortVon(N, N.cells[N.routes[i][0]].station || f.start) : f.start;
+};
+export const zielOrt = (N, i) => ortVon(N, N.level.flugzeuge[i].ziel);
+export const naechstesZiel = (p, q) => (p.ueber && q.leg === 0 ? p.ueber : p.nach);
+function anBordMoeglich(N, g, i) {
+  const s = g.S[i];
+  if (s.done) return false;
+  if (!s.aktiv) return true;
+  const c = N.cells[s.r[s.k]];
+  return s.ph === "B" && (s.k === 0 || ((c.schlepp || c.platz) && N.cells[s.r[0]].fh === c.fh));
+}
+function reisendeRunde(N, g, ev) {
+  const R = N.level.reisende || [];
+  R.forEach((p, k) => {
+    const q = g.P[k];
+    if (q.done) return;
+    if (q.in != null) {
+      const s = g.S[q.in];
+      if (!s.done) return;
+      const wo = zielOrt(N, q.in);
+      ev.push({ type: "aus", p: k, i: q.in, at: wo });
+      q.in = null;
+      q.at = wo;
+      if (wo === p.nach) {
+        q.done = true;
+        q.arr = s.arr;
+      } else if (p.ueber && wo === p.ueber) q.leg = 1;
+      return;
+    }
+    if ((p.ab || 0) > g.round) return;
+    const nz = naechstesZiel(p, q);
+    const i = g.S.findIndex((s, j) => anBordMoeglich(N, g, j) && startOrt(N, j) === q.at && zielOrt(N, j) === nz);
+    if (i < 0) return;
+    q.in = i;
+    ev.push({ type: "ein", p: k, i, at: q.at });
+  });
+}
 export const typOf = (N, i) => TYP[N.level.flugzeuge[i].typ];
 export const cellOf = (g, i) => g.S[i].r[g.S[i].k];
 function aktivieren(N, g) {
@@ -562,10 +662,21 @@ function darf(N, g, i, n, v, rest, self, m0) {
   /* Schlepperzone: selbst rollen geht nicht hinein, der Schlepper fährt nicht hinaus */
   if (B.schlepp && m0 !== "schlepp") return { stop: true, why: "vorfeld" };
   if (!B.schlepp && m0 === "schlepp") return { stop: true, why: "abhaengen" };
+  /* Gewitter oder Vogelschwarm: nicht hineinfliegen (wer schon drin ist, fliegt hinaus) */
+  if (B.luft && s.ph === "L") {
+    const st = luftZu(N, g, n);
+    if (st && !(A.luft && st.set.has(a))) return { loop: true, why: st.art };
+  }
   /* Piste betreten */
   if (B.piste && !A.piste) {
     const fr = s.ph === "L" ? s.frei.l : s.frei.s;
     const luft = s.ph === "L";
+    if (pisteZu(N, g, B.weg)) return luft ? { loop: true, why: "pistezu" } : { stop: true, why: "pistezu" };
+    if (!luft) {
+      const st = startInsGewitter(N, g, i);
+      if (st) return { stop: true, why: st.art };
+    }
+    if (luft && v > NEBEL && nebelBei(N, g, B.fh)) return { loop: true, why: "nebel" };
     if (!fr) return luft ? { loop: true, why: "landefreigabe" } : { stop: true, why: "startfreigabe" };
     if (pisteBelegt(N, g, B.weg, i) >= 0) return luft ? { loop: true, why: "piste" } : { stop: true, why: "piste" };
     if (luft && rest - 1 + bremsStriche(v - 100) > B.n * STRICH - 1) return { loop: true, why: "schnell" };
@@ -591,6 +702,19 @@ function darf(N, g, i, n, v, rest, self, m0) {
     if (k >= 0) return { loop: true, why: "gegen", j: k };
   }
   return { ok: true, ph: np };
+}
+/* Führt der Start direkt in ein Gewitter (erstes Luft-Feld nach der nächsten Piste gesperrt)? */
+function startInsGewitter(N, g, i) {
+  const s = g.S[i];
+  let x = s.k;
+  while (x < s.r.length && !N.cells[s.r[x]].piste) x++;
+  while (x < s.r.length && N.cells[s.r[x]].piste) x++;
+  if (x >= s.r.length || !N.cells[s.r[x]].luft) return null;
+  for (let y = x; y < Math.min(s.r.length, x + 3); y++) {
+    const st = luftZu(N, g, s.r[y]);
+    if (st) return st;
+  }
+  return null;
 }
 /* Ist Feld n voll? Vorfeld: Platz für zwei Flugzeuge, sonst eines. Gibt ein Flugzeug zurück, das dort steht, oder −1. */
 function voll(N, g, n, i, dir) {
@@ -710,7 +834,7 @@ export function fahrer(N, g, i) {
   if (m === "luft") {
     const bl = bisLandung(N, s);
     if (bl) {
-      const vl = bl.cell.platz ? 100 : N.PI[bl.cell.weg].vland;
+      const vl = bl.cell.platz ? 100 : vlandJetzt(N, g, bl.cell.weg);
       for (const v of cand)
         if (bremstRechtzeitig(bl.d, v, vl, t.vmin)) {
           lim = v;
@@ -724,7 +848,14 @@ export function fahrer(N, g, i) {
     const p = probe(N, g, i, v);
     if (p.ok) return v;
   }
-  /* in der Luft: so langsam wie möglich (vielleicht reicht es nächste Runde) */
+  /* in der Luft: so langsam wie möglich (vielleicht reicht es nächste Runde). Fehlt aber nur die Landefreigabe
+     (oder die Piste ist besetzt oder gesperrt), wartet man ohnehin in der Schlaufe: dann das Tempo halten,
+     sonst kommt man nachher zu langsam auf die Piste und rollt sehr lange aus. */
+  const pl = m === "luft" ? probe(N, g, i, cand[cand.length - 1]) : null;
+  if (pl && !pl.ok && ["landefreigabe", "piste", "pistezu", "ausgang"].includes(pl.why)) {
+    const keep = cand.filter(v => v <= Math.min(s.v, lim));
+    if (keep.length) return keep[0];
+  }
   return cand[cand.length - 1];
 }
 
@@ -733,6 +864,8 @@ export function freigabe(N, g, i, art) {
   const s = g.S[i],
     b = braucht(N, g, i);
   if (!b || b.art !== art) return { err: art === "s" ? "Startfreigabe gibt es nur am Boden vor dem Start." : "Landefreigabe gibt es nur in der Luft vor der Landung." };
+  const zu = !s.frei[art] && pisteZu(N, g, b.piste);
+  if (zu) return { err: `Piste ${N.PI[b.piste].name} ist gesperrt${zu.grund ? " (" + zu.grund + ")" : ""}: keine Freigabe bis die Piste wieder frei ist.` };
   s.frei[art] = !s.frei[art];
   return { ok: true, an: s.frei[art] };
 }
@@ -1038,6 +1171,10 @@ export function step(N, g0, plan) {
       ev.push({ type: "ziel", i, round: g.round });
     }
   }
+  if (g.P) reisendeRunde(N, g, ev);
+  /* Störungen: 3 Minuten vorher ansagen, beim Beginn melden */
+  for (const st of N.stoer || [])
+    if (st.art !== "verspaetung" && (g.round === st.von - ANGEKUENDIGT || g.round === st.von)) ev.push({ type: "ansage", st, jetzt: g.round === st.von });
   return { g, ev, moves };
 }
 export function fertig(N, g) {
@@ -1071,7 +1208,10 @@ export function stars(N, g) {
     const s = g.S[i];
     if (s.done && s.arr <= f.wunsch) n++;
   });
-  return { n, max: N.level.flugzeuge.length };
+  /* Reisende: ein Stern mehr, wenn alle angekommen sind */
+  const R = N.level.reisende || [];
+  if (R.length && g.P && g.P.every(q => q.done)) n++;
+  return { n, max: N.level.flugzeuge.length + (R.length ? 1 : 0) };
 }
 
 /* ---------- Tower-Meister (für Musterlösung und Wunschzeiten) ----------
@@ -1088,6 +1228,14 @@ function eta(N, g, i) {
   const vv = s.ph === "L" ? Math.max(s.v, 100) / 100 : Math.max(s.v, 20) / 10 / STRICH;
   return (s.aktiv ? 0 : Math.max(0, (N.level.flugzeuge[i].ab || 0) - g.round)) + d / Math.max(0.1, vv) + (s.loop || 0) + (s.ph === "B" ? 0 : 0) + (t.platz ? 0 : 0);
 }
+/* Steht vor dem Flugzeug (auf seinem Weg bis zur Piste) ein anderes am Boden? Dann bekommt es noch keine Startfreigabe. */
+function vorne(N, g, i) {
+  const s = g.S[i];
+  let x = s.k + 1;
+  const vor = new Set();
+  while (x < s.r.length && !N.cells[s.r[x]].piste) vor.add(s.r[x++]);
+  return g.S.some((o, j) => j !== i && !o.done && o.aktiv && o.ph !== "L" && vor.has(o.r[o.k]));
+}
 /* Steht auf dem Rollweg, über den ein landendes Flugzeug die Piste verlässt, jemand, der zur Piste will? */
 function ausgangBesetzt(N, g, i) {
   const s = g.S[i];
@@ -1101,9 +1249,19 @@ function ausgangBesetzt(N, g, i) {
 export function meister(N, g, P = {}) {
   P = { land: 2, frueh: 99, ...P };
   const acts = [];
-  const halter = {};
+  const halter = {},
+    weg = new Set();
+  /* Landefreigabe zurücknehmen, wenn auf dem Rollweg hinaus jemand zur Piste will (sonst warten beide ewig) */
   g.S.forEach((s, i) => {
-    if (s.done) return;
+    if (s.done || N.cells[s.r[s.k]].piste) return;
+    const a = s.frei.l && s.ph === "L" && ausgangBesetzt(N, g, i) ? "l" : s.frei.s && s.ph === "B" && vorne(N, g, i) ? "s" : null;
+    if (a) {
+      acts.push([i, a]);
+      weg.add(i);
+    }
+  });
+  g.S.forEach((s, i) => {
+    if (s.done || weg.has(i)) return;
     const p = naechstePiste(N, g, i);
     const auf = N.cells[s.r[s.k]].piste;
     if (auf) {
@@ -1116,10 +1274,11 @@ export function meister(N, g, P = {}) {
   g.S.forEach((s, i) => {
     if (s.done) return;
     const b = braucht(N, g, i);
-    if (!b || s.frei[b.art]) return;
+    if (!b || s.frei[b.art] || pisteZu(N, g, b.piste)) return;
     const e = eta(N, g, i) - (b.art === "l" ? P.land : 0);
     if (e > P.frueh) return;
     if (b.art === "l" && ausgangBesetzt(N, g, i)) return;
+    if (b.art === "s" && vorne(N, g, i)) return;
     (kand[b.piste] = kand[b.piste] || []).push({ i, e, art: b.art });
   });
   for (const [p, list] of Object.entries(kand)) {
@@ -1144,36 +1303,55 @@ function kombis(N) {
     const nx = [];
     for (const o of out) for (const k of l) nx.push(o.concat(k));
     out = nx;
-    if (out.length > 81) return out.slice(0, 81);
+    if (out.length > 81) return null;
   }
   return out;
+}
+/* Ein Durchgang mit dem Tower-Meister: feste Routen rk (Nummer pro Flugzeug), Parameter P */
+function probelauf(N, rk, P, maxR) {
+  let g = newGame(N);
+  const replay = [];
+  const r0 = [];
+  rk.forEach((a, i) => a && setRoute(N, g, i, a).ok && r0.push([i, "r", a]));
+  for (let r = 0; r < maxR && !fertig(N, g); r++) {
+    const { res, acts } = meisterRunde(N, g, P);
+    if (res.crash) return null;
+    replay.push({ acts: (r === 0 ? r0 : []).concat(acts) });
+    g = res.g;
+  }
+  if (!fertig(N, g)) return null;
+  const arr = g.S.map(s => s.arr);
+  /* Reisende, die nicht ankommen, zählen wie eine grosse Verspätung */
+  const fehlt = g.P ? g.P.filter(q => !q.done).length : 0;
+  const score = arr.reduce((a, x) => a + x, 0) + Math.max(...arr) * 2 + fehlt * 60;
+  return { score, arr, replay, P, rk };
 }
 export function loese(N, opts = {}) {
   const maxR = opts.maxR || 200;
   let best = null;
   const params = [];
   for (const land of [0, 2, 5, 9]) for (const frueh of [99, 6, 3]) params.push({ land, frueh });
-  for (const rk of kombis(N))
+  const probe = rk => {
     for (const P of params) {
-      let g = newGame(N);
-      const replay = [];
-      const r0 = [];
-      rk.forEach((a, i) => a && setRoute(N, g, i, a).ok && r0.push([i, "r", a]));
-      let bad = false;
-      for (let r = 0; r < maxR && !fertig(N, g); r++) {
-        const { res, acts } = meisterRunde(N, g, P);
-        if (res.crash) {
-          bad = true;
-          break;
-        }
-        replay.push({ acts: (r === 0 ? r0 : []).concat(acts) });
-        g = res.g;
-      }
-      if (bad || !fertig(N, g)) continue;
-      const arr = g.S.map(s => s.arr);
-      const score = arr.reduce((a, x) => a + x, 0) + Math.max(...arr) * 2;
-      if (!best || score < best.score) best = { score, arr, replay, P, rk };
+      const r = probelauf(N, rk, P, maxR);
+      if (r && (!best || r.score < best.score)) best = r;
     }
+  };
+  const alle = kombis(N);
+  if (alle) for (const rk of alle) probe(rk);
+  else {
+    /* viele Flugzeuge: Route für Route verbessern (zwei Durchgänge) */
+    probe(N.alts.map(() => 0));
+    for (let pass = 0; pass < 2; pass++)
+      N.alts.forEach((alts, i) => {
+        for (let a = 0; a < alts.length; a++) {
+          const rk = (best ? best.rk : N.alts.map(() => 0)).slice();
+          if (rk[i] === a) continue;
+          rk[i] = a;
+          probe(rk);
+        }
+      });
+  }
   return best;
 }
 export function tue(N, g, act) {

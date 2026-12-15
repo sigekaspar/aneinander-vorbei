@@ -6,7 +6,7 @@
    Gespeichert wie die eingebauten Levels in src/levels/flug-formen.js:
    { v: 1, kind: "flugform", form, name, story, kacheln | abschnitte, flughaefen, flugzeuge } */
 import { FORM_LEVELS } from "../levels/flug-formen.js";
-import { GEGEN } from "./bahnform.js";
+import { GEGEN, uhrzeit } from "./bahnform.js";
 import { nachbar, netzAusKacheln, streckeZuKacheln, BODEN } from "./flugform.js";
 
 export const DIRS = { kachel: ["O", "S", "W", "N"], waben: ["O", "SO", "SW", "W", "NW", "NO"] };
@@ -225,7 +225,34 @@ export function orte(d) {
   return { start: s(start), ziel: s(start.concat(halt)), sprung: s(sprung), flughaefen: Object.keys(flughaefen) };
 }
 
+/* Wohin können Reisende? Flughäfen (Name) und Orte am Rand (Ein-/Ausflug, Stadt), ohne Gates und Sprungplätze */
+export function reiseOrte(d) {
+  const O = orte(d);
+  return [...new Set(O.flughaefen.concat(O.start.filter(s => !/ [A-Z]$/.test(s) && !s.startsWith("Haltelinie"))))];
+}
 const kopie = o => JSON.parse(JSON.stringify(o));
+/* Feinheiten (Stufe 3, wie Zug und Schiff): Reisende, Störungen, Orte, Startzeit, Schlusssatz.
+   Uhrzeiten («7:37») im Baukasten als Minuten nach dem Start */
+const MEHR = ["reisende", "stoerungen", "orte", "uhr", "schluss"];
+const inMinuten = lv => {
+  const start = uhrzeit(lv.uhr || "") || 480;
+  return t => (typeof t === "string" && uhrzeit(t) != null ? uhrzeit(t) - start : t);
+};
+function mehr(lv) {
+  const o = {},
+    min = inMinuten(lv);
+  for (const k of MEHR) if (lv[k] != null && !(Array.isArray(lv[k]) && !lv[k].length)) o[k] = kopie(lv[k]);
+  for (const st of o.stoerungen || []) {
+    if (st.von != null) st.von = min(st.von);
+    if (st.bis != null) st.bis = min(st.bis);
+  }
+  for (const p of o.reisende || []) if (p.ab != null) p.ab = min(p.ab);
+  return o;
+}
+const flugzeugeInMinuten = lv => {
+  const min = inMinuten(lv);
+  return kopie(lv.flugzeuge || []).map(z => (z.ab != null ? { ...z, ab: min(z.ab) } : z));
+};
 export function leer(form) {
   return form === "strecke"
     ? {
@@ -256,8 +283,9 @@ export function ausLevel(lv) {
     story: lv.story || "",
     ...(lv.form === "strecke" ? { abschnitte: kopie(lv.abschnitte) } : { kacheln: kopie(lv.kacheln) }),
     flughaefen: kopie(lv.flughaefen || {}),
-    flugzeuge: kopie(lv.flugzeuge),
-    ...(lv.gelaende ? { gelaende: kopie(lv.gelaende) } : {})
+    flugzeuge: flugzeugeInMinuten(lv),
+    ...(lv.gelaende ? { gelaende: kopie(lv.gelaende) } : {}),
+    ...mehr(lv)
   };
 }
 export function vorlage(form) {
@@ -271,8 +299,12 @@ export function alsLevel(d) {
     kap: "Meine",
     story: d.story || "",
     flughaefen: d.flughaefen || {},
-    flugzeuge: d.flugzeuge || []
+    flugzeuge: d.flugzeuge || [],
+    ...mehr(d)
   };
+  /* Störungen ohne Ort weglassen */
+  if (lv.stoerungen)
+    lv.stoerungen = lv.stoerungen.filter(st => st.art === "verspaetung" || (st.art === "nebel" ? !!st.flughafen : st.x != null));
   if (d.form === "strecke") lv.abschnitte = d.abschnitte || [];
   else lv.kacheln = kopie(d.kacheln || []);
   if (d.gelaende) lv.gelaende = kopie(d.gelaende);

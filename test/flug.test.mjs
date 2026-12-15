@@ -25,7 +25,7 @@ ok(
 ok(K.TYP.Helikopter.platz && K.TYP.Zeppelin.platz, "Helikopter und Zeppelin auf dem Platz H");
 
 /* alle Levels (15 in den Formen, 20 Karten): Netz ohne Fehler, Musterlösung pünktlich, jedes Flugzeug allein schaffbar */
-ok(F.LEVELS.length === 16 && F.FORM_ANZAHL === 16, "16 Levels im Spiel (5 Strecke, 6 Kachel mit der gezeichneten Karte, 5 Waben)");
+ok(F.LEVELS.length === 17 && F.FORM_ANZAHL === 17, "17 Levels im Spiel (5 Strecke, 7 Kachel mit der gezeichneten Karte und «Ein Morgen über dem See», 5 Waben)");
 LEVELS.forEach((lv, i) => {
   const L = levelOf(i),
     N = K.build(L);
