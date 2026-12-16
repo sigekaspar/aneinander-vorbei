@@ -13,6 +13,9 @@ import { LEVELS as BAHN, levelOf as bahnLevel } from "../src/levels/bahn.js";
 import { LEVELS as KANAL, levelOf as kanalLevel } from "../src/levels/kanal.js";
 import { LEVELS as FLUG, levelOf as flugLevel } from "../src/levels/flug.js";
 import { formWahl } from "../src/levels/auswahl.js";
+import * as BB from "../src/engine/bahnformbau.js";
+import * as KB from "../src/engine/kanalformbau.js";
+import * as FB from "../src/engine/flugformbau.js";
 
 const INK = P.INK,
   WASSER = "#cfeaff",
@@ -114,10 +117,17 @@ function titelseite(doc, titel, lead, wichtig, mat, rollen) {
   mat.forEach(([n, t, x]) =>
     add(d, `<div class="box" style="padding:2mm 3mm"><div class="step"><span class="n">${n}</span><div><b>${t}</b>${x}</div></div></div>`)
   );
-  add(c, `<h2>Wer spielt was?</h2>`);
-  const r = add(c, `<div class="g3"></div>`);
-  rollen.forEach(([t, x]) => add(r, `<div class="box" style="padding:2mm 3mm"><b>${t}</b><p class="small">${x}</p></div>`));
+  c.rollen = rollen;
   return c;
+}
+/* «Wer spielt was?» steht vorne in der Spielanleitung (Seite 1 ist wie bei der Strasse fürs Spielfeld da) */
+function werSpielt(S, rollen) {
+  const d = document.createElement("div");
+  d.style.cssText = "display:flex;flex-direction:column;gap:3.2mm";
+  d.innerHTML = `<h2>Wer spielt was?</h2><div class="g3">${rollen
+    .map(([t, x]) => `<div class="box" style="padding:2mm 3mm"><b>${t}</b><p class="small">${x}</p></div>`)
+    .join("")}</div>`;
+  S.block(d);
 }
 function spielfeld(c, was, quelle) {
   add(c, `<h2>Spielfeld legen</h2>`);
@@ -131,6 +141,50 @@ function spielfeld(c, was, quelle) {
       d,
       `<div class="box" style="padding:2mm 3mm"><div class="step"><span class="n">${i + 1}</span><div><b>${t}</b>${x}</div></div></div>`
     )
+  );
+}
+
+/* Bildtabelle wie «so breit (1:4)» im Spielheft Strasse: jede Zeile mit einem kleinen Bild */
+function bildTabelle(c, kopf, zeilen) {
+  const t = add(
+    c,
+    `<table class="kompakt"><thead><tr><th style="width:30mm">${kopf[0]}</th>${kopf
+      .slice(1)
+      .map(k => `<th>${k}</th>`)
+      .join("")}</tr></thead><tbody></tbody></table>`
+  ).querySelector("tbody");
+  zeilen.forEach(([draw, ...zellen]) => {
+    const tr = document.createElement("tr"),
+      sv = svg(28, 12.5, "0 0 174 78");
+    draw(sv);
+    const td = document.createElement("td");
+    td.appendChild(sv);
+    tr.appendChild(td);
+    tr.insertAdjacentHTML("beforeend", zellen.map((z, i) => `<td>${i === 0 ? `<b>${z}</b>` : z}</td>`).join(""));
+    t.appendChild(tr);
+  });
+}
+/* drei Bildkästen nebeneinander (wie «Breiter wird schmaler · Ausweichstelle · Brücke») */
+function bildKaesten(c, liste) {
+  const d = add(c, `<div class="g3"></div>`);
+  liste.forEach(([draw, t, x]) => {
+    const bx = add(d, `<div class="box" style="padding:2mm 3mm;gap:1mm"><h3>${t}</h3></div>`),
+      sv = svg(38, 13, "0 0 200 92");
+    draw(sv);
+    fig(bx, sv);
+    add(bx, `<p class="small">${x}</p>`);
+  });
+}
+/* «Los!»: Fahrzeug fährt Feld für Feld, gestrichelt die nächsten Felder */
+function losBild(s, bahn, ziehe, felder = 6, y = 48) {
+  bahn(s, y);
+  for (let k = 0; k <= felder; k++) {
+    P.line(s, 40 + k * 36, y + 20, 40 + k * 36, y + 27, { sw: 0.8 });
+    if (k) txt(s, 22 + k * 36, y + 38, String(k), { size: 9, cls: "num" });
+  }
+  ziehe(s, y);
+  [1, 2, 3].forEach(k =>
+    P.el("rect", { x: 4 + k * 36, y: y - 11, width: 36, height: 22, rx: 3, fill: "none", stroke: INK, "stroke-width": 1, "stroke-dasharray": "3 2.5" }, s)
   );
 }
 
@@ -304,32 +358,119 @@ export function heftSchiene() {
     ]
   );
   spielfeld(c, "Strecke mit Gleis", "18 Zugwelt Kacheln und Waben");
+  bildTabelle(
+    c,
+    ["so sieht es aus", "Gleis", "Tempo", "Was gilt?"],
+    [
+      [sv => gleis(sv, "M0 39 H174"), "Strecke", "bis 7 Felder", "Ein Gleis: Züge kreuzen sich nur im Bahnhof."],
+      [sv => gleis(sv, "M0 64 H50 C110 64 110 14 174 14"), "Kurve", "bis 5 Felder", "Vorher bremsen."],
+      [
+        sv => {
+          gleis(sv, "M0 39 H174");
+          P.el("rect", { x: 50, y: 14, width: 74, height: 50, fill: "#7a7a7a", opacity: 0.45, stroke: INK, "stroke-width": 1 }, sv);
+        },
+        "Tunnel",
+        "bis 10 Felder",
+        "Nur der IC fährt so schnell."
+      ],
+      [
+        sv => {
+          gleis(sv, "M0 26 H174");
+          gleis(sv, "M0 58 H174");
+          bahnsteig(sv, 30, 144, 37, "");
+        },
+        "Bahnhof",
+        "bis 4 Felder",
+        "2 Runden halten. Mit zwei Gleisen kreuzen sich hier die Züge."
+      ],
+      [
+        sv => {
+          gleis(sv, "M0 60 H174");
+          gleis(sv, "M40 60 C90 60 100 20 150 20 H174");
+          P.el("rect", { x: 46, y: 68, width: 16, height: 6, fill: GRUEN, stroke: INK, "stroke-width": 0.6 }, sv);
+        },
+        "Weiche",
+        "gerade bis 7, abbiegen bis 4",
+        "Das Stellwerk stellt sie, wenn kein Zug darauf steht."
+      ],
+      [
+        sv => {
+          P.el("rect", { x: 70, y: 0, width: 34, height: 78, fill: P.ROAD }, sv);
+          P.line(sv, 70, 0, 70, 78, { sw: 1 });
+          P.line(sv, 104, 0, 104, 78, { sw: 1 });
+          gleis(sv, "M0 39 H174");
+        },
+        "Bahnübergang",
+        "wie die Strecke",
+        "Hier kreuzt eine Strasse. Ein Traktor kann das Gleis sperren."
+      ]
+    ]
+  );
+  bildKaesten(c, [
+    [
+      sv => {
+        gleis(sv, "M0 46 H200");
+        for (let k = 0; k <= 5; k++) {
+          P.line(sv, 10 + k * 36, 64, 10 + k * 36, 72, { sw: 0.9 });
+          if (k) txt(sv, -8 + k * 36, 86, String(k), { size: 10, cls: "num" });
+        }
+      },
+      "1 Kachel = 5 Felder",
+      "Ein Feld ist 3 cm. Ein Regio ist 1 Kachel lang, ein IC 2, ein Güterzug 3."
+    ],
+    [
+      sv => {
+        gleis(sv, "M0 50 H200");
+        signal(sv, 100, 50, true);
+        signal(sv, 150, 50, false, false);
+      },
+      "Signal",
+      "Teilt die Strecke in Abschnitte. Grüner Stein = frei bis zum nächsten Signal."
+    ],
+    [
+      sv => {
+        gleis(sv, "M0 50 H170");
+        P.el("rect", { x: 168, y: 36, width: 8, height: 28, fill: INK }, sv);
+      },
+      "Gleisende",
+      "Ein Prellbock. Hier hält der Zug an und kehrt um."
+    ]
+  ]);
   add(c, `<p class="small">1 Kachel oder Wabe = 15 cm = 5 Felder zu 3 cm. 1 Feld pro Runde = 20 km/h. 1 Runde = 1 Minute.</p>`);
-  {
-    const S = { block: h => (typeof h === "string" ? add(c, h) : c.appendChild(h)) };
-    const T = [
-      ["Strecke", "7", "140 km/h"],
-      ["Kurve", "5", "100 km/h"],
-      ["Tunnel", "10", "200 km/h"],
-      ["Bahnhof", "4", "80 km/h"],
-      ["Weiche gerade", "7", "140 km/h"],
-      ["Weiche abbiegen", "4", "80 km/h"]
-    ];
-    tabelle(S, ["Gleis", "höchstens Felder pro Runde", "km/h"], T);
-    add(
-      c,
-      `<p class="small">Es gilt das kleinste Tempo aller Felder, über die der Zug in dieser Runde fährt: vor Kurve, Bahnhof und Weiche rechtzeitig bremsen.</p>`
-    );
-  }
 
   const S = seiten("Spielanleitung");
+  werSpielt(S, c.rollen);
   schritte(S, "Eine Runde = 1 Minute", [
     ["Besprechen", "Wer fährt wann wohin? Wo kreuzen sich zwei Züge? Wer wartet?"],
-    ["Stellwerk", "Weichen stellen und grüne Steine auf die Signale legen, hinter denen alles frei ist."],
+    [
+      "Stellwerk",
+      "Weichen stellen und grüne Steine auf die Signale legen, hinter denen alles frei ist.",
+      sv => {
+        gleis(sv, "M0 66 H300");
+        gleis(sv, "M120 66 C170 66 180 26 240 26 H300");
+        signal(sv, 90, 66, true);
+        P.el("rect", { x: 128, y: 74, width: 18, height: 6, fill: GRUEN, stroke: INK, "stroke-width": 0.6 }, sv);
+        zugS(sv, 70, 66, "Regio", TCOL["R 1"], 1);
+      }
+    ],
     ["Tempo wählen", "Alle sagen ihr Tempo: so viele Felder fährt der Zug in dieser Runde."],
-    ["Los!", "Alle fahren gleichzeitig, Feld für Feld. Ist ein Zug am Signal vorbei, kommt der grüne Stein weg."],
+    [
+      "Los!",
+      "Alle fahren gleichzeitig, Feld für Feld. Ist ein Zug am Signal vorbei, kommt der grüne Stein weg.",
+      sv =>
+        losBild(
+          sv,
+          (q, y) => gleis(q, `M0 ${y} H300`),
+          (q, y) => zugS(q, 40, y, "Regio", TCOL["R 2"], 1, 1, 36)
+        )
+    ],
     ["Uhr weiter", "Eine Minute ist vorbei. Reisende steigen ein und aus, Durchsagen werden vorgelesen."]
   ]);
+  S.karte(
+    "Wie schnell darf ich?",
+    "Jeder Zug und jedes Gleis hat ein Höchsttempo. <b>Es gilt immer das kleinere</b>, für alle Felder, über die der Zug in dieser Runde fährt. Vor Kurve, Bahnhof und Weiche also rechtzeitig bremsen: höchstens 2 Felder pro Runde.",
+    null
+  );
   S.block(`<h2>Regeln</h2>`);
   S.karte(
     "Signal",
@@ -422,7 +563,7 @@ export function heftSchiene() {
       gleis(s, "M0 44 H300");
       bahnsteig(s, 40, 240, 58, "");
       zugS(s, 200, 44, "IC", TCOL["IC 1"], 2);
-      figur(s, 220, 84, "Grosi → Mühle");
+      figur(s, 250, 78, "Grosi → Mühle");
     }
   );
   S.karte(
@@ -480,25 +621,33 @@ export function heftSchiene() {
   S.block(
     `<div class="box y"><h3>Sterne</h3><p>★ für jeden Zug, der mit allen Halten bis zur Wunschzeit am Ziel ist. ★ fürs Stellwerk, wenn kein Zug zwangsbremsen musste. ★ wenn alle Reisenden angekommen sind.</p></div>`
   );
+  /* Bild 1:10 wie im Spiel: 1 Feld = 3 mm, Regio 15 mm, IC 30 mm, Güterzug 45 mm (4 Bild-Einheiten pro mm) */
   const Z = [
-    ["IC", "Intercity", "10 Felder (2 Kacheln)", "bis 10 Felder (200 km/h)", "+3 / −2", "hält nur in grossen Bahnhöfen"],
-    ["Regio", "Regio", "5 Felder (1 Kachel)", "bis 7 Felder (140 km/h)", "+2 / −2", "hält überall"],
-    ["Güterzug", "Güterzug", "15 Felder (3 Kacheln)", "bis 5 Felder (100 km/h)", "+2 / −2", "Kieswerk: 3 Runden laden"]
+    ["IC", "Intercity", 2, 10, "bis 10 Felder", "+3 / −2", "hält nur in grossen Bahnhöfen"],
+    ["Regio", "Regio", 1, 5, "bis 7 Felder", "+2 / −2", "hält überall"],
+    ["Güterzug", "Güterzug", 3, 15, "bis 5 Felder", "+2 / −2", "Kieswerk: 3 Runden laden"]
   ];
-  tabelle(
-    S,
-    ["Bild", "Zug", "Länge", "Tempo", "schneller / langsamer", "Besonderes"],
-    Z.map(([typ, n, l, v, a, x]) => {
-      const s = svg(34, 6, "-138 -10 140 20");
-      zugS(s, 0, 0, typ, typ === "IC" ? TCOL["IC 1"] : typ === "Regio" ? TCOL["R 1"] : TCOL["G 1"], typ === "Güterzug" ? 3 : 2, 1, 46, [
-        "container",
-        "kies"
-      ]);
-      return [s, `<b>${n}</b>`, l, v, a, x];
-    }),
-    "kompakt",
-    "Züge"
-  );
+  {
+    S.block(`<h2>Züge</h2>`);
+    const t = S.block(
+      `<table class="kompakt"><thead><tr><th style="width:50mm">Bild (1:10)</th><th>Zug</th><th>Länge</th><th>Tempo</th><th>schneller / langsamer</th><th>Besonderes</th></tr></thead><tbody></tbody></table>`
+    ).querySelector("tbody");
+    Z.forEach(([typ, n, kach, fe, v, a, x]) => {
+      const tr = document.createElement("tr"),
+        sv = svg(48, 6.5, "0 -13 192 26"),
+        wagen = typ === "Güterzug" ? 3 : 2,
+        wl = (fe * 3 * 4) / wagen;
+      zugS(sv, fe * 12, 0, typ, typ === "IC" ? TCOL["IC 1"] : typ === "Regio" ? TCOL["R 1"] : TCOL["G 1"], wagen, 1, wl, ["container", "kies"]);
+      const td = document.createElement("td");
+      td.appendChild(sv);
+      tr.appendChild(td);
+      tr.insertAdjacentHTML(
+        "beforeend",
+        `<td><b>${n}</b></td><td>${fe} Felder (${kach} ${kach === 1 ? "Kachel" : "Kacheln"})</td><td>${v}</td><td>${a}</td><td>${x}</td>`
+      );
+      t.appendChild(tr);
+    });
+  }
   S.block(
     `<div class="box"><h3>Funk</h3><p>Lokführer:in: «Hier R 1 in Seedorf, bereit nach Talstadt.» Stellwerk: «R 1, Signal grün bis Bergli Gleis 1.» – «R 2, warte in Bergli auf den Gegenzug.»</p></div>`
   );
@@ -528,32 +677,139 @@ export function heftWasser() {
     ]
   );
   spielfeld(c, "Wasserstrasse mit Ufern", "19 Schiffswelt Kacheln und Waben");
-  add(
+  /* Wasser im Bild: 1 Breite = 12 Bild-Einheiten */
+  const band = (sv, b, y = 39, x0 = 0, x1 = 174) => {
+    const h = b * 12;
+    P.el("rect", { x: x0, y: y - h / 2, width: x1 - x0, height: h, fill: WASSER }, sv);
+    P.line(sv, x0, y - h / 2, x1, y - h / 2, { sw: 1.3 });
+    P.line(sv, x0, y + h / 2, x1, y + h / 2, { sw: 1.3 });
+  };
+  bildTabelle(
     c,
-    `<p class="small">1 Kachel oder Wabe = 15 cm = 5 Felder zu 3 cm. 1 Feld pro Runde = 5 km/h. 1 Runde = 1 Minute. Die Zahl im Kreis auf der Kachel ist die Breite des Wassers.</p>`
-  );
-  tabelle(
-    { block: h => c.appendChild(h) },
-    ["Wasser", "Breite", "höchstens Felder pro Runde"],
+    ["so breit", "Wasser", "Breite", "Tempo", "Was gilt?"],
     [
-      ["Kanal", "3", "8"],
-      ["Fluss", "4", "10 (gegen die Strömung 8)"],
-      ["Seekanal", "4", "8"],
-      ["Ausweichstelle", "4", "wie der Kanal"],
-      ["Vorhafen (vor der Schleuse)", "5", "6, im Feld direkt vor der Kammer 4"],
-      ["Schleusenkammer", "je nach Schleuse", "2"],
-      ["See · Meer · Hafen", "8 · 12 · 12", "10 · 12 · 2"]
+      [sv => band(sv, 3), "Kanal", "3", "bis 8 Felder", "Frachtschiff und Boot passen nebeneinander."],
+      [
+        sv => {
+          band(sv, 4);
+          P.el("path", { d: "M60 39 H110 M110 39 l-8 -5 M110 39 l-8 5", fill: "none", stroke: "#3a7bd5", "stroke-width": 1.5 }, sv);
+        },
+        "Fluss",
+        "4",
+        "bis 10 Felder, gegen die Strömung 8",
+        "Mit der Strömung geht es schneller."
+      ],
+      [sv => band(sv, 4), "Seekanal", "4", "bis 8 Felder", "Zwei Frachtschiffe kommen aneinander vorbei."],
+      [
+        sv => {
+          band(sv, 3, 45);
+          P.el("path", { d: "M50 28.4 L58 15 H116 L124 28.4 Z", fill: WASSER }, sv);
+          P.el("path", { d: "M0 27 H50 L58 15 H116 L124 27 H174", fill: "none", stroke: INK, "stroke-width": 1.3 }, sv);
+        },
+        "Ausweichstelle",
+        "4",
+        "wie der Kanal",
+        "Einer wartet, der andere fährt vorbei."
+      ],
+      [
+        sv => {
+          band(sv, 5, 39, 0, 110);
+          band(sv, 2, 39, 110, 174);
+          tor(sv, 112, 39, 24, false);
+        },
+        "Vorhafen",
+        "5",
+        "bis 6, vor der Kammer 4",
+        "Hier auf das offene Tor warten."
+      ],
+      [
+        sv => {
+          band(sv, 2, 39, 0, 174);
+          P.el("rect", { x: 50, y: 27, width: 74, height: 24, fill: "#a9d6ff" }, sv);
+          tor(sv, 50, 39, 24, false);
+          tor(sv, 124, 39, 24, false);
+        },
+        "Schleusenkammer",
+        "je nach Schleuse",
+        "bis 2 Felder",
+        "Tor zu, Wasser wechseln, Tor auf."
+      ],
+      [
+        sv => P.el("rect", { x: 0, y: 4, width: 174, height: 70, fill: WASSER }, sv),
+        "See · Meer · Hafen",
+        "8 · 12 · 12",
+        "bis 10 · 12 · 2",
+        "Viel Platz. Im Hafen nur langsam."
+      ]
     ]
   );
+  bildKaesten(c, [
+    [
+      sv => {
+        P.el("rect", { x: 0, y: 28, width: 200, height: 36, fill: WASSER }, sv);
+        P.line(sv, 0, 28, 200, 28, { sw: 1.3 });
+        P.line(sv, 0, 64, 200, 64, { sw: 1.3 });
+        P.el("circle", { cx: 100, cy: 46, r: 12, fill: "#fff", stroke: INK, "stroke-width": 1.2 }, sv);
+        txt(sv, 100, 51, "3", { size: 13, cls: "num", bold: 1 });
+      },
+      "Zahl im Kreis",
+      "So breit ist das Wasser auf dieser Kachel."
+    ],
+    [
+      sv => {
+        P.el("rect", { x: 0, y: 28, width: 200, height: 36, fill: WASSER }, sv);
+        P.el("rect", { x: 80, y: 0, width: 40, height: 92, fill: P.ROAD, stroke: INK, "stroke-width": 1 }, sv);
+        P.el("rect", { x: 80, y: 30, width: 40, height: 32, fill: "#fff", stroke: INK, "stroke-width": 1, "stroke-dasharray": "4 3" }, sv);
+      },
+      "Klappbrücke",
+      "Hohe Schiffe kommen nur durch, wenn die Brücke offen ist."
+    ],
+    [
+      sv => {
+        P.el("rect", { x: 0, y: 28, width: 200, height: 36, fill: WASSER }, sv);
+        for (let k = 0; k <= 5; k++) {
+          P.line(sv, 10 + k * 36, 64, 10 + k * 36, 72, { sw: 0.9 });
+          if (k) txt(sv, -8 + k * 36, 86, String(k), { size: 10, cls: "num" });
+        }
+      },
+      "1 Kachel = 5 Felder",
+      "Ein Feld ist 3 cm. 1 Feld pro Runde = 5 km/h. 1 Runde = 1 Minute."
+    ]
+  ]);
 
   const S = seiten("Spielanleitung");
+  werSpielt(S, c.rollen);
   schritte(S, "Eine Runde = 1 Minute", [
     ["Besprechen", "Wer fährt wohin? Wo passt man nicht aneinander vorbei? Wer braucht die Schleuse?"],
-    ["Kontrollschiff", "Bedient die Schleuse oder Brücke, bei der es gerade ist: Tor auf, Tor zu, Wasser wechseln."],
+    [
+      "Kontrollschiff",
+      "Bedient die Schleuse oder Brücke, bei der es gerade ist: Tor auf, Tor zu, Wasser wechseln.",
+      sv => {
+        wasserS(sv, 0, 300, 50, 2);
+        P.el("rect", { x: 140, y: 36, width: 90, height: 28, fill: "#a9d6ff" }, sv);
+        tor(sv, 140, 50, 28, true);
+        tor(sv, 230, 50, 28, false);
+        schiffS(sv, 110, 50, "Kontrollschiff", KSCOL[0]);
+      }
+    ],
     ["Tempo wählen", "Alle sagen ihr Tempo: so viele Felder fährt das Schiff in dieser Runde."],
-    ["Los!", "Alle fahren gleichzeitig, Feld für Feld."],
+    [
+      "Los!",
+      "Alle fahren gleichzeitig, Feld für Feld.",
+      sv =>
+        losBild(
+          sv,
+          (q, y) => wasserS(q, 0, 300, y, 3),
+          (q, y) => schiffS(q, 22, y, "Yacht", XK[1])
+        )
+    ],
     ["Uhr weiter", "Eine Minute ist vorbei. Reisende steigen ein und aus, Durchsagen werden vorgelesen."]
   ]);
+  S.karte(
+    "Wie schnell darf ich?",
+    "Jedes Schiff und jedes Wasser hat ein Höchsttempo. <b>Es gilt immer das kleinere.</b> Vor dem Vorhafen und der Schleuse also rechtzeitig langsamer werden.",
+    null
+  );
   S.block(`<h2>Regeln</h2>`);
   S.karte(
     "Breite",
@@ -700,11 +956,12 @@ export function heftWasser() {
   );
   tabelle(
     S,
-    ["Bild", "Schiff", "Länge", "Breite", "Tempo", "Besonderes"],
+    ["Bild (1:4)", "Schiff", "Länge", "Breite", "Tempo", "Besonderes"],
     Object.entries(K.TYP).map(([k, t], i) => {
-      const w = t.l * 8 * KS * 0.5 + 8,
-        s = svg(Math.max(10, w * 0.12), 4, `${-w / 2} -9 ${w} 18`);
-      schiffS(s, 0, 0, k, t.ks ? KSCOL[0] : XK[i % XK.length]);
+      /* 1:4 wie die Fahrzeuge im Spielheft Strasse: 1 Feld = 7,5 mm, 6,4 Bild-Einheiten pro mm */
+      const hm = t.b * 1.5 + 1.6,
+        s = svg(32, hm, `0 ${(-hm * 6.4) / 2} 204.8 ${hm * 6.4}`);
+      schiffS(s, (t.l * 48) / 2 + 3, 0, k, t.ks ? KSCOL[0] : XK[i % XK.length]);
       const bes = [
         t.wendig ? "wendig" : "",
         t.hoch ? "hoch: Klappbrücke" : "",
@@ -713,7 +970,7 @@ export function heftWasser() {
       ]
         .filter(Boolean)
         .join(", ");
-      return [s, `<b>${t.name}</b>`, `${t.l} ${t.l === 1 ? "Feld" : "Felder"}`, String(t.b), `bis ${t.v} (${t.v * 5} km/h)`, bes];
+      return [s, `<b>${t.name}</b>`, `${t.l} ${t.l === 1 ? "Feld" : "Felder"}`, String(t.b), `bis ${t.v} Felder`, bes];
     }),
     "kompakt",
     "Schiffe"
@@ -744,6 +1001,45 @@ export function heftLuft() {
     ]
   );
   spielfeld(c, "Piste mit Rollwegen und Strecken", "20 Flugwelt Kacheln und Waben");
+  bildTabelle(
+    c,
+    ["so sieht es aus", "Teil", "Tempo", "Was gilt?"],
+    [
+      [sv => piste(sv, 0, 174, 39, "07"), "Piste", "anrollen bis 140, landen", "Nur ein Flugzeug auf der Piste. Braucht eine Freigabe vom Tower."],
+      [sv => rollweg(sv, "M0 39 H174"), "Rollweg", "bis 40 km/h", "Kommt jemand entgegen, wartet man davor."],
+      [
+        sv => {
+          P.el("path", { d: "M0 39 H174", fill: "none", stroke: "#c8c8c8", "stroke-width": 30 }, sv);
+          P.el("path", { d: "M0 39 H174", fill: "none", stroke: "#e7b416", "stroke-width": 1.2 }, sv);
+        },
+        "Breiter Rollweg",
+        "bis 40 km/h",
+        "Nur hier rollen A380, Antonov und Beluga."
+      ],
+      [
+        sv => {
+          P.el("rect", { x: 0, y: 12, width: 174, height: 54, fill: "#f0f0f0" }, sv);
+          for (let x = -60; x < 174; x += 12) P.line(sv, x, 66, x + 54, 12, { sw: 0.5, stroke: "#bbb" });
+          P.el("rect", { x: 120, y: 30, width: 34, height: 26, fill: "#fff", stroke: INK, "stroke-width": 1 }, sv);
+          txt(sv, 137, 47, "A", { size: 11, cls: "num", bold: 1 });
+        },
+        "Vorfeld und Gate",
+        "Schlepper bis 50 km/h",
+        "Am Gate steigen Reisende ein und aus. Ein Schlepper zieht das Flugzeug."
+      ],
+      [sv => strecke(sv, "M0 39 H174", "3"), "Strecke in der Luft", "1 Feld = 100 km/h", "Nummeriert von Kreuzung zu Kreuzung. In jedem Feld nur ein Flugzeug."],
+      [
+        sv => {
+          strecke(sv, "M0 39 H174", "");
+          strecke(sv, "M87 0 V78", "");
+          P.el("circle", { cx: 87, cy: 39, r: 7, fill: "#fff", stroke: INK, "stroke-width": 1.1 }, sv);
+        },
+        "Kreuzung in der Luft",
+        "",
+        "Hier wählt die Pilot:in die nächste Strecke. Wer nicht weiter darf, kreist."
+      ]
+    ]
+  );
   add(
     c,
     `<p class="small">1 Feld = 3 cm. In der Luft: 1 Feld pro Runde = 100 km/h. Am Boden zählt man Striche: 1 Strich = 3 mm = 10 km/h. 1 Runde = 1 Minute.</p>`
@@ -760,13 +1056,37 @@ export function heftLuft() {
   );
 
   const S = seiten("Spielanleitung");
+  werSpielt(S, c.rollen);
   schritte(S, "Eine Runde = 1 Minute", [
     ["Besprechen", "Wer fliegt wohin? Welche Strecke ist frei? Wer muss warten?"],
-    ["Tower", "Legt Freigabe-Karten neben die Flugzeuge, die starten oder landen dürfen, oder schickt eines in die Warteschlaufe."],
+    [
+      "Tower",
+      "Legt Freigabe-Karten neben die Flugzeuge, die starten oder landen dürfen, oder schickt eines in die Warteschlaufe.",
+      sv => {
+        piste(sv, 0, 300, 52, "07");
+        flugS(sv, 70, 52, "A320", XK[0], 0);
+        stein(sv, 150, 20, "frei: Start 07", "#fff");
+        kreisPfeil(sv, 250, 30, 16);
+      }
+    ],
     ["Route und Tempo", "An jeder Kreuzung wählt die Pilot:in die nächste Strecke. Alle sagen ihr Tempo."],
-    ["Los!", "Alle ziehen gleichzeitig, Strich für Strich, in der Luft Feld für Feld."],
+    [
+      "Los!",
+      "Alle ziehen gleichzeitig, Strich für Strich, in der Luft Feld für Feld.",
+      sv =>
+        losBild(
+          sv,
+          (q, y) => strecke(q, `M0 ${y} H300`, ""),
+          (q, y) => flugS(q, 22, y, "A320", XK[1], 0)
+        )
+    ],
     ["Uhr weiter", "Eine Minute ist vorbei. Warteschlaufen zählen weiter, Reisende steigen ein und aus."]
   ]);
+  S.karte(
+    "Wie schnell darf ich?",
+    "Am Boden höchstens 40 km/h, mit dem Schlepper 50. In der Luft so schnell das Flugzeug kann. Landen nur so schnell, wie die Piste lang ist: Bremsweg auf Seite 1.",
+    null
+  );
   S.block(`<h2>Regeln</h2>`);
   S.karte(
     "Schlepper",
@@ -878,7 +1198,7 @@ export function heftLuft() {
     s => {
       piste(s, 0, 300, 40, "");
       flugS(s, 150, 40, "A320", XK[1], 0);
-      figur(s, 230, 82, "Mira → Waldau");
+      figur(s, 240, 76, "Mira → Waldau");
     }
   );
   S.karte("Verspätung", "Das Flugzeug kommt ein paar Minuten später, als im Flugplan steht. Die Durchsage sagt, warum.", s => {
@@ -891,10 +1211,12 @@ export function heftLuft() {
   );
   tabelle(
     S,
-    ["Bild", "Flugzeug", "bis km/h", "hebt ab bei", "Spannweite", "Schlepper"],
+    ["Bild (1:4)", "Flugzeug", "bis km/h", "hebt ab bei", "Spannweite", "Schlepper"],
     Object.values(F.TYP).map((t, i) => {
-      const s = svg(9, 9, "-26 -26 52 52");
-      flugS(s, 0, 0, Object.keys(F.TYP)[i], XK[i % XK.length], -90).setAttribute("transform", "rotate(-90)");
+      /* 1:4 wie die Fahrzeuge im Spielheft Strasse, Nase nach rechts */
+      const hm = t.span / 4 + 1.4,
+        s = svg(14, hm, `-28 ${-hm * 2} 56 ${hm * 4}`);
+      flugS(s, 0, 0, Object.keys(F.TYP)[i], XK[i % XK.length], 0).setAttribute("transform", "");
       return [
         s,
         `<b>${t.name}</b>`,
@@ -930,12 +1252,83 @@ const marke = (s, nr, x, y) => {
   ).textContent = nr;
 };
 const ROMAN = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
+/* das Level, wie es gespeichert ist (Kacheln oder Abschnitte), für Bauanleitung und Schwierigkeit */
+let ROH = null,
+  WELT = null;
+const BAU = { bahn: BB, kanal: KB, flug: FB };
+/* Schwierigkeit wie bei der Strasse: nach Zahl der Fahrzeuge, Störungen und Reisenden */
+function stufe(roh) {
+  const fz = (roh.zuege || roh.schiffe || roh.flugzeuge || []).filter(f => f.typ !== "Kontrollschiff").length;
+  if (fz >= 5 || (roh.stoerungen && roh.stoerungen.length) || (roh.reisende && roh.reisende.length)) return "schwer";
+  return fz <= 2 ? "leicht" : "mittel";
+}
+/* Abschnitte der Form «Normal» als Text: «Bahnhof Seedorf (2 Gleise, 1 Kachel), 6 Kacheln Strecke, …» */
+const ABNAME = {
+  bahnhof: "Bahnhof",
+  strecke: "Strecke",
+  tunnel: "Tunnel",
+  doppelspur: "Doppelspur",
+  kreuzung: "Kreuzungsbahnhof",
+  halt: "Halt",
+  hafen: "Hafen",
+  kanal: "Kanal",
+  fluss: "Fluss",
+  see: "See",
+  seekanal: "Seekanal",
+  meer: "Meer",
+  schleuse: "Schleuse",
+  doppelschleuse: "Doppelschleuse",
+  ausweiche: "Ausweichstelle",
+  bruecke: "Klappbrücke",
+  ort: "Ein-/Ausflug",
+  piste: "Piste",
+  kurzpiste: "Kurze Piste",
+  sprung: "Sprungplatz",
+  heli: "Platz H"
+};
+const kach = n => `${n} ${n === 1 ? "Kachel" : "Kacheln"}`;
+function abschnittText(a) {
+  const [art, ...r] = a,
+    name = r.find(x => typeof x === "string" && x.length > 2),
+    zahlen = r.filter(x => typeof x === "number");
+  const teil = ABNAME[art] || art;
+  if (art === "strecke" || art === "doppelspur" || art === "kanal" || art === "fluss" || art === "see" || art === "seekanal" || art === "meer")
+    return `${kach(zahlen[0] || 1)} ${teil}`;
+  const z = zahlen.length === 2 ? ` (${zahlen[0]} ${zahlen[0] === 1 ? "Gleis" : "Gleise"}, ${kach(zahlen[1])})` : zahlen.length === 1 ? ` (${kach(zahlen[0])})` : "";
+  return `${teil}${name ? " " + name : ""}${z}`;
+}
+/* Kacheln zählen: «12× Gleis, 4× Kurve, 2× Weiche rechts» */
+function bauText(roh, form) {
+  if (form === "strecke" && roh.abschnitte) return `<b>Von links nach rechts:</b> ${roh.abschnitte.map(abschnittText).map(esc).join(", ")}.`;
+  const kacheln = roh.kacheln || [];
+  if (!kacheln.length) return "";
+  const bau = BAU[WELT],
+    n = new Map();
+  kacheln.forEach(t => {
+    const e = bau.erkenne(form, t),
+      name = e ? e.teil.name : ABNAME[t.art] || t.art;
+    n.set(name, (n.get(name) || 0) + 1);
+  });
+  const xs = kacheln.map(t => t.x),
+    ys = kacheln.map(t => t.y),
+    w = Math.max(...xs) - Math.min(...xs) + 1,
+    h = Math.max(...ys) - Math.min(...ys) + 1;
+  const liste = [...n].sort((a, b) => b[1] - a[1]).map(([name, k]) => `${k}× ${name}`);
+  const namen = [
+    ...new Set(kacheln.map(t => t.bahnhof || t.hafen || t.flughafen || t.schleuse || "").filter(Boolean))
+  ];
+  return `<b>${form === "waben" ? "Waben" : "Kacheln"} legen (Feld ${w} × ${h}, ${kacheln.length} Stück):</b> ${liste.map(esc).join(", ")}.${
+    namen.length ? ` <b>Namen:</b> ${namen.map(esc).join(", ")}.` : ""
+  }`;
+}
 function karteKopf(c, nr, L, form) {
   const k = add(
     c,
-    `<div class="card"><div class="ch"><b>${nr}</b><span>${esc(L.name.replace(/^[^:]*:\s*/, ""))}</span><i>${FORMN[form]}</i></div></div>`
+    `<div class="card"><div class="ch"><b>${nr}</b><span>${esc(L.name.replace(/^[^:]*:\s*/, ""))}</span><i>${ROH ? stufe(ROH) : FORMN[form]}</i></div></div>`
   );
   if (L.story) add(k, `<p class="cs">${esc(L.story)}</p>`);
+  const bau = ROH ? bauText(ROH, form) : "";
+  if (bau) add(k, `<p class="cb">${bau}</p>`);
   return k;
 }
 function karteFuss(k, L, start, stoer, reisende) {
@@ -964,6 +1357,8 @@ function blaetter(doc, welt, liste, karte, KW) {
         n = 0;
       }
       n = gross ? 4 : n + 1;
+      ROH = liste.LEVELS[i];
+      WELT = welt;
       karte(c, L, i, k + 1, form);
       if (gross) c.lastElementChild.classList.add("gross");
     });
@@ -976,6 +1371,8 @@ function kartenBild(k, KW, welt, i, L) {
     return null;
   }
   const s = mapBox(k, m.svg);
+  /* wie bei der Strasse: nur Wege, Wasser, Pisten und Namen, ohne Bäume, Häuser und Landschaft */
+  s.querySelectorAll('.umgebung, [fill*="-g-land"]').forEach(e => e.remove());
   s.style.maxHeight = istGross(L, m) ? "100mm" : "52mm";
   return s;
 }
