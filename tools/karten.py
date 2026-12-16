@@ -30,8 +30,22 @@ with sync_playwright() as pw:
             waehle(pg, str(i)); pg.wait_for_timeout(500)
             out[mode].append({"name": pg.text_content("#lvname"), "svg": prefix(pg.evaluate(CLEAN), f"{mode[0]}{i}")})
             print(mode, i + 1, out[mode][-1]["name"], len(out[mode][-1]["svg"]))
-    # Kachel-Sortiment: eigene Welt aus druck/sortiment-liste.js
     import subprocess
+    # Im Spiel stehen nur noch die Hauptkarten im Menü (textWahl). Die Level-Anleitungen (1b) brauchen alle Strassen-Levels:
+    # die übrigen als eigene Levels laden und abholen
+    alle = json.loads(subprocess.run(["node", "-e", 'import("./src/levels/strasse.js").then(S=>process.stdout.write(JSON.stringify(S.LEVELS)))'], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    da = {e["name"] for e in out["strasse"]}
+    name = lambda t: re.search(r"^name:\s*(.*)$", t, re.M).group(1).strip()
+    rest = [t for t in alle if name(t) not in da]
+    if rest:
+        pg.goto(GAME + "#strasse"); pg.wait_for_timeout(800); pg.evaluate("t=>localStorage.setItem('av-custom-1',JSON.stringify(t))", rest); pg.reload(); pg.wait_for_timeout(1200)
+        pg.evaluate("window.DRUCK_KARTE=1")
+        for k, t in enumerate(rest):
+            v = pg.evaluate("n=>[...document.querySelectorAll('#lvsel option')].find(o=>o.textContent.trim().endsWith(n)).value", name(t)); waehle(pg, v); pg.wait_for_timeout(500)
+            out["strasse"].append({"name": pg.text_content("#lvname"), "svg": prefix(pg.evaluate(CLEAN), f"s{len(out['strasse'])}")})
+            print("strasse", len(out["strasse"]), out["strasse"][-1]["name"])
+        pg.evaluate("localStorage.removeItem('av-custom-1')")
+    # Kachel-Sortiment: eigene Welt aus druck/sortiment-liste.js
     st = subprocess.run(["node", "-e", 'import("./druck/sortiment-liste.js").then(S=>process.stdout.write(S.sortimentText()))'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     pg.goto(GAME + "#welt"); pg.wait_for_timeout(800); pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", st); pg.reload(); pg.wait_for_timeout(1200)
     v = pg.evaluate("[...document.querySelectorAll('#lvsel option')].find(o=>o.textContent.includes('Kachel-Sortiment')).value"); waehle(pg, v); pg.wait_for_timeout(1200)
