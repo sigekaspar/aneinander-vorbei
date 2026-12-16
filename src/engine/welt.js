@@ -26,7 +26,9 @@ const VT = {
   lastwagen: { n: "Lastwagen", W: 29, L: 115, max: 6, rv: 2 },
   gelenkbus: { n: "Gelenkbus", W: 29, L: 207, max: 6, rv: 2, bus: 1 },
   tram: { n: "Tram", W: 27, L: 345, max: 3, fixed: 3, rev: 1, bus: 1 },
-  zug: { n: "Zug", W: 34, L: 290, max: 6, rail: 1 }
+  zug: { n: "Zug", W: 34, L: 290, max: 6, rail: 1 },
+  /* Alle Welten (16.12.2026): Flugzeug rollt auf der Piste wie ein Zug auf dem Gleis (Fahrplan, Übergang mit Schranke) */
+  flugzeug: { n: "Flugzeug", W: 40, L: 120, max: 6, rail: 1, flug: 1 }
 };
 const TRAIN_V = 6;
 const VALIAS = {
@@ -270,6 +272,21 @@ function parseWorld0(txt) {
         W.tiles[x + "," + y] = { x, y, type: art };
         return;
       }
+      if (art === "piste") {
+        /* Piste (Alle Welten): gerade, wie ein Gleis für Flugzeuge; flughafen=Name ist der Halt am Terminal */
+        const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
+        if (!/^(NS|SN|EW|WE)$/.test(arms)) {
+          err(i, "Piste braucht eine gerade Richtung: NS oder EW");
+          return;
+        }
+        const t = { x, y, type: "gleis", piste: true, arms: arms.split(""), station: null };
+        p.slice(4).forEach(o => {
+          const [a, b] = o.split("=");
+          if (/^flughafen$/i.test(a)) t.station = (b || "Flughafen").replace(/_/g, " ");
+        });
+        W.tiles[x + "," + y] = t;
+        return;
+      }
       if (art === "gleis") {
         const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
         if (arms.length !== 2 || arms[0] === arms[1]) {
@@ -340,18 +357,24 @@ function parseWorld0(txt) {
           if (!k2) err(i, `Strassenart „${b}“ gibt es nicht`);
           else if (t.arms.length < 3) err(i, "quer=… gibt es nur bei Einmündungen und Kreuzungen");
           else if (k2 !== t.kind) t.quer = k2;
-        } else if (a === "bahn") {
+        } else if (a === "bahn" || a === "piste") {
           const ax = /NS/.test(v) ? "NS" : /EW|WE/.test(v) ? "EW" : null;
           if (!ax) {
-            err(i, "bahn=NS oder bahn=EW");
+            err(i, `${a}=NS oder ${a}=EW`);
             return;
           }
           const ok = t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !ax.includes(t.arms[0]);
           if (!ok) {
-            err(i, "Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis");
+            err(
+              i,
+              a === "piste"
+                ? "Ein Pistenübergang braucht eine gerade Strasse quer zur Piste"
+                : "Ein Bahnübergang braucht eine gerade Strasse quer zum Gleis"
+            );
             return;
           }
           t.rail = ax;
+          if (a === "piste") t.piste = true;
         }
       });
       if (t.quer && !t.prio && !Object.keys(t.signs).length) {
@@ -542,7 +565,7 @@ function parseWorld0(txt) {
         return;
       }
       W.wall = { axis: ax, at };
-    } else if (key === "zug") {
+    } else if (key === "zug" || key === "flugzeug") {
       const q = val.split("|").map(s => s.trim()),
         dep = parseTime(q[1] || ""),
         ends = (q[2] || "").split(/→|->/).map(s =>
@@ -552,7 +575,7 @@ function parseWorld0(txt) {
             .map(Number)
         );
       if (dep == null || ends.length !== 2 || ends.some(e => e.length < 2 || !(e[0] >= 0 && e[1] >= 0))) {
-        err(i, "zug: Name | 7:36 | x y → x y [| alle 40]");
+        err(i, `${key}: Name | 7:36 | x y → x y [| alle 40]`);
         return;
       }
       const tk = (q[3] || "").match(/(\d+)/),
@@ -561,7 +584,15 @@ function parseWorld0(txt) {
         err(i, "Takt: mindestens alle 10 Minuten");
         return;
       }
-      W.trainsRaw.push({ name: q[0] || "Zug", dep, a: ends[0], b: ends[1], takt, line: i });
+      W.trainsRaw.push({
+        name: q[0] || (key === "zug" ? "Zug" : "Flugzeug"),
+        dep,
+        a: ends[0],
+        b: ends[1],
+        takt,
+        line: i,
+        flug: key === "flugzeug"
+      });
     } else err(i, `„${m[1]}“ kenne ich nicht`);
   });
   Object.values(W.tiles).forEach(t => {
@@ -577,7 +608,7 @@ function parseWorld0(txt) {
   // Verschiedene Breiten dürfen direkt aneinanderstossen: Der Übergang ist die Kachelkante.
   W.trainsRaw.forEach(r => {
     const tr = buildTrain(W, r);
-    if (tr.error) W.errors.push(`Zug ${r.name}: ${tr.error}`);
+    if (tr.error) W.errors.push(`${r.flug ? "Flugzeug" : "Zug"} ${r.name}: ${tr.error}`);
     else W.trains.push(tr);
   });
   W.blocks.forEach(b => {
@@ -1141,23 +1172,27 @@ function railNeighbors(W, t, entry) {
     if (d === entry) return;
     const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
       ra = railArms(n);
-    if (ra && ra.includes(OPP[d])) out.push([n, d]);
+    /* Gleis und Piste sind getrennte Netze */
+    if (ra && ra.includes(OPP[d]) && !!n.piste === !!t.piste) out.push([n, d]);
   });
   return out;
 }
 function buildTrain(W, r) {
   const a = tileAt(W, r.a[0], r.a[1]),
     b = tileAt(W, r.b[0], r.b[1]);
-  if (!railArms(a) || !railArms(b)) return { error: "Start und Ziel müssen auf einem Gleis liegen." };
+  if (!railArms(a) || !railArms(b)) return { error: `Start und Ziel müssen auf ${r.flug ? "der Piste" : "einem Gleis"} liegen.` };
+  if (!!r.flug !== !!a.piste || !!r.flug !== !!b.piste)
+    return { error: r.flug ? "Flugzeuge fahren nur auf der Piste." : "Züge fahren nur auf dem Gleis, nicht auf der Piste." };
   const leg = legPath(W, a, b, null, railNeighbors);
-  if (!leg || !leg.length) return { error: "Die Gleise sind nicht verbunden." };
+  if (!leg || !leg.length) return { error: r.flug ? "Die Pistenstücke sind nicht verbunden." : "Die Gleise sind nicht verbunden." };
   const segs = leg.map(x => ({ ...x }));
   segs.push({ tile: b, entry: OPP[leg[leg.length - 1].exit], exit: null });
   const R = geometry(W, segs, [], true),
-    t = VT.zug;
+    t = r.flug ? VT.flugzeug : VT.zug;
   const tr = {
     name: r.name,
-    key: "zug",
+    key: r.flug ? "flugzeug" : "zug",
+    flug: !!r.flug,
     t,
     W: t.W,
     L: t.L,
@@ -1183,9 +1218,10 @@ function buildTrain(W, r) {
     if (tl.type === "strasse") {
       const cx = tl.x * TILE + TILE / 2,
         cy = tl.y * TILE + TILE / 2,
-        ns = tl.rail === "NS";
-      const hw = ns ? 30 : TILE / 2 - 2,
-        hh = ns ? TILE / 2 - 2 : 30;
+        ns = tl.rail === "NS",
+        q = tl.piste ? 56 : 30; /* Piste: die Flügel sind breiter als ein Zug */
+      const hw = ns ? q : TILE / 2 - 2,
+        hh = ns ? TILE / 2 - 2 : q;
       tr.cross.push({
         tile: tl,
         s: s0,

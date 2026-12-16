@@ -151,6 +151,9 @@ const VERKEHR = [
   ["wasser", "Wasser", "🚢"],
   ["luft", "Luft", "✈️"]
 ];
+/* «Alles zusammen» (Wunsch 16.12.2026): alle vier Welten auf einer Karte, eigener breiter Knopf unter den Verkehrsmitteln.
+   Gibt es vorerst nur als Kachel (Strassen-Kachelwelt mit Zug, Schiff und Flugzeug). */
+const ALLE = ["alle", "Alles zusammen", "🌍"];
 /* Welten mit eigener Form-Wahl im Spiel: Form → die 5 Levels dieser Form (src/levels/auswahl.js) */
 const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
@@ -174,7 +177,7 @@ function wahl(el, multi, server, extra) {
     return ok.some(x => x[0] === v) ? v : d;
   };
   let form = pick("start-form", "normal", FORMEN),
-    vm = pick("start-vm", "strasse", VERKEHR),
+    vm = pick("start-vm", "strasse", VERKEHR.concat([ALLE])),
     wie = store.get("start-wie", multi === "aus" ? "einzel" : "mehr"),
     was = store.get("start-was", "spielen"),
     wo = store.get("start-wo", "digital"),
@@ -186,6 +189,7 @@ function wahl(el, multi, server, extra) {
   const formName = () => FORMEN.find(f => f[0] === form)[1];
   /* Was ist gewählt? → Spielart k, Name und Form für die Welten */
   const wahlNow = () => {
+    if (vm === "alle") return { k: "alle", name: `Alles zusammen · Kachel${form === "kachel" ? "" : " (gibt es erst als Kachel)"}` };
     const vmName = VERKEHR.find(v => v[0] === vm)[1];
     if (vm !== "strasse") return { k: WELT[vm], name: `${vmName} · ${formName()}`, f: WFORM[form] };
     const [z, zn] = zusatzVon(form),
@@ -201,12 +205,12 @@ function wahl(el, multi, server, extra) {
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
       return `#${r}${f ? "/" + f : ""}`;
     }
-    if (multi !== "leitung") return null;
+    if (multi !== "leitung" || k === "alle") return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
     return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
   /* Welche Dokumente passen zur Wahl? */
-  const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : [vm, "alle"]);
+  const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : vm === "alle" ? ["alle"] : [vm, "alle"]);
   const draw = () => {
     const w = wahlNow(),
       [zk, zn] = zusatzVon(form),
@@ -217,7 +221,12 @@ function wahl(el, multi, server, extra) {
         : "";
     let html =
       schritt(1, "Form", seg("form", form, FORMEN)) +
-      schritt(2, "Verkehrsmittel", seg("vm", vm, VERKEHR) + zusatzKnopf) +
+      schritt(
+        2,
+        "Verkehrsmittel",
+        `<div class="vmblock">${seg("vm", vm, VERKEHR)}<button type="button" class="small allezus" data-vm="${ALLE[0]}" aria-pressed="${vm === ALLE[0]}"><span class="wi" aria-hidden="true">${ALLE[2]}</span> ${ALLE[1]}</button></div>` +
+          zusatzKnopf
+      ) +
       schritt(
         3,
         "Wer spielt?",
@@ -252,7 +261,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "alle" ? "mehrspieler" : "gemeinsam bauen"} gibt es hier noch nicht</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
@@ -454,7 +463,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|alle|alle-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = location.hash.slice(1).split("/");
@@ -478,6 +487,9 @@ function route() {
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Strasse · Kachel";
     Welt.start(root, options);
+  } else if (r === "alle") {
+    document.title = "Aneinander vorbei · Alles zusammen · Kachel";
+    Welt.start(root, { ...options, alle: true });
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });
@@ -509,11 +521,12 @@ function route() {
         strasse: "Strasse · Normal",
         hinueber: "Strasse · Normal · Hinüber",
         welt: "Strasse · Kachel",
+        alle: "Alles zusammen · Kachel",
         auftrag: "Strasse · Kachel · Aufträge"
       }[k];
     document.title = "Aneinander vorbei · " + nm + " bauen";
     if (k === "strasse" || k === "hinueber") Strasse.start(root, { hinueber: k === "hinueber" });
-    else Welt.start(root, { ...options, auftrag: k === "auftrag" });
+    else Welt.start(root, { ...options, auftrag: k === "auftrag", alle: k === "alle" });
     setTimeout(() => {
       const b = document.getElementById("bauBtn");
       if (b && !document.body.classList.contains("bauen")) b.click();
