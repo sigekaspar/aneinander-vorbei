@@ -423,7 +423,44 @@ export const WHY_DE = {
   wartet: ""
 };
 export const GAUGE = E.MASSE.GLEIS / 2;
+/* Piste (Alle Welten, 16.12.2026): breites graues Band, weisse Randlinien und Mittelstriche wie auf dem Flughafen.
+   Auf der Strasse (Pistenübergang) nur die Striche und Haltebalken, die Strasse bleibt sichtbar. */
+export const PISTE_B = 96;
+export function drawPiste(gB, gR, t, onRoad) {
+  const x0 = t.x * T,
+    y0 = t.y * T,
+    ns = (t.type === "gleis" ? t.arms : t.rail.split("")).includes("N"),
+    P = (u, o) => (ns ? [x0 + HT + o, y0 + u] : [x0 + u, y0 + HT + o]),
+    h = PISTE_B / 2;
+  if (!onRoad) {
+    const r = ns ? [x0 + HT - h, y0, PISTE_B, T] : [x0, y0 + HT - h, T, PISTE_B];
+    el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "#9a9a9a", opacity: 0.55 }, gB);
+    [-h + 4, h - 4].forEach(o => {
+      const p = P(0, o),
+        q = P(T, o);
+      el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: "#fff", "stroke-width": 2.2 }, gR);
+    });
+  } else {
+    /* Haltebalken vor der Piste: gelb-schwarz quer über die Strasse */
+    [-h - 3, h + 3].forEach(o => {
+      const p = P(18, o),
+        q = P(T - 18, o);
+      el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: C.yellow, "stroke-width": 4 }, gR);
+      el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: C.ink, "stroke-width": 4, "stroke-dasharray": "5 5" }, gR);
+    });
+  }
+  for (let u = 8; u < T; u += 36) {
+    const p = P(u, 0),
+      q = P(u + 18, 0);
+    el(
+      "line",
+      { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: onRoad ? C.ink : "#fff", "stroke-width": 3, opacity: onRoad ? 0.5 : 1 },
+      gR
+    );
+  }
+}
 export function drawTrack(gB, gR, t, onRoad) {
+  if (t.piste) return drawPiste(gB, gR, t, onRoad);
   const ra = railArms(t),
     x0 = t.x * T,
     y0 = t.y * T,
@@ -517,9 +554,10 @@ export function crossingGeo(t) {
     ew = t.rail === "NS",
     u = ew ? [1, 0] : [0, 1],
     n = ew ? [0, 1] : [1, 0];
+  const a = t.piste ? 60 : 38; /* Piste: Schranken weiter weg, die Flügel sind breit */
   const posts = [
-    { p: [c[0] - u[0] * 38 + n[0] * (h + 5), c[1] - u[1] * 38 + n[1] * (h + 5)], dir: [-n[0], -n[1]], out: [-u[0], -u[1]] },
-    { p: [c[0] + u[0] * 38 - n[0] * (h + 5), c[1] + u[1] * 38 - n[1] * (h + 5)], dir: [n[0], n[1]], out: [u[0], u[1]] }
+    { p: [c[0] - u[0] * a + n[0] * (h + 5), c[1] - u[1] * a + n[1] * (h + 5)], dir: [-n[0], -n[1]], out: [-u[0], -u[1]] },
+    { p: [c[0] + u[0] * a - n[0] * (h + 5), c[1] + u[1] * a - n[1] * (h + 5)], dir: [n[0], n[1]], out: [u[0], u[1]] }
   ];
   return { c, h, posts };
 }

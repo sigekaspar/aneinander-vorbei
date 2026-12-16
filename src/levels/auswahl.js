@@ -16,6 +16,8 @@ export const AUSWAHL = {
     /* die am Boden gezeichnete Karte (Dez. 2026) */
     "Bodenkarte: Die Busstadt"
   ],
+  /* Alles zusammen · Kachel: alle Welten auf einer Karte – Strasse, Zug, Schiff, Flugzeug (16.12.2026) */
+  alle: ["Alle Welten 1: Hafenbach"],
   /* Strasse · Wabe */
   waben: ["Der kleine Kreisel", "Die Sackgasse", "Die Autostrasse", "Zwei Kreisel", "Am Fluss"],
   /* Schiene: je Form 5 (Doppelspur gehört zur Form, auf der sie liegt) */

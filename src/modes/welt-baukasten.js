@@ -220,6 +220,7 @@ export function baukasten(X) {
           to: t.to,
           quer: t.quer || null,
           rail: t.rail || null,
+          piste: !!t.piste,
           insel: !!t.insel,
           eng: t.eng || null,
           tunnel: !!t.tunnel,
@@ -229,7 +230,15 @@ export function baukasten(X) {
           kreisel: !!t.kreisel
         };
       } else if (t.type === "gleis")
-        tiles[t.x + "," + t.y] = { x: t.x, y: t.y, type: "gleis", arms: t.arms.slice(), station: t.station || null, bridge: !!t.bridge };
+        tiles[t.x + "," + t.y] = {
+          x: t.x,
+          y: t.y,
+          type: "gleis",
+          arms: t.arms.slice(),
+          station: t.station || null,
+          bridge: !!t.bridge,
+          piste: !!t.piste
+        };
       else tiles[t.x + "," + t.y] = { x: t.x, y: t.y, type: t.type, axis: t.axis || "NS", zuf: t.zuf || null };
     });
     const places = [],
@@ -266,7 +275,14 @@ export function baukasten(X) {
         bild: b.bild || null
       })),
       wall: P.wall ? { ...P.wall } : null,
-      trains: (P.trainsRaw || []).map(r => ({ name: r.name, dep: r.dep, takt: r.takt || 0, a: r.a.slice(0, 2), b: r.b.slice(0, 2) })),
+      trains: (P.trainsRaw || []).map(r => ({
+        name: r.name,
+        dep: r.dep,
+        takt: r.takt || 0,
+        a: r.a.slice(0, 2),
+        b: r.b.slice(0, 2),
+        flug: !!r.flug
+      })),
       verkehr: (P.trafficRaw || []).map(r => r.raw),
       vehicles: P.vehicles.map(v => ({
         key: v.key,
@@ -302,7 +318,7 @@ export function baukasten(X) {
           if (t.bay) opt.push("ausweichstelle=" + t.bay);
           if (t.to) opt.push("bis=" + STREETS[t.to].n);
           if (t.quer && t.arms.length >= 3) opt.push("quer=" + STREETS[t.quer].n);
-          if (t.rail) opt.push("bahn=" + t.rail);
+          if (t.rail) opt.push((t.piste ? "piste=" : "bahn=") + t.rail);
           if (t.insel) opt.push("insel");
           if (t.eng) opt.push("engstelle=" + t.eng);
           if (t.zwei && STREETS[t.kind] && STREETS[t.kind].drei) opt.push("zwei=" + t.zwei);
@@ -311,6 +327,8 @@ export function baukasten(X) {
           if (t.bus) opt.push((t.velo ? "veloweg=" : "busspur=") + t.bus);
           o.push(`kachel: ${t.x} ${t.y} ${STREETS[t.kind].n} ${t.arms.join("")}${opt.length ? " " + opt.join(" ") : ""}`);
         } else if (t.type === "wasser") o.push(`kachel: ${t.x} ${t.y} Wasser ${t.axis}`);
+        else if (t.type === "gleis" && t.piste)
+          o.push(`kachel: ${t.x} ${t.y} Piste ${t.arms.join("")}${t.station ? " flughafen=" + t.station.replace(/\s+/g, "_") : ""}`);
         else if (t.type === "gleis")
           o.push(
             `kachel: ${t.x} ${t.y} Gleis ${t.arms.join("")}${t.station ? " bahnhof=" + t.station.replace(/\s+/g, "_") : ""}${t.bridge ? " brücke" : ""}`
@@ -339,7 +357,9 @@ export function baukasten(X) {
     );
     if (M.wall) o.push(`sichtwand: ${M.wall.axis} ${M.wall.at}`);
     (M.trains || []).forEach(z =>
-      o.push(`zug: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt ? ` | alle ${z.takt}` : ""}`)
+      o.push(
+        `${z.flug ? "flugzeug" : "zug"}: ${z.name} | ${fmtTime(z.dep)} | ${z.a[0]} ${z.a[1]} → ${z.b[0]} ${z.b[1]}${z.takt ? ` | alle ${z.takt}` : ""}`
+      )
     );
     (M.verkehr || []).forEach(t => o.push(`verkehr: ${t}`));
     M.vehicles.forEach(v => {

@@ -177,7 +177,11 @@ const GETEILT = { fn: null, def: false };
 export function start(root, OPTS) {
   const AUF = !!(OPTS && OPTS.auftrag);
   const BAUEN = !!(OPTS && OPTS.bauen);
-  const CLK = shell(root, (BAUEN ? "Gemeinsam bauen · " : "") + "Strasse · Kachel" + (AUF ? " · Aufträge" : ""));
+  const ALLE = !!(OPTS && OPTS.alle); /* «Alles zusammen»: Levels mit allen Welten (src/levels/alle-welten.js) */
+  const CLK = shell(
+    root,
+    (BAUEN ? "Gemeinsam bauen · " : "") + (ALLE ? "Alles zusammen · Kachel" : "Strasse · Kachel" + (AUF ? " · Aufträge" : ""))
+  );
   document.getElementById("mapwrap").innerHTML =
     '<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
   document
@@ -425,7 +429,9 @@ export function start(root, OPTS) {
   /* nur die 5 gewählten Levels (src/levels/auswahl.js), neu nummeriert */
   const LV = AUF
     ? [AU.AUFTRAG_TEXT]
-    : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
+    : ALLE
+      ? textWahl(LEVELS, "alle")
+      : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
   const NB = LV.length,
     getText = i => (i < NB ? LV[i] : customs[i - NB]),
     setText = (i, t) => {

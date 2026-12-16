@@ -17,6 +17,9 @@ import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { createCockpit } from "../cockpit.js";
+import { flugzeugOben } from "../draw/flugzeuge.js";
+import { TYP as FTYP } from "../engine/flug.js";
+const COLF = ["#2f6fd0", "#e0662e", "#27ae60", "#9b51e0"];
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {
   DIRDE,
@@ -186,6 +189,10 @@ export function bahnSicht(X) {
             gL
           ).textContent = "Eisenbahnbrücke";
         }
+        if (t.station && t.piste) {
+          drawTerminal(gS, t);
+          return;
+        }
         if (t.station) {
           const ns = t.arms.includes("N") && t.arms.includes("S"),
             ew = t.arms.includes("E") && t.arms.includes("W");
@@ -233,10 +240,35 @@ export function bahnSicht(X) {
         const G = crossingGeo(t);
         G.posts.forEach(P => {
           const a = [P.p[0] + P.out[0] * 10, P.p[1] + P.out[1] * 10];
-          andreas(gS, a[0] + P.dir[0] * -4, a[1] + P.dir[1] * -4);
+          if (t.piste) pisteSchild(gS, a[0] + P.dir[0] * -4, a[1] + P.dir[1] * -4);
+          else andreas(gS, a[0] + P.dir[0] * -4, a[1] + P.dir[1] * -4);
         });
       }
     });
+  }
+  /* Terminal am Flughafen (Piste mit flughafen=Name): Gebäude neben der Piste, Seite weg von Strassen */
+  function drawTerminal(gS, t) {
+    const ns = t.arms.includes("N"),
+      x0 = t.x * T,
+      y0 = t.y * T,
+      frei = d => !tileAt(X.Wd, t.x + DIR[d][0], t.y + DIR[d][1]),
+      side = ns ? (frei("E") || !frei("W") ? "E" : "W") : frei("N") || !frei("S") ? "N" : "S",
+      o = DIR[side],
+      h = 48;
+    const r = ns
+      ? [x0 + HT + (o[0] > 0 ? h + 2 : -h - 24), y0 + 14, 22, T - 28]
+      : [x0 + 14, y0 + HT + (o[1] > 0 ? h + 2 : -h - 24), T - 28, 22];
+    el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], rx: 3, fill: C.window, stroke: C.pencil, "stroke-width": 0.9 }, gS);
+    const sc = [r[0] + r[2] / 2, r[1] + r[3] / 2],
+      g = el("g", { transform: ns ? `rotate(-90 ${sc[0]} ${sc[1]})` : "" }, gS);
+    el("text", { x: sc[0], y: sc[1] + 3.5, "text-anchor": "middle", class: "hand", "font-size": 9.5, fill: "#222" }, g).textContent =
+      "✈ " + t.station;
+  }
+  /* Pistenübergang: rotes Licht statt Andreaskreuz */
+  function pisteSchild(g, x, y) {
+    el("rect", { x: x - 5, y: y - 8, width: 10, height: 16, rx: 2, fill: C.ink }, g);
+    el("circle", { cx: x, cy: y - 3.5, r: 2.6, fill: C.red }, g);
+    el("circle", { cx: x, cy: y + 3.5, r: 2.6, fill: C.red }, g);
   }
   /* Schranken je nach Zug offen oder zu */
   function drawBarriers(ts, now) {
@@ -293,7 +325,19 @@ export function bahnSicht(X) {
       const s = ts[j];
       if (!(s > tr.sIn && s - tr.L / 30 < tr.sOut)) return;
       const B = bodyAt(tr, s);
-      drawVehicle(gTrain, tr, B, seed + j * 11, { color: C.red });
+      if (tr.flug) {
+        /* Flugzeug von oben wie in der Flugwelt (src/draw/flugzeuge.js), auf die Kachel vergrössert */
+        const typ = FTYP[tr.name.match(/A3\d0|Propeller|Antonov|Beluga/i)?.[0]] || FTYP.A320,
+          k = 104 / typ.span;
+        const g = el(
+          "g",
+          {
+            transform: `translate(${B.cx.toFixed(1)} ${B.cy.toFixed(1)}) rotate(${((B.ang * 180) / Math.PI).toFixed(1)}) scale(${k.toFixed(2)})`
+          },
+          gTrain
+        );
+        flugzeugOben(g, typ, COLF[j % COLF.length]);
+      } else drawVehicle(gTrain, tr, B, seed + j * 11, { color: C.red });
       const tx = B.f.x + B.ax * 14,
         ty = B.f.y + B.ay * 14 + 3;
       el(
@@ -334,11 +378,7 @@ export function bahnSicht(X) {
       /* ohne Speicher: zu */
     }
     const titel = X.Wd.trains.length ? "Fahrplan" : bl.length ? "Meldungen" : "Verkehr",
-      kurz = [
-        X.Wd.trains.length ? `${X.Wd.trains.length} ${X.Wd.trains.length === 1 ? "Zug" : "Züge"}` : "",
-        bl.length ? `${bl.length} ${bl.length === 1 ? "Sperrung" : "Sperrungen"}` : "",
-        vk ? "Verkehr" : ""
-      ]
+      kurz = [zahlText(X.Wd.trains), bl.length ? `${bl.length} ${bl.length === 1 ? "Sperrung" : "Sperrungen"}` : "", vk ? "Verkehr" : ""]
         .filter(Boolean)
         .join(" · ");
     box.classList.toggle("zu", !offen);
@@ -374,9 +414,15 @@ export function bahnSicht(X) {
           const spans = tr.cross.map(c => closedSpan(tr, c, n)).filter(Boolean);
           const sp = spans.length ? ` · Schranke zu ca. ${fmtTime(Math.floor(spans[0][0]))} bis ${fmtTime(Math.ceil(spans[0][1]))}` : "";
           const when = left > 0 ? `in ${left} Min.` : left === 0 ? "fährt jetzt" : "ist weg";
-          return `<span class="train"><span class="tlogo">${esc(tr.name)}</span> ${tr.station ? `${esc(tr.station)} ab` : "kommt"} <b>${fmtTime(dep)}</b> <span class="meta">(${when})${sp}${tr.takt ? ` · dann alle ${tr.takt} Min.` : ""}</span></span>`;
+          return `<span class="train"><span class="tlogo">${tr.flug ? "✈ " : ""}${esc(tr.name)}</span> ${tr.station ? `${esc(tr.station)} ab` : "kommt"} <b>${fmtTime(dep)}</b> <span class="meta">(${when})${sp}${tr.takt ? ` · dann alle ${tr.takt} Min.` : ""}</span></span>`;
         })
         .join("");
+  }
+  /* «2 Züge · 1 Flugzeug» */
+  function zahlText(trs) {
+    const z = trs.filter(t => !t.flug).length,
+      f = trs.length - z;
+    return [z ? `${z} ${z === 1 ? "Zug" : "Züge"}` : "", f ? `${f} ${f === 1 ? "Flugzeug" : "Flugzeuge"}` : ""].filter(Boolean).join(" · ");
   }
   /* Hinweis auf der Karte einer Person: kommt eine Schranke? */
   function barrierNote(i) {
@@ -389,7 +435,10 @@ export function bahnSicht(X) {
     const key = ahead[0].tile.x + "," + ahead[0].tile.y;
     const nowS = trainsAt(X.Wd, X.round, 0, 1),
       nxt = X.Wd.trains.map(tr => trainS(tr, X.Wd.start + X.round + 1));
-    if (closedCrossings(X.Wd, nowS).has(key)) return "Die Schranke ist zu. Vor den Gleisen warten, bis der Zug vorbei ist.";
+    if (closedCrossings(X.Wd, nowS).has(key))
+      return ahead[0].tile.piste
+        ? "Die Schranke ist zu. Vor der Piste warten, bis das Flugzeug vorbei ist."
+        : "Die Schranke ist zu. Vor den Gleisen warten, bis der Zug vorbei ist.";
     const T_ = 6;
     for (let k = 1; k <= 6; k++) {
       const ts = trainsAt(X.Wd, X.round, k / T_, T_);

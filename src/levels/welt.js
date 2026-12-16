@@ -2,7 +2,9 @@
 import { STADT } from "./stadt.js";
 /* dazu die Karte, die am Boden gezeichnet wurde (tools/bodenkarte.mjs) */
 import { BODENKARTE } from "./bodenkarte.js";
-const LEVELS = [...STADT, ...BODENKARTE];
+/* und das erste Level mit allen Welten (Strasse, Zug, Schiff, Flugzeug) auf einer Karte */
+import { ALLE_WELTEN } from "./alle-welten.js";
+const LEVELS = [...STADT, ...BODENKARTE, ...ALLE_WELTEN];
 const CUSTOM_TEMPLATE = `name: Meine Welt
 start: 7:30
 karte: 6 4`;
