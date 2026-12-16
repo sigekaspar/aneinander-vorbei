@@ -1746,6 +1746,8 @@ export function start(root, OPTS) {
             : "Wechselt auf die linke Spur, sobald Platz ist: am Anfang, in der Mitte oder am Ende der Runde. Achtung Gegenverkehr!";
       else if (planLn[i] === -1 && plan[i] > 0) n = "Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
+      else if (v.netz)
+        n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
       else
         n = tk.kreisel
           ? `Kreisel: höchstens ${p.v} km/h. Wer drin ist, hat Vortritt.`

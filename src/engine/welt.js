@@ -28,8 +28,12 @@ const VT = {
   tram: { n: "Tram", W: 27, L: 345, max: 3, fixed: 3, rev: 1, bus: 1 },
   zug: { n: "Zug", W: 34, L: 290, max: 6, rail: 1 },
   /* Alle Welten (16.12.2026): Flugzeug rollt auf der Piste wie ein Zug auf dem Gleis (Fahrplan, Übergang mit Schranke) */
-  flugzeug: { n: "Flugzeug", W: 40, L: 120, max: 6, rail: 1, flug: 1 }
+  flugzeug: { n: "Flugzeug", W: 40, L: 120, max: 6, rail: 1, flug: 1 },
+  /* Alles zusammen (16.12.2026): Schiff selbst steuern, auf dem Wasser und unter den Klappbrücken durch */
+  schiff: { n: "Schiff", W: 40, L: 110, max: 2, rail: 1, wasser: 1 }
 };
+/* Selbst gesteuerte Züge, Schiffe und Flugzeuge fahren auf ihrem eigenen Netz (Gleis, Wasser, Piste), nicht auf der Strasse */
+const NETZ_NAME = { zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" };
 const TRAIN_V = 6;
 const VALIAS = {
   toeff: "töff",
@@ -427,7 +431,33 @@ function parseWorld0(txt) {
         return;
       }
       if (t.rail) {
-        err(i, "Züge bitte mit „zug: Name | Abfahrt | x y → x y“ eintragen");
+        /* selbst gesteuert: «fahrzeug: Zug S1 | Mia | 2 0 → 0 5 | 7:48 | Text» – Weg als Kacheln auf dem eigenen Netz */
+        const ends = (q[2] || "").split(/→|->/).map(s =>
+          s
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number)
+        );
+        if (ends.length !== 2 || ends.some(e => e.length < 2 || !(e[0] >= 0 && e[1] >= 0))) {
+          err(i, `${t.n}: Weg als Kacheln angeben, z. B. «fahrzeug: ${t.n} | Name | 2 0 → 0 5 | 7:48»`);
+          return;
+        }
+        W.vehicles.push({
+          t,
+          key: k,
+          line: null,
+          netz: true,
+          label: t.n + (words[1] ? " " + words.slice(1).join(" ") : ""),
+          person: q[1] || "Person",
+          from: ends[0].join(" "),
+          to: ends[1].join(" "),
+          ends,
+          via: [],
+          deadline: q[3] ? parseTime(q[3]) : null,
+          intent: q[4] || "",
+          W: t.W,
+          L: t.L
+        });
         return;
       }
       const route = (q[2] || "")
@@ -739,6 +769,19 @@ function parseWorld0(txt) {
     v.id = i;
     if (!persons.includes(v.person)) persons.push(v.person);
     v.pi = persons.indexOf(v.person);
+    if (v.netz) {
+      const r = netzRoute(W, v);
+      if (r.error) {
+        W.errors.push(`${v.person}: ${r.error}`);
+        return;
+      }
+      v.route = r;
+      v.stops = [];
+      v.s0 = 0;
+      v.goal = r.goalS;
+      v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
+      return;
+    }
     const wps = v.line && W.lines[v.line] ? W.lines[v.line].slice() : v.via && v.via.length >= 2 ? v.via.slice() : [v.from, v.to];
     if (v.line && W.lines[v.line]) {
       v.from = wps[0];
@@ -1176,6 +1219,53 @@ function railNeighbors(W, t, entry) {
     if (ra && ra.includes(OPP[d]) && !!n.piste === !!t.piste) out.push([n, d]);
   });
   return out;
+}
+/* Wasser: Fluss-Kacheln, Strassenbrücken (Wasser quer zur Strasse) und Eisenbahnbrücken */
+function waterArms(t) {
+  if (!t) return null;
+  if (t.type === "wasser") return t.axis === "NS" ? ["N", "S"] : t.axis === "EW" ? ["E", "W"] : t.axis.split("");
+  const quer = a => (a.includes("N") ? ["E", "W"] : ["N", "S"]);
+  if (t.type === "strasse" && t.kind === "brücke") return quer(t.arms);
+  if (t.type === "gleis" && t.bridge) return quer(t.arms);
+  return null;
+}
+function netzArms(t, key) {
+  if (key === "schiff") return waterArms(t);
+  const ra = railArms(t);
+  return ra && !!t.piste === (key === "flugzeug") ? ra : null;
+}
+/* Weg eines selbst gesteuerten Zuges, Schiffes oder Flugzeugs von Kachel zu Kachel. Endet er am Kartenrand, fährt er hinaus. */
+function netzRoute(W, v) {
+  const a = tileAt(W, v.ends[0][0], v.ends[0][1]),
+    b = tileAt(W, v.ends[1][0], v.ends[1][1]),
+    nz = NETZ_NAME[v.key];
+  if (!netzArms(a, v.key) || !netzArms(b, v.key))
+    return { error: `Anfang und Ende müssen auf ${nz === "Gleis" ? "dem Gleis" : nz === "Piste" ? "der Piste" : "dem Wasser"} liegen.` };
+  const nb = (W2, t, entry) => {
+    const out = [];
+    (netzArms(t, v.key) || []).forEach(d => {
+      if (d === entry) return;
+      const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
+        na = netzArms(n, v.key);
+      if (na && na.includes(OPP[d])) out.push([n, d]);
+    });
+    return out;
+  };
+  const leg = legPath(W, a, b, null, nb);
+  if (!leg || !leg.length)
+    return {
+      error: `Kein Weg auf ${nz === "Wasser" ? "dem Wasser" : nz === "Piste" ? "der Piste" : "dem Gleis"} von ${v.from} nach ${v.to}.`
+    };
+  const segs = leg.map(x => ({ ...x })),
+    entry = OPP[leg[leg.length - 1].exit],
+    out = (netzArms(b, v.key) || []).find(
+      d =>
+        d !== entry &&
+        !tileAt(W, b.x + DIR[d][0], b.y + DIR[d][1]) &&
+        (b.x + DIR[d][0] < 0 || b.y + DIR[d][1] < 0 || b.x + DIR[d][0] >= W.cols || b.y + DIR[d][1] >= W.rows)
+    );
+  segs.push({ tile: b, entry, exit: out || null, goal: true, off: !!out });
+  return geometry(W, segs, [], true);
 }
 function buildTrain(W, r) {
   const a = tileAt(W, r.a[0], r.a[1]),
@@ -3175,6 +3265,7 @@ export {
   trainTicks,
   closedCrossings,
   railArms,
+  waterArms,
   TRAIN_V,
   partsOf,
   curveFit,

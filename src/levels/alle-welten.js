@@ -1,14 +1,14 @@
 /* «Alle Welten» (Wunsch 16.12.2026): Strasse, Schiene, Wasser und Luft auf einer Kachelkarte – erster Versuch.
-   Gespielt wird die Strasse wie in der Kachelwelt. Zug, Schiff und Flugzeug fahren nach Fahrplan und kreuzen die Strassen:
-   Bahnübergang (Schranke), Klappbrücke (Schiff) und Pistenübergang (Schranke, wenn ein Flugzeug rollt).
-   Die Aufträge verbinden die Welten: zum Zug, vom Schiff zum Zug, zum Flugzeug. */
+   Alle Fahrzeuge werden selbst gesteuert (Wunsch 16.12.2026: «das ist ja der Sinn des Spiels»): Autos, Lastwagen und Velo auf der Strasse,
+   der Zug auf dem Gleis, das Schiff auf dem Fluss, das Flugzeug auf der Piste. Wo sich die Netze kreuzen (Bahnübergang, Klappbrücke,
+   Pistenübergang), müssen alle aneinander vorbei. */
 const KARTE = [
   "name: Alle Welten 1: Hafenbach",
   "stufe: mittel",
   "kapitel: Alle Welten",
   "start: 7:30",
-  "geschichte: In Hafenbach gibt es alles: die Bahn mit dem Bahnhof, den Fluss mit dem Hafen und der Klappbrücke, und unten den kleinen Flughafen. Die Strasse zum Strandbad führt quer über die Piste! Wenn ein Flugzeug rollt, geht die Schranke zu. Heute wollen alle gleichzeitig zum Zug, zum Schiff und zum Flugzeug.",
-  "ende: Alle haben ihren Zug, ihr Schiff und ihr Flugzeug erwischt. Hafenbach funktioniert!",
+  "geschichte: In Hafenbach gibt es alles: die Bahn mit dem Bahnhof, den Fluss mit dem Hafen und der Klappbrücke, und unten den kleinen Flughafen. Die Strasse zum Strandbad führt quer über die Piste! Wenn ein Flugzeug rollt, geht die Schranke zu. Heute steuert ihr alles selbst: Autos, Velo, Zug, Schiff und Flugzeug. Wo sich Strasse, Gleis, Fluss und Piste kreuzen, müsst ihr aneinander vorbei!",
+  "ende: Zug, Schiff, Flugzeug und alle auf der Strasse sind angekommen. Hafenbach funktioniert!",
   "karte: 12 8",
   /* Reihe 0: Berg, Wald, Gleis, Fluss */
   "kachel: 0 0 Wald",
@@ -116,15 +116,12 @@ const KARTE = [
   "ort: Gärtnerei 5 5 E",
   "ort: Strandbad 5 7 E",
   "ort: Fischmarkt 11 4 N",
-  "zug: S1 | 7:45 | 2 0 → 0 5",
-  "zug: S2 | 7:52 | 0 5 → 2 0",
-  "schiff: 9 0 → 11 5 7:35 pause=5",
-  "flugzeug: A320 | 7:43 | 0 6 → 11 6",
-  "flugzeug: Propeller | 7:52 | 11 6 → 0 6",
-  "fahrzeug: Auto | Frau Weber | Fischmarkt → Flughafen | 7:37 | Fliegt um 7:43 in die Ferien. Der Koffer ist schwer, und die Klappbrücke geht gleich auf.",
-  "fahrzeug: Lastwagen | Sara | Hafen → Bahnhof Hafenbach | 7:49 | Holt die Kisten vom Schiff und bringt sie zum Güterwagen.",
-  "fahrzeug: Velo | Tim | Schulhaus → Strandbad | 7:48 | Fährt über die Piste. Nur wenn die Schranke offen ist!",
-  "fahrzeug: Auto | Herr Rossi | Fischerhaus → Bahnhof Hafenbach | 7:42 | Will die S1 um 7:45 erwischen."
+  "fahrzeug: Zug S1 | Lokführerin Mia | 0 5 → 2 2 | 7:37 | Fährt die S1 von Westen in den Bahnhof Hafenbach. Über den Bahnübergang an der Hauptstrasse!",
+  "fahrzeug: Schiff Möwe | Kapitän Kuno | 9 0 → 11 5 | 7:49 | Fährt den Fluss hinunter, unter beiden Klappbrücken durch und hinaus aufs Meer.",
+  "fahrzeug: Flugzeug A320 | Pilotin Lea | 0 6 → 7 6 | 7:39 | Landet von Westen und rollt zum Terminal. Über den Pistenübergang beim Strandbad!",
+  "fahrzeug: Auto | Frau Weber | Fischmarkt → Flughafen | 7:38 | Will zum Flughafen. Der Koffer ist schwer, und das Schiff kommt bald unter der Klappbrücke durch.",
+  "fahrzeug: Lastwagen | Sara | Hafen → Bahnhof Hafenbach | 7:45 | Holt die Kisten vom Hafen und bringt sie zum Güterwagen.",
+  "fahrzeug: Velo | Tim | Schulhaus → Strandbad | 7:48 | Fährt über die Piste ins Strandbad. Nur wenn kein Flugzeug kommt!"
 ].join("\n");
 
 export const ALLE_WELTEN = [KARTE];

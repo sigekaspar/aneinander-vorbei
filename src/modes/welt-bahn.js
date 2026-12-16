@@ -270,12 +270,28 @@ export function bahnSicht(X) {
     el("circle", { cx: x, cy: y - 3.5, r: 2.6, fill: C.red }, g);
     el("circle", { cx: x, cy: y + 3.5, r: 2.6, fill: C.red }, g);
   }
+  /* Selbst gesteuerte Züge, Flugzeuge, Schiffe (Alles zusammen): Kacheln, die sie gerade sperren
+     (Schranke zu, Klappbrücke offen) – von kurz davor bis das ganze Fahrzeug durch ist. */
+  function netzSperrt(keys) {
+    const out = new Set();
+    (X.Wd.vehicles || []).forEach((v, i) => {
+      const st = X.S && X.S[i];
+      if (!v.netz || !keys.includes(v.key) || !st || st.gone) return;
+      v.route.segs.forEach(sg => {
+        const t = sg.tile;
+        if (sg.s0 == null || t.type !== "strasse") return;
+        if (st.s >= sg.s0 - 6 && st.s <= sg.s0 + 5 + v.L / 30 + 0.3) out.add(t.x + "," + t.y);
+      });
+    });
+    return out;
+  }
   /* Schranken je nach Zug offen oder zu */
   function drawBarriers(ts, now) {
     if (!gBar) return;
     gBar.innerHTML = "";
-    if (!X.Wd.trains.length) return;
-    const closed = closedCrossings(X.Wd, ts),
+    const selbst = netzSperrt(["zug", "flugzeug"]);
+    if (!X.Wd.trains.length && !selbst.size && !railTiles().some(t => t.type === "strasse")) return;
+    const closed = new Set([...closedCrossings(X.Wd, ts), ...selbst]),
       blink = X.reduce ? 1 : Math.floor(now / 400) % 2;
     railTiles().forEach(t => {
       if (t.type !== "strasse") return;
@@ -844,6 +860,17 @@ export function bahnSicht(X) {
     if (!X.gBlk) return;
     X.gBlk.innerHTML = "";
     drawDynW();
+    /* Klappbrücke offen, solange ein selbst gesteuertes Schiff darunter durchfährt */
+    netzSperrt(["schiff"]).forEach(k => {
+      const [x, y] = k.split(",").map(Number),
+        t = tileAt(X.Wd, x, y);
+      if (!t || t.kind !== "brücke") return;
+      const h = STREETS[t.kind].w / 2 + 3,
+        cx = x * T + HT,
+        cy = y * T + HT;
+      if (t.arms.includes("N")) openBridge(X.gBlk, cx - h, y * T, cx + h, y * T + T, false);
+      else openBridge(X.gBlk, x * T, cy - h, x * T + T, cy + h, true);
+    });
     if (!X.Wd.blocks || !X.Wd.blocks.length) return;
     const c = X.Wd.start + X.round,
       m = clearedMask(X.S);
