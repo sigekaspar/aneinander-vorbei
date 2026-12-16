@@ -1596,6 +1596,49 @@ export function start(root, OPTS) {
     );
     dirty = true;
   }
+  /* Weichen, Schleusen, Tower (Alles zusammen): Knöpfe auf der Karte des Zuges, Schiffes, Flugzeugs */
+  const ANL_NOTE = {
+    tower: () => "Wartet auf die Freigabe vom Tower. Erst dann darf es auf die Piste.",
+    weiche: () => "Vor der Weiche: zuerst die Weiche stellen, dann weiterfahren.",
+    schleuse: () => "Vor dem Schleusentor: das Wasser muss auf deiner Höhe sein. Heben oder senken, das dauert 2 Minuten."
+  };
+  function anlagenUi(i, busy) {
+    const box = $("anl" + i);
+    if (!box) return;
+    const ks = E.anlagenKnoepfe(Wd, S, i);
+    const sig = ks.map(k => k.key + k.text + k.ok + busy).join("|");
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.innerHTML = "";
+    ks.forEach(k => {
+      const b = h("button", { class: "small ovb anlb", type: "button" });
+      b.textContent = k.text;
+      b.disabled = busy || !k.ok;
+      if (k.why) b.title = k.why;
+      b.onclick = () => {
+        if (anim || finished) return;
+        const n = E.tueAnlage(Wd, S, i, k.key);
+        if (!n) return say(k.why || "Das geht jetzt nicht.", "bad");
+        S = n;
+        ding();
+        say(
+          k.key === "frei"
+            ? `Tower: «${Wd.vehicles[i].label}, Piste frei!» Die Schranken an der Piste gehen zu, sobald das Flugzeug nah ist.`
+            : k.key.startsWith("weiche:")
+              ? `Weiche ${k.key.slice(7)} ist für ${Wd.vehicles[i].label} gestellt. Sie bleibt so, bis der ganze Zug darüber ist.`
+              : "Die Schleuse wechselt das Wasser. Nach 2 Minuten (2 Runden) sind die Tore auf der anderen Seite offen.",
+          ""
+        );
+        update();
+      };
+      box.appendChild(b);
+      if (!k.ok && k.why) {
+        const w = h("span", { class: "anlwhy" });
+        w.textContent = k.why;
+        box.appendChild(w);
+      }
+    });
+  }
   function buildCards() {
     const box = $("players");
     box.innerHTML = "";
@@ -1607,7 +1650,7 @@ export function start(root, OPTS) {
       <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
-      <div class="lanes"><button class="small ovb" id="rt${i}" type="button" hidden>↱ Anderer Weg</button><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus && v.route.S.some(p => p.bR > 0 && !p.vel) ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""}</div></div>
+      <div class="lanes"><button class="small ovb" id="rt${i}" type="button" hidden>↱ Anderer Weg</button><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus && v.route.S.some(p => p.bR > 0 && !p.vel) ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""}${v.netz ? `<span class="anl" id="anl${i}"></span>` : ""}</div></div>
       <p class="driver" id="drv${i}" hidden></p>
       <p class="cnote" id="note${i}"></p>`;
       box.appendChild(c);
@@ -1651,7 +1694,7 @@ export function start(root, OPTS) {
         const d = switchRoute(i);
         if (d) NET.route(i, d);
       };
-      if (v.t.fixed) $("ov" + i).hidden = true;
+      if (v.t.fixed || v.netz) $("ov" + i).hidden = true;
     });
     showDrivers();
     $("kies").hidden = true;
@@ -1686,6 +1729,7 @@ export function start(root, OPTS) {
           if (al2.length) rb.title = `An der Kreuzung ${E.kachelName(al2[0].at.x, al2[0].at.y)} anders abbiegen`;
         }
       }
+      if (v.netz) anlagenUi(i, busy);
       const cur = st.ln || 0,
         ob = $("ov" + i),
         onL = cur === 1,
@@ -1745,6 +1789,7 @@ export function start(root, OPTS) {
             ? "Fährt auf der linken Spur. Achtung Gegenverkehr! Zurück nach rechts geht mit dem gleichen Knopf."
             : "Wechselt auf die linke Spur, sobald Platz ist: am Anfang, in der Mitte oder am Ende der Runde. Achtung Gegenverkehr!";
       else if (planLn[i] === -1 && plan[i] > 0) n = "Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
+      else if (al.why && ANL_NOTE[al.why]) n = (E.anlagenKnoepfe(Wd, S, i).find(k => !k.ok && k.why) || {}).why || ANL_NOTE[al.why](v);
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else if (v.netz)
         n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
@@ -1870,6 +1915,8 @@ export function start(root, OPTS) {
       txt = `Ups! Die Klappbrücke geht auf, und ${V[ids[0]].person} (${V[ids[0]].t.n}) steht noch darauf. Vor der Brücke auf die Uhr schauen.`;
     } else if (res.fail.type === "block" && res.fail.block.art === "brücke") {
       txt = `${V[ids[0]].person}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!`;
+    } else if (res.fail.type === "block" && res.fail.block.art === "schranke") {
+      txt = `Die Schranke ist zu! ${res.fail.block.wer === "flugzeug" ? "Ein Flugzeug kommt auf die Piste" : "Ein Zug kommt"}. ${V[ids[0]].person} muss davor warten.`;
     } else if (res.fail.type === "block") {
       const b = res.fail.block;
       txt = `${V[ids[0]].person}: Hier ist gesperrt (${b.art === "unfall" ? "Unfall" : "Baustelle"}) bis ${fmtTime(b.to)}. Warten oder auf der anderen Spur vorbei.`;

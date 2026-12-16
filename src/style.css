@@ -371,3 +371,4 @@ body.grossbild .ckview{aspect-ratio:auto;max-height:none;height:calc(100dvh - va
 body.grossbild .toolbar #grossbild,.toolbar #grossbild[aria-pressed=true]{background:var(--ink);color:#fff}
 /* Steuerleiste mit «Los!»/«Bereit?» auch in der Cockpit-Sicht immer zeigen */
 body.v-ck #dock:not([hidden]){display:flex!important}
+.anl{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .anlb{font-weight:700} .anlwhy{font-size:13px;color:var(--muted)}

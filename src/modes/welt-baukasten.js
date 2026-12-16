@@ -326,7 +326,13 @@ export function baukasten(X) {
           if (t.tunnel) opt.push("tunnel");
           if (t.bus) opt.push((t.velo ? "veloweg=" : "busspur=") + t.bus);
           o.push(`kachel: ${t.x} ${t.y} ${STREETS[t.kind].n} ${t.arms.join("")}${opt.length ? " " + opt.join(" ") : ""}`);
-        } else if (t.type === "wasser") o.push(`kachel: ${t.x} ${t.y} Wasser ${t.axis}`);
+        } else if (t.type === "wasser" && t.schleuse)
+          o.push(
+            `kachel: ${t.x} ${t.y} Schleuse ${t.axis} oben=${t.oben} stand=${t.stand}${t.schleuse !== "Schleuse" ? " name=" + t.schleuse.replace(/\s+/g, "_") : ""}`
+          );
+        else if (t.type === "wasser") o.push(`kachel: ${t.x} ${t.y} Wasser ${t.axis}`);
+        else if (t.type === "gleis" && t.weiche)
+          o.push(`kachel: ${t.x} ${t.y} Gleis ${t.spitze}${OPP[t.spitze]} weiche=${t.weiche} abzweig=${t.spitze}${t.ast}`);
         else if (t.type === "gleis" && t.piste)
           o.push(`kachel: ${t.x} ${t.y} Piste ${t.arms.join("")}${t.station ? " flughafen=" + t.station.replace(/\s+/g, "_") : ""}`);
         else if (t.type === "gleis")

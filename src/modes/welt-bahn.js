@@ -136,6 +136,7 @@ const {
   trainS,
   trainsAt,
   closedCrossings,
+  netzBlocks,
   railArms,
   clearedMask,
   clearsBlock,
@@ -158,8 +159,19 @@ export function bahnSicht(X) {
   /* ein Gleisstück: gerade oder Kurve, mit Schotter, Schwellen und Schienen */
   /* Bahnübergang: Lage der Schranken (zwei pro Übergang, je rechts der Fahrtrichtung) */
   function drawRailStatic(gF, gL, gS) {
+    let tower = false;
     railTiles().forEach(t => {
+      if (t.type === "gleis" && t.weiche) {
+        /* Weiche: gerades Gleis und Bogen von der Spitze */
+        drawTrack(gF, gL, { ...t, weiche: null, arms: [t.spitze, OPP[t.spitze]] }, false);
+        drawTrack(gF, gL, { ...t, weiche: null, arms: [t.spitze, t.ast] }, false);
+        return;
+      }
       if (t.type === "gleis") {
+        if (t.station && t.piste && !tower && (X.Wd.vehicles || []).some(v => v.netz && v.key === "flugzeug")) {
+          tower = true;
+          towerBild(gS, t);
+        }
         drawTrack(gF, gL, t, false);
         if (t.bridge) {
           const x0 = t.x * T,
@@ -264,6 +276,118 @@ export function bahnSicht(X) {
     el("text", { x: sc[0], y: sc[1] + 3.5, "text-anchor": "middle", class: "hand", "font-size": 9.5, fill: "#222" }, g).textContent =
       "✈ " + t.station;
   }
+  /* Tower beim Flughafen (Alles zusammen): gibt die Piste frei */
+  function towerBild(g, t) {
+    const ns = t.arms.includes("N"),
+      x = t.x * T + (ns ? 18 : 30),
+      y = t.y * T + (ns ? HT - 40 : T - 34);
+    el("rect", { x: x - 3, y: y + 4, width: 6, height: 16, fill: C.paper, stroke: C.pencil, "stroke-width": 1 }, g);
+    el(
+      "path",
+      {
+        d: `M${x - 9} ${y + 4} L${x - 6} ${y - 4} L${x + 6} ${y - 4} L${x + 9} ${y + 4} Z`,
+        fill: C.window,
+        stroke: C.pencil,
+        "stroke-width": 1
+      },
+      g
+    );
+    el("text", { x: x + 12, y: y + 6, class: "hand", "font-size": 8, fill: C.muted }, g).textContent = "Tower";
+  }
+  /* Weichen, Schleusen, Tower: wie sie gerade stehen (Alles zusammen) */
+  function drawAnlagen(g) {
+    const V = X.Wd.vehicles || [],
+      SS = X.S || [];
+    if (!V.some(v => v.netz)) return;
+    const tiles = Object.values(X.Wd.tiles);
+    const kante = (t, d) => [t.x * T + HT + DIR[d][0] * HT, t.y * T + HT + DIR[d][1] * HT];
+    tiles.forEach(t => {
+      if (t.type === "gleis" && t.weiche) {
+        const j = V.findIndex((v, k) => v.netz && SS[k] && (SS[k].w || []).includes(t.weiche)),
+          cx = t.x * T + HT,
+          cy = t.y * T + HT;
+        if (j >= 0) {
+          const sg = V[j].route.segs.find(q => q.tile === t),
+            bogen = sg && [sg.entry, sg.exit].includes(t.ast),
+            a = kante(t, t.spitze),
+            b = kante(t, bogen ? t.ast : OPP[t.spitze]),
+            d = bogen ? `M${a[0]} ${a[1]} Q${cx} ${cy} ${b[0]} ${b[1]}` : `M${a[0]} ${a[1]} L${b[0]} ${b[1]}`;
+          el("path", { d, fill: "none", stroke: pcol(V[j].pi), "stroke-width": 7, opacity: 0.45, "stroke-linecap": "round" }, g);
+        }
+        const lx = cx + (t.spitze === "N" || t.spitze === "S" ? -34 : 0),
+          ly = cy + (t.spitze === "N" || t.spitze === "S" ? 0 : -30);
+        el(
+          "rect",
+          { x: lx - 15, y: ly - 9, width: 30, height: 18, rx: 4, fill: j >= 0 ? pcol(V[j].pi) : C.paper, stroke: C.ink, "stroke-width": 1 },
+          g
+        );
+        el(
+          "text",
+          { x: lx, y: ly + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: j >= 0 ? "#fff" : C.ink },
+          g
+        ).textContent = "⑂" + t.weiche;
+      }
+      if (t.type === "wasser" && t.schleuse) {
+        const anl = (SS.find(q => q && q.anl) || {}).anl || { lv: {}, chg: {} },
+          k = t.x + "," + t.y,
+          lv = anl.lv[k] || t.stand,
+          chg = anl.chg[k],
+          ns = t.axis === "NS",
+          x0 = t.x * T,
+          y0 = t.y * T,
+          w = 44;
+        const P = (u, o) => (ns ? [x0 + HT + o, y0 + u] : [x0 + u, y0 + HT + o]);
+        const kam = ns ? [x0 + HT - w, y0 + 10, 2 * w, T - 20] : [x0 + 10, y0 + HT - w, T - 20, 2 * w];
+        el("rect", { x: kam[0], y: kam[1], width: kam[2], height: kam[3], fill: lv === "oben" ? "#5b9fe0" : "#a9d3f5", opacity: 0.85 }, g);
+        [-w, w].forEach(o => {
+          const a = P(6, o),
+            b = P(T - 6, o);
+          el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: C.pencil, "stroke-width": 4 }, g);
+        });
+        const obenU = t.oben === "N" || t.oben === "W" ? 10 : T - 10;
+        [10, T - 10].forEach(u => {
+          const seite = u === obenU ? "oben" : "unten",
+            offen = !chg && seite === lv;
+          if (offen)
+            [-w, w].forEach(o => {
+              const a = P(u, o),
+                b = P(u + (u < HT ? -12 : 12), o * 0.7);
+              el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#6b4a2b", "stroke-width": 5, "stroke-linecap": "round" }, g);
+            });
+          else {
+            const a = P(u, -w),
+              b = P(u, w);
+            el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#6b4a2b", "stroke-width": 6 }, g);
+          }
+        });
+        const lp = ns ? [x0 + HT + w + 8, y0 + HT] : [x0 + HT, y0 + HT - w - 10];
+        const tx = el(
+          "text",
+          {
+            x: lp[0],
+            y: lp[1],
+            class: "hand",
+            "font-size": 13,
+            fill: C.ink,
+            transform: ns ? `rotate(-90 ${lp[0]} ${lp[1]})` : "",
+            "text-anchor": "middle"
+          },
+          g
+        );
+        tx.textContent = `⛩ ${t.schleuse}: ${chg ? "Wasser wechselt" : lv === "oben" ? "Wasser oben" : "Wasser unten"}`;
+      }
+      if (t.type === "gleis" && t.station && t.piste) {
+        const j = V.findIndex((v, q) => v.key === "flugzeug" && SS[q] && SS[q].frei);
+        if (j >= 0 && t === tiles.find(u => u.type === "gleis" && u.station && u.piste)) {
+          const ns = t.arms.includes("N"),
+            x = t.x * T + (ns ? 18 : 30),
+            y = t.y * T + (ns ? HT - 40 : T - 34);
+          el("circle", { cx: x, cy: y - 8, r: 4, fill: "#2fb35a", stroke: C.ink, "stroke-width": 0.6 }, g);
+          el("text", { x: x + 12, y: y + 16, class: "hand", "font-size": 8, fill: pcol(V[j].pi) }, g).textContent = "frei: " + V[j].person;
+        }
+      }
+    });
+  }
   /* Pistenübergang: rotes Licht statt Andreaskreuz */
   function pisteSchild(g, x, y) {
     el("rect", { x: x - 5, y: y - 8, width: 10, height: 16, rx: 2, fill: C.ink }, g);
@@ -274,14 +398,9 @@ export function bahnSicht(X) {
      (Schranke zu, Klappbrücke offen) – von kurz davor bis das ganze Fahrzeug durch ist. */
   function netzSperrt(keys) {
     const out = new Set();
-    (X.Wd.vehicles || []).forEach((v, i) => {
-      const st = X.S && X.S[i];
-      if (!v.netz || !keys.includes(v.key) || !st || st.gone) return;
-      v.route.segs.forEach(sg => {
-        const t = sg.tile;
-        if (sg.s0 == null || t.type !== "strasse") return;
-        if (st.s >= sg.s0 - 6 && st.s <= sg.s0 + 5 + v.L / 30 + 0.3) out.add(t.x + "," + t.y);
-      });
+    if (!X.S || !(X.Wd.vehicles || []).some(v => v.netz)) return out;
+    netzBlocks(X.Wd, X.S).forEach(b => {
+      if (keys.includes(b.art === "brücke" ? "schiff" : b.wer)) out.add(b.x + "," + b.y);
     });
     return out;
   }
@@ -289,6 +408,7 @@ export function bahnSicht(X) {
   function drawBarriers(ts, now) {
     if (!gBar) return;
     gBar.innerHTML = "";
+    drawAnlagen(gBar);
     const selbst = netzSperrt(["zug", "flugzeug"]);
     if (!X.Wd.trains.length && !selbst.size && !railTiles().some(t => t.type === "strasse")) return;
     const closed = new Set([...closedCrossings(X.Wd, ts), ...selbst]),

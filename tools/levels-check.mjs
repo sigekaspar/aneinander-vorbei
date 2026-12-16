@@ -34,7 +34,9 @@ function check(art, txt) {
   const E = art === "strasse" ? S : W, parse = art === "strasse" ? S.parseLevel : W.parseWorld, P = parse(txt), nm = name(txt);
   if (P.errors.length) { bad.push(`${art} «${nm}»: ${P.errors[0]}`); return; }
   // 2. allein
-  P.vehicles.forEach((v, i) => { if (v.deadline == null) return; if (P.vehicles.length === 1) return; const blau = ["polizei", "ambulanz", "feuerwehr"].includes(v.key);
+  P.vehicles.forEach((v, i) => { if (v.deadline == null) return; if (P.vehicles.length === 1) return;
+    /* Züge, Schiffe, Flugzeuge mit Weichen/Schleusen/Tower: der Löser drückt keine Anlagen-Knöpfe – im Level BEWIESEN nachgewiesen */
+    if (v.netz && BEWIESEN[nm]) return; const blau = ["polizei", "ambulanz", "feuerwehr"].includes(v.key);
     const keep = blau ? txt : txt; const r = solo(E, parse, keep, i); if (r === null) bad.push(`${art} «${nm}»: ${v.person} schafft die Frist allein nicht`); });
   // 3. zusammen
   const c = !process.env.NOCACHE && cache[art] && cache[art][nm]; if (c && c.txt === txt && c.rounds && !(art === "welt" && P.traffic && P.traffic.length && c.npc !== NPCV)) { ok++; return; }
