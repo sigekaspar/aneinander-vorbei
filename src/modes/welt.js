@@ -2952,7 +2952,8 @@ export function start(root, OPTS) {
     }
   });
 
-  const {} = makeCockpitAnschluss({
+  /* «Alles zusammen»: noch kein Cockpit (passt für Zug, Schiff, Flugzeug noch nicht; Wunsch 16.12.2026) */
+  if (!ALLE) makeCockpitAnschluss({
     get drawPlace() {
       return drawPlace;
     },
