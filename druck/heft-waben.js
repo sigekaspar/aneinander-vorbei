@@ -6,7 +6,9 @@ import { page, add, svg, fig, veh, sign, txt, P, PC, esc, numberPages, setDoc } 
 import * as E from "../src/engine/wabe.js";
 import { mapData, zeichneWelt, hexPts, pts, ln, spitze, bbox, HR } from "../src/draw/waben.js";
 import { LEVELS as WL } from "../src/levels/waben.js";
-const WELT1 = WL[3], WELT2 = WL[4];
+/* nach Namen suchen: die Liste der Waben-Levels ist gewachsen, die Indizes stimmen nicht mehr */
+const levelText = n => { const t = WL.find(x => new RegExp("^name:\\s*" + n + "\\s*$", "m").test(x)); if (!t) throw new Error("Waben-Level fehlt: " + n); return t; };
+const WELT1 = levelText("Am Kreisel"), WELT2 = levelText("Am Fluss");
 import { downloadQR, runde } from "./gemeinsam.js";
 import { fahrzeugTabelle, regelBoxen } from "./heft-strasse.js";
 import { zugRegeln } from "./kacheln.js";
