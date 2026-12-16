@@ -109,10 +109,11 @@ const halte = HALTE.map(([n, l, c, r]) => `haltestelle: ${n} ${l} ${pos(c, r)}`)
 const LINIEN = {
   1: ["Obertor", "Lindenweg", "Kreuzplatz", "Querweg", "Südwest", "Südstrasse"],
   7: ["Kreuzplatz", "Querweg", "Inselplatz", "Seebucht", "Nordplatz"],
-  13: ["Nordplatz", "Seebucht", "Inselplatz", "Südwest"],
+  /* 13 und 607 in Gegenrichtung, damit nicht zwei Busse an der gleichen Haltestelle starten */
+  13: ["Südwest", "Inselplatz", "Seebucht", "Nordplatz"],
   188: ["Busbahnhof", "Seebucht", "Nordplatz"],
   467: ["Südstrasse", "Inselplatz", "Obertor", "Lindenweg", "Mattenweg"],
-  607: ["Obertor", "Lindenweg", "Kreuzplatz", "Westtor", "Ahornweg"],
+  607: ["Ahornweg", "Westtor", "Kreuzplatz", "Lindenweg", "Obertor"],
   703: ["Nordplatz", "Ahornweg", "Westtor", "Südwest", "Südstrasse"]
 };
 const linien = Object.entries(LINIEN).map(([n, l]) => `linie: ${n} | ${l.join(", ")}`);
@@ -122,27 +123,27 @@ const dyn = [
   `fussgänger: ${pos(6, 3)} 7:39 schritte=5 pause=6`,
   `fussgänger: ${pos(8, 5)} 7:36 schritte=4 pause=5`
 ];
-/* Spielende: zwei Buslinien, ein Auto, ein Velo, ein Lastwagen. Die anderen Linien fahren als grauer Verkehr. */
+/* Spielende: alle sieben Buslinien (wie überall von den Spielenden gesteuert, Rückmeldung 14./16.12.2026), ein Auto, ein Velo, ein Lastwagen. */
 const FZ = [
   "fahrzeug: Bus 1 | Frau Keller |  | FRIST | Fährt die Linie 1 über die grosse Kreuzung.",
   "fahrzeug: Bus 467 | Nico |  | FRIST | Fährt die Linie 467 durch die Dorfstrasse.",
+  "fahrzeug: Bus 7 | Herr Brunner |  | FRIST | Fährt die Linie 7 über den Inselplatz zur Seebucht.",
+  "fahrzeug: Bus 13 | Elif |  | FRIST | Fährt die Linie 13 von Südwest zum Nordplatz.",
+  "fahrzeug: Bus 188 | Jonas |  | FRIST | Fährt die Linie 188 zum Busbahnhof.",
+  "fahrzeug: Bus 607 | Frau Meier |  | FRIST | Fährt die Linie 607 vom Ahornweg zum Obertor.",
+  "fahrzeug: Bus 703 | Luca |  | FRIST | Fährt die Linie 703 vom Nordplatz zur Südstrasse.",
   "fahrzeug: Auto | Mira | Zuhause Mira → Spital | FRIST | Bringt Grosi zur Kontrolle.",
   "fahrzeug: Velo | Lina | Bauernhof → Schulhaus | FRIST | Bringt Eier für den Znüni.",
   "fahrzeug: Lastwagen | Sara | Werkhof → Schulhaus | FRIST | Bringt neue Pulte."
 ];
 const NPC = [
-  "verkehr: Bus 7 | Kreuzplatz → Querweg → Inselplatz → Seebucht → Nordplatz | 7:31 | rund halt 1",
-  "verkehr: Bus 13 | Nordplatz → Seebucht → Inselplatz → Südwest | 7:32 | rund halt 1",
-  "verkehr: Bus 188 | Seebucht → Nordplatz → Busbahnhof | 7:31 | rund halt 1",
-  "verkehr: Bus 607 | Obertor → Lindenweg → Kreuzplatz → Westtor → Ahornweg | 7:33 | rund halt 1",
-  "verkehr: Bus 703 | Nordplatz → Ahornweg → Westtor → Südwest → Südstrasse | 7:34 | rund halt 1",
   `verkehr: Auto | ${pos(0, 6)} → ${pos(8, 0)} | 7:32 | alle 6 bis 7:50`
 ];
 const KOPF = `name: Bodenkarte: Die Busstadt
 stufe: schwer
 kapitel: Bodenkarte
 start: 7:30
-geschichte: Diese Stadt ist am Boden entstanden: auf vielen zusammengeklebten Blättern, mit Bleistift, Lineal und Farbstift. Sieben Buslinien fahren um die grosse Schlaufe, über die grosse Kreuzung und zum Busbahnhof. Ihr fahrt die Linien 1 und 467, dazu Mira, Lina und Sara. Die anderen Busse fahren von selbst.
+geschichte: Diese Stadt ist am Boden entstanden: auf vielen zusammengeklebten Blättern, mit Bleistift, Lineal und Farbstift. Sieben Buslinien fahren um die grosse Schlaufe, über die grosse Kreuzung und zum Busbahnhof. Ihr fahrt alle sieben Buslinien, dazu Mira, Lina und Sara. Nur ein paar graue Autos fahren von selbst.
 ende: Alle Busse waren pünktlich, und an den Fussgängerstreifen sind alle gut hinübergekommen. Die Busstadt funktioniert!
 karte: ${ROWS} ${COLS}`;
 
