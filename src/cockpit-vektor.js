@@ -99,10 +99,11 @@ function rgba(css, alpha) {
 
 /* svgText: eine vorbereitete Draufsicht (ohne Fahrzeuge usw.).
    Gibt eine BufferGeometry in der x/z-Ebene zurück (SVG-y = Welt-z), Farben mit Deckkraft pro Ecke. */
-export function svgZuBoden(svgText) {
+export function svgZuBoden(svgText, grasOk) {
   const data = new SVGLoader().parse(svgText);
   let pos = new Float32Array(1 << 20),
     col = new Uint8Array((1 << 20) * (4 / 3)),
+    gras = new Uint8Array((1 << 20) / 3),
     n = 0; /* Anzahl Ecken */
   const grow = need => {
     if ((n + need) * 3 <= pos.length) return;
@@ -114,9 +115,12 @@ export function svgZuBoden(svgText) {
     const c2 = new Uint8Array((s / 3) * 4);
     c2.set(col.subarray(0, n * 4));
     col = c2;
+    const g2 = new Uint8Array(s / 3);
+    g2.set(gras.subarray(0, n));
+    gras = g2;
   };
   /* geo: Dreiecke (x,y) mit oder ohne Index */
-  const push = (P, I, c) => {
+  const push = (P, I, c, gr) => {
     const cnt = I ? I.length : P.count;
     grow(cnt);
     const st = P.itemSize,
@@ -134,6 +138,7 @@ export function svgZuBoden(svgText) {
       col[n * 4 + 1] = g;
       col[n * 4 + 2] = b;
       col[n * 4 + 3] = al;
+      gras[n] = gr ? 255 : 0;
       n++;
     }
   };
@@ -147,7 +152,14 @@ export function svgZuBoden(svgText) {
       const shapes = SVGLoader.createShapes(path);
       if (shapes.length) {
         const geo = new THREE.ShapeGeometry(shapes, 6);
-        push(geo.attributes.position, geo.index ? geo.index.array : null, fc);
+        /* Weisses Papier wird zur Wiese, aber nie auf der Strasse (Fussgängerstreifen, Markierungen bleiben weiss) */
+        let gr = false;
+        if (grasOk && Math.min(fc[0], fc[1], fc[2]) > 0.9) {
+          geo.computeBoundingBox();
+          const b = geo.boundingBox;
+          gr = grasOk((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.max.x - b.min.x) * (b.max.y - b.min.y));
+        }
+        push(geo.attributes.position, geo.index ? geo.index.array : null, fc, gr);
         geo.dispose();
       }
     }
@@ -171,6 +183,7 @@ export function svgZuBoden(svgText) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos.slice(0, n * 3), 3));
   g.setAttribute("color", new THREE.BufferAttribute(col.slice(0, n * 4), 4, true));
+  g.setAttribute("gras", new THREE.BufferAttribute(gras.slice(0, n), 1, true));
   g.computeBoundingSphere();
   return g;
 }
@@ -184,12 +197,13 @@ export function bodenMaterial(grass, grassMM, floorSize) {
     sh.uniforms.gMM = { value: grassMM };
     sh.uniforms.gHalf = { value: floorSize / 2 };
     sh.vertexShader =
-      "varying vec2 vGp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGp=position.xz;");
+      "attribute float gras;varying float vGras;varying vec2 vGp;\n" +
+      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGp=position.xz;vGras=gras;");
     sh.fragmentShader =
-      "uniform sampler2D grassMap;uniform float gMM;uniform float gHalf;varying vec2 vGp;\n" +
+      "uniform sampler2D grassMap;uniform float gMM;uniform float gHalf;varying vec2 vGp;varying float vGras;\n" +
       sh.fragmentShader.replace(
         "#include <color_fragment>",
-        "#include <color_fragment>\nfloat wh=smoothstep(.93,.985,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));vec4 gc=texture2D(grassMap,vec2((vGp.x+gHalf)/gMM,(gHalf-vGp.y)/gMM));diffuseColor.rgb=mix(diffuseColor.rgb,gc.rgb,wh);"
+        "#include <color_fragment>\nfloat wh=vGras*smoothstep(.93,.985,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));vec4 gc=texture2D(grassMap,vec2((vGp.x+gHalf)/gMM,(gHalf-vGp.y)/gMM));diffuseColor.rgb=mix(diffuseColor.rgb,gc.rgb,wh);"
       );
   };
   return m;
