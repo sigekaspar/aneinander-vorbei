@@ -18,13 +18,9 @@ export function createCockpit(A) {
       HOUSES.map(h => {
         const c = Math.cos(h.a),
           s = Math.sin(h.a),
-          on = [
-            [0, 0],
-            [-0.45, -0.45],
-            [0.45, -0.45],
-            [-0.45, 0.45],
-            [0.45, 0.45]
-          ].filter(([u, v]) => A.blocked && A.blocked(h.x + c * u * h.w - s * v * h.d, h.z + s * u * h.w + c * v * h.d)).length;
+          on = [-0.5, -0.25, 0, 0.25, 0.5]
+            .flatMap(u => [-0.5, -0.25, 0, 0.25, 0.5].map(v => [u * 0.98, v * 0.98]))
+            .filter(([u, v]) => A.blocked && A.blocked(h.x + c * u * h.w - s * v * h.d, h.z + s * u * h.w + c * v * h.d)).length;
         return { x: Math.round(h.x), z: Math.round(h.z), on };
       });
   } catch (e) {
@@ -223,7 +219,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <span class="sp"></span>
   <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
   <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label>
-  <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden (Versuch)</label></div>
+  <button type="button" id="ckBlick" class="small" title="Wie breit siehst du aus dem Fahrzeug?">↔ Blick: normal</button>
+  <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden</label></div>
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
   <svg class="ckframe" id="ckFrame" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -270,10 +267,30 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     $("ckMirror").hidden = !showMir;
   };
   $("ckMirror").hidden = !showMir;
+  /* Blickwinkel: normal, breit, sehr breit (halber Winkel quer, Wunsch 16.12.2026) */
+  const BLICK = [
+      ["normal", 41],
+      ["breit", 52],
+      ["sehr breit", 61]
+    ],
+    blickWahl = () =>
+      Math.max(
+        0,
+        BLICK.findIndex(b => b[0] === store.get("ck-blick", "normal"))
+      );
+  let blickHalb = BLICK[blickWahl()][1];
+  const zeigBlick = () => ($("ckBlick").textContent = "↔ Blick: " + BLICK[blickWahl()][0]);
+  zeigBlick();
+  $("ckBlick").onclick = () => {
+    const b = BLICK[(blickWahl() + 1) % BLICK.length];
+    store.set("ck-blick", b[0]);
+    blickHalb = b[1];
+    zeigBlick();
+  };
   /* Versuch neuer Boden: Wahl bleibt auf dem Gerät */
   $("ckVek").onchange = e => {
     try {
-      localStorage.setItem("av-ckboden", e.target.checked ? "neu" : "alt");
+      localStorage.setItem("av-ckboden2", e.target.checked ? "neu" : "alt");
     } catch (er) {
       /* */
     }
@@ -994,16 +1011,29 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     s.scale.set((sc * w) / (fs + 28), sc, 1);
     return s;
   }
-  function wallMat(w, h, kind) {
-    const id = "w|" + Math.round(w) + "|" + Math.round(h) + "|" + kind;
+  /* Abwechslung (Wunsch 16.12.2026): Wandfarben, Fensterläden und Blumenkisten je nach Haus */
+  const WAND = [
+    ["#ffe9a8", "#e8c66a"],
+    ["#fbf7ec", "#d9cfb8"],
+    ["#d6e8f5", "#9fc0d8"],
+    ["#f7d6c8", "#e0a58e"],
+    ["#dcefd2", "#a9cf98"],
+    ["#f1dfc2", "#d2b48a"]
+  ];
+  const LADEN_F = ["#3f8f5a", "#3b6fb0", "#b0453b", "#6d5aa8"];
+  function wallMat(w, h, kind, v = 0) {
+    const id = "w|" + Math.round(w) + "|" + Math.round(h) + "|" + kind + "|" + v;
     if (vCache[id]) return vCache[id];
     const k = 4,
       c = mk(w * k, h * k),
-      x = c.getContext("2d");
-    seed = Math.round(w * 7 + h);
-    x.fillStyle = kind === "laden" ? "#ffffff" : "#ffe9a8";
+      x = c.getContext("2d"),
+      wf = WAND[v % WAND.length],
+      mitLaden = kind !== "laden" && v % 3 === 1,
+      mitBlumen = kind !== "laden" && v % 4 === 2;
+    seed = Math.round(w * 7 + h + v * 13);
+    x.fillStyle = kind === "laden" ? "#ffffff" : wf[0];
     x.fillRect(0, 0, c.width, c.height);
-    hatch(x, 0, 0, c.width, c.height, "#e8c66a", 10, -60, 1.2, 0.35);
+    hatch(x, 0, 0, c.width, c.height, wf[1], 10, -60, 1.2, 0.35);
     const rows = Math.max(1, Math.floor(h / 15)),
       cols = Math.max(1, Math.round(w / 16));
     for (let r = 0; r < rows; r++)
@@ -1014,9 +1044,24 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           wh = rh * 0.42,
           a = q * cw + (cw - ww) / 2,
           b = r * rh + rh * 0.25;
+        if (mitLaden) {
+          x.fillStyle = LADEN_F[v % LADEN_F.length];
+          x.fillRect(a - ww * 0.32, b, ww * 0.28, wh);
+          x.fillRect(a + ww * 1.04, b, ww * 0.28, wh);
+        }
         x.fillStyle = kind === "laden" && r === rows - 1 ? "#eef3f6" : "#f6f6f3";
         x.fillRect(a, b, ww, wh);
         prect(x, a, b, ww, wh, 1.4);
+        if (mitBlumen && r < rows - 1) {
+          x.fillStyle = "#8a5a2b";
+          x.fillRect(a - 2, b + wh + 1, ww + 4, 5);
+          ["#ff5a4e", "#ffd23a", "#ff8fc7", "#ffffff"].forEach((fc, i) => {
+            x.fillStyle = fc;
+            x.beginPath();
+            x.arc(a + ((i + 0.5) * ww) / 4, b + wh, 2.6, 0, 7);
+            x.fill();
+          });
+        }
         pline(x, a + ww / 2, b, a + ww / 2, b + wh, 0.8);
         pline(x, a, b + wh / 2, a + ww, b + wh / 2, 0.8);
       }
@@ -1026,8 +1071,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     vCache[id] = m;
     return m;
   }
-  function roofMat() {
-    return inkMat(RED, 1);
+  const DACH = [RED, "#c2563a", "#7a7d82", "#b5452f", "#9a5b3c"];
+  function roofMat(v = 0) {
+    return inkMat(DACH[v % DACH.length], 1);
   }
   function flatMat(col) {
     const id = "f|" + col;
@@ -1318,7 +1364,17 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     g.position.set(c[0], 0, c[1]);
     g.rotation.y = -a;
     const geo = new THREE.BoxGeometry(w, hh, d);
-    const mats = [wallMat(d, hh, mat), wallMat(d, hh, mat), flatMat(LIGHT), flatMat(LIGHT), wallMat(w, hh, mat), wallMat(w, hh, mat)];
+    /* Abwechslung: Farbe aus der Lage des Hauses (bleibt bei jedem Laden gleich) */
+    const v = vekAktiv ? Math.abs(Math.round(c[0] * 7.31 + c[1] * 3.17)) % 60 : 0,
+      vw = v % 12;
+    const mats = [
+      wallMat(d, hh, mat, vw),
+      wallMat(d, hh, mat, vw),
+      flatMat(LIGHT),
+      flatMat(LIGHT),
+      wallMat(w, hh, mat, vw),
+      wallMat(w, hh, mat, vw)
+    ];
     const b = new THREE.Mesh(geo, mats);
     b.position.y = hh / 2;
     g.add(b);
@@ -1326,7 +1382,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     if (roof) {
       const rh2 = roof * s,
         cg = gable(w * 1.08, rh2, d * 1.08);
-      const r = new THREE.Mesh(cg, roofMat());
+      const r = new THREE.Mesh(cg, roofMat(Math.floor(v / 12)));
       r.position.y = hh;
       g.add(r);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(cg), lineMat);
@@ -1520,11 +1576,14 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         }
       });
   }
+  /* Liegt ein Punkt auf Strasse, Gleis, Wasser …? (nach buildPlaces gesetzt; für Gras und Wiese) */
+  let belegtAt = null;
   function buildPlaces() {
     const svg = A.svg(),
       extraT = [],
       rt = roadTester(svg),
       onRoad = A.blocked ? (x, y) => A.blocked(x, y) || rt(x, y) : rt;
+    belegtAt = onRoad;
     (A.places() || []).forEach(p => {
       const k = p.kind;
       if (k === "stadt") {
@@ -1962,13 +2021,13 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     try {
       const q = new URLSearchParams(location.search).get("boden");
       if (q === "neu" || q === "alt") return q === "neu";
-      const s = localStorage.getItem("av-ckboden");
+      const s = localStorage.getItem("av-ckboden2");
       if (s === "neu" || s === "alt") return s === "neu";
     } catch (e) {
       /* */
     }
-    /* ohne Wahl: neu nur in der Busstadt (Versuch) */
-    return /Busstadt/.test((A.name && A.name()) || "");
+    /* ohne Wahl: neuer Boden überall (seit 16.12.2026, nach dem Versuch in der Busstadt) */
+    return true;
   }
   function weg(m) {
     if (!m) return null;
@@ -2030,7 +2089,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     vekWeg();
     useNear = false;
     const cl = kartenKopie(false, true);
-    const geo = svgZuBoden(new XMLSerializer().serializeToString(cl));
+    const flaeche = VB.w * VB.h,
+      geo = svgZuBoden(new XMLSerializer().serializeToString(cl), (x, y, a) => a > flaeche * 0.25 || !belegtAt || !belegtAt(x, y));
     vMesh = new THREE.Mesh(geo, vMat);
     vMesh.renderOrder = -20;
     vMesh.frustumCulled = false;
@@ -2101,9 +2161,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const tuftG = new THREE.Group();
   scene.add(tuftG);
   const tuftMat = new THREE.LineBasicMaterial({ color: "#3f9e52" });
+  /* Lebendigkeit: Grashalme wiegen sich im Wind (nur die Spitzen, im neuen Boden) */
+  const WIND = { value: 0 };
+  tuftMat.onBeforeCompile = sh => {
+    sh.uniforms.uWind = WIND;
+    sh.vertexShader =
+      "uniform float uWind;\n" +
+      sh.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nfloat ph=uWind*2.1+position.x*0.045+position.z*0.03;transformed.x+=sin(ph)*position.y*0.16;transformed.z+=cos(ph*0.8)*position.y*0.08;"
+      );
+  };
   function buildTufts(c, VB) {
     disposeGroup(tuftG);
-    const S = 200,
+    const S = 500,
       sm = mk(S, S),
       sx = sm.getContext("2d");
     sx.drawImage(c, 0, 0, S, S);
@@ -2123,12 +2194,25 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         [0.8, 6.2, 0.9]
       ],
       pos = [],
+      blumen = [],
       n = Math.min(6000, Math.round((VB.w * VB.h) / 260)),
       pad = 600;
     for (let i = 0; i < n; i++) {
       const x = VB.x - pad + rnd() * (VB.w + 2 * pad),
         y = VB.y - pad + rnd() * (VB.h + 2 * pad);
       if (!white(x, y)) continue;
+      /* Grasbüschel nie auf Strasse, Gleis oder Wasser, auch nicht am Rand */
+      if (
+        belegtAt &&
+        [
+          [0, 0],
+          [5, 0],
+          [-5, 0],
+          [0, 5],
+          [0, -5]
+        ].some(([u, v]) => belegtAt(x + u, y + v))
+      )
+        continue;
       const a = rnd() * 6,
         sc = 0.7 + rnd() * 0.8,
         ca = Math.cos(a),
@@ -2136,10 +2220,27 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       B.forEach(([dx, h, dz]) => {
         pos.push(x, 0, y, x + (dx * ca - dz * sa) * sc, h * sc, y + (dx * sa + dz * ca) * sc);
       });
+      if (vekAktiv && rnd() < 0.35) blumen.push([x + ca * 3, y + sa * 3, rnd()]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     tuftG.add(new THREE.LineSegments(g, tuftMat));
+    /* Blumen in der Wiese: rot, gelb, weiss, lila (eine Form für alle) */
+    if (blumen.length) {
+      const BL = ["#ff5a4e", "#ffd23a", "#ffffff", "#b07cff", "#ff8fc7"],
+        bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: "#ffffff" }), blumen.length),
+        du = new THREE.Object3D(),
+        fc = new THREE.Color();
+      blumen.forEach(([x, y, r], i) => {
+        du.position.set(x, 4 + r * 3, y);
+        du.scale.setScalar(1.1 + r * 0.9);
+        du.updateMatrix();
+        bm.setMatrixAt(i, du.matrix);
+        bm.setColorAt(i, fc.set(BL[Math.floor(r * 97) % BL.length]));
+      });
+      tuftG.add(bm);
+    }
+    tuftG.traverse(o => o.isInstancedMesh && (o.userData.eigenMat = 1));
   }
   async function doNear() {
     if (vekAktiv) return doDynVek();
@@ -2185,6 +2286,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   function disposeGroup(g) {
     g.traverse(o => {
       if (o.geometry) o.geometry.dispose();
+      if (o.userData.eigenMat && o.material) o.material.dispose();
     });
     while (g.children.length) g.remove(g.children[0]);
   }
@@ -2941,6 +3043,37 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   } catch (e) {
     /* */
   }
+  /* Lebendigkeit: ein paar Vögel ziehen am Himmel (gezeichnete «V») */
+  const voegel = new THREE.Group();
+  {
+    const vg = new THREE.BufferGeometry();
+    vg.setAttribute("position", new THREE.Float32BufferAttribute([-6, 1.5, 0, 0, 0, 0, 0, 0, 0, 6, 1.5, 0], 3));
+    const vm = new THREE.LineBasicMaterial({ color: "#3a3a3a", fog: false });
+    for (let i = 0; i < 7; i++) {
+      const b = new THREE.LineSegments(vg, vm);
+      b.userData.i = i;
+      voegel.add(b);
+    }
+    scene.add(voegel);
+  }
+  let smA = null,
+    smCur = -2;
+  function lebendig(now, cs) {
+    const t = now / 1000;
+    WIND.value = t;
+    voegel.visible = vekAktiv && !!cs;
+    if (!vekAktiv) return;
+    skyDome.rotation.y = t * 0.004; /* Wolken ziehen langsam */
+    if (!cs) return;
+    voegel.children.forEach(b => {
+      const i = b.userData.i,
+        a = t * 0.035 + (i < 4 ? 0 : 0.5) + i * 0.025,
+        R = 900 + (i % 4) * 25;
+      b.position.set(cs.x + Math.cos(a) * R, 230 + (i % 3) * 14 + Math.sin(t * 0.7 + i) * 6, cs.y + Math.sin(a) * R);
+      b.lookAt(cs.x, b.position.y, cs.y);
+      b.scale.set(1.4, 1 + Math.sin(t * 7 + i * 1.7) * 1.6, 1.4); /* Flügelschlag */
+    });
+  }
   function frameLoop(now) {
     requestAnimationFrame(frameLoop);
     if (!visible || document.hidden || !A.ready()) return;
@@ -3072,8 +3205,21 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       prevAng = a;
       const wg = $("ckWheelG");
       wg.setAttribute("transform", `rotate(${(steer * (BIKE[key] ? 20 : 110)).toFixed(1)})`);
+      /* weicher Blick: Kopf dreht etwas nach (wirkt weniger starr), beim Fahrzeugwechsel sofort */
+      let la = a;
+      if (vekAktiv) {
+        if (smA == null || smCur !== cur) smA = a;
+        let dd = a - smA;
+        while (dd > Math.PI) dd -= 2 * Math.PI;
+        while (dd < -Math.PI) dd += 2 * Math.PI;
+        smA += dd * Math.min(1, dt * 5);
+        smCur = cur;
+        la = smA + (A.anim() ? Math.sin(now / 1700) * 0.012 : 0);
+      }
+      const ldx = Math.cos(la),
+        ldy = Math.sin(la);
       cam.position.set(x, e, y);
-      cam.lookAt(x + dx * 100, e - 100 * Math.tan((4.5 * Math.PI) / 180), y + dy * 100);
+      cam.lookAt(x + ldx * 100, e - 100 * Math.tan((4.5 * Math.PI) / 180), y + ldy * 100);
       markG.children.forEach(m => {
         m.visible = Math.hypot(m.position.x - x, m.position.z - y) > 60;
       }); /* Ziel-/Haltestellen-Stange nicht direkt vor der Nase */
@@ -3084,6 +3230,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       beam.position.set(x, 0, y);
       beam.rotation.y = -a - Math.PI / 2;
       updFade(now, camState);
+      lebendig(now, camState);
     } else if (builtVB) {
       updFade(now, null);
       markG.children.forEach(m => {
@@ -3097,7 +3244,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       H = R.domElement.height / R.getPixelRatio(),
       asp = W / H;
     cam.aspect = asp;
-    cam.fov = (2 * Math.atan(Math.tan((41 * Math.PI) / 180) / asp) * 180) / Math.PI;
+    cam.fov = (2 * Math.atan(Math.tan((blickHalb * Math.PI) / 180) / asp) * 180) / Math.PI;
     cam.updateProjectionMatrix();
     R.setViewport(0, 0, W, H);
     R.setScissorTest(false);

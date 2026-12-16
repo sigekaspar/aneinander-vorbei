@@ -104,7 +104,9 @@ Jede Runde (Minute) ein Schritt, immer wieder, mit Vorwarnung 3 Minuten vorher:
 Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: Hindernis; Kachelwelt: Stufe 4, «Im Takt»), analog im Spielheft und auf Bogen 3.
 
 ## Cockpit und Sprechblasen
-- **Neuer Boden (Versuch, Dez. 2026):** Haken «Neuer Boden (Versuch)» in der Cockpit-Leiste. Der Boden wird nicht mehr als grosses Bild der Karte gemalt, sondern aus ihren Formen als 3D-Dreiecke gebaut (`src/cockpit-vektor.js`): scharf in jeder Entfernung, statt 8–16 Mio. Bildpunkte nur ein Schriftbild (2 Mio.) und ein kleines Navi-Bild. Häuser, Schilder und Tunnel werden zu wenigen Formen verschmolzen (Busstadt: rund 160 statt 1400 Zeichenaufträge pro Bild). Ohne eigene Wahl ist er nur in der Busstadt an; `?boden=neu` oder `?boden=alt` in der Adresse erzwingt eine Variante.
+- **Neuer Boden (seit Dez. 2026 Standard):** Haken «Neuer Boden» in der Cockpit-Leiste (ohne Haken: altes Bodenbild). Der Boden wird aus den Formen der Karte als 3D-Dreiecke gebaut (`src/cockpit-vektor.js`): scharf in jeder Entfernung, wenig Speicher. Häuser, Schilder und Tunnel werden zu wenigen Formen verschmolzen. Weisses wird nur neben der Strasse zur Wiese; Grasbüschel nie auf Strasse, Gleis oder Wasser. `?boden=neu` oder `?boden=alt` in der Adresse erzwingt eine Variante.
+- **Lebendiger (neuer Boden):** Häuser in sechs Wandfarben und fünf Dachfarben, teils mit Fensterläden oder Blumenkisten; Blumen in der Wiese, Gras im Wind, ziehende Wolken, Vögel; der Blick dreht weich nach.
+- **↔ Blick:** normal, breit, sehr breit (bleibt auf dem Gerät).
 - Alles liegt im Bild: Zettel mit Person, Weg und Frist (Auto: auf dem Armaturenbrett, Velo und Töff: am Lenker), kleiner Tacho, Navi und Uhr oben rechts.
 - **Tempo-Schieber** senkrecht rechts: oben schneller, unten rückwärts, antippen oder ziehen (▲ ▼ geht auch).
 - **Hupe**: Mitte vom Lenkrad bzw. Klingel am Lenker. Auf dem Handy liegen Hupe, Überholen, 💬 und «Los!» in einer Leiste unten im Bild.
