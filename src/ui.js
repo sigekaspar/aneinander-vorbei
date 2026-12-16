@@ -199,12 +199,13 @@ function dock() {
     $("dkmh").textContent = on && $("kmh" + sel) ? $("kmh" + sel).textContent : "–";
     const dl = $("dlanes");
     dl.innerHTML = "";
-    if (on && $("lanes" + sel))
-      [...$("lanes" + sel).querySelectorAll("button")].forEach(o => {
+    if (on)
+      [...["lanes", "anl"].flatMap(k => ($(k + sel) ? [...$(k + sel).querySelectorAll("button")] : []))].forEach(o => {
         if (o.hidden) return;
         const b = h("button", { type: "button", class: o.className });
         b.textContent = o.textContent;
         b.disabled = o.disabled;
+        if (o.title) b.title = o.title;
         b.onclick = () => o.click();
         dl.appendChild(b);
       });
