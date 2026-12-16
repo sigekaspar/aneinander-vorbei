@@ -82,6 +82,7 @@ const DRUCK_COLS = [
     "Schiene · Normal, Kachel, Wabe",
     [
       ["21 Spielheft Schiene.pdf", "Spielanleitung"],
+      ["21b Level-Karten Schiene.pdf", "Levelanleitungen"],
       ["18 Zugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Zugkarten"]
     ],
     "schiene"
@@ -90,6 +91,7 @@ const DRUCK_COLS = [
     "Wasser · Normal, Kachel, Wabe",
     [
       ["22 Spielheft Wasser.pdf", "Spielanleitung"],
+      ["22b Level-Karten Wasser.pdf", "Levelanleitungen"],
       ["19 Schiffswelt Kacheln und Waben.pdf", "Kacheln, Waben und Schiffe 1:1"]
     ],
     "wasser"
@@ -97,7 +99,8 @@ const DRUCK_COLS = [
   [
     "Luft · Normal, Kachel, Wabe",
     [
-      ["16 Spielheft Flugwelt.pdf", "Spielanleitung"],
+      ["16 Spielheft Luft.pdf", "Spielanleitung"],
+      ["16b Level-Karten Luft.pdf", "Levelanleitungen"],
       ["20 Flugwelt Kacheln und Waben.pdf", "Kacheln, Waben und Flugzeuge"]
     ],
     "luft"
@@ -109,6 +112,14 @@ const DRUCK_COLS = [
       ["4 Bastelbogen zum Falten.pdf", "3D-Fahrzeuge"]
     ],
     "fahrzeuge"
+  ],
+  [
+    "Für alle Welten",
+    [
+      ["23 Ausmalbogen Fahrzeuge.pdf", "Ausmalbogen: alle Fahrzeuge"],
+      ["24 Spielkarten Schiene Wasser Luft.pdf", "Spielkarten: Uhr, Reisende, Durchsagen, Fahrpläne"]
+    ],
+    "alle"
   ]
 ];
 const druckKnopf = ([f, t]) =>
@@ -195,7 +206,7 @@ function wahl(el, multi, server, extra) {
     return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
   /* Welche Dokumente passen zur Wahl? */
-  const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge"] : [vm]);
+  const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : [vm, "alle"]);
   const draw = () => {
     const w = wahlNow(),
       [zk, zn] = zusatzVon(form),

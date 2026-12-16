@@ -12,7 +12,8 @@ const VARIANTEN = [
   ["flusskurve", "kurve", { wasser: "fluss" }],
   ["seekanal", "gerade", { wasser: "seekanal" }],
   ["see", "gerade", { wasser: "see" }],
-  ["meer", "gerade", { wasser: "meer" }]
+  ["meer", "gerade", { wasser: "meer" }],
+  ["bruecke", "gerade", {}]
 ];
 const ORDNUNG = [
   "gerade",
@@ -27,7 +28,8 @@ const ORDNUNG = [
   "schleuse",
   "doppelschleuse",
   "abzweig",
-  "kreuzung"
+  "kreuzung",
+  "bruecke"
 ];
 const teile = {};
 for (const f of ["kachel", "waben"]) {

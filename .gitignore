@@ -29,3 +29,5 @@ tools/spielhefte/svg/
 # Zwischendateien der Druckvorlagen (tools/bahnwelt/formen.py)
 tools/bahnwelt/out/
 tools/bahnwelt/svg/
+druck/karten-welten.json
+tools/schiffwelt/out

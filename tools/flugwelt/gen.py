@@ -623,6 +623,10 @@ def render(pages, outname, tmp):
 
 
 if __name__ == "__main__":
+    # Seit 15.12.2026 kommt das Spielheft Luft aus druck/heft-welten.js (16 Spielheft Luft, 16b Level-Karten Luft).
+    # Dieses alte Heft nur noch auf Wunsch: python3 tools/flugwelt/gen.py --alt
+    if "--alt" not in sys.argv:
+        sys.exit("Das Spielheft Luft kommt jetzt aus den Druckvorlagen im Browser: python3 tools/druck.py luft levelluft")
     TMP = os.path.join(HERE, "svg")
     heft = [("01-titel", p_titel()), ("02-boden", p_boden()), ("03-luft", p_luft()), ("04-tower", p_tower()),
             ("05-flugzeuge", p_flugzeuge())]
@@ -630,4 +634,4 @@ if __name__ == "__main__":
     heft.append(("07-karten", p_karten()))
     for k, pg in enumerate(p_levels()):
         heft.append((f"{8+k:02d}-levels", pg))
-    render(heft, "16 Spielheft Flugwelt.pdf", TMP)
+    render(heft, "16 Spielheft Flugwelt (alt).pdf", TMP)
