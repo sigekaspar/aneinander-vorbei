@@ -1319,7 +1319,13 @@ function netzRoute(W, v) {
   Object.assign(last, { exit: out || null, goal: true, off: !!out });
   const R = geometry(W, segs, [], true);
   /* im Bahnhof, am Terminal: bis ans Ende der Kachel vorfahren, damit der ganze Zug am Perron steht */
-  if (!out) R.goalS = segs[segs.length - 1].s0 + 4.5;
+  if (!out) {
+    const g = segs[segs.length - 1],
+      vor = segs[segs.length - 2];
+    R.goalS = g.s0 + 4.5;
+    /* Zug im Bahnhof mit zwei Kacheln Perron: in der Mitte halten, damit die Weichen davor und dahinter frei bleiben */
+    if (v.key === "zug" && g.tile.station && vor && vor.tile.station && vor.s0 != null) R.goalS = g.s0 + 5 - (10 - v.L / 30) / 2;
+  }
   return R;
 }
 function buildTrain(W, r) {
@@ -2842,7 +2848,7 @@ function simulate1(W, states, sp, N, r, lp, npc, lt) {
           };
     for (let i = 0; i < V.length; i++)
       for (let j = i + 1; j < V.length; j++)
-        if (act[i] && act[j] && touch(B[i], B[j]))
+        if (act[i] && act[j] && !unterBruecke(V[i], V[j]) && touch(B[i], B[j]))
           return {
             fail: { type: "touch", ids: [i, j], tick: Math.ceil(t * T), where: B[i].tile, s: [ss[i], ss[j]] },
             t: k ? (k - 1) / steps : 0,
@@ -2862,6 +2868,8 @@ function simulate1(W, states, sp, N, r, lp, npc, lt) {
   }
   return { fail: null, t: 1, s1, lt };
 }
+/* Schiff unter der Eisenbahnbrücke: Zug oben, Schiff unten – sie berühren sich nicht (Wasser kreuzt Gleis nur auf Brücken) */
+const unterBruecke = (a, b) => a.netz && b.netz && (a.key === "schiff") !== (b.key === "schiff");
 function applyMove(W, states, sp, s1, lp, r) {
   const BL = (W.blocks || []).filter(b => b.need && b.zone),
     mask = clearedMask(states);
