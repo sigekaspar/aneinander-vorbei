@@ -232,6 +232,23 @@ export const ZEICHNUNG = {
 /* «Ein Morgen über dem See» – die gezeichnete Karte auf der Detailstufe der Strasse (15.12.2026):
    Flugplan mit Abflugzeiten, Reisende mit Umsteigen (Waldau, Seeburg), Störungen mit Uhrzeit (Gewitter zieht über den See,
    Vogelschwarm, Nebel in Waldau, Schneeräumung in Seeburg, Verspätung), Orte auf dem Land. */
+const MORGEN_WEG = new Set(["16,5", "17,5", "18,5", "18,6", "18,7", "18,8", "17,8", "16,8", "15,8", "14,8", "13,8", "12,8", "13,19", "13,20", "13,21"]);
+const MORGEN_NEU = {
+  "12,7": { art: "piste", arme: ["W", "O"] },
+  "16,6": { art: "gate", arme: ["S"], gross: true },
+  "12,19": { art: "piste", arme: ["N", "S"] },
+  "11,21": { art: "vorfeld", arme: ["O", "S"] },
+  "13,22": { art: "gate", arme: ["W"] }
+};
+function morgenKacheln() {
+  return ZEICHNUNG.kacheln
+    .filter(t => !MORGEN_WEG.has(t.x + "," + t.y))
+    .map(t => {
+      const neu = MORGEN_NEU[t.x + "," + t.y];
+      const s = t.x === 16 && t.y === 7 ? { ...t, breit: true } : t;
+      return neu ? { ...s, ...neu, ...(neu.art === "piste" ? { flughafen: t.flughafen } : {}) } : s;
+    });
+}
 export const MORGEN = {
   kap: "Kachel",
   form: "kachel",
@@ -240,13 +257,10 @@ export const MORGEN = {
   story:
     "7 Uhr über dem See: neun Flüge, drei Flughäfen und viele Reisende. Die «Gotthard» fliegt quer über die ganze Karte von Hamburg nach Rom. Frau Rossi kommt mit der «Pilatus» aus Wien und steigt in Waldau in die «Föhn» nach Rom um. Familie Meier kommt mit dem Zeppelin «Bodensee» aus Hamburg und fliegt in Seeburg mit der «Säntis» weiter nach Paris. Aber Achtung: Ein Gewitter zieht über den See, in Waldau liegt Nebel, und in Seeburg wird die Piste vom Schnee geräumt. Die Durchsagen kommen 3 Minuten vorher. Bringt ihr alle pünktlich ans Ziel?",
   uhr: "7:00",
-  schluss: "9:15",
-  /* Seeburg mit breiten Rollwegen, damit die Antonov zum grossen Gate A kommt */
-  kacheln: ZEICHNUNG.kacheln.map(t =>
-    t.flughafen === "Seeburg" || (t.y >= 5 && t.y <= 8 && t.x >= 12 && t.x <= 16 && (t.art === "rollweg" || t.art === "pistenende"))
-      ? { ...t, breit: true }
-      : t
-  ),
+  schluss: "8:30",
+  /* Kurze Wege am Boden (16.12.2026): Gates direkt an den Pistenenden, die langen Rollweg-Schlaufen fallen weg.
+     Seeburg: grosses Gate A gleich neben dem Pistenende (für die Antonov); Waldau: Vorfeld direkt an der Piste. */
+  kacheln: morgenKacheln(),
   gelaende: ZEICHNUNG.gelaende,
   flugzeuge: [
     { id: "Piccolo", typ: "Propeller", start: "Fischinsel A", ziel: "Richtung Paris", ab: "7:00" },
@@ -256,8 +270,8 @@ export const MORGEN = {
     { id: "Gotthard", typ: "A320", start: "Richtung Hamburg", ziel: "Richtung Rom", v: 600, ab: "7:04" },
     { id: "Rega", typ: "Helikopter", start: "Richtung Berlin", ziel: "Stadt", ab: "7:06" },
     { id: "Säntis", typ: "A320", start: "Seeburg A", ziel: "Richtung Paris", ab: "7:14" },
-    { id: "Antonov", typ: "Antonov", start: "Richtung Hamburg", ziel: "Seeburg A", v: 400, ab: "7:20" },
-    { id: "Föhn", typ: "A320", start: "Waldau B", ziel: "Richtung Rom", ab: "8:15" }
+    { id: "Antonov", typ: "Antonov", start: "Richtung Hamburg", ziel: "Seeburg A", v: 400, ab: "7:12" },
+    { id: "Föhn", typ: "A320", start: "Waldau B", ziel: "Richtung Rom", ab: "7:40" }
   ],
   reisende: [
     { name: "Frau Rossi", von: "Richtung Wien", nach: "Richtung Rom", ueber: "Waldau" },
@@ -274,7 +288,7 @@ export const MORGEN = {
     { art: "gewitter", x: 11, y: 11, von: "7:10", bis: "7:16", grund: "Das Gewitter zieht weiter" },
     { art: "gewitter", x: 11, y: 14, von: "7:14", bis: "7:20", grund: "Das Gewitter zieht weiter" },
     { art: "nebel", flughafen: "Waldau", von: "7:10", bis: "7:25", grund: "Nebel in Waldau" },
-    { art: "sperrung", x: 14, y: 7, von: "7:30", bis: "7:36", grund: "Schneeräumung" }
+    { art: "sperrung", x: 14, y: 7, von: "7:20", bis: "7:26", grund: "Schneeräumung" }
   ],
   orte: [
     { name: "Bauernhof", x: 13, y: 4, icon: "🏡" },

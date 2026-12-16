@@ -26,7 +26,7 @@ const bis = (N, r, g = K.newGame(N)) => {
 ok(idx >= 0 && !N.errors.length, "Ein Morgen über dem See: Netz ohne Fehler " + N.errors.join(" · "));
 ok(L.start === 420 && L.flugzeuge.length === 9 && L.reisende.length === 6, "Start 7:00, 9 Flugzeuge, 6 Reisende");
 ok(L.flugzeuge[nr("Pilatus")].ab === 3 && L.flugzeuge[nr("Pilatus")].verspaetet.min === 3, "Verspätung: Pilatus fliegt 3 Min. später ab");
-ok(L.flugzeuge[nr("Föhn")].ab === 75, "Flugplan: Föhn ab 8:15 = Minute 75");
+ok(L.flugzeuge[nr("Föhn")].ab === 40, "Flugplan: Föhn ab 7:40 = Minute 40");
 ok(
   N.stoer.filter(s => s.art === "gewitter").every(s => s.zellen.length > 0) && N.stoer.find(s => s.art === "sperrung").pisten.length === 1,
   "Gewitter treffen Strecken, die Schneeräumung eine Piste"
@@ -120,8 +120,8 @@ ok(L.loesung, "Musterlösung vorhanden");
     d.uhr === "7:00" && d.reisende.length === 6 && d.stoerungen.length === 7 && d.orte.length === 4,
     "Kopie zum Bauen: Startzeit, Reisende, Störungen, Orte"
   );
-  ok(d.stoerungen.find(s => s.grund === "Schneeräumung").von === 30, "Störungszeiten im Baukasten in Minuten nach dem Start");
-  ok(d.flugzeuge.find(f => f.id === "Föhn").ab === 75, "Abflugzeiten im Baukasten in Minuten");
+  ok(d.stoerungen.find(s => s.grund === "Schneeräumung").von === 20, "Störungszeiten im Baukasten in Minuten nach dem Start");
+  ok(d.flugzeuge.find(f => f.id === "Föhn").ab === 40, "Abflugzeiten im Baukasten in Minuten");
   const L4 = formLevel(FB.alsLevel(d));
   ok(
     !L4.errors.length && L4.start === 420 && L4.stoerungen.length === 7,
