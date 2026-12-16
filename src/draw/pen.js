@@ -1,6 +1,9 @@
 /* Zeichenstift im Stil D: exakte schwarze Konturen, Filzstift-Schraffur leicht daneben,
    weisse Flächen. Alles in Millimetern (H0, 1:87). */
 import rough from "roughjs";
+import { flugzeugOben } from "./flugzeuge.js";
+import { schiffOben } from "./fahrzeuge-form.js";
+import { TYP as FTYP } from "../engine/flug.js";
 
 export const NS = "http://www.w3.org/2000/svg";
 export const INK = "#1d1d1d";
@@ -269,7 +272,12 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
   const g = el("g", { class: "veh" }, parent),
     l = L / 2,
     w = Wd / 2;
-  if (key === "auto") carTop(g, l, w, col);
+  /* Alles zusammen: Flugzeug und Schiff wie in der Luft- und Wasserwelt gezeichnet */
+  if (key === "flugzeug") {
+    const k = L / FTYP.A320.l;
+    flugzeugOben(el("g", { transform: `scale(${k.toFixed(3)})` }, g), FTYP.A320, col);
+  } else if (key === "schiff") schiffOben(g, "Passagierschiff", L, Wd, col);
+  else if (key === "auto") carTop(g, l, w, col);
   else if (key === "polizei") {
     carTop(g, l, w, "#ffffff", { mirror: "#ffffff" });
     el("rect", { x: -l + 4, y: -w + 0.4, width: L - 10, height: 2, fill: "#2f6fd8" }, g);
