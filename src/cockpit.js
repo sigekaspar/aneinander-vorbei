@@ -9,6 +9,7 @@ import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
 import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
+import { svgZuBoden, bodenMaterial, schriftBoden, svgHuelle, zusammenfassen } from "./cockpit-vektor.js";
 export function createCockpit(A) {
   /* für die Prüfung (Tests): Häuser, die auf belegter Fläche stehen */
   try {
@@ -221,7 +222,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <button type="button" id="ckPrev" aria-label="voriges Fahrzeug">◀</button><select id="ckSel" aria-label="Aus welchem Fahrzeug schauen?"></select><button type="button" id="ckNext" aria-label="nächstes Fahrzeug">▶</button>
   <span class="sp"></span>
   <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
-  <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label></div>
+  <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label>
+  <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden (Versuch)</label></div>
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
   <svg class="ckframe" id="ckFrame" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -268,6 +270,16 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     $("ckMirror").hidden = !showMir;
   };
   $("ckMirror").hidden = !showMir;
+  /* Versuch neuer Boden: Wahl bleibt auf dem Gerät */
+  $("ckVek").onchange = e => {
+    try {
+      localStorage.setItem("av-ckboden", e.target.checked ? "neu" : "alt");
+    } catch (er) {
+      /* */
+    }
+    builtKey = null;
+    rebuild();
+  };
   $("ckTurn").onchange = e => {
     turn = e.target.checked;
     store.set("ck-turn", turn ? "1" : "0");
@@ -366,10 +378,12 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   scene.add(world, dyn);
   /* Häuser, die vorne die Sicht auf die Strasse verdecken, werden durchsichtig (nur in der Fahrersicht) */
   let HOUSES = [],
-    fadeT = 0;
+    fadeT = 0,
+    verschmolzen = null;
   function setFade(h, on) {
     if (h.faded === on) return;
     h.faded = on;
+    if (verschmolzen && h.i != null) verschmolzen.setFade(h.i, on);
     h.g.traverse(o => {
       if (o.isLineSegments) {
         o.visible = !on;
@@ -1851,26 +1865,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     needGlobal = false,
     needNear = false,
     builtVB = null;
-  async function raster(vx, vy, vw, vh, pw, ph, withDyn) {
+  /* Kopie der Draufsicht ohne Fahrzeuge, Markierungen usw. (ausgeblendete Teile werden ganz weggelassen,
+     das macht die Kopie viel kleiner). ohneBaeume: gezeichnete Bäume weg (im Cockpit stehen sie in 3D). */
+  function kartenKopie(withDyn, ohneBaeume) {
     const s = A.svg(),
-      hide = [...A.hideAlways(), ...(withDyn ? [] : A.hideDyn())].filter(Boolean);
-    const old = hide.map(g => g.getAttribute("display"));
-    hide.forEach(g => g.setAttribute("display", "none"));
+      hide = [...A.hideAlways(), ...(withDyn ? [] : A.hideDyn())].filter(Boolean),
+      baeume = ohneBaeume && A.trees ? (A.trees() || []).flatMap(t => t.els || []) : [];
+    hide.concat(baeume).forEach(g => g.setAttribute && g.setAttribute("data-ckweg", "1"));
     let cl;
     try {
       cl = s.cloneNode(true);
     } finally {
-      hide.forEach((g, k) => {
-        if (old[k] == null) g.removeAttribute("display");
-        else g.setAttribute("display", old[k]);
-      });
+      hide.concat(baeume).forEach(g => g.removeAttribute && g.removeAttribute("data-ckweg"));
     }
-    cl.setAttribute("viewBox", `${vx} ${vy} ${vw} ${vh}`);
-    cl.setAttribute("width", pw);
-    cl.setAttribute("height", ph);
-    cl.setAttribute("preserveAspectRatio", "none");
-    cl.removeAttribute("style");
-    cl.removeAttribute("class");
+    cl.querySelectorAll("[data-ckweg]").forEach(e => e.remove());
     cl.querySelectorAll('[fill="url(#karo)"]').forEach(e => e.remove());
     cl.querySelectorAll(".s3d").forEach(e => e.remove()); /* Tafeln stehen in 3D */
     cl.querySelectorAll(".p3d").forEach(e => e.remove()); /* Orte stehen als Häuser in 3D */
@@ -1879,6 +1887,16 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       const w = parseFloat(e.getAttribute("stroke-width"));
       if (w > 0.6) e.setAttribute("stroke-width", String(Math.max(0.6, w * 0.5)));
     });
+    cl.removeAttribute("style");
+    cl.removeAttribute("class");
+    return cl;
+  }
+  async function raster(vx, vy, vw, vh, pw, ph, withDyn) {
+    const cl = kartenKopie(withDyn, false);
+    cl.setAttribute("viewBox", `${vx} ${vy} ${vw} ${vh}`);
+    cl.setAttribute("width", pw);
+    cl.setAttribute("height", ph);
+    cl.setAttribute("preserveAspectRatio", "none");
     const st = document.createElementNS(NS, "style");
     st.textContent = ".hand{font-family:'Comic Sans MS','Architects Daughter',cursive}";
     cl.insertBefore(st, cl.firstChild);
@@ -1933,7 +1951,137 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     scene.add(m);
     return m;
   }
+  /* ---------- Versuch: Boden aus Vektoren (scharf, wenig Speicher) ---------- */
+  let vekAktiv = false,
+    vMesh = null,
+    vText = null,
+    vDyn = null,
+    vStat = { ecken: 0, ms: 0, schriftPx: 0 };
+  const vMat = bodenMaterial(GRASS, GRASS_MM, 80000);
+  function vekWahl() {
+    try {
+      const q = new URLSearchParams(location.search).get("boden");
+      if (q === "neu" || q === "alt") return q === "neu";
+      const s = localStorage.getItem("av-ckboden");
+      if (s === "neu" || s === "alt") return s === "neu";
+    } catch (e) {
+      /* */
+    }
+    /* ohne Wahl: neu nur in der Busstadt (Versuch) */
+    return /Busstadt/.test((A.name && A.name()) || "");
+  }
+  function weg(m) {
+    if (!m) return null;
+    scene.remove(m);
+    m.geometry.dispose();
+    if (m.material !== vMat) {
+      m.material.map && m.material.map.dispose();
+      m.material.dispose();
+    }
+    return null;
+  }
+  function altWeg() {
+    gMesh = weg(gMesh);
+    nMesh = weg(nMesh);
+    nInfo = null;
+  }
+  function vekWeg() {
+    vekKey = "";
+    vMesh = weg(vMesh);
+    vText = weg(vText);
+    vDyn = weg(vDyn);
+  }
+  /* Schriften der Draufsicht (Haltestellen, Liniennummern, Tempo …) mit Ort und Drehung */
+  function kartenSchriften() {
+    const s = A.svg(),
+      hide = [...A.hideAlways(), ...A.hideDyn()].filter(Boolean);
+    return [...s.querySelectorAll("text")]
+      .filter(t => !hide.some(g => g.contains(t)) && !t.closest(".s3d,.p3d") && t.textContent.trim())
+      .map(t => {
+        const cs = getComputedStyle(t);
+        if (cs.display === "none" || cs.visibility === "hidden") return null;
+        const sw = parseFloat(t.getAttribute("stroke-width") || 0);
+        return {
+          text: t.textContent,
+          x: +(t.getAttribute("x") || 0),
+          y: +(t.getAttribute("y") || 0),
+          size: parseFloat(t.getAttribute("font-size") || cs.fontSize) || 10,
+          anchor: t.getAttribute("text-anchor") || "start",
+          weight: t.getAttribute("font-weight") || cs.fontWeight,
+          family: cs.fontFamily,
+          fill: t.getAttribute("fill") || cs.fill,
+          stroke: t.getAttribute("stroke"),
+          sw: sw > 0.6 ? Math.max(0.6, sw * 0.5) : sw,
+          m: matOf(t, s)
+        };
+      })
+      .filter(Boolean);
+  }
+  let vekKey = "";
+  async function doGlobalVek() {
+    const VB = A.vb();
+    if (!VB) return;
+    /* gleiche Karte schon gebaut: nur Sperrungen auffrischen */
+    const k = builtKey + "|" + VB.x + "," + VB.y + "," + VB.w + "," + VB.h;
+    if (vMesh && k === vekKey) return doDynVek();
+    vekKey = k;
+    const t0 = performance.now();
+    altWeg();
+    vekWeg();
+    useNear = false;
+    const cl = kartenKopie(false, true);
+    const geo = svgZuBoden(new XMLSerializer().serializeToString(cl));
+    vMesh = new THREE.Mesh(geo, vMat);
+    vMesh.renderOrder = -20;
+    vMesh.frustumCulled = false;
+    scene.add(vMesh);
+    vText = schriftBoden(kartenSchriften());
+    if (vText) {
+      vText.renderOrder = -8;
+      vText.frustumCulled = false;
+      scene.add(vText);
+    }
+    /* kleines Bild der Karte nur noch fürs Navi und die Grasbüschel (statt 8–16 Mio. Bildpunkte) */
+    const sc = Math.min(1, Math.sqrt(1.2e6 / (VB.w * VB.h)));
+    const c = await raster(VB.x, VB.y, VB.w, VB.h, Math.round(VB.w * sc), Math.round(VB.h * sc), false);
+    gCanvas = c;
+    builtVB = VB;
+    buildTufts(c, VB);
+    vStat = { ecken: geo.attributes.position.count, ms: Math.round(performance.now() - t0), schriftPx: vText ? vText.userData.px : 0 };
+    doDynVek();
+  }
+  /* Sperrungen, Schranken usw. ändern sich jede Runde: eigene kleine Form, schnell neu gebaut */
+  function doDynVek() {
+    vDyn = weg(vDyn);
+    const VB = A.vb(),
+      s = A.svg();
+    if (!VB) return;
+    const h = svgHuelle(VB);
+    A.hideDyn()
+      .filter(Boolean)
+      .forEach(g => {
+        if (g.getAttribute("display") === "none" || !g.childNodes.length) return;
+        const m = matOf(g.parentNode, s),
+          w = document.createElementNS(NS, "g");
+        w.setAttribute("transform", `matrix(${m.join(" ")})`);
+        w.appendChild(g.cloneNode(true));
+        h.appendChild(w);
+      });
+    if (!h.childNodes.length) return;
+    h.querySelectorAll("[stroke-width]").forEach(e => {
+      const w = parseFloat(e.getAttribute("stroke-width"));
+      if (w > 0.6) e.setAttribute("stroke-width", String(Math.max(0.6, w * 0.5)));
+    });
+    const geo = svgZuBoden(new XMLSerializer().serializeToString(h));
+    if (!geo.attributes.position.count) return;
+    vDyn = new THREE.Mesh(geo, vMat);
+    vDyn.renderOrder = -12;
+    vDyn.frustumCulled = false;
+    scene.add(vDyn);
+  }
   async function doGlobal() {
+    if (vekAktiv) return doGlobalVek();
+    vekWeg();
     const VB = A.vb();
     if (!VB) return;
     const sc = Math.min(MAXTEX / VB.w, MAXTEX / VB.h, 6, Math.sqrt(BODEN_PX / (VB.w * VB.h)));
@@ -1994,6 +2142,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     tuftG.add(new THREE.LineSegments(g, tuftMat));
   }
   async function doNear() {
+    if (vekAktiv) return doDynVek();
     if (!useNear || !camState) return;
     const NW = 460,
       px = Math.min(NAH_PX, MAXTEX),
@@ -2043,6 +2192,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   function rebuild() {
     if (!A.ready()) return;
     HOUSES = [];
+    if (verschmolzen) verschmolzen.dispose();
+    verschmolzen = null;
     disposeGroup(world);
     disposeGroup(dyn);
     pool = [];
@@ -2051,8 +2202,15 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     nlab = [];
     blab = [];
     builtKey = A.key();
+    vekAktiv = vekWahl();
+    if ($("ckVek")) $("ckVek").checked = vekAktiv;
     buildHills();
     buildPlaces();
+    /* Versuch: feste Teile (Häuser, Schilder …) zu wenigen Formen verschmelzen */
+    if (vekAktiv) {
+      HOUSES.forEach((h, i) => (h.i = i));
+      verschmolzen = zusammenfassen(world, HOUSES);
+    }
     infos = A.vehs().map((v, i) => A.info(i));
     needGlobal = true;
     pump();
@@ -2619,7 +2777,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       lastRound = A.round();
       lastAnim = A.anim();
       needNear = true;
-      if (!useNear) needGlobal = true;
+      if (!useNear && !vekAktiv) needGlobal = true;
       pump();
       if (turn && newRound) {
         const o = order();
@@ -2764,6 +2922,24 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       R.setPixelRatio(PR0);
       GAPS.length = 0;
     }
+  }
+  /* für Messungen (Tests): Zeichenaufträge, Dreiecke, Bilder im Speicher */
+  const ckStat = { calls: 0, tris: 0, frames: 0 };
+  try {
+    window.__avCk = () => ({
+      ...ckStat,
+      tex: R.info.memory.textures,
+      geo: R.info.memory.geometries,
+      ground: !rasterBusy && !!(gMesh || vMesh),
+      vektor: vekAktiv,
+      ...vStat,
+      bodenPx:
+        (gCanvas ? gCanvas.width * gCanvas.height : 0) +
+        (vText ? vText.userData.px : 0) +
+        (nMesh && nMesh.material.map ? nMesh.material.map.image.width * nMesh.material.map.image.height : 0)
+    });
+  } catch (e) {
+    /* */
   }
   function frameLoop(now) {
     requestAnimationFrame(frameLoop);
@@ -2927,6 +3103,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     R.setScissorTest(false);
     R.clear();
     R.render(scene, cam);
+    ckStat.calls = R.info.render.calls;
+    ckStat.tris = R.info.render.triangles;
+    ckStat.frames++;
     if (showMir && f) {
       const vr = $("ckView").getBoundingClientRect(),
         mr = $("ckMirror").getBoundingClientRect(),

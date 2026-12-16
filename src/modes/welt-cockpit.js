@@ -66,6 +66,7 @@ export function makeCockpitAnschluss(X) {
     minutes: () => X.Wd.start + X.round,
     ready: () => !!(X.Wd && X.S && X.plan && X.VB && X.$("card0")),
     key: () => CK_BUILD + "|" + X.lvl + "|" + (X.trafficOn ? 1 : 0),
+    name: () => (X.Wd && X.Wd.name) || "",
     svg: () => X.svg,
     vb: () => X.VB,
     pics: () =>
