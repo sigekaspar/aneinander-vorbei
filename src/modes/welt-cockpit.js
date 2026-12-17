@@ -84,6 +84,46 @@ export function makeCockpitAnschluss(X) {
     trees: () => X.CK_TR,
     signs: () => X.CK_SG,
     blocked: (x, y) => !!(X.PLAN_R && X.PLAN_R.blocked(x, y, 0)),
+    /* Darf hier ein Haus stehen? Nicht auf Berg, Stadt, Parkplatz, nicht auf dem Fluss (mit Ufer) und nicht neben dem Gleis
+       (Rückmeldung 17.12.2026: Häuser auf Fluss, Bergen und Gleis). Reine Rechnung mit den Kacheln, darum schnell. */
+    frei(x, y) {
+      const T = X.T,
+        H = X.HT,
+        tx = Math.floor(x / T),
+        ty = Math.floor(y / T),
+        t = X.Wd.tiles[tx + "," + ty];
+      if (!t) return true;
+      if (["berg", "stadt", "parkplatz", "busbahnhof"].includes(t.type)) return false;
+      const lx = x - tx * T,
+        ly = y - ty * T,
+        OPP = { N: "S", S: "N", E: "W", W: "E" },
+        band = (arms, R) => {
+          if (arms.length === 2 && OPP[arms[0]] !== arms[1]) {
+            const cx = arms.includes("E") ? T : 0,
+              cy = arms.includes("S") ? T : 0;
+            return Math.abs(Math.hypot(lx - cx, ly - cy) - H) < R;
+          }
+          return arms.some(d =>
+            d === "N"
+              ? Math.abs(lx - H) < R && ly < H + R
+              : d === "S"
+                ? Math.abs(lx - H) < R && ly > H - R
+                : d === "E"
+                  ? Math.abs(ly - H) < R && lx > H - R
+                  : Math.abs(ly - H) < R && lx < H + R
+          );
+        },
+        quer = a => (a.includes("N") ? ["E", "W"] : ["N", "S"]);
+      if (t.type === "wasser") return !band(t.axis === "NS" ? ["N", "S"] : t.axis === "EW" ? ["E", "W"] : t.axis.split(""), 58);
+      if ((t.type === "strasse" && t.kind === "brücke") || (t.type === "gleis" && t.bridge)) if (band(quer(t.arms), 58)) return false;
+      if (t.type === "gleis") {
+        if (t.fk === "luft") return true;
+        if (t.fk === "vorfeld" || t.fk === "gate") return false;
+        return !band(t.arms, t.piste ? 50 : 34);
+      }
+      if (t.rail) return !band(t.rail === "NS" ? ["N", "S"] : ["E", "W"], t.piste ? 50 : 34);
+      return true;
+    },
     vehs: () => X.Wd.vehicles,
     chat: (i, t) => X.sendChat(i, t),
     info: i => {

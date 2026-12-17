@@ -21,7 +21,7 @@ export function createCockpit(A) {
           on = [-0.5, -0.25, 0, 0.25, 0.5]
             .flatMap(u => [-0.5, -0.25, 0, 0.25, 0.5].map(v => [u * 0.98, v * 0.98]))
             .filter(([u, v]) => A.blocked && A.blocked(h.x + c * u * h.w - s * v * h.d, h.z + s * u * h.w + c * v * h.d)).length;
-        return { x: Math.round(h.x), z: Math.round(h.z), on };
+        return { x: Math.round(h.x), z: Math.round(h.z), w: Math.round(h.w), d: Math.round(h.d), a: +h.a.toFixed(3), stadt: !!(h.g.userData && h.g.userData.stadt), on };
       });
   } catch (e) {
     /* */
@@ -436,7 +436,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const world = new THREE.Group(),
     dyn = new THREE.Group();
   scene.add(world, dyn);
-  /* Häuser, die vorne die Sicht auf die Strasse verdecken, werden durchsichtig (nur in der Fahrersicht) */
+  /* Früher: Häuser vor der Strasse wurden durchsichtig. Seit 17.12.2026 aus (setFade bleibt für das Zurücksetzen) */
   let HOUSES = [],
     fadeT = 0,
     verschmolzen = null;
@@ -1668,7 +1668,36 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   }
   /* Liegt ein Punkt auf Strasse, Gleis, Wasser …? (nach buildPlaces gesetzt; für Gras und Wiese) */
   let belegtAt = null;
+  /* Grundrisse der schon gebauten Häuser (gedrehte Rechtecke), damit sich keine überschneiden */
+  let GRUND = [];
+  const grundEcken = (c, ax, aw, w, d) =>
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1]
+    ].map(([u, v]) => [c[0] + (ax[0] * u * w + aw[0] * v * d) / 2, c[1] + (ax[1] * u * w + aw[1] * v * d) / 2]);
+  const getrennt = (P, Q) => {
+    for (const S of [P, Q])
+      for (let i = 0; i < 4; i++) {
+        const a = S[i],
+          b = S[(i + 1) % 4],
+          nx = b[1] - a[1],
+          ny = a[0] - b[0],
+          p = P.map(q => nx * q[0] + ny * q[1]),
+          r = Q.map(q => nx * q[0] + ny * q[1]);
+        if (Math.max(...p) <= Math.min(...r) || Math.max(...r) <= Math.min(...p)) return true;
+      }
+    return false;
+  };
+  const ueberlappt = (c, ax, aw, w, d) => {
+    const P = grundEcken(c, ax, aw, w, d),
+      rr = Math.hypot(w, d) / 2;
+    return GRUND.some(g => Math.hypot(g.c[0] - c[0], g.c[1] - c[1]) < rr + g.r && !getrennt(P, g.P));
+  };
+  const platzHaus = (c, ax, aw, w, d) => GRUND.push({ c: [c[0], c[1]], r: Math.hypot(w, d) / 2, P: grundEcken(c, ax, aw, w, d) });
   function buildPlaces() {
+    GRUND = [];
     const svg = A.svg(),
       extraT = [],
       rt = roadTester(svg),
@@ -1724,44 +1753,45 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       /* mit 6 mm Abstand rundum (Platzplan: Strasse, Busspur, Ausweichstelle, Gleis, Wasser) */
       let W2 = w + 12,
         D2 = d + 12;
-      const hits = cc =>
-        [
-          [0, 0],
-          [-0.5, -0.5],
-          [0.5, -0.5],
-          [-0.5, 0.5],
-          [0.5, 0.5],
-          [0, -0.5],
-          [0, 0.5],
-          [-0.5, 0],
-          [0.5, 0],
-          [-0.25, -0.5],
-          [0.25, -0.5],
-          [-0.25, 0.5],
-          [0.25, 0.5]
-        ].some(([u, v]) => onRoad(cc[0] + ax[0] * u * W2 + aw[0] * v * D2, cc[1] + ax[1] * u * W2 + aw[1] * v * D2));
+      /* Prüfpunkte: Rand und Inneres (Gleise sind schmale Linien, darum dichter als früher);
+         dazu Kacheln (Berg, Stadt, Fluss mit Ufer, Gleis) und schon gebaute Häuser (Rückmeldung 17.12.2026: Häuser ineinander) */
+      const hits = cc => {
+        const pts = [];
+        for (let u = -0.5; u <= 0.501; u += 0.125) for (let v = -0.5; v <= 0.501; v += 0.25) pts.push([u, v]);
+        const P = pts.map(([u, v]) => [cc[0] + ax[0] * u * W2 + aw[0] * v * D2, cc[1] + ax[1] * u * W2 + aw[1] * v * D2]);
+        if (A.frei && P.some(q => !A.frei(q[0], q[1]))) return true;
+        if (ueberlappt(cc, ax, aw, W2 - 8, D2 - 8)) return true;
+        return P.some(q => onRoad(q[0], q[1]));
+      };
       /* Nur wenig nach aussen schieben (höchstens 6 cm). Hat es dort keinen Platz (viele Orte an einer Kachel),
          wird das Haus kleiner; passt es auch klein nicht, steht kein Haus – sonst landet es weit weg auf einer anderen Strasse. */
       let off = d / 2 + 4,
         c = at(off),
         frei = false;
-      for (const f of [1, 0.8, 0.65, 0.5]) {
+      let al = 0;
+      suche: for (const f of [1, 0.8, 0.65, 0.5, 0.4]) {
         W2 = sz[0] * f + 12;
         D2 = sz[1] * f + 12;
-        off = (sz[1] * f) / 2 + 4;
-        c = at(off);
-        for (let n = 0; n < 12 && hits(c); n++) {
-          off += 5;
-          c = at(off);
-        }
-        if (!hits(c)) {
-          [w, d, H, R] = sz.map(q => q * f);
-          frei = true;
-          break;
+        /* auch ein wenig der Strasse entlang ausweichen, wenn das Nachbarhaus im Weg steht */
+        for (const a of [0, -12, 12, -24, 24]) {
+          off = (sz[1] * f) / 2 + 4;
+          c = at(off, a);
+          for (let n = 0; n < 12 && hits(c); n++) {
+            off += 5;
+            c = at(off, a);
+          }
+          if (!hits(c)) {
+            [w, d, H, R] = sz.map(q => q * f);
+            al = a;
+            frei = true;
+            break suche;
+          }
         }
       }
       if (!frei) return;
-      const at2 = (dd, al = 0) => at(dd + off - (d / 2 + 4), al);
+      platzHaus(c, ax, aw, w, d);
+      if (k === "schule") platzHaus(at(off + d + 40 - (d / 2 + 4), al - w / 2 + 40), ax, aw, 80, 80);
+      const at2 = (dd, a2 = 0) => at(dd + off - (d / 2 + 4), a2 + al);
       let r = null;
       if (k === "bild") {
         const sp = cardSprite(p.url, 70);
@@ -2417,15 +2447,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       const x = VB.x - pad + rnd() * (VB.w + 2 * pad),
         y = VB.y - pad + rnd() * (VB.h + 2 * pad);
       if (!white(x, y)) continue;
-      /* Grasbüschel nie auf Strasse, Gleis oder Wasser, auch nicht am Rand */
+      /* Grasbüschel nie auf Strasse, Gleis oder Wasser, auch nicht am Rand: die Halme stehen bis 9 mm ab
+         (Rückmeldung 17.12.2026: Gras auf der Strasse), darum ein Ring mit 11 mm Abstand */
       if (
         belegtAt &&
         [
           [0, 0],
-          [5, 0],
-          [-5, 0],
-          [0, 5],
-          [0, -5]
+          [11, 0],
+          [-11, 0],
+          [0, 11],
+          [0, -11],
+          [8, 8],
+          [-8, 8],
+          [8, -8],
+          [-8, -8]
         ].some(([u, v]) => belegtAt(x + u, y + v))
       )
         continue;
@@ -2577,6 +2612,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   let blockSig = "",
     markSig = "",
     ghostSig = "";
+  /* rot-weiss gestreifte Latte (Absperrgitter) */
+  const STREIF = {};
+  function streifMat(L) {
+    const n = Math.max(2, Math.round(L / 8)),
+      key = n;
+    if (STREIF[key]) return STREIF[key];
+    const c = mk(n * 16, 8),
+      x = c.getContext("2d");
+    for (let i = 0; i < n; i++) {
+      x.fillStyle = i % 2 ? "#ffffff" : "#e8414f";
+      x.fillRect(i * 16, 0, 16, 8);
+    }
+    return (STREIF[key] = new THREE.MeshBasicMaterial({ map: tx(c) }));
+  }
   function updBlocks() {
     const bl = A.blocks() || [],
       sig = JSON.stringify(bl.map(b => [b.poly, b.art, b.url ? b.url.length : 0]));
@@ -2595,24 +2644,65 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         blockG.add(sp);
         return;
       }
-      for (let k = 0; k < 5; k++) {
-        const f = (k + 0.5) / 5,
-          x = ew ? P[0][0] + (P[1][0] - P[0][0]) * f : cx,
-          y = ew ? cy : P[0][1] + (P[3][1] - P[0][1]) * f;
-        const c = new THREE.Mesh(new THREE.ConeGeometry(3.4, 10, 10), flatMat("#ee8620"));
-        c.position.set(x, 5, y);
+      /* Absperrung in 3D (Rückmeldung 17.12.2026: nicht nur flach am Boden): an beiden Enden der Sperrung ein
+         rot-weisses Absperrgitter quer über die Strasse, dazwischen Leitkegel mit weissem Band und eine Warnlampe */
+      const x0 = Math.min(...P.map(q => q[0])),
+        x1 = Math.max(...P.map(q => q[0])),
+        y0 = Math.min(...P.map(q => q[1])),
+        y1 = Math.max(...P.map(q => q[1])),
+        quer = ew ? y1 - y0 : x1 - x0;
+      [0, 1].forEach(end => {
+        const g = new THREE.Group();
+        if (ew) {
+          g.position.set(end ? x1 - 3 : x0 + 3, 0, cy);
+          g.rotation.y = Math.PI / 2;
+        } else g.position.set(cx, 0, end ? y1 - 3 : y0 + 3);
+        const L = quer * 0.86;
+        [-L / 2, L / 2].forEach(px => {
+          const fg = new THREE.BoxGeometry(5, 1.2, 7),
+            fm = new THREE.Mesh(fg, flatMat("#555555"));
+          fm.position.set(px, 0.6, 0);
+          g.add(fm);
+          const pg = new THREE.CylinderGeometry(0.8, 0.8, 16, 6),
+            pm = new THREE.Mesh(pg, flatMat("#f4f4f4"));
+          pm.position.set(px, 8, 0);
+          g.add(pm);
+          edgeLines(pg, pm, 0);
+        });
+        [13, 6.5].forEach(hy => {
+          const bg = new THREE.BoxGeometry(L, 3.4, 0.8),
+            bm = new THREE.Mesh(bg, [streifMat(L), streifMat(L), flatMat("#ffffff"), flatMat("#ffffff"), streifMat(L), streifMat(L)]);
+          bm.position.set(0, hy, 0);
+          g.add(bm);
+          edgeLines(bg, bm, 0);
+        });
+        const lg = new THREE.SphereGeometry(1.8, 10, 8),
+          lm = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: "#ffb21a" }));
+        lm.position.set(-L / 2, 17.5, 0);
+        g.add(lm);
+        blockG.add(g);
+      });
+      for (let k = 0; k < 4; k++) {
+        const f = (k + 1) / 5,
+          x = ew ? x0 + (x1 - x0) * f : cx + (k % 2 ? 1 : -1) * quer * 0.22,
+          y = ew ? cy + (k % 2 ? 1 : -1) * quer * 0.22 : y0 + (y1 - y0) * f;
+        const cg = new THREE.ConeGeometry(4, 13, 12),
+          c = new THREE.Mesh(cg, flatMat("#ee6a20"));
+        c.position.set(x, 6.5, y);
         blockG.add(c);
-        const e = new THREE.LineSegments(new THREE.EdgesGeometry(c.geometry, 30), lineMat);
-        e.position.copy(c.position);
-        blockG.add(e);
+        edgeLines(cg, c, 0);
+        const rg = new THREE.CylinderGeometry(2.25, 2.75, 2.2, 12, 1, true),
+          rm = new THREE.Mesh(rg, flatMat("#ffffff"));
+        rm.position.set(x, 7, y);
+        blockG.add(rm);
       }
       if (b.art === "brand") {
         const f = label("🔥 Brand", { size: 10, ink: RED, line: RED });
-        f.position.set(cx, 26, cy);
+        f.position.set(cx, 32, cy);
         blockG.add(f);
       } else {
         const l = label(b.art === "unfall" ? "Unfall" : "Baustelle", { size: 8, ink: RED, line: RED });
-        l.position.set(cx, 22, cy);
+        l.position.set(cx, 30, cy);
         blockG.add(l);
       }
     });
@@ -3896,7 +3986,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       skyDome.position.z = y;
       beam.position.set(x, 0, y);
       beam.rotation.y = -a - Math.PI / 2;
-      updFade(now, camState);
+      /* Häuser bleiben immer fest (Rückmeldung 17.12.2026: nicht mehr durchsichtig); sie stehen ohnehin nie auf der Strasse */
+      updFade(now, null);
       lebendig(now, camState);
     } else if (builtVB) {
       orbitKamera(now, dt, fr);
