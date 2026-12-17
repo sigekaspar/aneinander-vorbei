@@ -416,7 +416,10 @@ export function makeKarte(S_) {
     /* keine Bäume auf dem Gleis (Bahnübergang) und nicht im Wasser (Brücken) */
     const offRail = (t, x, y) =>
       !t.rail || (t.rail === "NS" ? Math.abs(x - (t.x * S_.T + S_.HT)) > 38 : Math.abs(y - (t.y * S_.T + S_.HT)) > 38);
-    all.forEach(t => {
+    all.forEach(t0 => {
+      /* Flugabschnitt (Luft): darunter liegt Landschaft oder Stadt */
+      const t = t0.fk === "luft" ? { x: t0.x, y: t0.y, type: ["stadt", "wald", "park"].includes(t0.unten) ? t0.unten : "wiese" } : t0;
+      if (t0.fk && t0.fk !== "luft") return;
       if (t.type === "strasse" && S_.STREETS[t.kind].bridge) return;
       if (t.type === "gleis" && t.bridge) return;
       if (t.type === "strasse") {

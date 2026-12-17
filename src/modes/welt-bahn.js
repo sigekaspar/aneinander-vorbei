@@ -173,6 +173,7 @@ export function bahnSicht(X) {
           towerBild(gS, t);
         }
         drawTrack(gF, gL, t, false);
+        if (t.fk) return;
         if (t.bridge) {
           const x0 = t.x * T,
             y0 = t.y * T,
