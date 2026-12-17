@@ -6,7 +6,7 @@ import * as E from "../src/engine/welt.js";
 import { ALLE_WELTEN } from "../src/levels/alle-welten.js";
 const txt0 = ALLE_WELTEN[+(process.env.LV || 1)];
 /* NUR=Regex: nur diese Fahrzeuge (zum Prüfen einzelner Teile einer grossen Karte) */
-const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l)).join("\n") : txt0;
+const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fracht:") && (!l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l))).join("\n") : txt0;
 const txt = process.env.FREI ? txt1.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt1;
 const L = E.parseWorld(txt), D = E.parseWorld(txt1);
 let rnd = +(process.env.SEED || 7); const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
@@ -20,11 +20,11 @@ function anlagen(st, akt) {
     const v = L.vehicles[i], s = st[i];
     if (!v.netz || s.arrived || s.gone) continue;
     const a = E.anlOf(L, st);
-    if (v.key === "flugzeug" && !s.frei && rand() < 0.7) {
+    if (v.key === "flugzeug" && !s.frei && s.fw == null && rand() < 0.7) {
       /* Tower: das Flugzeug, das der Piste am nächsten ist */
       /* Landende zuerst (wer am Gate oder Rollweg steht, wartet) */
       const d = j => { const q = L.vehicles[j].route.segs.find(g => g.s0 != null && g.tile && g.tile.piste && st[j].s < g.s0 + 5); const ab = L.vehicles[j].route.segs[0].tile.fk && L.vehicles[j].route.segs[0].tile.fk !== "luft"; return q ? q.s0 - st[j].s + (ab ? 60 : 0) : 1e9; };
-      const w = L.vehicles.map((u, j) => j).filter(j => L.vehicles[j].key === "flugzeug" && L.vehicles[j].netz && !st[j].frei && !st[j].arrived && !st[j].gone && d(j) < 1e9);
+      const w = L.vehicles.map((u, j) => j).filter(j => L.vehicles[j].key === "flugzeug" && L.vehicles[j].netz && !st[j].frei && st[j].fw == null && !st[j].arrived && !st[j].gone && d(j) < 1e9);
       w.sort((a, b) => d(a) - d(b));
       if (w[0] === i || rand() < 0.15) druck("tower", "frei:" + i);
     }
@@ -42,7 +42,8 @@ function anlagen(st, akt) {
 }
 const t0 = Date.now(), runs = +(process.argv[2] || 50);
 for (let run = 0; run < runs; run++) {
-  const delay = L.vehicles.map(() => (rand() < 0.5 ? 0 : Math.floor(rand() * MAXD)));
+  /* wer auf Fracht wartet, fährt los, sobald sie da ist (keine zusätzliche Verzögerung) */
+  const delay = L.vehicles.map(v => (rand() < 0.5 || v.frachtVor ? 0 : Math.floor(rand() * MAXD)));
   const prio = L.vehicles.map((v, i) => i).sort(() => rand() - 0.5);
   let st = E.newStates(L); let NST = E.npcSpawn(L, st, E.newNpc(L), L.start); const arr = []; let ok = true, idle = new Array(N).fill(0), r;
   for (r = 0; r < MAXR && !st.every(s => s.arrived || s.gone); r++) {

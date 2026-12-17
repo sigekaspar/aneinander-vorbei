@@ -501,6 +501,35 @@ export function start(root, OPTS) {
   /* Anschrift auf der Karte, damit man sieht, wer wer ist. Art: "schild" (Name auf dem Dach), "fahne" (Fähnchen darüber), "punkt" (Anfangsbuchstabe), "aus" */
   let gLab = null;
   const labPlatz = makePlatz(); /* Fähnchen dieses Bildes: neue weichen den schon gesetzten und den Orten aus */
+  /* Fracht und Reisende: Abzeichen auf dem Fahrzeug, das sie gerade trägt (bzw. wartend beim nächsten Fahrer) */
+  function frachtBadge(i, B, dx) {
+    (Wd.fracht || []).forEach((f, k) => {
+      if (!f.kette || !f.kette.length) return;
+      const o = E.frachtOrt(Wd, S, k);
+      if (o.fertig || o.bei !== i) return;
+      const g = el("g", { transform: `translate(${(B.cx + (dx || 0)).toFixed(1)},${B.cy.toFixed(1)})`, "pointer-events": "none" }, gFx);
+      el("circle", { r: 11, fill: "#fff8e1", stroke: "#b26a00", "stroke-width": 2 }, g);
+      el("text", { y: 5, "text-anchor": "middle", "font-size": 13 }, g).textContent = f.icon;
+    });
+  }
+  function frachtText(i) {
+    const out = [];
+    (Wd.fracht || []).forEach((f, k) => {
+      if (!f.kette || !f.kette.includes(i)) return;
+      const o = E.frachtOrt(Wd, S, k),
+        pos = f.kette.indexOf(i),
+        nach = f.kette[pos + 1];
+      if (o.fertig) {
+        if (pos === f.kette.length - 1) out.push(`${f.icon} ${f.name} ist am Ziel.`);
+      } else if (o.bei === i)
+        out.push(
+          nach != null
+            ? `${f.icon} ${f.name} ist an Bord. Am Ziel übernimmt ${Wd.vehicles[nach].person}.`
+            : `${f.icon} ${f.name} ist an Bord: letzte Etappe!`
+        );
+    });
+    return out.join(" ");
+  }
   function vehLabel(v, B, dx) {
     let art = "schild";
     try {
@@ -1412,6 +1441,7 @@ export function start(root, OPTS) {
           : drawVehicle(gVeh, v, B, seed + i * 7, { dx });
       if (S[i].arrived && !anim) g.setAttribute("opacity", ".8");
       vehLabel(v, B, dx);
+      frachtBadge(i, B, dx);
       {
         const bb = CHAT.bubble(i);
         if (bb) speech(gFx, B.cx, B.cy, v.W, bb.text, `var(${pvar(v.pi)})`);
@@ -1636,6 +1666,21 @@ export function start(root, OPTS) {
       box.appendChild(c);
     });
   }
+  function frachtUi() {
+    (Wd.fracht || []).forEach((f, k) => {
+      const box = $("frk" + k);
+      if (!box) return;
+      const o = E.frachtOrt(Wd, S, k);
+      box.innerHTML = f.kette
+        .map((j, n) => {
+          const v = Wd.vehicles[j],
+            fertig = o.fertig || n < o.pos,
+            jetzt = !o.fertig && n === o.pos;
+          return `<span class="fretappe${fertig ? " ok" : jetzt ? " jetzt" : ""}" style="--pc:var(${pvar(v.pi)})">${fertig ? "✓ " : jetzt ? f.icon + " " : ""}${esc(v.person)} <small>${esc(v.t.n)}</small></span>`;
+        })
+        .join(" → ");
+    });
+  }
   function rollenUi() {
     ROLLEN.forEach((r, k) => {
       const i = rolleIdx(k),
@@ -1677,6 +1722,13 @@ export function start(root, OPTS) {
   function buildCards() {
     const box = $("players");
     box.innerHTML = "";
+    (Wd.fracht || []).forEach((f, k) => {
+      if (!f.kette || !f.kette.length) return;
+      const c = h("div", { class: "card sk frachtkarte", id: "fr" + k });
+      c.innerHTML = `<div class="chead"><span class="fricon">${f.icon}</span><div class="cname"><b class="who">${esc(f.name)}</b><span class="what">${f.reise ? "reist" : "wird transportiert"}: ${f.kette.length} Etappen</span></div><button type="button" class="wobtn small" id="frwo${k}">📍 Wo?</button></div><p class="frkette" id="frk${k}"></p>${f.intent ? `<p class="cnote">${esc(f.intent)}</p>` : ""}`;
+      box.appendChild(c);
+      $("frwo" + k).onclick = () => zeigeFahrzeug(E.frachtOrt(Wd, S, k).bei);
+    });
     Wd.vehicles.forEach((v, i) => {
       const c = h("div", { class: "card sk", id: "card" + i });
       c.style.setProperty("--pc", `var(${pvar(v.pi)})`);
@@ -1826,7 +1878,10 @@ export function start(root, OPTS) {
             ? "Fährt auf der linken Spur. Achtung Gegenverkehr! Zurück nach rechts geht mit dem gleichen Knopf."
             : "Wechselt auf die linke Spur, sobald Platz ist: am Anfang, in der Mitte oder am Ende der Runde. Achtung Gegenverkehr!";
       else if (planLn[i] === -1 && plan[i] > 0) n = "Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
-      else if (al.why && ANL_NOTE[al.why]) n = E.anlagenGrund(Wd, S, i) || "Wartet vor einer Anlage.";
+      else if (al.why === "fracht") {
+        const f = (Wd.fracht || []).find(q => q.kette && q.kette.includes(i) && q.kette[q.kette.indexOf(i) - 1] === st.fw);
+        n = `Wartet auf ${f ? f.icon + " " + f.name : "die Fracht"}: kommt mit ${Wd.vehicles[st.fw].person}. Erst dann losfahren.`;
+      } else if (al.why && ANL_NOTE[al.why]) n = E.anlagenGrund(Wd, S, i) || "Wartet vor einer Anlage.";
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else if (v.netz)
         n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
@@ -1837,6 +1892,10 @@ export function start(root, OPTS) {
       if (!st.gone) {
         const bn = bahnSicht.barrierNote(i);
         if (bn) n = bn;
+      }
+      if (Wd.fracht && st.fw == null) {
+        const ft = frachtText(i);
+        if (ft) n = ft + " " + n;
       }
       $("note" + i).textContent = n;
       if (AUF && $("auf" + i)) {
@@ -1854,6 +1913,7 @@ export function start(root, OPTS) {
       }
     });
     rollenUi();
+    frachtUi();
     bahnSicht.renderFahrplan();
     if (AUF) auftraege.renderJobs();
     $("clock").textContent = fmtTime(now);

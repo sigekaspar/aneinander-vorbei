@@ -571,6 +571,20 @@ function parseWorld0(txt) {
         W: t.W,
         L: t.L
       });
+    } else if (key === "fracht") {
+      /* «fracht: Container Blau | Fritz → Sepp → Leo | Text»: wird von Fahrzeug zu Fahrzeug weitergegeben (Personen der Fahrzeuge).
+         Wer später in der Kette ist, wartet am Start, bis der Vorgänger angekommen ist. Auch Reisende: «fracht: Reisende Frau Meier | …» */
+      const q = val.split("|").map(s => s.trim()),
+        kette = (q[1] || "")
+          .split(/→|->/)
+          .map(s => s.trim())
+          .filter(Boolean);
+      if (!q[0] || kette.length < 2) {
+        err(i, "fracht: Container Blau | Fritz → Sepp → Leo (mindestens zwei Personen)");
+        return;
+      }
+      const reise = /^(reisende?r?|passagier(in)?|gast)\b/i.test(q[0]);
+      (W.fracht = W.fracht || []).push({ name: q[0], icon: reise ? "🧳" : "📦", reise, namen: kette, intent: q[2] || "", line: i });
     } else if (key === "verkehr") {
       const q = val.split("|").map(s => s.trim()),
         words = (q[0] || "").split(/\s+/),
@@ -933,6 +947,7 @@ function parseWorld0(txt) {
     v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
   });
   W.persons = persons;
+  frachtAufloesen(W);
   buildTraffic(W);
   if (!W.errors.length) {
     const V = W.vehicles;
@@ -2298,16 +2313,82 @@ function touch1(A, B) {
 
 /* ---------- Runden ---------- */
 function newStates(W) {
-  return anlagenStart(
+  return frachtNachRunde(
     W,
-    W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }))
+    anlagenStart(
+      W,
+      W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }))
+    )
   );
+}
+/* ===== Fracht und Reisende (Alles zusammen, 17.12.2026) =====
+   Ein Container oder eine reisende Person wird von Fahrzeug zu Fahrzeug weitergegeben (W.fracht[k].kette = Fahrzeug-Indizes).
+   Wer in der Kette später kommt, wartet am Start (st.fw = Index des Vorgängers), bis der Vorgänger angekommen ist.
+   Wo die Fracht gerade ist, folgt allein aus «angekommen»: beim ersten Fahrzeug der Kette, das noch nicht angekommen ist. */
+/* Wo beginnt bzw. endet ein Fahrzeug? Ort (Strasse) oder Kachel (Netz) */
+function endKachel(W, v, wo) {
+  if (v.netz) {
+    const e = wo === "from" ? v.ends[0] : v.ends[v.ends.length - 1];
+    return { x: e[0], y: e[1] };
+  }
+  const P = W.places[v[wo]];
+  return P ? { x: P.x, y: P.y } : null;
+}
+function frachtAufloesen(W) {
+  (W.fracht || []).forEach(f => {
+    f.kette = f.namen.map(n => W.vehicles.findIndex(v => v.person === n));
+    const fehlt = f.namen.filter((n, k) => f.kette[k] < 0);
+    if (fehlt.length) {
+      W.errors.push(`${f.name}: Person „${fehlt[0]}“ fährt kein Fahrzeug.`);
+      f.kette = [];
+      return;
+    }
+    if (new Set(f.kette).size < f.kette.length) {
+      W.errors.push(`${f.name}: dieselbe Person zweimal in der Kette.`);
+      f.kette = [];
+      return;
+    }
+    f.kette.forEach((i, k) => {
+      const v = W.vehicles[i];
+      if (!v.route) return;
+      if (k > 0) (v.frachtVor = v.frachtVor || []).push(f.kette[k - 1]);
+      if (k === f.kette.length - 1) return;
+      const w = W.vehicles[f.kette[k + 1]];
+      if (!w.route) return;
+      const a = endKachel(W, v, "to"),
+        b = endKachel(W, w, "from");
+      if (a && b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 2)
+        W.errors.push(
+          `${f.name}: ${v.person} kommt bei Kachel ${a.x} ${a.y} an, ${w.person} fährt bei ${b.x} ${b.y} ab – zum Umladen höchstens zwei Kacheln auseinander.`
+        );
+    });
+  });
+}
+function frachtNachRunde(W, states) {
+  if (!W.fracht || !W.fracht.length) return states;
+  return states.map((st, i) => {
+    const vor = W.vehicles[i].frachtVor;
+    if (!vor) return st;
+    const w = vor.find(j => !states[j].arrived);
+    if ((w == null ? null : w) === (st.fw == null ? null : st.fw)) return st;
+    const n = { ...st };
+    if (w == null) delete n.fw;
+    else n.fw = w;
+    return n;
+  });
+}
+/* Wo ist Fracht k? { bei: Fahrzeug-Index (fährt mit), oder fertig: true, nach: letzter Fahrer } */
+function frachtOrt(W, states, k) {
+  const f = W.fracht[k];
+  const i = f.kette.find(j => !states[j].arrived);
+  return i == null ? { fertig: true, bei: f.kette[f.kette.length - 1] } : { bei: i, pos: f.kette.indexOf(i) };
 }
 /* ===== Anlagen (Alles zusammen): Weichen (Stellwerk), Schleusen (Kontrollschiff), Freigabe (Tower) =====
    Seit 17.12.2026 bedienen eigene Rollenkarten die Anlagen, nicht mehr die Fahrzeuge.
    Der Stand liegt trotzdem in den Zuständen der Fahrzeuge (damit «Runde zurück», Mehrspieler und Wiederholung stimmen):
    jedes Zug-, Schiff- und Flugzeug-Zustand trägt dasselbe st.anl = { wl: {W1: "gerade"|"abzweig"}, lv: {"x,y": "oben"|"unten"}, chg: {"x,y": Runden} }.
-   Flugzeug: st.frei = Freigabe vom Tower (gilt, bis es angekommen ist). Nur ein Flugzeug hat die Freigabe. */
+   Flugzeug: st.frei = Freigabe vom Tower für einen Flughafen (Nummer der Pistengruppe), gilt bis es dessen Piste verlassen hat.
+   Pro Flughafen hat nur ein Flugzeug die Freigabe. */
 const SCHLEUSEN_RUNDEN = 2;
 const kk = t => t.x + "," + t.y;
 function netzSegs(v, f) {
@@ -2339,14 +2420,21 @@ function pistenGruppen(W) {
   });
   return (W._pg = pg);
 }
-const flugPG = (W, v) => v._pg || (v._pg = new Set(netzSegs(v, t => t.piste).map(q => pistenGruppen(W).get(q.tile))));
-/* Wer hat schon die Freigabe auf einer Piste, die Flugzeug i braucht? (-1: niemand) */
+/* Welcher Flughafen (Pistengruppe) kommt für das Flugzeug als Nächstes? null = keine Piste mehr.
+   Fliegt es von einem Flughafen zum anderen, braucht es an jedem eine eigene Freigabe (st.frei = Nummer der Pistengruppe). */
+function naechstePG(W, v, st) {
+  const sg = netzSegs(v, t => t.piste).find(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
+  return sg ? pistenGruppen(W).get(sg.tile) : null;
+}
+/* Wer hat schon die Freigabe für den Flughafen, den Flugzeug i als Nächstes braucht? (-1: niemand) */
 function freiHalter(W, states, i) {
-  const a = flugPG(W, W.vehicles[i]);
-  return states.findIndex((o, j) => j !== i && o.frei && W.vehicles[j].netz && [...flugPG(W, W.vehicles[j])].some(g => a.has(g)));
+  const g = naechstePG(W, W.vehicles[i], states[i]);
+  return states.findIndex((o, j) => j !== i && o.frei && o.frei === g && W.vehicles[j].netz);
 }
 /* Hat das Flugzeug noch Piste vor sich oder unter sich? */
 const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
+/* … auf dem Flughafen g (Pistengruppe)? */
+const pisteVorG = (W, v, st, g) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6 && pistenGruppen(W).get(q.tile) === g);
 function anlOf(W, states) {
   const i = W.vehicles.findIndex((v, k) => v.netz && states[k] && states[k].anl);
   return i >= 0 ? states[i].anl : null;
@@ -2383,9 +2471,9 @@ function anlagenGrenze(W, v, st) {
   const lim = d => (cap = cap == null ? d : Math.min(cap, d));
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
   /* Flugzeug ohne Freigabe: wartet vor der nächsten Piste (in der Warteschlaufe bzw. am Rollweg) */
-  if (v.key === "flugzeug" && !st.frei) {
+  if (v.key === "flugzeug") {
     const sg = netzSegs(v, t => t.piste).find(q => st.s < q.s0 + 5 - 1e-6);
-    if (sg) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
+    if (sg && (!st.frei || st.frei !== pistenGruppen(W).get(sg.tile))) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
   }
   if (v.key === "zug")
     for (const sg of netzSegs(v, t => t.weiche))
@@ -2422,7 +2510,7 @@ function anlagenNachRunde(W, states) {
   const out = states.map((st, i) => {
     const v = W.vehicles[i];
     /* Freigabe zurück, wenn das Flugzeug am Ziel ist oder die Piste ganz verlassen hat (dann darf das nächste) */
-    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVor(v, st)))
+    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVorG(W, v, st, st.frei)))
       return { ...st, frei: false };
     return st;
   });
@@ -2507,7 +2595,7 @@ function tueAnlage(W, states, rolle, key) {
   }
   if (key.startsWith("frei:")) {
     const i = +key.slice(5);
-    return states.map((st, j) => (j === i ? { ...st, frei: true } : st));
+    return states.map((st, j) => (j === i ? { ...st, frei: naechstePG(W, W.vehicles[i], st) } : st));
   }
   if (key.startsWith("schleuse:")) return anlSetzen(W, states, { ...a, chg: { ...a.chg, [key.slice(9)]: SCHLEUSEN_RUNDEN } });
   return null;
@@ -2518,7 +2606,7 @@ function anlagenGrund(W, states, i) {
     st = states[i];
   if (!v || !v.netz || st.arrived || st.gone) return "";
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
-  if (v.key === "flugzeug" && !st.frei && pisteVor(v, st)) {
+  if (v.key === "flugzeug" && (!st.frei || !pisteVorG(W, v, st, st.frei)) && pisteVor(v, st)) {
     const h = freiHalter(W, states, i);
     return h >= 0 ? `Der Tower hat die Piste für ${W.vehicles[h].person} freigegeben. Warten.` : "Wartet auf die Freigabe vom Tower.";
   }
@@ -2549,6 +2637,8 @@ function netzBlocks(W, states) {
     netzSegs(v, t => t.type === "strasse").forEach(sg => {
       const t = sg.tile;
       if (tail > sg.s0 + 5) return;
+      /* wartet auf Fracht oder Reisende: hält Brücke und Schranke nicht zu, solange es noch nicht darauf steht */
+      if (st.fw != null && st.s < sg.s0 + 1e-6) return;
       if (v.key === "schiff") {
         if (st.s < sg.s0 - 4) return;
         out.push({
@@ -2605,6 +2695,8 @@ function fernStrecke(v, s) {
 }
 function allowed(W, v, st, warned) {
   if (st.gone || (st.arrived && v.offS == null)) return { min: 0, max: 0, list: [0], why: null };
+  /* wartet am Start auf Fracht oder Reisende vom Vorgänger */
+  if (st.fw != null && !st.arrived) return { min: 0, max: 0, list: [0], why: "fracht", back: 0 };
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
   let max = v.t.max,
     why = null;
@@ -3106,7 +3198,7 @@ function applyMove(W, states, sp, s1, lp, r) {
       }
     return n;
   });
-  return anlagenNachRunde(W, out);
+  return frachtNachRunde(W, anlagenNachRunde(W, out));
 }
 /* Wer hätte an dieser Kreuzung warten müssen? */
 function segIn(v, tile) {
@@ -3674,6 +3766,7 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
   return null;
 }
 export {
+  frachtOrt,
   viaKachel,
   haltLinien,
   haltHat,
