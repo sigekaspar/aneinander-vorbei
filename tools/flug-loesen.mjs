@@ -40,7 +40,10 @@ for (const i of only) {
     continue;
   }
   const n = L.flugzeuge.length;
-  out[lv.name] = { key, arr: chk.arr, wunsch: chk.arr.map(a => (a == null ? null : a + reserve(n))), replay: r.replay };
+  /* Wunschzeit: Ankunft in der Musterlösung + Reserve, aber nie früher, als das Flugzeug es allein schafft
+     (K.allein fährt einfach so schnell es geht und ist manchmal langsamer als die Musterlösung) */
+  const wunsch = chk.arr.map((a, k) => (a == null ? null : Math.max(a, K.allein(N, k) ?? a) + reserve(n)));
+  out[lv.name] = { key, arr: chk.arr, wunsch, replay: r.replay };
   console.log(i + 1, lv.name, "Ankunft", chk.arr.map(a => (a == null ? "–" : a)).join(" "), JSON.stringify(r.P), "·", (Date.now() - t0) / 1000, "s");
   const sorted = {};
   for (const l of LEVELS) if (out[l.name]) sorted[l.name] = out[l.name];

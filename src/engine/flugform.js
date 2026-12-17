@@ -442,7 +442,8 @@ export function streckeZuKacheln(abschnitte) {
 
 /* Ein Form-Level in ein Flugwelt-Level umwandeln.
    lv: { form, name, story, kacheln | abschnitte, flughaefen?: { Name: { schlepper } }, flugzeuge: [...],
-         gelaende?: { zeilen, inseln, deko } (nur Kachel: Landschaft der gezeichneten Karte, src/levels/flug-zeichnung.js) } */
+         gelaende?: { zeilen, inseln, deko } (Landschaft wie auf der gezeichneten Karte, src/levels/flug-zeichnung.js;
+                    die Zeilen sind ein Raster aus Quadraten von Kachelgrösse über das ganze Blatt, auch bei Waben) } */
 export function formLevel(lv) {
   const form = lv.form === "waben" ? "waben" : "kachel",
     kacheln = lv.form === "strecke" ? streckeZuKacheln(lv.abschnitte || []) : lv.kacheln || [],
@@ -451,7 +452,7 @@ export function formLevel(lv) {
       .flatMap(w => w.pts)
       .concat(Object.values(knoten).map(k => k.pos)),
     tiles = kacheln.map(t => Mi(form, t)),
-    G = form === "kachel" && lv.gelaende && lv.gelaende.zeilen ? lv.gelaende : null,
+    G = lv.gelaende && lv.gelaende.zeilen ? lv.gelaende : null,
     alle = pts.concat(
       tiles.map(c => [c[0] - KACHEL / 2, c[1] - KACHEL / 2]),
       tiles.map(c => [c[0] + KACHEL / 2, c[1] + KACHEL / 2]),
