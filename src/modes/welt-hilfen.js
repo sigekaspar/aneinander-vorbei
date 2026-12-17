@@ -525,6 +525,25 @@ export function drawFlug(gB, gR, t) {
       "Gate " + (t.station === "Gate" ? "" : t.station);
   }
 }
+/* Fernkachel: Landschaft aus der Ferne, gestrichelter Rand und die Länge in km */
+export function fernBild(gB, gR, t) {
+  const x0 = t.x * T,
+    y0 = t.y * T,
+    luft = t.fk === "luft",
+    ns = t.arms.includes("N") && t.arms.includes("S");
+  el("rect", { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: luft ? "#dbe9f7" : "#e3efd3", opacity: 0.75 }, gB);
+  el(
+    "rect",
+    { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: "none", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1.6, "stroke-dasharray": "8 6" },
+    gR
+  );
+  const tx = ns ? x0 + HT + 34 : x0 + HT,
+    ty = ns ? y0 + HT : y0 + HT + 44,
+    g = el("g", { transform: ns ? `rotate(-90 ${tx} ${ty})` : "" }, gR);
+  el("rect", { x: tx - 44, y: ty - 11, width: 88, height: 20, rx: 10, fill: "#fff", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1 }, g);
+  el("text", { x: tx, y: ty + 4, "text-anchor": "middle", class: "hand", "font-size": 12, "font-weight": 700, fill: luft ? "#2f6fb0" : "#3f5a22" }, g).textContent =
+    `${luft ? "✈" : "🚆"} ${t.km ? t.km + " km" : "Fernstrecke"}`;
+}
 export function drawTrack(gB, gR, t, onRoad) {
   if (t.fk) return drawFlug(gB, gR, t);
   if (t.piste) return drawPiste(gB, gR, t, onRoad);

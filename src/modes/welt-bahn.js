@@ -62,6 +62,7 @@ import {
   WHY_DE,
   GAUGE,
   drawTrack,
+  fernBild,
   andreas,
   crossingGeo,
   closedSpan,
@@ -168,6 +169,7 @@ export function bahnSicht(X) {
         return;
       }
       if (t.type === "gleis") {
+        if (t.fern) fernBild(gF, gL, t);
         if (t.station && t.piste && !tower && (X.Wd.vehicles || []).some(v => v.netz && v.key === "flugzeug")) {
           tower = true;
           towerBild(gS, t);

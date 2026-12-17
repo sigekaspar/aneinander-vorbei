@@ -24,8 +24,9 @@ import FLOES from "../src/levels/flug-loesungen.js";
 /* Von Hand nachgewiesen (Lösung ohne Fristen gerechnet, alle Ankunftszeiten liegen vor den Fristen; tools/fristen-frei.mjs, 14.11.2026; Seebach 6 nach dem Umbau der Orte am 15.11.2026 neu nachgewiesen: alle vor der Frist) */
 const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 1, "Seebach 13: Pizza Express": 1, "Seebach 16: Es brennt im Werkhof": 1,
   /* 16.12.2026: Lösung mit Zufalls-Gierigsuche (alle 2 Min. vor der Frist) */ "Alle Welten 1: Hafenbach": 1,
-  /* 16.12.2026: LV=1 SEED=41 MAXR=110 node tools/alle-welten-suche.mjs 90 → alle 20 vor der Frist */ "Alle Welten 2: Hafenstadt": 1,
-  /* 17.12.2026: LV=2 SEED=5 MAXR=80 node tools/alle-welten-suche.mjs 100 → alle 11 vor der Frist */ "Alle Welten 3: Seeflug": 1 };
+  /* 17.12.2026 (ganze Karte 22 × 15): LV=1 SEED=41 MAXR=110 node tools/alle-welten-suche.mjs 90 → alle 20 vor der Frist */ "Alle Welten 2: Hafenstadt": 1,
+  /* 17.12.2026: LV=2 SEED=5 MAXR=80 node tools/alle-welten-suche.mjs 100 → alle 11 vor der Frist */ "Alle Welten 3: Seeflug": 1,
+  /* 17.12.2026: LV=3 SEED=13 MAXR=130 node tools/alle-welten-suche.mjs 70 → alle 25 vor der Frist */ "Alle Welten 4: Drei Städte": 1 };
 let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
 const NPCV = 2; /* Verkehr mit Wegwahl: Zwischenstand gilt nur, wenn mit dieser Version gerechnet */
 const SEK = +(process.env.SEK || 8), bad = [], warn = []; let ok = 0;
