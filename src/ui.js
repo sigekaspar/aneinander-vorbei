@@ -242,7 +242,12 @@ function dock() {
       const r = e.target.closest && e.target.closest(".hit[data-i]");
       if (r) {
         sel = +r.dataset.i;
-        requestAnimationFrame(refresh);
+        requestAnimationFrame(() => {
+          refresh();
+          /* auf der Karte angetippt: den Knopf unten in der Leiste sichtbar machen (viele Fahrzeuge, schmale Leiste) */
+          const b = document.querySelector(`#dchips .dchip[data-i="${sel}"]`);
+          if (b) b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+        });
       }
     },
     true

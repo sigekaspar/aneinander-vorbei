@@ -444,6 +444,11 @@ export function createNet(G) {
       if (G.route) G.route(msg.i, msg.d);
       return;
     }
+    /* Weiche stellen, Schleuse, Tower (Alles zusammen): nur wer das Fahrzeug steuert, die Spielleitung führt es aus */
+    if (msg.type === "anlage") {
+      if (N.mode === "host" && N.started && N.assign[msg.i] === msg.from && G.anlage && !G.busy()) G.anlage(msg.i, msg.key);
+      return;
+    }
     if (msg.type === "take") {
       if (N.mode === "host" && N.started && G.take && (msg.from === N.zentrale || meineRollen(msg.from).length))
         G.take(
@@ -768,11 +773,19 @@ export function createNet(G) {
     route(i, d) {
       if (N.mode !== "solo" && N.es) send({ type: "route", i, d });
     },
+    /* true: an die Spielleitung geschickt (Mitspielende); false: hier selbst ausführen */
+    anlage(i, key) {
+      if (N.mode !== "player") return false;
+      send({ type: "anlage", i, key });
+      return true;
+    },
     async boot() {
       let ping = null;
       if (
         !/\/allein\/?$/.test(location.pathname) &&
-        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-waben-auftrag|bauen-bahn|bauen-kanal|bauen-flug)(\/|$)/.test(location.pathname) &&
+        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-waben-auftrag|bauen-bahn|bauen-kanal|bauen-flug)(\/|$)/.test(
+          location.pathname
+        ) &&
         (location.protocol === "http:" || location.protocol === "https:")
       ) {
         try {
