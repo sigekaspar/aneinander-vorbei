@@ -330,6 +330,10 @@ export function start(root, OPTS) {
     hasZentrale: () => AUF,
     take: (i, jid) => auftraege.auTake(i, jid),
     hasDienst: () => !!(Wd && Wd.traffic && Wd.traffic.length),
+    /* Alles zusammen: Stellwerk, Tower, Kontrollschiff – die Spielleitung teilt sie zusätzlich zum Fahrzeug zu */
+    rollen: () =>
+      ALLE && Wd ? E.anlagenRollen(Wd).map(r => ({ key: r.key, label: `${r.icon} ${esc(r.name)} <span class="meta">(${esc(r.was)})</span>` })) : [],
+    rollenHint: m => `Du bist ${m.map(r => (ROLLEN.find(q => q.key === r.key) || { name: r.key }).name).join(" und ")}: Deine Karte ist unten. Danach «Bereit?».`,
     setLotse(l) {
       if (anim || finished) return;
       Wd.lotse = l;
@@ -366,7 +370,7 @@ export function start(root, OPTS) {
     update();
     return c.d;
   }
-  G.anlage = (i, key) => tueAnlageHier(i, key);
+  G.anlage = (rolle, key) => tueAnlageHier(rolle, key);
   G.route = (i, d) => {
     switchRoute(i, d);
   };
@@ -1597,57 +1601,77 @@ export function start(root, OPTS) {
     );
     dirty = true;
   }
-  /* Weichen, Schleusen, Tower (Alles zusammen): Knöpfe auf der Karte des Zuges, Schiffes, Flugzeugs */
-  const ANL_NOTE = {
-    tower: () => "Wartet auf die Freigabe vom Tower. Erst dann darf es auf die Piste.",
-    weiche: () => "Vor der Weiche: zuerst die Weiche stellen, dann weiterfahren.",
-    schleuse: () => "Vor dem Schleusentor: das Wasser muss auf deiner Höhe sein. Heben oder senken, das dauert 2 Minuten."
-  };
-  function tueAnlageHier(i, key) {
-    const n = E.tueAnlage(Wd, S, i, key);
+  /* Weichen, Schleusen, Tower (Alles zusammen): eigene Rollenkarten Stellwerk, Tower, Kontrollschiff (Wunsch 17.12.2026).
+     Sie stehen nach den Fahrzeugen (card{N+k}), damit die Steuerleiste unten sie wie ein Fahrzeug zeigt. */
+  const ANL_NOTE = { tower: 1, weiche: 1, schleuse: 1 };
+  let ROLLEN = [];
+  const rolleIdx = k => Wd.vehicles.length + k;
+  function tueAnlageHier(rolle, key) {
+    const n = E.tueAnlage(Wd, S, rolle, key);
     if (!n) {
-      const k = E.anlagenKnoepfe(Wd, S, i).find(q => q.key === key);
+      const k = E.anlagenKnoepfe(Wd, S, rolle).find(q => q.key === key);
       return say((k && k.why) || "Das geht jetzt nicht.", "bad");
     }
     S = n;
     ding();
-    say(
-      key === "frei"
-        ? `Tower: «${Wd.vehicles[i].label}, Piste frei!» Die Schranken an der Piste gehen zu, sobald das Flugzeug nah ist.`
-        : key.startsWith("weiche:")
-          ? `Weiche ${key.slice(7)} ist für ${Wd.vehicles[i].label} gestellt. Sie bleibt so, bis der ganze Zug darüber ist.`
-          : "Die Schleuse wechselt das Wasser. Nach 2 Minuten (2 Runden) sind die Tore auf der anderen Seite offen.",
-      ""
-    );
+    if (key.startsWith("frei:")) {
+      const v = Wd.vehicles[+key.slice(5)];
+      say(`Tower: «${v.label}, Piste frei!» Die Schranken an der Piste gehen zu, sobald das Flugzeug nah ist.`, "");
+    } else if (key.startsWith("weiche:")) {
+      const id = key.slice(7),
+        lage = E.anlOf(Wd, S).wl[id];
+      say(`Stellwerk: Weiche ${id} steht jetzt auf ${lage === "gerade" ? "geradeaus" : "Abzweig"}.`, "");
+    } else say("Kontrollschiff: Die Schleuse wechselt das Wasser. Nach 2 Minuten (2 Runden) ist das Tor auf der anderen Seite offen.", "");
     update();
   }
-  function anlagenUi(i, busy) {
-    const box = $("anl" + i);
-    if (!box) return;
-    const ks = E.anlagenKnoepfe(Wd, S, i);
-    const sig = ks.map(k => k.key + k.text + k.ok + busy).join("|");
-    if (box.dataset.sig === sig) return;
-    box.dataset.sig = sig;
-    box.innerHTML = "";
-    ks.forEach(k => {
-      const b = h("button", { class: "small ovb anlb", type: "button" });
-      b.textContent = k.text;
-      b.disabled = busy || !k.ok;
-      if (k.why) b.title = k.why;
-      b.onclick = () => {
-        if (anim || finished) return;
-        if (NET.anlage(i, k.key)) {
-          b.disabled = true;
-          return;
-        }
-        tueAnlageHier(i, k.key);
-      };
-      box.appendChild(b);
-      if (!k.ok && k.why) {
-        const w = h("span", { class: "anlwhy" });
-        w.textContent = k.why;
-        box.appendChild(w);
-      }
+  function buildRollen(box) {
+    ROLLEN = ALLE ? E.anlagenRollen(Wd) : [];
+    ROLLEN.forEach((r, k) => {
+      const i = rolleIdx(k),
+        c = h("div", { class: "card sk rolle", id: "card" + i, "data-rolle": r.key });
+      c.style.setProperty("--pc", "#555");
+      c.innerHTML = `<div class="chead"><span class="chip">${r.icon}</span><div class="cname"><b class="who">${esc(r.name)}</b><span class="what">${esc(r.was)}</span></div><span class="mini" id="mini${i}"></span></div>
+      <div class="srow"><span class="anl" id="anl${i}"></span></div>
+      <p class="cnote" id="note${i}"></p>`;
+      box.appendChild(c);
+    });
+  }
+  function rollenUi() {
+    ROLLEN.forEach((r, k) => {
+      const i = rolleIdx(k),
+        box = $("anl" + i);
+      if (!box) return;
+      const darf = NET.canRolle(r.key),
+        busy = !!anim || finished || !darf;
+      $("card" + i).classList.toggle("mine", darf);
+      $("card" + i).classList.toggle("other", !darf);
+      const ks = E.anlagenKnoepfe(Wd, S, r.key);
+      const sig = ks.map(q => q.key + q.text + q.ok).join("|") + busy;
+      const wer = NET.mode === "host" && NET.rolleName(r.key) !== "Spielleitung" ? `${NET.rolleName(r.key)} ist ${r.name}. ` : "";
+      $("note" + i).textContent = !darf
+        ? `Das macht ${NET.rolleName(r.key)}.`
+        : wer +
+          (ks.length
+            ? ks.find(q => !q.ok && q.why && !q.an)?.why || (r.key === "tower" ? "Antippen, um einem Flugzeug die Piste freizugeben." : "Antippen zum Umstellen.")
+            : "Gerade gibt es nichts zu tun.");
+      if (box.dataset.sig === sig) return;
+      box.dataset.sig = sig;
+      box.innerHTML = "";
+      ks.forEach(q => {
+        const b = h("button", { class: "small ovb anlb" + (q.an ? " on" : ""), type: "button" });
+        b.textContent = q.text;
+        b.disabled = busy || !q.ok;
+        if (q.why) b.title = q.why;
+        b.onclick = () => {
+          if (anim || finished) return;
+          if (NET.anlage(r.key, q.key)) {
+            b.disabled = true;
+            return;
+          }
+          tueAnlageHier(r.key, q.key);
+        };
+        box.appendChild(b);
+      });
     });
   }
   function buildCards() {
@@ -1661,7 +1685,7 @@ export function start(root, OPTS) {
       <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
-      <div class="lanes"><button class="small ovb" id="rt${i}" type="button" hidden>↱ Anderer Weg</button><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus && v.route.S.some(p => p.bR > 0 && !p.vel) ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""}${v.netz ? `<span class="anl" id="anl${i}"></span>` : ""}</div></div>
+      <div class="lanes"><button class="small ovb" id="rt${i}" type="button" hidden>↱ Anderer Weg</button><button class="small ovb" id="ov${i}" type="button">⇆ Überholen</button>${v.t.bus && v.route.S.some(p => p.bR > 0 && !p.vel) ? `<button class="small ovb" id="bs${i}" type="button">Busspur</button>` : ""}</div></div>
       <p class="driver" id="drv${i}" hidden></p>
       <p class="cnote" id="note${i}"></p>`;
       box.appendChild(c);
@@ -1707,6 +1731,7 @@ export function start(root, OPTS) {
       };
       if (v.t.fixed || v.netz) $("ov" + i).hidden = true;
     });
+    buildRollen(box);
     showDrivers();
     $("kies").hidden = true;
   }
@@ -1740,7 +1765,6 @@ export function start(root, OPTS) {
           if (al2.length) rb.title = `An der Kreuzung ${E.kachelName(al2[0].at.x, al2[0].at.y)} anders abbiegen`;
         }
       }
-      if (v.netz) anlagenUi(i, busy);
       const cur = st.ln || 0,
         ob = $("ov" + i),
         onL = cur === 1,
@@ -1800,7 +1824,7 @@ export function start(root, OPTS) {
             ? "Fährt auf der linken Spur. Achtung Gegenverkehr! Zurück nach rechts geht mit dem gleichen Knopf."
             : "Wechselt auf die linke Spur, sobald Platz ist: am Anfang, in der Mitte oder am Ende der Runde. Achtung Gegenverkehr!";
       else if (planLn[i] === -1 && plan[i] > 0) n = "Fährt auf der Busspur. Dort dürfen nur Bus, Tram und Blaulicht fahren.";
-      else if (al.why && ANL_NOTE[al.why]) n = (E.anlagenKnoepfe(Wd, S, i).find(k => !k.ok && k.why) || {}).why || ANL_NOTE[al.why](v);
+      else if (al.why && ANL_NOTE[al.why]) n = E.anlagenGrund(Wd, S, i) || "Wartet vor einer Anlage.";
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else if (v.netz)
         n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
@@ -1827,6 +1851,7 @@ export function start(root, OPTS) {
         }
       }
     });
+    rollenUi();
     bahnSicht.renderFahrplan();
     if (AUF) auftraege.renderJobs();
     $("clock").textContent = fmtTime(now);

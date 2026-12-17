@@ -188,10 +188,14 @@ function dock() {
       b.classList.toggle("done", !!c && c.classList.contains("done"));
       const k = $("kmh" + i);
       b.dataset.kmh = k ? k.textContent : "";
-      b.querySelector(".chip").textContent = k && k.textContent !== "0" ? k.textContent : "";
+      /* Rollenkarte (Stellwerk, Tower …): Symbol statt Tempo */
+      b.querySelector(".chip").textContent = k ? (k.textContent !== "0" ? k.textContent : "") : (c && c.dataset.rolle && c.querySelector(".chead .chip").textContent) || "";
     });
     const c = $("card" + sel),
-      on = !!c && cs.includes(c);
+      on = !!c && cs.includes(c),
+      rolle = on && !!c.dataset.rolle;
+    ["dminus", "dplus"].forEach(id => ($(id).hidden = rolle));
+    document.querySelector("#dock .dkmh").hidden = rolle;
     ["dminus", "dplus"].forEach((id, k) => {
       const o = $((k ? "plus" : "minus") + sel);
       $(id).disabled = !on || !o || o.disabled;
