@@ -144,6 +144,9 @@ export function createCockpit(A) {
 .ckview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ckview svg.ckframe{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ckwheel{position:absolute;pointer-events:none;overflow:visible}
+.ckdeko{position:absolute;inset:0;pointer-events:none}
+.ckdeko span{position:absolute;transform:translate(-50%,-78%);font-family:var(--hand);font-size:clamp(11px,1.8vw,19px);white-space:nowrap}
+.ckdeko span.mono{font:700 clamp(10px,1.6vw,18px) ui-monospace,Menlo,Consolas,monospace}
 .ckmirror{position:absolute;left:36%;width:28%;top:2.5%;height:15%;border:2.4px solid var(--ink);border-radius:22px 14px 26px 12px/14px 24px 12px 22px;box-shadow:0 0 0 3px #fff,0 2px 0 4px rgba(0,0,0,.12);pointer-events:none}
 .ckmirror[hidden]{display:none}
 .ckmirror span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-family:var(--hand);font-size:12px;color:var(--muted)}
@@ -235,6 +238,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
   <svg class="ckframe" id="ckFrame" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="ckdeko" id="ckDeko" aria-hidden="true"></div>
   <svg class="ckwheel" id="ckWheel" viewBox="-100 -100 200 200" aria-hidden="true"><g id="ckWheelG"></g></svg>
   <div class="ckmirror" id="ckMirror"><span>Rückspiegel</span></div>
   <div class="cksay" id="ckSay" hidden></div>
@@ -2647,9 +2651,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const rc = rough.svg($("ckFrame"));
   let frameKind = "";
   let frameSub = "";
-  function drawFrame(kind, sub) {
-    if (kind + sub === frameKind) return;
-    frameKind = kind + sub;
+  function drawFrame(kind, sub, ziel = "") {
+    if (kind + sub + ziel === frameKind) return;
+    frameKind = kind + sub + ziel;
     frameSub = sub;
     const s = $("ckFrame");
     s.innerHTML = "";
@@ -2658,34 +2662,60 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       H = o => P({ fill: "#d9d6cc", fillStyle: "hachure", hachureGap: 7, fillWeight: 1.2, ...o });
     const poly = (pts, o) => (rc ? add(rc.polygon(pts, o)) : 0),
       path = (d, o) => (rc ? add(rc.path(d, o)) : 0);
+    /* Fahrzeug-Cockpits (Entwürfe 17.12.2026): Säulen, Armaturenbrett, Spiegel, Anzeigen je Fahrzeug */
+    /* Schrift als HTML darüber, damit sie auf dem Handy nicht verzerrt (der Rahmen wird gestreckt) */
+    const deko = $("ckDeko");
+    deko.innerHTML = "";
+    const T = (x, y, txt, o = {}) => {
+      const t = document.createElement("span");
+      t.textContent = txt;
+      t.style.left = x / 10 + "%";
+      t.style.top = y / 5.6 + "%";
+      t.style.color = o.fill || PENCIL;
+      if (o.mono) t.className = "mono";
+      deko.appendChild(t);
+    };
+    const DASH = "#cfcabd";
     if (kind === "car" || kind === "van") {
       const dy = kind === "van" ? 470 : 430,
-        pw = kind === "van" ? 55 : 95;
-      poly(
-        [
-          [0, 0],
-          [1000, 0],
-          [1000, 40],
-          [0, 40]
-        ],
-        P()
-      );
-      path(`M0 560 L0 ${dy} C 250 ${dy - 38} 750 ${dy - 38} 1000 ${dy} L1000 560 Z`, H({ fill: "#cfcabd" }));
+        sw = kind === "van" ? 34 : 62;
+      path("M0 0 H1000 V40 H0 Z", P());
+      /* A-Säulen links und rechts, aussen ein Seitenspiegel */
+      path(`M0 40 L${sw} 40 L${sw * 0.25} ${dy - 30} L0 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
+      path(`M1000 40 L${1000 - sw} 40 L${1000 - sw * 0.25} ${dy - 30} L1000 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
+      path(`M4 ${dy - 150} L${sw + 34} ${dy - 158} L${sw + 30} ${dy - 104} L4 ${dy - 98} Z`, P({ fill: "#d8ecf6" }));
+      path(`M996 ${dy - 150} L${966 - sw} ${dy - 158} L${970 - sw} ${dy - 104} L996 ${dy - 98} Z`, P({ fill: "#d8ecf6" }));
+      path(`M0 560 L0 ${dy} C 250 ${dy - 38} 750 ${dy - 38} 1000 ${dy} L1000 560 Z`, H({ fill: DASH }));
       path(`M120 ${dy - 14} C 300 ${dy - 36} 700 ${dy - 36} 880 ${dy - 14}`, { stroke: PENCIL, strokeWidth: 1.2, roughness: 1 });
+      /* Lüftungsgitter und Warnblinkknopf in der Mitte */
+      path(`M470 ${dy + 6} h60 v18 h-60 Z`, P({ fill: "#8c877d", fillStyle: "hachure", hachureGap: 4 }));
+      path(`M590 ${dy + 4} l10 -16 l10 16 Z`, P({ fill: "#e8414f", strokeWidth: 1.4 }));
     } else if (kind === "big") {
-      poly(
-        [
-          [0, 0],
-          [1000, 0],
-          [1000, 34],
-          [0, 34]
-        ],
-        P()
-      );
-      path("M0 560 L0 466 L1000 466 L1000 560 Z", H({ fill: "#cfcabd" }));
+      path("M0 0 H1000 V34 H0 Z", P());
+      /* Zielanzeige oben wie beim echten Bus */
+      if (sub === "bus" && ziel) {
+        path("M40 0 H330 V40 H40 Z", P({ fill: "#1f2a24", stroke: PENCIL }));
+        T(185, 28, ziel.slice(0, 22), { mono: true, fill: "#ffcf4a" });
+      }
+      /* schmale Säulen, grosse Scheibe */
+      path("M0 34 L20 34 L20 466 L0 466 Z", H({ fill: "#bfbab0" }));
+      path("M1000 34 L980 34 L980 466 L1000 466 Z", H({ fill: "#bfbab0" }));
+      path("M0 560 L0 466 L1000 466 L1000 560 Z", H({ fill: DASH }));
+      if (sub === "bus") {
+        /* «Halt verlangt»-Lampe rechts neben dem Lenkrad (links liegt der Zettel mit dem Auftrag) */
+        path("M672 482 H800 V530 H672 Z", P({ fill: "#fff" }));
+        if (rc) add(rc.circle(696, 506, 22, P({ fill: "#e8414f", fillStyle: "solid", strokeWidth: 1.4 })));
+        T(748, 514, "Halt");
+      }
     } else if (kind === "rail") {
-      path("M0 0 H1000 V52 H0 Z", P());
-      path("M0 560 L0 470 Q500 452 1000 470 L1000 560 Z", H({ fill: "#cfcabd" }));
+      /* Führerstand: rote Wände, dunkles Pult mit Anzeige */
+      path("M0 0 H1000 V52 H0 Z", P({ fill: "#c8453a" }));
+      if (ziel) T(190, 36, ziel.slice(0, 22), { mono: true, fill: "#fff" });
+      path("M0 52 L46 52 L0 470 Z", P({ fill: "#c8453a" }));
+      path("M1000 52 L954 52 L1000 470 Z", P({ fill: "#c8453a" }));
+      path("M0 560 L0 470 Q500 452 1000 470 L1000 560 Z", H({ fill: "#7d7a74" }));
+      path("M380 488 H560 V535 H380 Z", P({ fill: "#1f2a24" }));
+      T(470, 520, "Gleis frei", { mono: true, size: 19, fill: "#9ff0b4" });
     } else if (kind === "moto") {
       path("M0 0 H1000 V40 Q500 110 0 40 Z", H({ fill: "#5a5a5a", hachureGap: 5 }));
     }
@@ -3042,7 +3072,11 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       return;
     }
     const inf = infos[i] || A.info(i);
-    drawFrame(FRAME[inf.key] || "car", inf.key === "bus" || inf.key === "gelenkbus" ? "bus" : "");
+    drawFrame(
+      FRAME[inf.key] || "car",
+      inf.key === "bus" || inf.key === "gelenkbus" ? "bus" : "",
+      inf.key === "bus" || inf.key === "gelenkbus" || inf.key === "tram" ? `${inf.label || ""} ${inf.to || ""}`.trim() : ""
+    );
     const due = $("due" + i),
       note = $("note" + i);
     $("ckPlan").innerHTML =
