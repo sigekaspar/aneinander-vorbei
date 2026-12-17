@@ -2210,56 +2210,66 @@ function touch1(A, B) {
 
 /* ---------- Runden ---------- */
 function newStates(W) {
-  return anlagenFrisch(
+  return anlagenStart(
     W,
     W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }))
   );
 }
-/* ===== Anlagen (Alles zusammen, 16.12.2026): Weichen stellen (Zug), Schleusen bedienen (Schiff), Freigabe vom Tower (Flugzeug) =====
-   Alles steht in den Zuständen der Fahrzeuge (damit «Runde zurück» und die Wiederholung stimmen):
-   Zug: st.w = Weichen, die für ihn gestellt sind (gelten, bis der ganze Zug darüber ist).
-   Schiff: st.slw = laufendes Schleusen {k, t} (t = Runden), st.sln = wie oft es eine Schleuse gewechselt hat.
-   Flugzeug: st.frei = Freigabe vom Tower (gilt, bis es angekommen ist). Nur ein Flugzeug hat die Freigabe.
-   st.anl = Stand aller Schleusen {lv: {Kachel: "oben"|"unten"}, chg: {Kachel: Runden}} – für allowed(), das nur einen Zustand sieht. */
+/* ===== Anlagen (Alles zusammen): Weichen (Stellwerk), Schleusen (Kontrollschiff), Freigabe (Tower) =====
+   Seit 17.12.2026 bedienen eigene Rollenkarten die Anlagen, nicht mehr die Fahrzeuge.
+   Der Stand liegt trotzdem in den Zuständen der Fahrzeuge (damit «Runde zurück», Mehrspieler und Wiederholung stimmen):
+   jedes Zug-, Schiff- und Flugzeug-Zustand trägt dasselbe st.anl = { wl: {W1: "gerade"|"abzweig"}, lv: {"x,y": "oben"|"unten"}, chg: {"x,y": Runden} }.
+   Flugzeug: st.frei = Freigabe vom Tower (gilt, bis es angekommen ist). Nur ein Flugzeug hat die Freigabe. */
 const SCHLEUSEN_RUNDEN = 2;
 const kk = t => t.x + "," + t.y;
 function netzSegs(v, f) {
   return v.netz ? v.route.segs.filter(sg => sg.s0 != null && sg.tile && f(sg.tile, sg)) : [];
 }
 const schleuseSeite = (t, d) => (d === t.oben ? "oben" : "unten");
-function anlagenFrisch(W, states) {
-  const locks = Object.values(W.tiles).filter(t => t.schleuse);
-  if (!locks.length) return states;
-  const lv = {},
-    chg = {};
-  locks.forEach(t => {
-    const k = kk(t);
-    let n = 0,
-      c = 0;
-    states.forEach(st => {
-      n += (st.sln && st.sln[k]) || 0;
-      if (st.slw && st.slw.k === k) c = Math.max(c, st.slw.t);
-    });
-    lv[k] = n % 2 ? (t.stand === "oben" ? "unten" : "oben") : t.stand;
-    if (c) chg[k] = c;
+const hatAnlagen = W => W.vehicles.some(v => v.netz);
+function anlOf(W, states) {
+  const i = W.vehicles.findIndex((v, k) => v.netz && states[k] && states[k].anl);
+  return i >= 0 ? states[i].anl : null;
+}
+function anlSetzen(W, states, anl) {
+  return states.map((st, i) => (W.vehicles[i] && W.vehicles[i].netz ? { ...st, anl } : st));
+}
+function anlagenStart(W, states) {
+  if (!hatAnlagen(W)) return states;
+  const wl = {},
+    lv = {};
+  Object.values(W.tiles).forEach(t => {
+    if (t.weiche) wl[t.weiche] = "gerade";
+    if (t.schleuse) lv[kk(t)] = t.stand;
   });
-  const anl = { lv, chg };
-  return states.map((st, i) => (W.vehicles[i] && W.vehicles[i].key === "schiff" ? { ...st, anl } : st));
+  return anlSetzen(W, states, { wl, lv, chg: {} });
+}
+/* Welche Lage braucht Fahrzeug v auf der Weiche (Abschnitt sg)? */
+const weicheBraucht = sg => ([sg.entry, sg.exit].includes(sg.tile.ast) ? "abzweig" : "gerade");
+/* Steht ein Zug (ganz oder teilweise) auf dieser Kachel? */
+function aufKachel(W, states, tile) {
+  return W.vehicles.some((v, i) => {
+    const st = states[i];
+    if (!v.netz || !st || st.gone) return false;
+    const f = st.s,
+      r = st.s - v.L / 30;
+    return netzSegs(v, t => t === tile).some(q => f > q.s0 + 1e-6 && r < q.s0 + 5 - 1e-6);
+  });
 }
 /* Wie weit darf die Front höchstens fahren (in Feldern), wegen Weiche, Schleuse oder Tower? null = keine Grenze */
 function anlagenGrenze(W, v, st) {
   if (!v.netz || st.arrived || st.gone) return null;
   let cap = null;
   const lim = d => (cap = cap == null ? d : Math.min(cap, d));
+  const anl = st.anl || { wl: {}, lv: {}, chg: {} };
   if (v.key === "flugzeug" && !st.frei) lim(0);
   if (v.key === "zug")
     for (const sg of netzSegs(v, t => t.weiche))
-      if (st.s < sg.s0 + 1e-6 && !(st.w || []).includes(sg.tile.weiche)) {
-        lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
-        break;
+      if (st.s < sg.s0 + 1e-6) {
+        if ((anl.wl[sg.tile.weiche] || "gerade") !== weicheBraucht(sg)) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
+        if (cap != null) break;
       }
-  if (v.key === "schiff") {
-    const anl = st.anl || { lv: {}, chg: {} };
+  if (v.key === "schiff")
     for (const sg of netzSegs(v, t => t.schleuse)) {
       const k = kk(sg.tile),
         lv = anl.lv[k],
@@ -2273,104 +2283,135 @@ function anlagenGrenze(W, v, st) {
         break;
       }
     }
-  }
   return cap;
 }
-/* Nach der Runde: Weichen freigeben (Zug ganz darüber), Freigabe zurück (Flugzeug angekommen), Schleusen weiterzählen */
+/* Nach der Runde: Schleusen weiterzählen, Freigabe zurück (Flugzeug angekommen) */
 function anlagenNachRunde(W, states) {
-  return anlagenFrisch(
-    W,
-    states.map((st, i) => {
-      const v = W.vehicles[i];
-      if (!v.netz) return st;
-      const n = { ...st };
-      if (v.key === "zug" && n.w && n.w.length)
-        n.w = n.w.filter(id => {
-          const sg = netzSegs(v, t => t.weiche === id)[0];
-          return sg && !n.gone && n.s - v.L / 30 < sg.s0 + 5 + 0.01;
-        });
-      if (v.key === "flugzeug" && n.frei && (n.arrived || n.gone)) n.frei = false;
-      if (v.key === "schiff" && n.slw) {
-        if (n.slw.t > 1) n.slw = { ...n.slw, t: n.slw.t - 1 };
-        else {
-          n.sln = { ...(n.sln || {}), [n.slw.k]: ((n.sln && n.sln[n.slw.k]) || 0) + 1 };
-          n.slw = null;
-        }
-      }
-      return n;
-    })
-  );
+  if (!hatAnlagen(W)) return states;
+  const a = anlOf(W, states) || { wl: {}, lv: {}, chg: {} },
+    lv = { ...a.lv },
+    chg = {};
+  Object.entries(a.chg).forEach(([k, t]) => {
+    if (t > 1) chg[k] = t - 1;
+    else lv[k] = lv[k] === "oben" ? "unten" : "oben";
+  });
+  const out = states.map((st, i) => {
+    const v = W.vehicles[i];
+    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone)) return { ...st, frei: false };
+    return st;
+  });
+  return anlSetzen(W, out, { wl: a.wl, lv, chg });
 }
-/* Knöpfe auf der Karte eines Zuges, Schiffes oder Flugzeugs: [{key, text, ok, why}] */
-function anlagenKnoepfe(W, states, i) {
-  const v = W.vehicles[i],
-    st = states[i],
+/* Die Rollen dieser Welt: Stellwerk (Weichen), Kontrollschiff (Schleusen), Tower (Flugzeuge) */
+function anlagenRollen(W) {
+  const T = Object.values(W.tiles),
     out = [];
-  if (!v || !v.netz || st.gone || (st.arrived && v.key !== "schiff")) return out;
-  if (v.key === "zug") {
-    const sg = netzSegs(v, t => t.weiche).find(q => st.s < q.s0 + 5 && !(st.w || []).includes(q.tile.weiche));
-    if (sg) {
-      const id = sg.tile.weiche,
-        bogen = [sg.entry, sg.exit].includes(sg.tile.ast),
-        h = states.findIndex((o, j) => j !== i && (o.w || []).includes(id));
-      out.push({
-        key: "weiche:" + id,
-        text: `⑂ Weiche ${id} stellen (${bogen ? "Abzweig" : "geradeaus"})`,
-        ok: h < 0,
-        why: h >= 0 ? `Weiche ${id} ist für ${W.vehicles[h].label} gestellt. Warten, bis er darüber ist.` : ""
-      });
-    }
-  }
-  if (v.key === "flugzeug" && !st.frei && !st.arrived) {
-    const h = states.findIndex((o, j) => j !== i && o.frei);
-    out.push({
-      key: "frei",
-      text: "🗼 Freigabe vom Tower",
-      ok: h < 0,
-      why:
-        h >= 0 ? `Der Tower hat die Piste für ${W.vehicles[h].person} freigegeben. Warten, bis ${W.vehicles[h].person} angekommen ist.` : ""
-    });
-  }
-  if (v.key === "schiff") {
-    const anl = st.anl || { lv: {}, chg: {} };
-    for (const sg of netzSegs(v, t => t.schleuse)) {
-      if (st.s > sg.s0 + 5 + 1e-6) continue;
-      const k = kk(sg.tile),
-        drin = st.s > sg.s0 + 1e-6,
-        lv = anl.lv[k],
-        will = schleuseSeite(sg.tile, drin ? sg.exit || OPP[sg.entry] : sg.entry);
-      if (st.s < sg.s0 - 12) break;
-      if (lv === will && !anl.chg[k]) break;
-      const quer = states.some((o, j) => {
-          const w = W.vehicles[j];
-          if (w.key !== "schiff" || o.gone) return false;
-          const f = o.s,
-            r = o.s - w.L / 30;
-          return netzSegs(w, t => kk(t) === k).some(q => (f > q.s0 && r < q.s0) || (f > q.s0 + 5 && r < q.s0 + 5));
-        }),
-        ganzDrin = drin && st.s - v.L / 30 >= sg.s0 - 1e-6;
-      out.push({
-        key: "schleuse:" + k,
-        text: anl.chg[k]
-          ? `⛩ ${sg.tile.schleuse}: Wasser wechselt (noch ${anl.chg[k]} Min.)`
-          : `⛩ ${sg.tile.schleuse}: Wasser ${will === "oben" ? "heben" : "senken"}`,
-        ok: !anl.chg[k] && !quer && (!drin || ganzDrin),
-        why: anl.chg[k] ? "Das dauert 2 Minuten." : quer ? "Ein Schiff steht im Tor. Erst ganz hinein oder hinaus fahren." : ""
-      });
-      break;
-    }
-  }
+  if (T.some(t => t.weiche)) out.push({ key: "stellwerk", name: "Stellwerk", icon: "🚦", was: "stellt die Weichen" });
+  if (W.vehicles.some(v => v.netz && v.key === "flugzeug")) out.push({ key: "tower", name: "Tower", icon: "🗼", was: "gibt den Flugzeugen die Piste frei" });
+  if (T.some(t => t.schleuse)) out.push({ key: "kontrollschiff", name: "Kontrollschiff", icon: "⛴", was: "bedient die Schleusen" });
   return out;
 }
-function tueAnlage(W, states, i, key) {
-  const k = anlagenKnoepfe(W, states, i).find(b => b.key === key);
+/* Knöpfe einer Rollenkarte: [{key, text, ok, why, an}] */
+function anlagenKnoepfe(W, states, rolle) {
+  const anl = anlOf(W, states) || { wl: {}, lv: {}, chg: {} },
+    out = [];
+  if (rolle === "stellwerk")
+    Object.values(W.tiles)
+      .filter(t => t.weiche)
+      .sort((a, b) => a.weiche.localeCompare(b.weiche, "de", { numeric: true }))
+      .forEach(t => {
+        const lage = anl.wl[t.weiche] || "gerade",
+          belegt = aufKachel(W, states, t);
+        out.push({
+          key: "weiche:" + t.weiche,
+          text: `⑂ ${t.weiche}: ${lage === "gerade" ? "geradeaus" : "Abzweig"}`,
+          an: lage === "abzweig",
+          ok: !belegt,
+          why: belegt ? `Auf Weiche ${t.weiche} steht ein Zug. Erst umstellen, wenn er darüber ist.` : ""
+        });
+      });
+  if (rolle === "tower") {
+    const h = states.findIndex(o => o.frei);
+    W.vehicles.forEach((v, i) => {
+      const st = states[i];
+      if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone) return;
+      if (st.frei) {
+        out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es am Ziel ist." });
+        return;
+      }
+      out.push({
+        key: "frei:" + i,
+        text: `🗼 ${v.person}: Piste freigeben`,
+        ok: h < 0,
+        why: h >= 0 ? `Die Piste ist für ${W.vehicles[h].person} frei. Warten, bis ${W.vehicles[h].person} angekommen ist.` : ""
+      });
+    });
+  }
+  if (rolle === "kontrollschiff")
+    Object.values(W.tiles)
+      .filter(t => t.schleuse)
+      .forEach(t => {
+        const k = kk(t),
+          lv = anl.lv[k] || t.stand,
+          zu = anl.chg[k];
+        const quer = W.vehicles.some((w, j) => {
+          const o = states[j];
+          if (w.key !== "schiff" || !w.netz || !o || o.gone) return false;
+          const f = o.s,
+            r = o.s - w.L / 30;
+          return netzSegs(w, q => q === t).some(q => (f > q.s0 && r < q.s0) || (f > q.s0 + 5 && r < q.s0 + 5));
+        });
+        out.push({
+          key: "schleuse:" + k,
+          text: zu ? `⛩ ${t.schleuse}: Wasser wechselt (noch ${zu} Min.)` : `⛩ ${t.schleuse}: Wasser ${lv === "oben" ? "senken" : "heben"}`,
+          an: lv === "oben",
+          ok: !zu && !quer,
+          why: zu ? "Das dauert 2 Minuten." : quer ? "Ein Schiff steht im Tor. Erst ganz hinein oder hinaus fahren." : ""
+        });
+      });
+  return out;
+}
+function tueAnlage(W, states, rolle, key) {
+  const k = anlagenKnoepfe(W, states, rolle).find(b => b.key === key);
   if (!k || !k.ok) return null;
-  const S = states.map(st => ({ ...st })),
-    st = S[i];
-  if (key.startsWith("weiche:")) st.w = [...(st.w || []), key.slice(7)];
-  else if (key === "frei") st.frei = true;
-  else if (key.startsWith("schleuse:")) st.slw = { k: key.slice(9), t: SCHLEUSEN_RUNDEN };
-  return anlagenFrisch(W, S);
+  const a = anlOf(W, states);
+  if (key.startsWith("weiche:")) {
+    const id = key.slice(7);
+    return anlSetzen(W, states, { ...a, wl: { ...a.wl, [id]: a.wl[id] === "abzweig" ? "gerade" : "abzweig" } });
+  }
+  if (key.startsWith("frei:")) {
+    const i = +key.slice(5);
+    return states.map((st, j) => (j === i ? { ...st, frei: true } : st));
+  }
+  if (key.startsWith("schleuse:")) return anlSetzen(W, states, { ...a, chg: { ...a.chg, [key.slice(9)]: SCHLEUSEN_RUNDEN } });
+  return null;
+}
+/* Warum wartet dieses Fahrzeug? (für den Hinweis auf seiner Karte) */
+function anlagenGrund(W, states, i) {
+  const v = W.vehicles[i],
+    st = states[i];
+  if (!v || !v.netz || st.arrived || st.gone) return "";
+  const anl = st.anl || { wl: {}, lv: {}, chg: {} };
+  if (v.key === "flugzeug" && !st.frei) {
+    const h = states.findIndex(o => o.frei);
+    return h >= 0 ? `Der Tower hat die Piste für ${W.vehicles[h].person} freigegeben. Warten.` : "Wartet auf die Freigabe vom Tower.";
+  }
+  if (v.key === "zug") {
+    const sg = netzSegs(v, t => t.weiche).find(q => st.s < q.s0 + 1e-6);
+    if (sg && (anl.wl[sg.tile.weiche] || "gerade") !== weicheBraucht(sg))
+      return `Vor Weiche ${sg.tile.weiche}: Das Stellwerk muss sie auf ${weicheBraucht(sg) === "gerade" ? "geradeaus" : "Abzweig"} stellen.`;
+  }
+  if (v.key === "schiff") {
+    const sg = netzSegs(v, t => t.schleuse).find(q => st.s < q.s0 + 5 + 1e-6);
+    if (sg) {
+      const drin = st.s > sg.s0 + 1e-6,
+        will = schleuseSeite(sg.tile, drin ? sg.exit || OPP[sg.entry] : sg.entry),
+        k = kk(sg.tile);
+      if (anl.chg[k]) return `${sg.tile.schleuse}: Das Wasser wechselt gerade.`;
+      if (anl.lv[k] !== will) return `${sg.tile.schleuse}: Das Kontrollschiff muss das Wasser ${will === "oben" ? "heben" : "senken"}.`;
+    }
+  }
+  return "";
 }
 /* Schranken und Klappbrücken, die gesteuerte Züge, Flugzeuge und Schiffe gerade schliessen bzw. öffnen (gelten für die Strasse) */
 function netzBlocks(W, states) {
@@ -3550,7 +3591,9 @@ export {
   waterArms,
   anlagenKnoepfe,
   tueAnlage,
-  anlagenFrisch,
+  anlagenRollen,
+  anlagenGrund,
+  anlOf,
   netzBlocks,
   netzSegs,
   TRAIN_V,

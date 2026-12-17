@@ -18,12 +18,12 @@ for (const lv of FORM_LEVELS) {
       lv.kacheln.every(t => FB.erkenne(lv.form, t) && !FB.offen(lv.form, lv.kacheln, t).length)
     );
 }
-/* Massstab: 1 Kachel = 5 Felder; zwei Pistenkacheln = 10 Felder, Landen bis 400 km/h; kurze Piste 5 Felder */
+/* Massstab: 1 Kachel = 5 Felder; drei Pistenkacheln = 15 Felder, Landen bis 500 km/h; kurze Piste 5 Felder */
 const N2 = K.build({ ...formLevel(FORM_LEVELS.find(l => /Springer/.test(l.name) && l.form === "kachel")), start: 480 });
 const pisten = Object.values(N2.PI)
   .map(p => p.n + ":" + p.vland)
   .sort();
-ok("Pisten: 10 Felder (bis 400) und kurze Piste 5 Felder (bis 200)", pisten.join(" ") === "10:400 5:200", pisten.join(" "));
+ok("Pisten: 15 Felder (bis 500) und kurze Piste 5 Felder (bis 200)", pisten.join(" ") === "15:500 5:200", pisten.join(" "));
 /* Bauen: Teile legen sich passend, Drehen und Spiegeln, Flughafen bekommt einen Namen */
 for (const f of ["kachel", "waben"]) {
   const T = Object.fromEntries(FB.TEILE[f].map(t => [t.id, t]));
