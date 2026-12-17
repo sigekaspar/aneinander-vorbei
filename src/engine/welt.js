@@ -304,7 +304,46 @@ function parseWorld0(txt) {
         p.slice(4).forEach(o => {
           const [a, b] = o.split("=");
           if (/^flughafen$/i.test(a)) t.station = (b || "Flughafen").replace(/_/g, " ");
+          /* Abzweig zum Rollweg: «Piste EW ausfahrt=S» */
+          if (/^ausfahrt$/i.test(a))
+            (b || "")
+              .toUpperCase()
+              .replace(/[^NESW]/g, "")
+              .split("")
+              .forEach(d => !t.arms.includes(d) && t.arms.push(d));
         });
+        if (t.arms.length > 2) t.ausfahrt = t.arms.slice(2);
+        W.tiles[x + "," + y] = t;
+        return;
+      }
+      if (art === "rollweg" || art === "vorfeld" || art === "gate" || art === "luft") {
+        /* Flughafen und Luft (Alles zusammen, Wunsch 17.12.2026):
+           Rollweg NE (2–4 Richtungen) · Vorfeld (offene Fläche, alle 4 Richtungen) · Gate S name=A1 (Standplatz, eine Zufahrt)
+           Luft EW abschnitt=L1 unten=stadt (Flugabschnitt: in jedem Abschnitt nur ein Flugzeug; darunter Landschaft) */
+        const arms = (p[3] && !p[3].includes("=") ? p[3] : art === "vorfeld" ? "NESW" : "")
+          .toUpperCase()
+          .replace(/[^NESW]/g, "");
+        const n = art === "gate" ? 1 : 2;
+        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length !== 2) || new Set(arms).size !== arms.length) {
+          err(
+            i,
+            art === "gate"
+              ? "Gate braucht eine Zufahrt, z. B. «Gate S name=A1»"
+              : art === "luft"
+                ? "Luft braucht zwei Richtungen, z. B. «Luft EW abschnitt=L1»"
+                : "Rollweg braucht 2 bis 4 Richtungen, z. B. «Rollweg NE»"
+          );
+          return;
+        }
+        const t = { x, y, type: "gleis", fk: art, arms: arms.split(""), station: null };
+        p.slice(3).forEach(o => {
+          const [a, b] = o.split("=");
+          if (b == null) return;
+          if (/^name$/i.test(a)) t.station = b.replace(/_/g, " ");
+          if (/^abschnitt$/i.test(a)) t.abschnitt = b.replace(/_/g, " ");
+          if (/^unten$/i.test(a)) t.unten = b.toLowerCase();
+        });
+        if (art === "gate" && !t.station) t.station = "Gate";
         W.tiles[x + "," + y] = t;
         return;
       }
@@ -468,12 +507,16 @@ function parseWorld0(txt) {
       }
       if (t.rail) {
         /* selbst gesteuert: «fahrzeug: Zug S1 | Mia | 2 0 → 0 5 | 7:48 | Text» – Weg als Kacheln auf dem eigenen Netz */
-        const ends = (q[2] || "").split(/→|->/).map(s =>
-          s
-            .trim()
-            .split(/[\s,]+/)
-            .map(Number)
-        );
+        /* «halt 8 3»: dort hält der Zug eine Runde (Bahnhof unterwegs) */
+        const halte = [];
+        const ends = (q[2] || "").split(/→|->/).map((s, k) => {
+          let x = s.trim();
+          if (/^halt\b/i.test(x)) {
+            halte.push(k);
+            x = x.replace(/^halt\s*/i, "");
+          }
+          return x.split(/[\s,]+/).map(Number);
+        });
         if (ends.length < 2 || ends.some(e => e.length < 2 || !(e[0] >= 0 && e[1] >= 0))) {
           err(i, `${t.n}: Weg als Kacheln angeben, z. B. «fahrzeug: ${t.n} | Name | 2 0 → 0 5 | 7:48»`);
           return;
@@ -488,6 +531,7 @@ function parseWorld0(txt) {
           from: ends[0].join(" "),
           to: ends[ends.length - 1].join(" "),
           ends,
+          halte,
           via: [],
           deadline: q[3] ? parseTime(q[3]) : null,
           intent: q[4] || "",
@@ -812,7 +856,7 @@ function parseWorld0(txt) {
         return;
       }
       v.route = r;
-      v.stops = [];
+      v.stops = netzHalte(v, r);
       v.s0 = 0;
       v.goal = r.goalS;
       v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
@@ -1259,7 +1303,7 @@ function railNeighbors(W, t, entry) {
     const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
       ra = railArms(n);
     /* Gleis und Piste sind getrennte Netze */
-    if (ra && ra.includes(OPP[d]) && !!n.piste === !!t.piste) out.push([n, d]);
+    if (ra && ra.includes(OPP[d]) && flugT(n) === flugT(t)) out.push([n, d]);
   });
   return out;
 }
@@ -1272,16 +1316,39 @@ function waterArms(t) {
   if (t.type === "gleis" && t.bridge) return quer(t.arms);
   return null;
 }
+/* Kachel für Flugzeuge: Piste, Rollweg, Vorfeld, Gate, Luft */
+const flugT = t => !!t && (!!t.piste || !!t.fk);
 function netzArms(t, key) {
   if (key === "schiff") return waterArms(t);
   const ra = railArms(t);
-  return ra && !!t.piste === (key === "flugzeug") ? ra : null;
+  return ra && flugT(t) === (key === "flugzeug") ? ra : null;
+}
+/* Halte unterwegs («halt x y»): Der Zug steht eine Runde am Perron. Bei zwei Kacheln Bahnhof hintereinander hält er in der Mitte. */
+function netzHalte(v, R) {
+  const out = [];
+  let from = 0;
+  (v.halte || []).forEach(k => {
+    const [x, y] = v.ends[k],
+      i = R.segs.findIndex((sg, j) => j >= from && sg.s0 != null && sg.tile && sg.tile.x === x && sg.tile.y === y);
+    if (i < 0) return;
+    from = i + 1;
+    const g = R.segs[i],
+      nx = R.segs[i + 1],
+      vor = R.segs[i - 1],
+      L = v.L / 30,
+      paar = t => t && t.tile && t.tile.station && t.tile.station === g.tile.station && t.s0 != null;
+    let s1 = g.s0 + 4.5;
+    if (paar(nx)) s1 = nx.s0 + 5 - (10 - L) / 2;
+    else if (paar(vor)) s1 = g.s0 + 5 - (10 - L) / 2;
+    out.push({ name: g.tile.station || kachelName(x, y), s0: Math.max(g.s0, s1 - 2), s1, tile: g.tile, halt: 1 });
+  });
+  return out;
 }
 /* Weg eines selbst gesteuerten Zuges, Schiffes oder Flugzeugs von Kachel zu Kachel. Endet er am Kartenrand, fährt er hinaus. */
 function netzRoute(W, v) {
   const pts = v.ends.map(e => tileAt(W, e[0], e[1])),
     nz = NETZ_NAME[v.key],
-    auf = nz === "Gleis" ? "dem Gleis" : nz === "Piste" ? "der Piste" : "dem Wasser";
+    auf = nz === "Gleis" ? "dem Gleis" : nz === "Piste" ? "Piste, Rollweg, Gate oder Luft" : "dem Wasser";
   if (pts.some(t => !netzArms(t, v.key))) return { error: `Anfang, Ende und «über» müssen auf ${auf} liegen.` };
   const nb = (W2, t, entry) => {
     const out = [],
@@ -1641,7 +1708,7 @@ function routeRestore(W, j) {
 }
 function geometry(W, segs, stops, rail) {
   const wAt = (t, e, x, u) => (rail ? { hl: 20, hr: 20 } : widthAt(t, e, x, u)),
-    lim = t => (rail ? 60 : limit(t));
+    lim = t => (rail ? (t && (t.fk === "rollweg" || t.fk === "vorfeld" || t.fk === "gate") ? 20 : 60) : limit(t));
   const S = [];
   let s = 0,
     m = 0;
@@ -2223,10 +2290,12 @@ function newStates(W) {
 const SCHLEUSEN_RUNDEN = 2;
 const kk = t => t.x + "," + t.y;
 function netzSegs(v, f) {
-  return v.netz ? v.route.segs.filter(sg => sg.s0 != null && sg.tile && f(sg.tile, sg)) : [];
+  return v.netz && v.route ? v.route.segs.filter(sg => sg.s0 != null && sg.tile && f(sg.tile, sg)) : [];
 }
 const schleuseSeite = (t, d) => (d === t.oben ? "oben" : "unten");
 const hatAnlagen = W => W.vehicles.some(v => v.netz);
+/* Hat das Flugzeug noch Piste vor sich oder unter sich? */
+const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
 function anlOf(W, states) {
   const i = W.vehicles.findIndex((v, k) => v.netz && states[k] && states[k].anl);
   return i >= 0 ? states[i].anl : null;
@@ -2262,7 +2331,11 @@ function anlagenGrenze(W, v, st) {
   let cap = null;
   const lim = d => (cap = cap == null ? d : Math.min(cap, d));
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
-  if (v.key === "flugzeug" && !st.frei) lim(0);
+  /* Flugzeug ohne Freigabe: wartet vor der nächsten Piste (in der Warteschlaufe bzw. am Rollweg) */
+  if (v.key === "flugzeug" && !st.frei) {
+    const sg = netzSegs(v, t => t.piste).find(q => st.s < q.s0 + 5 - 1e-6);
+    if (sg) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
+  }
   if (v.key === "zug")
     for (const sg of netzSegs(v, t => t.weiche))
       if (st.s < sg.s0 + 1e-6) {
@@ -2297,7 +2370,9 @@ function anlagenNachRunde(W, states) {
   });
   const out = states.map((st, i) => {
     const v = W.vehicles[i];
-    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone)) return { ...st, frei: false };
+    /* Freigabe zurück, wenn das Flugzeug am Ziel ist oder die Piste ganz verlassen hat (dann darf das nächste) */
+    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVor(v, st)))
+      return { ...st, frei: false };
     return st;
   });
   return anlSetzen(W, out, { wl: a.wl, lv, chg });
@@ -2334,9 +2409,9 @@ function anlagenKnoepfe(W, states, rolle) {
     const h = states.findIndex(o => o.frei);
     W.vehicles.forEach((v, i) => {
       const st = states[i];
-      if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone) return;
+      if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone || !pisteVor(v, st)) return;
       if (st.frei) {
-        out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es am Ziel ist." });
+        out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es die Piste verlassen hat." });
         return;
       }
       out.push({
@@ -2392,7 +2467,7 @@ function anlagenGrund(W, states, i) {
     st = states[i];
   if (!v || !v.netz || st.arrived || st.gone) return "";
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
-  if (v.key === "flugzeug" && !st.frei) {
+  if (v.key === "flugzeug" && !st.frei && pisteVor(v, st)) {
     const h = states.findIndex(o => o.frei);
     return h >= 0 ? `Der Tower hat die Piste für ${W.vehicles[h].person} freigegeben. Warten.` : "Wartet auf die Freigabe vom Tower.";
   }
@@ -2907,7 +2982,29 @@ function simulate1(W, states, sp, N, r, lp, npc, lt) {
         if (act[i] && !states[i].arrived && touch(bodyAtC(V[i], se[i], oe[i]), b.zone))
           return { fail: { type: "brücke", ids: [i], block: b, tick: T }, t: Math.max(0, (steps - 1) / steps), s1, lt };
   }
+  /* Flugabschnitt: In jedem Abschnitt der Luft darf am Ende der Runde nur ein Flugzeug sein */
+  {
+    const se = posAt(W, states, sp, 1, r),
+      LU = V.map((v, i) => (act[i] && v.netz && v.key === "flugzeug" ? luftAbschnitte(v, se[i]) : []));
+    for (let i = 0; i < V.length; i++)
+      for (let j = i + 1; j < V.length; j++) {
+        const a = LU[i].find(x => LU[j].includes(x));
+        if (a) return { fail: { type: "abschnitt", ids: [i, j], abschnitt: a, tick: T }, t: Math.max(0, (steps - 1) / steps), s1, lt };
+      }
+  }
   return { fail: null, t: 1, s1, lt };
+}
+function luftAbschnitte(v, s) {
+  const r = s - v.L / 30,
+    G = v.route.segs,
+    out = [];
+  /* die erste Kachel liegt hinter dem Start (ohne s0) */
+  G.forEach((q, k) => {
+    const a = q.s0 != null ? q.s0 : G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 - 5 : null,
+      b = G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 : a + 5;
+    if (a != null && q.tile && q.tile.fk === "luft" && a < s - 1e-6 && b > r + 1e-6) out.push(q.tile.abschnitt || kachelName(q.tile.x, q.tile.y));
+  });
+  return out;
 }
 /* Schiff unter der Eisenbahnbrücke: Zug oben, Schiff unten – sie berühren sich nicht (Wasser kreuzt Gleis nur auf Brücken) */
 const unterBruecke = (a, b) => a.netz && b.netz && (a.key === "schiff") !== (b.key === "schiff");
