@@ -444,9 +444,9 @@ export function createNet(G) {
       if (G.route) G.route(msg.i, msg.d);
       return;
     }
-    /* Weiche stellen, Schleuse, Tower (Alles zusammen): nur wer das Fahrzeug steuert, die Spielleitung führt es aus */
+    /* Weiche stellen, Schleuse, Tower (Alles zusammen): nur wer die Rolle hat, die Spielleitung führt es aus */
     if (msg.type === "anlage") {
-      if (N.mode === "host" && N.started && N.assign[msg.i] === msg.from && G.anlage && !G.busy()) G.anlage(msg.i, msg.key);
+      if (N.mode === "host" && N.started && N.rollen[msg.rolle] === msg.from && G.anlage && !G.busy()) G.anlage(msg.rolle, msg.key);
       return;
     }
     if (msg.type === "take") {
@@ -682,6 +682,7 @@ export function createNet(G) {
       if (N.mode !== "player") return true;
       return N.started && N.rollen[key] === N.id;
     },
+    rolleName: key => nameOf(N.rollen[key]),
     hatZentrale: () => N.mode !== "player" || N.zentrale === N.id,
     take(i, jid) {
       if (N.mode === "player") {
@@ -774,9 +775,9 @@ export function createNet(G) {
       if (N.mode !== "solo" && N.es) send({ type: "route", i, d });
     },
     /* true: an die Spielleitung geschickt (Mitspielende); false: hier selbst ausführen */
-    anlage(i, key) {
+    anlage(rolle, key) {
       if (N.mode !== "player") return false;
-      send({ type: "anlage", i, key });
+      send({ type: "anlage", rolle, key });
       return true;
     },
     async boot() {

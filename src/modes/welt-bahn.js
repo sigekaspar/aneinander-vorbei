@@ -303,27 +303,23 @@ export function bahnSicht(X) {
     const kante = (t, d) => [t.x * T + HT + DIR[d][0] * HT, t.y * T + HT + DIR[d][1] * HT];
     tiles.forEach(t => {
       if (t.type === "gleis" && t.weiche) {
-        const j = V.findIndex((v, k) => v.netz && SS[k] && (SS[k].w || []).includes(t.weiche)),
+        const anl = (SS.find(q => q && q.anl) || {}).anl || { wl: {} },
+          bogen = (anl.wl[t.weiche] || "gerade") === "abzweig",
           cx = t.x * T + HT,
           cy = t.y * T + HT;
-        if (j >= 0) {
-          const sg = V[j].route.segs.find(q => q.tile === t),
-            bogen = sg && [sg.entry, sg.exit].includes(t.ast),
-            a = kante(t, t.spitze),
+        {
+          /* gestellte Lage: der befahrbare Strang leuchtet */
+          const a = kante(t, t.spitze),
             b = kante(t, bogen ? t.ast : OPP[t.spitze]),
             d = bogen ? `M${a[0]} ${a[1]} Q${cx} ${cy} ${b[0]} ${b[1]}` : `M${a[0]} ${a[1]} L${b[0]} ${b[1]}`;
-          el("path", { d, fill: "none", stroke: pcol(V[j].pi), "stroke-width": 7, opacity: 0.45, "stroke-linecap": "round" }, g);
+          el("path", { d, fill: "none", stroke: "#e8b400", "stroke-width": 7, opacity: 0.55, "stroke-linecap": "round" }, g);
         }
         const lx = cx + (t.spitze === "N" || t.spitze === "S" ? -34 : 0),
           ly = cy + (t.spitze === "N" || t.spitze === "S" ? 0 : -30);
-        el(
-          "rect",
-          { x: lx - 15, y: ly - 9, width: 30, height: 18, rx: 4, fill: j >= 0 ? pcol(V[j].pi) : C.paper, stroke: C.ink, "stroke-width": 1 },
-          g
-        );
+        el("rect", { x: lx - 15, y: ly - 9, width: 30, height: 18, rx: 4, fill: "#e8b400", stroke: C.ink, "stroke-width": 1 }, g);
         el(
           "text",
-          { x: lx, y: ly + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: j >= 0 ? "#fff" : C.ink },
+          { x: lx, y: ly + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: C.ink },
           g
         ).textContent = "⑂" + t.weiche;
       }

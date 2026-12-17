@@ -10,13 +10,34 @@ const L = E.parseWorld(txt), D = E.parseWorld(txt0);
 let rnd = +(process.env.SEED || 7); const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
 const N = L.vehicles.length, MAXR = +(process.env.MAXR || 90), MAXD = +(process.env.MAXD || 14);
 let best = null, fails = {};
+/* Rollen Stellwerk, Kontrollschiff, Tower: stellen, was das wartende Fahrzeug mit dem höchsten Vorrang braucht */
+const OPP = { N: "S", S: "N", E: "W", W: "E" };
+function anlagen(st, akt) {
+  const fest = new Set(), druck = (rolle, key) => { if (fest.has(key)) return; fest.add(key); const n = E.tueAnlage(L, st, rolle, key); if (n) st = n; };
+  for (const i of akt) {
+    const v = L.vehicles[i], s = st[i];
+    if (!v.netz || s.arrived || s.gone) continue;
+    const a = E.anlOf(L, st);
+    if (v.key === "flugzeug" && !s.frei && rand() < 0.8) druck("tower", "frei:" + i);
+    if (v.key === "zug") {
+      const sg = v.route.segs.find(q => q.s0 != null && q.tile && q.tile.weiche && s.s < q.s0 + 1e-6);
+      if (sg) { const will = [sg.entry, sg.exit].includes(sg.tile.ast) ? "abzweig" : "gerade"; if ((a.wl[sg.tile.weiche] || "gerade") !== will) druck("stellwerk", "weiche:" + sg.tile.weiche); else fest.add("weiche:" + sg.tile.weiche); }
+    }
+    if (v.key === "schiff") {
+      const sg = v.route.segs.find(q => q.s0 != null && q.tile && q.tile.schleuse && s.s < q.s0 + 5 + 1e-6);
+      if (sg) { const k = sg.tile.x + "," + sg.tile.y, d = s.s > sg.s0 + 1e-6 ? sg.exit || OPP[sg.entry] : sg.entry, will = d === sg.tile.oben ? "oben" : "unten";
+        if (!a.chg[k] && a.lv[k] !== will) druck("kontrollschiff", "schleuse:" + k); else fest.add("schleuse:" + k); }
+    }
+  }
+  return st;
+}
 const t0 = Date.now(), runs = +(process.argv[2] || 50);
 for (let run = 0; run < runs; run++) {
   const delay = L.vehicles.map(() => (rand() < 0.5 ? 0 : Math.floor(rand() * MAXD)));
   const prio = L.vehicles.map((v, i) => i).sort(() => rand() - 0.5);
   let st = E.newStates(L); let NST = E.npcSpawn(L, st, E.newNpc(L), L.start); const arr = []; let ok = true, idle = new Array(N).fill(0), r;
   for (r = 0; r < MAXR && !st.every(s => s.arrived || s.gone); r++) {
-    for (const i of prio) if (r >= delay[i]) for (const b of E.anlagenKnoepfe(L, st, i)) if (b.ok && rand() < 0.8) { const n = E.tueAnlage(L, st, i, b.key); if (n) st = n; }
+    st = anlagen(st, prio.filter(i => r >= delay[i]));
     const NP = E.npcPlan(L, st, NST, r), O = { N: NST, sp: NP.sp };
     const sp = L.vehicles.map(() => 0), lp = sp.map(() => 0);
     for (const i of prio) {
