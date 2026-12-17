@@ -229,7 +229,8 @@ export function drawVehicle(parent, v, B, seed, opt = {}) {
 }
 export function miniVehicle(key, pi, maxW) {
   const t = VT[key];
-  return uiMini(key, t.L, t.W, pcol(pi));
+  /* Zug: im Kärtchen kürzer, sonst wird er ein dünner Strich */
+  return uiMini(key, key === "zug" ? 120 : t.L, t.W, pcol(pi));
 }
 export const AUSEL_ALL = { typen: ["pizza", "taxi", "paket"], jobs: null };
 export const T = TILE,

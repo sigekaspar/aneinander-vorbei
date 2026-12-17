@@ -366,6 +366,7 @@ export function start(root, OPTS) {
     update();
     return c.d;
   }
+  G.anlage = (i, key) => tueAnlageHier(i, key);
   G.route = (i, d) => {
     switchRoute(i, d);
   };
@@ -1602,6 +1603,24 @@ export function start(root, OPTS) {
     weiche: () => "Vor der Weiche: zuerst die Weiche stellen, dann weiterfahren.",
     schleuse: () => "Vor dem Schleusentor: das Wasser muss auf deiner Höhe sein. Heben oder senken, das dauert 2 Minuten."
   };
+  function tueAnlageHier(i, key) {
+    const n = E.tueAnlage(Wd, S, i, key);
+    if (!n) {
+      const k = E.anlagenKnoepfe(Wd, S, i).find(q => q.key === key);
+      return say((k && k.why) || "Das geht jetzt nicht.", "bad");
+    }
+    S = n;
+    ding();
+    say(
+      key === "frei"
+        ? `Tower: «${Wd.vehicles[i].label}, Piste frei!» Die Schranken an der Piste gehen zu, sobald das Flugzeug nah ist.`
+        : key.startsWith("weiche:")
+          ? `Weiche ${key.slice(7)} ist für ${Wd.vehicles[i].label} gestellt. Sie bleibt so, bis der ganze Zug darüber ist.`
+          : "Die Schleuse wechselt das Wasser. Nach 2 Minuten (2 Runden) sind die Tore auf der anderen Seite offen.",
+      ""
+    );
+    update();
+  }
   function anlagenUi(i, busy) {
     const box = $("anl" + i);
     if (!box) return;
@@ -1617,19 +1636,11 @@ export function start(root, OPTS) {
       if (k.why) b.title = k.why;
       b.onclick = () => {
         if (anim || finished) return;
-        const n = E.tueAnlage(Wd, S, i, k.key);
-        if (!n) return say(k.why || "Das geht jetzt nicht.", "bad");
-        S = n;
-        ding();
-        say(
-          k.key === "frei"
-            ? `Tower: «${Wd.vehicles[i].label}, Piste frei!» Die Schranken an der Piste gehen zu, sobald das Flugzeug nah ist.`
-            : k.key.startsWith("weiche:")
-              ? `Weiche ${k.key.slice(7)} ist für ${Wd.vehicles[i].label} gestellt. Sie bleibt so, bis der ganze Zug darüber ist.`
-              : "Die Schleuse wechselt das Wasser. Nach 2 Minuten (2 Runden) sind die Tore auf der anderen Seite offen.",
-          ""
-        );
-        update();
+        if (NET.anlage(i, k.key)) {
+          b.disabled = true;
+          return;
+        }
+        tueAnlageHier(i, k.key);
       };
       box.appendChild(b);
       if (!k.ok && k.why) {
@@ -2953,227 +2964,228 @@ export function start(root, OPTS) {
   });
 
   /* «Alles zusammen»: noch kein Cockpit (passt für Zug, Schiff, Flugzeug noch nicht; Wunsch 16.12.2026) */
-  if (!ALLE) makeCockpitAnschluss({
-    get drawPlace() {
-      return drawPlace;
-    },
-    set drawPlace(v) {
-      drawPlace = v;
-    },
-    get el() {
-      return el;
-    },
-    get CK_PL() {
-      return CK_PL;
-    },
-    get tree() {
-      return tree;
-    },
-    set tree(v) {
-      tree = v;
-    },
-    get CK_TR() {
-      return CK_TR;
-    },
-    get buildMap() {
-      return buildMap;
-    },
-    set buildMap(v) {
-      buildMap = v;
-    },
-    get CK_SG() {
-      return CK_SG;
-    },
-    get CKo() {
-      return CKo;
-    },
-    set CKo(v) {
-      CKo = v;
-    },
-    get update() {
-      return update;
-    },
-    set update(v) {
-      update = v;
-    },
-    get createCockpit() {
-      return createCockpit;
-    },
-    get Wd() {
-      return Wd;
-    },
-    get round() {
-      return round;
-    },
-    get S() {
-      return S;
-    },
-    get plan() {
-      return plan;
-    },
-    get VB() {
-      return VB;
-    },
-    get $() {
-      return $;
-    },
-    get lvl() {
-      return lvl;
-    },
-    get trafficOn() {
-      return trafficOn;
-    },
-    get svg() {
-      return svg;
-    },
-    get T() {
-      return T;
-    },
-    get gPics() {
-      return gPics;
-    },
-    get gPlan() {
-      return gPlan;
-    },
-    get gGhost() {
-      return gGhost;
-    },
-    get gVeh() {
-      return gVeh;
-    },
-    get bahnSicht() {
-      return bahnSicht;
-    },
-    get gNpc() {
-      return gNpc;
-    },
-    get gNpcG() {
-      return gNpcG;
-    },
-    get gFog() {
-      return gFog;
-    },
-    get gFx() {
-      return gFx;
-    },
-    get gHit() {
-      return gHit;
-    },
-    get gBlk() {
-      return gBlk;
-    },
-    get LAST_PRUNED() {
-      return LAST_PRUNED;
-    },
-    get PLAN_R() {
-      return PLAN_R;
-    },
-    get sendChat() {
-      return sendChat;
-    },
-    get lookOf() {
-      return lookOf;
-    },
-    get pcol() {
-      return pcol;
-    },
-    get NET() {
-      return NET;
-    },
-    get canCtl() {
-      return canCtl;
-    },
-    get allowed() {
-      return allowed;
-    },
-    get warned() {
-      return warned;
-    },
-    get anim() {
-      return anim;
-    },
-    get finished() {
-      return finished;
-    },
-    get curPos() {
-      return curPos;
-    },
-    get curOv() {
-      return curOv;
-    },
-    get HT() {
-      return HT;
-    },
-    get E() {
-      return E;
-    },
-    get lotLeave() {
-      return lotLeave;
-    },
-    get lotPose() {
-      return lotPose;
-    },
-    get lotEnter() {
-      return lotEnter;
-    },
-    get lotEnterPose() {
-      return lotEnterPose;
-    },
-    get parkInAng() {
-      return parkInAng;
-    },
-    get bodyAt() {
-      return bodyAt;
-    },
-    get fx() {
-      return fx;
-    },
-    get curNpc() {
-      return curNpc;
-    },
-    get npcActive() {
-      return npcActive;
-    },
-    get NST() {
-      return NST;
-    },
-    get C() {
-      return C;
-    },
-    get NP() {
-      return NP;
-    },
-    get npcWaiting() {
-      return npcWaiting;
-    },
-    get WHY_DE() {
-      return WHY_DE;
-    },
-    get clearedMask() {
-      return clearedMask;
-    },
-    get blockOn() {
-      return blockOn;
-    },
-    get tileAt() {
-      return tileAt;
-    },
-    get lane() {
-      return lane;
-    },
-    get sample() {
-      return sample;
-    },
-    get planOv() {
-      return planOv;
-    },
-    get pathOk() {
-      return pathOk;
-    },
-    get VIEWQ() {
-      return VIEWQ;
-    }
-  });
+  if (!ALLE)
+    makeCockpitAnschluss({
+      get drawPlace() {
+        return drawPlace;
+      },
+      set drawPlace(v) {
+        drawPlace = v;
+      },
+      get el() {
+        return el;
+      },
+      get CK_PL() {
+        return CK_PL;
+      },
+      get tree() {
+        return tree;
+      },
+      set tree(v) {
+        tree = v;
+      },
+      get CK_TR() {
+        return CK_TR;
+      },
+      get buildMap() {
+        return buildMap;
+      },
+      set buildMap(v) {
+        buildMap = v;
+      },
+      get CK_SG() {
+        return CK_SG;
+      },
+      get CKo() {
+        return CKo;
+      },
+      set CKo(v) {
+        CKo = v;
+      },
+      get update() {
+        return update;
+      },
+      set update(v) {
+        update = v;
+      },
+      get createCockpit() {
+        return createCockpit;
+      },
+      get Wd() {
+        return Wd;
+      },
+      get round() {
+        return round;
+      },
+      get S() {
+        return S;
+      },
+      get plan() {
+        return plan;
+      },
+      get VB() {
+        return VB;
+      },
+      get $() {
+        return $;
+      },
+      get lvl() {
+        return lvl;
+      },
+      get trafficOn() {
+        return trafficOn;
+      },
+      get svg() {
+        return svg;
+      },
+      get T() {
+        return T;
+      },
+      get gPics() {
+        return gPics;
+      },
+      get gPlan() {
+        return gPlan;
+      },
+      get gGhost() {
+        return gGhost;
+      },
+      get gVeh() {
+        return gVeh;
+      },
+      get bahnSicht() {
+        return bahnSicht;
+      },
+      get gNpc() {
+        return gNpc;
+      },
+      get gNpcG() {
+        return gNpcG;
+      },
+      get gFog() {
+        return gFog;
+      },
+      get gFx() {
+        return gFx;
+      },
+      get gHit() {
+        return gHit;
+      },
+      get gBlk() {
+        return gBlk;
+      },
+      get LAST_PRUNED() {
+        return LAST_PRUNED;
+      },
+      get PLAN_R() {
+        return PLAN_R;
+      },
+      get sendChat() {
+        return sendChat;
+      },
+      get lookOf() {
+        return lookOf;
+      },
+      get pcol() {
+        return pcol;
+      },
+      get NET() {
+        return NET;
+      },
+      get canCtl() {
+        return canCtl;
+      },
+      get allowed() {
+        return allowed;
+      },
+      get warned() {
+        return warned;
+      },
+      get anim() {
+        return anim;
+      },
+      get finished() {
+        return finished;
+      },
+      get curPos() {
+        return curPos;
+      },
+      get curOv() {
+        return curOv;
+      },
+      get HT() {
+        return HT;
+      },
+      get E() {
+        return E;
+      },
+      get lotLeave() {
+        return lotLeave;
+      },
+      get lotPose() {
+        return lotPose;
+      },
+      get lotEnter() {
+        return lotEnter;
+      },
+      get lotEnterPose() {
+        return lotEnterPose;
+      },
+      get parkInAng() {
+        return parkInAng;
+      },
+      get bodyAt() {
+        return bodyAt;
+      },
+      get fx() {
+        return fx;
+      },
+      get curNpc() {
+        return curNpc;
+      },
+      get npcActive() {
+        return npcActive;
+      },
+      get NST() {
+        return NST;
+      },
+      get C() {
+        return C;
+      },
+      get NP() {
+        return NP;
+      },
+      get npcWaiting() {
+        return npcWaiting;
+      },
+      get WHY_DE() {
+        return WHY_DE;
+      },
+      get clearedMask() {
+        return clearedMask;
+      },
+      get blockOn() {
+        return blockOn;
+      },
+      get tileAt() {
+        return tileAt;
+      },
+      get lane() {
+        return lane;
+      },
+      get sample() {
+        return sample;
+      },
+      get planOv() {
+        return planOv;
+      },
+      get pathOk() {
+        return pathOk;
+      },
+      get VIEWQ() {
+        return VIEWQ;
+      }
+    });
   /* ---------- Schritt 4: Welten-Editor auf der Karte, Zeichnungen, gemeinsam bauen ---------- */
   {
     const _fp = baukasten.fromParsed;

@@ -277,6 +277,7 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
     const k = L / FTYP.A320.l;
     flugzeugOben(el("g", { transform: `scale(${k.toFixed(3)})` }, g), FTYP.A320, col);
   } else if (key === "schiff") schiffOben(g, "Passagierschiff", L, Wd, col);
+  else if (key === "zug") zugTop(g, l, w, col);
   else if (key === "auto") carTop(g, l, w, col);
   else if (key === "polizei") {
     carTop(g, l, w, "#ffffff", { mirror: "#ffffff" });
@@ -584,4 +585,42 @@ export function clockSvg(r = 40) {
     );
   };
   return s;
+}
+/* Zug von oben (Alles zusammen, Karte unter «Personen und Pläne»): Lok mit runder Nase und zwei Wagen, Fenster, Kupplungen */
+function zugTop(g, l, w, col) {
+  const n = l > 80 ? 3 : 2,
+    gap = 3,
+    cl = (2 * l - gap * (n - 1)) / n;
+  for (let k = 0; k < n; k++) {
+    const x0 = l - k * (cl + gap),
+      x1 = x0 - cl,
+      r = k === 0 ? w * 0.9 : 2;
+    const d =
+      k === 0
+        ? `M${x1} ${-w} H${x0 - r} Q${x0} ${-w} ${x0} 0 Q${x0} ${w} ${x0 - r} ${w} H${x1} Z`
+        : `M${x1 + r} ${-w} H${x0 - r} Q${x0} ${-w} ${x0} ${-w + r} V${w - r} Q${x0} ${w} ${x0 - r} ${w} H${x1 + r} Q${x1} ${w} ${x1} ${w - r} V${-w + r} Q${x1} ${-w} ${x1 + r} ${-w} Z`;
+    el("path", { d, fill: col, stroke: INK, "stroke-width": 1.1, "stroke-linejoin": "round" }, g);
+    el(
+      "rect",
+      {
+        x: x1 + 3,
+        y: -w * 0.45,
+        width: cl - (k === 0 ? r + 4 : 6),
+        height: w * 0.9,
+        rx: 1.5,
+        fill: "#ffffff",
+        opacity: 0.55,
+        stroke: INK,
+        "stroke-width": 0.5
+      },
+      g
+    );
+    if (k === 0)
+      el(
+        "path",
+        { d: `M${x0 - r + 1} ${-w * 0.55} Q${x0 - 2} 0 ${x0 - r + 1} ${w * 0.55}`, fill: "none", stroke: INK, "stroke-width": 0.9 },
+        g
+      );
+    if (k < n - 1) el("line", { x1: x1, y1: 0, x2: x1 - gap, y2: 0, stroke: INK, "stroke-width": 1.4 }, g);
+  }
 }

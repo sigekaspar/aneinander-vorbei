@@ -205,7 +205,7 @@ function wahl(el, multi, server, extra) {
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
       return `#${r}${f ? "/" + f : ""}`;
     }
-    if (multi !== "leitung" || k === "alle") return null;
+    if (multi !== "leitung" || (k === "alle" && was === "bauen")) return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
     return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
@@ -261,7 +261,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "alle" ? "mehrspieler" : "gemeinsam bauen"} gibt es hier noch nicht</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
