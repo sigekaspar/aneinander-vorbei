@@ -99,8 +99,162 @@ function rgba(css, alpha) {
 
 /* svgText: eine vorbereitete Draufsicht (ohne Fahrzeuge usw.).
    Gibt eine BufferGeometry in der x/z-Ebene zurück (SVG-y = Welt-z), Farben mit Deckkraft pro Ecke. */
-export function svgZuBoden(svgText, grasOk) {
+/* ---------- Relief (Wunsch 17.12.2026): Fluss tiefer, Bahn höher, Strassen mit Bordstein ----------
+   Die Arten erkennt man an der Zeichnung: Wasser = Farbe #8fd0ff, Schotter = grauer, halb durchsichtiger Streifen,
+   Strasse = Klasse «road». Für jede Art merken wir die Umrisse und fragen später: liegt ein Punkt darin? */
+export const RELIEF = { wasser: -4, schotter: 1.8, bord: 1.5 };
+const istKlasse = (node, k) => {
+  for (let n = node; n && n.getAttribute; n = n.parentNode) {
+    const c = n.getAttribute("class");
+    if (c && (" " + c + " ").includes(" " + k + " ")) return true;
+  }
+  return false;
+};
+function artVon(path) {
+  const st = path.userData.style,
+    f = String(st.fill || "").toLowerCase(),
+    fo = (st.opacity == null ? 1 : st.opacity) * (st.fillOpacity == null ? 1 : st.fillOpacity);
+  if (f === "#8fd0ff") return "wasser";
+  if (f === "#bdbdbd" && fo > 0.4 && fo < 0.7) return "schotter";
+  if (f && f !== "none" && istKlasse(path.userData.node, "road")) return "strasse";
+  return null;
+}
+/* Vielecke einer Art mit Raster, damit die Abfrage schnell bleibt */
+function flaechenTester(polys, cell = 120) {
+  const grid = new Map(),
+    key = (i, j) => i * 73856093 + j * 19349663;
+  polys.forEach((P, pi) => {
+    let x0 = 1e9,
+      y0 = 1e9,
+      x1 = -1e9,
+      y1 = -1e9;
+    P.forEach(([x, y]) => {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    });
+    P.bb = [x0, y0, x1, y1];
+    for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++)
+      for (let j = Math.floor(y0 / cell); j <= Math.floor(y1 / cell); j++) {
+        const k = key(i, j);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(pi);
+      }
+  });
+  return (x, y) => {
+    const l = grid.get(key(Math.floor(x / cell), Math.floor(y / cell)));
+    if (!l) return false;
+    for (const pi of l) {
+      const P = polys[pi],
+        b = P.bb;
+      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+      let c = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const a = P[i],
+          q = P[j];
+        if (a[1] > y !== q[1] > y && x < ((q[0] - a[0]) * (y - a[1])) / (q[1] - a[1]) + a[0]) c = !c;
+      }
+      if (c) return true;
+    }
+    return false;
+  };
+}
+function sammleArten(data) {
+  const A = { wasser: [], schotter: [], strasse: [] };
+  for (const path of data.paths) {
+    if (path.userData.style.visibility === "hidden") continue;
+    const art = artVon(path);
+    if (!art) continue;
+    for (const sh of SVGLoader.createShapes(path)) {
+      const pts = sh.getPoints(4).map(v => [v.x, v.y]);
+      if (pts.length > 2) A[art].push(pts);
+    }
+  }
+  const T = {};
+  for (const k in A) T[k] = flaechenTester(A[k]);
+  return { A, T };
+}
+/* Wände, Böschungen und Bordsteine entlang der Umrisse (nur wo draussen etwas anderes liegt) */
+function reliefGeo(A, T) {
+  const P = [],
+    C = [],
+    quad = (a, b, c, d, col) => {
+      for (const v of [a, b, c, a, c, d]) P.push(v[0], v[1], v[2]);
+      for (let i = 0; i < 6; i++) C.push(col[0], col[1], col[2]);
+    };
+  const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+  const ERDE = hex("#b49f7c"),
+    ERDE2 = hex("#9c8866"),
+    SCH = hex("#b3aea4"),
+    BORD = hex("#d9d6ce"),
+    BORD2 = hex("#bcb8ae");
+  const kanten = (polys, fn) =>
+    polys.forEach(Pl => {
+      /* Umlaufsinn: aussen liegt links oder rechts der Kante */
+      let ar = 0;
+      for (let i = 0, j = Pl.length - 1; i < Pl.length; j = i++) ar += (Pl[j][0] - Pl[i][0]) * (Pl[j][1] + Pl[i][1]);
+      const sg = ar > 0 ? 1 : -1;
+      for (let i = 0; i < Pl.length; i++) {
+        const a = Pl[i],
+          b = Pl[(i + 1) % Pl.length],
+          dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          L = Math.hypot(dx, dy);
+        if (L < 0.05) continue;
+        /* Normale nach aussen */
+        const nx = (dy / L) * sg,
+          ny = (-dx / L) * sg;
+        fn(a, b, nx, ny, L);
+      }
+    });
+  const W = RELIEF.wasser,
+    S = RELIEF.schotter,
+    Bh = RELIEF.bord;
+  kanten(A.wasser, (a, b, nx, ny) => {
+    const mx = (a[0] + b[0]) / 2 + nx * 2,
+      my = (a[1] + b[1]) / 2 + ny * 2;
+    if (T.wasser(mx, my) || T.strasse(mx, my)) return;
+    /* Uferwand: oben am Rand (0), unten auf dem Wasser; schaut zum Wasser hin */
+    quad([a[0], 0.02, a[1]], [a[0], W, a[1]], [b[0], W, b[1]], [b[0], 0.02, b[1]], Math.abs(nx) > Math.abs(ny) ? ERDE : ERDE2);
+  });
+  kanten(A.schotter, (a, b, nx, ny) => {
+    const mx = (a[0] + b[0]) / 2 + nx * 2,
+      my = (a[1] + b[1]) / 2 + ny * 2;
+    if (T.schotter(mx, my) || T.strasse(mx, my) || T.wasser(mx, my)) return;
+    /* Böschung des Bahndamms: vom Schotter schräg hinunter zur Wiese */
+    const o = 2.6;
+    quad([a[0], S, a[1]], [a[0] + nx * o, 0.02, a[1] + ny * o], [b[0] + nx * o, 0.02, b[1] + ny * o], [b[0], S, b[1]], SCH);
+  });
+  kanten(A.strasse, (a, b, nx, ny) => {
+    const mx = (a[0] + b[0]) / 2 + nx * 1.5,
+      my = (a[1] + b[1]) / 2 + ny * 1.5;
+    if (T.strasse(mx, my) || T.schotter(mx, my)) return;
+    /* Bordstein: kleine Stufe am Strassenrand, oben flach */
+    const w = 1.4;
+    quad([a[0], 0.02, a[1]], [a[0], Bh, a[1]], [b[0], Bh, b[1]], [b[0], 0.02, b[1]], BORD2);
+    quad([a[0], Bh, a[1]], [a[0] + nx * w, Bh, a[1] + ny * w], [b[0] + nx * w, Bh, b[1] + ny * w], [b[0], Bh, b[1]], BORD);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+export function svgZuBoden(svgText, grasOk, mitRelief) {
   const data = new SVGLoader().parse(svgText);
+  const ART = mitRelief ? sammleArten(data) : null;
+  /* Höhe eines Bodenpunkts: Strasse 0, im Wasser tiefer, auf dem Schotter höher */
+  let artJetzt = null;
+  const hoehe = (x, y) => {
+    if (!ART || artJetzt === "strasse") return 0;
+    if (artJetzt === "wasser") return RELIEF.wasser;
+    if (artJetzt === "schotter") return RELIEF.schotter;
+    if (ART.T.strasse(x, y)) return 0;
+    if (ART.T.wasser(x, y)) return RELIEF.wasser;
+    if (ART.T.schotter(x, y)) return RELIEF.schotter;
+    return 0;
+  };
   let pos = new Float32Array(1 << 20),
     col = new Uint8Array((1 << 20) * (4 / 3)),
     gras = new Uint8Array((1 << 20) / 3),
@@ -132,7 +286,7 @@ export function svgZuBoden(svgText, grasOk) {
     for (let k = 0; k < cnt; k++) {
       const j = (I ? I[k] : k) * st;
       pos[n * 3] = a[j];
-      pos[n * 3 + 1] = 0;
+      pos[n * 3 + 1] = ART ? hoehe(a[j], a[j + 1]) : 0;
       pos[n * 3 + 2] = a[j + 1];
       col[n * 4] = r;
       col[n * 4 + 1] = g;
@@ -146,6 +300,7 @@ export function svgZuBoden(svgText, grasOk) {
     const st = path.userData.style,
       node = path.userData.node;
     if (st.visibility === "hidden") continue;
+    artJetzt = ART ? artVon(path) : null;
     const op = st.opacity == null ? 1 : st.opacity;
     let fc = rgba(st.fill, op * (st.fillOpacity == null ? 1 : st.fillOpacity));
     /* Halb durchsichtige Flächen (Piste 0.55, Wasser 0.85 …) wie auf Papier mit Weiss mischen und deckend machen,
@@ -177,7 +332,10 @@ export function svgZuBoden(svgText, grasOk) {
         for (const part of d ? dashes(pts, d.arr, d.off) : [pts]) {
           const geo = SVGLoader.pointsToStroke(part, st, 6, 0.01);
           if (geo) {
+            const a0 = artJetzt;
+            artJetzt = null; /* Striche (Ufer, Schwellen, Schienen) nach ihrer Lage */
             push(geo.attributes.position, geo.index ? geo.index.array : null, sc);
+            artJetzt = a0;
             geo.dispose();
           }
         }
@@ -189,6 +347,7 @@ export function svgZuBoden(svgText, grasOk) {
   g.setAttribute("color", new THREE.BufferAttribute(col.slice(0, n * 4), 4, true));
   g.setAttribute("gras", new THREE.BufferAttribute(gras.slice(0, n), 1, true));
   g.computeBoundingSphere();
+  if (ART) g.userData.relief = reliefGeo(ART.A, ART.T);
   return g;
 }
 
