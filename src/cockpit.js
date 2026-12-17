@@ -1845,22 +1845,141 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     }
     return (SIGNTEX[key] = { map: tx(c), ar: W / H });
   }
+  /* Tafeln als echte Formen (scharfe Kanten in jeder Entfernung, Wunsch 17.12.2026): Umriss, roter Rand und
+     Bleistiftlinie sind Geometrie, nur die Schrift (Zahl, STOP, Strassenname) ist ein kleines, scharfes Schriftbild.
+     Die Tafel schaut den ankommenden Fahrzeugen entgegen; hinten grau wie Blech. */
+  const SIGNGEO = {};
+  function signForm(kind) {
+    if (SIGNGEO[kind]) return SIGNGEO[kind];
+    const poly = n => k => {
+        const pts = [];
+        for (let i = 0; i < n; i++) pts.push(k(i));
+        return pts;
+      },
+      kreis = (r, n = 40) => poly(n)(i => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]),
+      acht = r => poly(8)(i => [Math.cos(Math.PI / 8 + (i * Math.PI) / 4) * r, Math.sin(Math.PI / 8 + (i * Math.PI) / 4) * r]),
+      drei = r => [
+        [-r, r * 0.62],
+        [r, r * 0.62],
+        [0, -r * 1.1]
+      ],
+      raute = r => [
+        [0, r],
+        [r, 0],
+        [0, -r],
+        [-r, 0]
+      ];
+    const L = [];
+    /* Ebenen: [Punkte, Farbe, Loch (Punkte) oder null] */
+    if (kind === "speed") L.push([kreis(1), "#e8414f"], [kreis(0.74), "#ffffff"]);
+    else if (kind === "stop") L.push([acht(1), "#ffffff"], [acht(0.9), "#e8414f"]);
+    else if (kind === "yield") L.push([drei(1), "#e8414f"], [drei(0.62).map(([x, y]) => [x, y + 0.05]), "#ffffff"]);
+    else if (kind === "prio") L.push([raute(1), "#ffffff"], [raute(0.72), "#ffd23a"]);
+    const meshes = L.map(([pts, col], i) => {
+      const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y)));
+      const g = new THREE.ShapeGeometry(sh);
+      g.translate(0, 0, 0.02 * (i + 1));
+      return { g, col };
+    });
+    const out = L.length ? L[0][0] : null,
+      line = out ? new THREE.BufferGeometry().setFromPoints(out.concat([out[0]]).map(([x, y]) => new THREE.Vector3(x, -y, 0.08))) : null,
+      back = out ? new THREE.ShapeGeometry(new THREE.Shape(out.map(([x, y]) => new THREE.Vector2(x, -y)))) : null;
+    return (SIGNGEO[kind] = { meshes, line, back });
+  }
+  function schriftTafel(text, px, col, bold) {
+    const key = "t|" + text + "|" + px + col + bold;
+    if (SIGNTEX[key]) return SIGNTEX[key];
+    const f = `${bold ? "bold " : ""}${px}px ${HAND}`,
+      c0 = mk(4, 4).getContext("2d");
+    c0.font = f;
+    const w = Math.ceil(c0.measureText(text).width) + 8,
+      c = mk(w, px * 1.3),
+      x = c.getContext("2d");
+    x.font = f;
+    x.fillStyle = col;
+    x.textBaseline = "middle";
+    x.fillText(text, 4, c.height / 2 + px * 0.06);
+    const t = tx(c);
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    return (SIGNTEX[key] = { map: t, ar: c.width / c.height });
+  }
+  const SIGNMAT = {};
+  const sMat = col => SIGNMAT[col] || (SIGNMAT[col] = new THREE.MeshBasicMaterial({ color: col, side: THREE.FrontSide }));
   function buildSigns(list) {
     const pole = new THREE.CylinderGeometry(0.5, 0.5, 1, 6),
-      pm = new THREE.MeshLambertMaterial({ color: "#9a9a9a" });
+      pm = new THREE.MeshLambertMaterial({ color: "#9a9a9a" }),
+      backM = new THREE.MeshLambertMaterial({ color: "#a7aaa9", side: THREE.BackSide }),
+      inkL = new THREE.LineBasicMaterial({ color: PENCIL });
     list.forEach(sg => {
-      const T = signTex(sg.kind, sg.v),
-        h = sg.kind === "name" ? 6 : 9,
-        w = h * T.ar,
-        top = sg.kind === "name" ? 20 : 24;
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.map, transparent: true, alphaTest: 0.2 }));
-      sp.scale.set(w, h, 1);
-      sp.position.set(sg.x, top + h / 2, sg.y);
-      world.add(sp);
+      const name = sg.kind === "name",
+        top = name ? 20 : 24;
       const p = new THREE.Mesh(pole, pm);
       p.scale.set(1, top + 0.5, 1);
       p.position.set(sg.x, (top + 0.5) / 2, sg.y);
       world.add(p);
+      if (sg.a == null) {
+        /* ohne Richtung (ältere Karten): wie bisher zur Kamera gedreht */
+        const T = signTex(sg.kind, sg.v),
+          h = name ? 6 : 9,
+          sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.map, transparent: true, alphaTest: 0.2 }));
+        sp.scale.set(h * T.ar, h, 1);
+        sp.position.set(sg.x, top + h / 2, sg.y);
+        world.add(sp);
+        return;
+      }
+      const g = new THREE.Group();
+      if (name) {
+        /* Wegweiser: weisse Pfeiltafel quer zur Strasse, beidseitig lesbar */
+        const T = schriftTafel(String(sg.v), 96, PENCIL, false),
+          h = 6,
+          w = h * 0.86 * T.ar + 3,
+          pts = [
+            [-w / 2, -h / 2],
+            [w / 2 - 2.5, -h / 2],
+            [w / 2, 0],
+            [w / 2 - 2.5, h / 2],
+            [-w / 2, h / 2]
+          ];
+        const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))),
+          sgeo = new THREE.ShapeGeometry(sh);
+        const plate = new THREE.Mesh(sgeo, new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide }));
+        g.add(plate);
+        const ol = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => new THREE.Vector3(x, y, 0))), inkL);
+        g.add(ol);
+        const tm = new THREE.MeshBasicMaterial({ map: T.map, transparent: true, depthWrite: false }),
+          tg = new THREE.PlaneGeometry(h * 0.86 * T.ar, h * 0.86);
+        for (const sd of [1, -1]) {
+          const t = new THREE.Mesh(tg, tm);
+          t.position.set(-1.2 * sd, 0, 0.05 * sd);
+          if (sd < 0) t.rotation.y = Math.PI;
+          g.add(t);
+        }
+        g.position.set(sg.x, top + h / 2, sg.y);
+      } else {
+        const F = signForm(sg.kind),
+          R = sg.kind === "yield" ? 5.2 : 4.5;
+        F.meshes.forEach(({ g: geo, col }) => g.add(new THREE.Mesh(geo, sMat(col))));
+        g.add(new THREE.Mesh(F.back, backM));
+        g.add(new THREE.Line(F.line, inkL));
+        const txt = sg.kind === "speed" ? String(sg.v) : sg.kind === "stop" ? "STOP" : "";
+        if (txt) {
+          const T = schriftTafel(txt, 128, sg.kind === "stop" ? "#ffffff" : PENCIL, true),
+            hh = sg.kind === "stop" ? 0.62 : 0.95,
+            m = new THREE.Mesh(
+              new THREE.PlaneGeometry(hh * T.ar, hh),
+              new THREE.MeshBasicMaterial({ map: T.map, transparent: true, depthWrite: false })
+            );
+          if (sg.kind === "speed" && hh * T.ar > 1.3) m.scale.set(1.3 / (hh * T.ar), 1.3 / (hh * T.ar), 1);
+          m.position.z = 0.1;
+          g.add(m);
+        }
+        g.scale.set(R, R, R);
+        g.position.set(sg.x, top + R * 0.95, sg.y);
+      }
+      /* Karte: x → Welt x, y → Welt z; die Fläche zeigt nach +z, also so drehen, dass sie in Richtung a schaut */
+      g.rotation.y = Math.atan2(Math.cos(sg.a), Math.sin(sg.a));
+      world.add(g);
     });
   }
   /* Bäume in 3D wie in der Draufsicht: runde Krone (Laubbaum), Kegel (Tanne), kleine Kugeln (Busch); Stamm braun; Umriss mit Bleistift */
