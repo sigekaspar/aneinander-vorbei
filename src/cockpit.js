@@ -1108,7 +1108,13 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     ["#d6e8f5", "#9fc0d8"],
     ["#f7d6c8", "#e0a58e"],
     ["#dcefd2", "#a9cf98"],
-    ["#f1dfc2", "#d2b48a"]
+    ["#f1dfc2", "#d2b48a"],
+    ["#ffffff", "#d8d8d8"],
+    ["#f9e0e8", "#e3a9bd"],
+    ["#e4e0f5", "#b2a9dc"],
+    ["#fff4d6", "#e6cf8f"],
+    ["#e8eee9", "#b8c7bc"],
+    ["#f5e3cf", "#d9b08c"]
   ];
   const LADEN_F = ["#3f8f5a", "#3b6fb0", "#b0453b", "#6d5aa8"];
   function wallMat(w, h, kind, v = 0) {
@@ -1161,7 +1167,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     vCache[id] = m;
     return m;
   }
-  const DACH = [RED, "#c2563a", "#7a7d82", "#b5452f", "#9a5b3c"];
+  const DACH = [RED, "#c2563a", "#7a7d82", "#b5452f", "#9a5b3c", "#5f6a72", "#d9774a"];
   function roofMat(v = 0) {
     return inkMat(DACH[v % DACH.length], 1);
   }
@@ -1443,7 +1449,160 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   }
   const ap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
-  function box(m, rx, ry, rw, rh, H, mat, roof) {
+  /* Walmdach: First kürzer, an allen vier Seiten geneigt; Unterkante auf y = 0 */
+  function hip(w, h, d) {
+    const along = w >= d,
+      L = (along ? w : d) / 2,
+      B = (along ? d : w) / 2,
+      r = Math.max(0.01, L - B * 0.95),
+      p = [];
+    const P = (u, y, v) => (along ? [u, y, v] : [v, y, u]);
+    const A = P(-L, 0, -B),
+      B1 = P(L, 0, -B),
+      C = P(L, 0, B),
+      D = P(-L, 0, B),
+      E = P(-r, h, 0),
+      F = P(r, h, 0);
+    [
+      [A, B1, F],
+      [A, F, E],
+      [D, E, F],
+      [D, F, C],
+      [A, E, D],
+      [B1, C, F],
+      [A, D, C],
+      [A, C, B1]
+    ].forEach(t => t.forEach(v => p.push(...v)));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    const uv = [];
+    for (let k = 0; k < p.length / 3; k++) uv.push(p[k * 3] / (2 * (along ? L : B)) + 0.5, p[k * 3 + 2] / (2 * (along ? B : L)) + 0.5);
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  }
+  /* Kleines Bauteil (Kiste) an ein Haus hängen, mit Bleistiftkanten */
+  function teil(g, w, h, d, x, y, z, mat, kanten = true) {
+    const geo = new THREE.BoxGeometry(w, h, d),
+      m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    g.add(m);
+    if (!kanten) return m;
+    if (w > 2.5 && h > 2.5 && d > 2.5) edgeLines(geo, m, 0);
+    else m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat));
+    return m;
+  }
+  /* Hausdetails (Wunsch 17.12.2026: «4× mehr Details und Variationen»): Sockel, Fensterbänke, Haustür mit Vordach und Stufe,
+     Dachformen (Sattel, Walm, flach mit Attika), Dachgauben, Solardach, Balkone, verschiedene Kamine.
+     Alles aus wenigen gemeinsamen Materialien, darum werden die Teile mit den Häusern zusammengefasst (kaum mehr Zeichenaufrufe). */
+  const TUERF = ["#8a5a2b", "#3b6fb0", "#3f8f5a", "#b0453b", "#5a4a3a", "#6d5aa8"];
+  function hausDetails(g, w, d, hh, rh2, vv, mat, tuer) {
+    const along = w >= d,
+      weiss = flatMat("#ffffff"),
+      sockelM = inkMat("#b9b1a3", 1);
+    /* Sockel */
+    teil(g, w + 1.6, Math.min(6, hh * 0.1), d + 1.6, 0, Math.min(3, hh * 0.05), 0, sockelM);
+    /* Fensterbänke an allen vier Seiten (passend zu den Fenstern im Wandbild) */
+    const rows = Math.max(1, Math.floor(hh / 15));
+    [
+      [w, 0],
+      [w, 1],
+      [d, 2],
+      [d, 3]
+    ].forEach(([fw, fi]) => {
+      const cols = Math.max(1, Math.round(fw / 16)),
+        cw = fw / cols,
+        rH = hh / rows,
+        sw = cw * 0.42 + 2;
+      for (let r = 0; r < rows; r++)
+        for (let q = 0; q < cols; q++) {
+          const u = -fw / 2 + (q + 0.5) * cw,
+            y = hh - (r + 0.67) * rH - 0.6;
+          if (y < 7) continue;
+          if (r === rows - 1 && fi === (tuer > 0 ? 0 : 1) && Math.abs(u) < cw * 0.6) continue;
+          if (fi === 0) teil(g, sw, 1.2, 2.2, u, y, d / 2 + 1, weiss, false);
+          else if (fi === 1) teil(g, sw, 1.2, 2.2, -u, y, -d / 2 - 1, weiss, false);
+          else if (fi === 2) teil(g, 2.2, 1.2, sw, w / 2 + 1, y, -u, weiss, false);
+          else teil(g, 2.2, 1.2, sw, -w / 2 - 1, y, u, weiss, false);
+        }
+    });
+    if (mat === "laden") return;
+    /* Haustür mit Vordach und Stufe auf der Strassenseite */
+    if (hh <= 140 && hh >= 35) {
+      const zt = tuer * (d / 2 + 0.7),
+        tx0 = 0,
+        tf = inkMat(TUERF[vv % TUERF.length], 1);
+      teil(g, 10, 22, 1.4, tx0, 11 + 1, zt, tf);
+      teil(g, 1.2, 1.2, 1.6, tx0 + 3, 12.5, zt + tuer * 0.8, flatMat("#ffd23a"));
+      teil(g, 17, 1.4, 7, tx0, 25.5, tuer * (d / 2 + 3.5), roofMat(Math.floor(vv / 5)));
+      teil(g, 15, 2, 5, tx0, 1, tuer * (d / 2 + 2.5), sockelM);
+    }
+    /* Balkon an der Strassenseite (bei höheren Häusern) */
+    if (vv % 5 === 2 && hh >= 50 && w >= 50) {
+      const y = Math.floor(rows / 2) * (hh / rows),
+        bw = w * 0.42,
+        bz = tuer * (d / 2 + 4.5),
+        bu = tuer > 0 ? w * 0.22 : -w * 0.22;
+      teil(g, bw, 1.6, 9, bu, y, bz, weiss);
+      teil(g, bw, 6, 0.8, bu, y + 3.8, tuer * (d / 2 + 8.8), inkMat(WAND[(vv + 2) % WAND.length][1], 1));
+    }
+    if (!rh2) {
+      /* Flachdach: Attika rundum, manchmal Lüftung oder Dachgarten */
+      const at = flatMat("#9a958c");
+      teil(g, w + 0.8, 3, 1.4, 0, hh + 1.5, d / 2, at);
+      teil(g, w + 0.8, 3, 1.4, 0, hh + 1.5, -d / 2, at);
+      teil(g, 1.4, 3, d, w / 2, hh + 1.5, 0, at);
+      teil(g, 1.4, 3, d, -w / 2, hh + 1.5, 0, at);
+      if (vv % 3 === 0) teil(g, Math.min(16, w * 0.2), 7, Math.min(12, d * 0.2), -w * 0.25, hh + 3.5, -d * 0.2, flatMat(LIGHT));
+      if (vv % 4 === 1) {
+        const hg = new THREE.BoxGeometry(w * 0.5, 2.5, d * 0.4),
+          hm = new THREE.Mesh(hg, inkMat("#7fbf6a", 1));
+        hm.position.set(w * 0.15, hh + 1.3, d * 0.1);
+        g.add(hm);
+      }
+      return;
+    }
+    /* Dachgauben auf der Strassenseite, Solardach auf der anderen */
+    const L = (along ? w : d) * 0.54,
+      B = (along ? d : w) * 0.54,
+      slope = Math.atan2(rh2, B),
+      nG = rh2 >= 17 && L >= 30 ? (L >= 45 ? (vv >> 1) % 3 : (vv >> 1) % 2) : 0,
+      side = along ? tuer : 1;
+    for (let k = 0; k < nG; k++) {
+      const u = nG === 1 ? 0 : (k - 0.5) * L * 0.75,
+        vOff = B * 0.45,
+        yb = hh + rh2 * (1 - 0.45) - 1,
+        gw = Math.min(16, L * 0.3),
+        gg = new THREE.Group();
+      gg.position.set(along ? u : side * vOff, yb, along ? side * vOff : u);
+      gg.rotation.y = along ? (side > 0 ? 0 : Math.PI) : side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const gh = Math.min(11, rh2 * 0.3);
+      teil(gg, gw, gh, 10, 0, gh / 2, 0, wallMat(16, 11, mat, vv % 12));
+      teil(gg, gw * 0.5, gh * 0.55, 0.8, 0, gh * 0.55, 5.2, flatMat("#f6f6f3"));
+      /* Gaubendach: First quer zum Hausdach (zeigt nach vorne) */
+      const rg = gable(gw * 1.2, 6, Math.max(13, gw * 1.2 + 1)),
+        rm = new THREE.Mesh(rg, roofMat(Math.floor(vv / 12)));
+      rm.position.y = gh;
+      gg.add(rm);
+      const re = new THREE.LineSegments(new THREE.EdgesGeometry(rg), lineMat);
+      re.rotation.copy(rm.rotation);
+      re.position.copy(rm.position);
+      gg.add(re);
+      g.add(gg);
+    }
+    if (vv % 4 === 3 && L >= 40) {
+      const pw = L * 1.1,
+        pd = (B / Math.cos(slope)) * 0.6,
+        y = hh + rh2 * 0.5 + 0.8,
+        off = -side * B * 0.5;
+      const pm = new THREE.Mesh(new THREE.BoxGeometry(along ? pw : pd, 0.8, along ? pd : pw), inkMat("#2f3f6a", 1));
+      pm.position.set(along ? 0 : off, y, along ? off : 0);
+      if (along) pm.rotation.x = side > 0 ? -slope : slope;
+      else pm.rotation.z = side > 0 ? slope : -slope;
+      g.add(pm);
+    }
+  }
+  function box(m, rx, ry, rw, rh, H, mat, roof, tuer = 1) {
     const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1,
       a = Math.atan2(m[1], m[0]),
       c = ap(m, rx + rw / 2, ry + rh / 2),
@@ -1469,22 +1628,25 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     b.position.y = hh / 2;
     g.add(b);
     edgeLines(geo, g, hh / 2);
+    /* Abwechslung auch ohne Vektorboden: eigene Zahl je Haus aus der Lage */
+    const vv = Math.abs(Math.round(c[0] * 3.71 + c[1] * 5.13)) % 60;
     if (roof) {
-      const rh2 = roof * s,
-        cg = gable(w * 1.08, rh2, d * 1.08);
+      const rh2 = roof * s * (vv % 6 === 4 ? 1.35 : vv % 6 === 1 ? 0.8 : 1),
+        cg = (vv % 4 === 1 ? hip : gable)(w * 1.08, rh2, d * 1.08);
       const r = new THREE.Mesh(cg, roofMat(Math.floor(v / 12)));
       r.position.y = hh;
       g.add(r);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(cg), lineMat);
       e.position.copy(r.position);
       g.add(e);
-      const ch = new THREE.BoxGeometry(Math.min(w, d) * 0.12, rh2 * 0.9, Math.min(w, d) * 0.12),
+      const ch = new THREE.BoxGeometry(Math.min(w, d) * 0.085, rh2 * (0.6 + (vv % 3) * 0.1), Math.min(w, d) * 0.085),
         cm = new THREE.Mesh(ch, flatMat(RED));
       const along = w >= d;
-      cm.position.set(along ? w * 0.25 : d * 0.18, hh + rh2 * 0.75, along ? d * 0.18 : -d * 0.25);
+      cm.position.set(along ? w * 0.25 * (vv % 2 ? -1 : 1) : d * 0.18, hh + rh2 * 0.75, along ? d * 0.18 : -d * 0.25 * (vv % 2 ? -1 : 1));
       g.add(cm);
       edgeLines(ch, cm, 0);
-    }
+      hausDetails(g, w, d, hh, rh2, vv, mat, tuer);
+    } else hausDetails(g, w, d, hh, 0, vv, mat, tuer);
     world.add(g);
     HOUSES.push({ g, x: c[0], z: c[1], r: Math.hypot(w, d) / 2, w, d, a, faded: false });
     return { g, top: hh + (roof ? roof * s : 0), c, s };
@@ -1524,8 +1686,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     }
   }
   /* Häuser im Massstab 1:87 (wie die Fahrzeuge): ein Einfamilienhaus ist etwa 10 × 8,5 m → 100 × 85 mm, Wände 60 mm, Dach 38 mm. */
-  const boxW = (cx, cz, ang, w, d, H, mat, roof) =>
-    box([Math.cos(ang), Math.sin(ang), -Math.sin(ang), Math.cos(ang), cx, cz], -w / 2, -d / 2, w, d, H, mat, roof);
+  const boxW = (cx, cz, ang, w, d, H, mat, roof, tuer = 1) =>
+    box([Math.cos(ang), Math.sin(ang), -Math.sin(ang), Math.cos(ang), cx, cz], -w / 2, -d / 2, w, d, H, mat, roof, tuer);
   const SZ = {
     haus: [100, 85, 60, 38],
     grosi: [92, 80, 56, 36],
@@ -1789,6 +1951,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         }
       }
       if (!frei) return;
+      /* Haustür zur Strasse: die Strasse liegt gegen aw */
+      const tuer = aw[0] * Math.sin(ang) - aw[1] * Math.cos(ang) > 0 ? 1 : -1;
       platzHaus(c, ax, aw, w, d);
       if (k === "schule") platzHaus(at(off + d + 40 - (d / 2 + 4), al - w / 2 + 40), ax, aw, 80, 80);
       const at2 = (dd, a2 = 0) => at(dd + off - (d / 2 + 4), a2 + al);
@@ -1826,22 +1990,22 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         return;
       }
       if (k === "schule") {
-        r = boxW(c[0], c[1], ang, w, d, H, "haus", 0);
+        r = boxW(c[0], c[1], ang, w, d, H, "haus", 0, tuer);
         const q = at2(d + 40, -w / 2 + 40);
         boxW(q[0], q[1], ang, 80, 80, H, "haus", 0);
       } else if (k === "laden") {
-        r = boxW(c[0], c[1], ang, w, d, H, "laden", 0);
+        r = boxW(c[0], c[1], ang, w, d, H, "laden", 0, tuer);
         const q = at2(-6);
         const awn = new THREE.Mesh(new THREE.BoxGeometry(w, 3, 16), flatMat(RED));
         awn.position.set(q[0], H * 0.62, q[1]);
         awn.rotation.y = -ang;
         world.add(awn);
       } else if (k === "spital") {
-        r = boxW(c[0], c[1], ang, w, d, H, "haus", 0);
+        r = boxW(c[0], c[1], ang, w, d, H, "haus", 0, tuer);
         const cr = label("+", { size: 18, bg: "#fff", ink: RED, line: RED });
         cr.position.set(r.c[0], r.top + 14, r.c[1]);
         world.add(cr);
-      } else r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R);
+      } else r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R, tuer);
       if (r && KIND_DE[k]) {
         const lb = label(KIND_DE[k], { size: 8 });
         lb.position.set(r.c[0], r.top + 12, r.c[1]);
