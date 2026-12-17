@@ -147,7 +147,11 @@ export function svgZuBoden(svgText, grasOk) {
       node = path.userData.node;
     if (st.visibility === "hidden") continue;
     const op = st.opacity == null ? 1 : st.opacity;
-    const fc = rgba(st.fill, op * (st.fillOpacity == null ? 1 : st.fillOpacity));
+    let fc = rgba(st.fill, op * (st.fillOpacity == null ? 1 : st.fillOpacity));
+    /* Halb durchsichtige Flächen (Piste 0.55, Wasser 0.85 …) wie auf Papier mit Weiss mischen und deckend machen,
+       sonst scheint das Wiesenmuster darunter durch (Rückmeldung 16.12.2026: Gras auf der Piste). Ganz feine
+       Überzüge (unter 0.5) bleiben durchsichtig. */
+    if (fc && fc[3] >= 0.5 && fc[3] < 1) fc = [fc[0] * fc[3] + 1 - fc[3], fc[1] * fc[3] + 1 - fc[3], fc[2] * fc[3] + 1 - fc[3], 1];
     if (fc && fc[3] > 0.003) {
       const shapes = SVGLoader.createShapes(path);
       if (shapes.length) {
