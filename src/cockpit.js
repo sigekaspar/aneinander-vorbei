@@ -150,6 +150,14 @@ export function createCockpit(A) {
 .ckdoor.l{left:-110%}.ckdoor.r{left:100%}
 .ckside{position:absolute;border:4px solid #2b2b2b;border-radius:14px 10px 16px 9px/10px 15px 9px 14px;background:transparent;box-shadow:0 2px 0 3px rgba(0,0,0,.12)}
 .ckside[hidden]{display:none}
+.ckinstr{position:absolute;left:39%;width:22%;bottom:9%;aspect-ratio:2.5/1;display:flex;gap:4%;align-items:center;justify-content:center;background:#2b2d31;border:3px solid #1d1d1d;border-radius:40% 40% 14px 14px/60% 60% 14px 14px;padding:1% 2%;box-shadow:inset 0 3px 0 rgba(255,255,255,.12)}
+.ckinstr[hidden]{display:none}
+.ckinstr svg{height:92%;width:auto}
+.ckview canvas.cknavi.tablet{border-radius:10px;border:5px solid #1f2023;box-shadow:0 3px 0 2px rgba(0,0,0,.25);aspect-ratio:1/1;transform:rotate(-2deg)}
+.ckview[data-kind=car] .ckspd,.ckview[data-kind=van] .ckspd{right:calc(9.5% + 14px)}
+.ckview[data-kind=big] .ckspd{right:calc(7.5% + 14px)}
+.ckview[data-kind=car] .ckclock,.ckview[data-kind=van] .ckclock,.ckview[data-kind=big] .ckclock{right:calc(9.5% + 14px)}
+@media (max-width:600px){.ckinstr,.ckside{display:none!important}.ckview[data-kind] .ckspd,.ckview[data-kind] .ckclock{right:6px}}
 .cknote .ckwho button{min-height:0;height:26px;width:26px;padding:0;font-size:13px;border-radius:8px;background:#fff;flex:none}
 .cknote .ckwho .ckein{width:auto;padding:0 8px;font-family:var(--hand);font-size:15px}
 .ckview:not(.frei) .ckein{display:none}
@@ -252,7 +260,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <svg class="ckdoor r" id="ckDoorR" viewBox="0 0 1100 560" preserveAspectRatio="none" aria-hidden="true"></svg>
   <div class="ckside" id="ckSideL" hidden></div><div class="ckside" id="ckSideR" hidden></div>
   <div class="ckdeko" id="ckDeko" aria-hidden="true"></div>
-  <svg class="ckwheel" id="ckWheel" viewBox="-100 -100 200 200" aria-hidden="true"><g id="ckWheelG"></g></svg>
+  <div class="ckinstr" id="ckInstr" hidden><svg viewBox="0 0 240 160" id="ckInstrT"></svg><svg viewBox="0 0 160 160" id="ckInstrU"></svg></div>
+  <svg class="ckwheel" id="ckWheel" viewBox="-100 -100 200 200" aria-hidden="true"><g transform="scale(1 0.8)"><g id="ckWheelG"></g></g></svg>
   </div>
   <div class="ckmirror" id="ckMirror"><span>Rückspiegel</span></div>
   <div class="cksay" id="ckSay" hidden></div>
@@ -2732,11 +2741,31 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   let frameSub = "";
   /* Seitenfenster, Türen und Aussenspiegel: beim Umherschauen kommen sie ins Bild (Rückmeldung 17.12.2026: «Gefühl, im Cockpit zu sitzen») */
   const SPIEGEL = {
-    car: { l: [0.8, 47, 9.5, 12], r: [0.8, 47, 9.5, 12] },
-    van: { l: [0.6, 40, 8, 17], r: [0.6, 40, 8, 17] },
-    big: { l: [0.5, 16, 6.5, 30], r: [0.5, 16, 6.5, 30] },
+    car: { l: [0.3, 44, 9, 12], r: [0.3, 44, 9, 12] },
+    van: { l: [0.3, 38, 8, 17], r: [0.3, 38, 8, 17] },
+    big: { l: [0.3, 21, 6.8, 30], r: [0.3, 21, 6.8, 30] },
     moto: { l: [9, 62, 8, 9], r: [9, 62, 8, 9] }
   };
+  /* Kombi-Instrument: Tacho (gleiche Zeichnung wie #ckTacho) und Uhr in dunklem Gehäuse */
+  function instrument(on) {
+    const el = $("ckInstr");
+    el.hidden = !on;
+  }
+  /* Navi als Bildschirm auf dem Armaturenbrett (breite Ansicht); schmal bleibt es oben rechts */
+  const NAVPLATZ = { car: [66, 20, 12], van: [66, 16, 12], big: [65, 13, 13], rail: [62, 13, 12] };
+  function navTablet(kind) {
+    const c = $("ckNavi"),
+      p = NAVPLATZ[kind],
+      breit = $("ckView").clientWidth >= 640;
+    c.classList.toggle("tablet", !!p && breit);
+    if (p && breit) {
+      if (c.parentNode !== $("ckCab")) $("ckCab").appendChild(c);
+      Object.assign(c.style, { left: p[0] + "%", bottom: p[1] + "%", width: p[2] + "%", right: "auto", top: "auto", height: "auto" });
+    } else {
+      if (c.parentNode !== $("ckView")) $("ckView").insertBefore(c, $("ckPlan"));
+      Object.assign(c.style, { left: "", bottom: "", width: "", right: "", top: "", height: "" });
+    }
+  }
   function seiten(kind, sub, P, H, DASH) {
     const L = $("ckDoorL"),
       Rr = $("ckDoorR");
@@ -2750,7 +2779,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       Object.assign(sl.style, { left: sp.l[0] + "%", right: "", top: sp.l[1] + "%", width: sp.l[2] + "%", height: sp.l[3] + "%" });
       Object.assign(sr.style, {
         left: "",
-        right: `calc(${sp.r[0]}% + 84px)`,
+        right: sp.r[0] + "%",
         top: sp.r[1] + "%",
         width: sp.r[2] + "%",
         height: sp.r[3] + "%"
@@ -2921,6 +2950,38 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       deko.appendChild(t);
     };
     const DASH = "#cfcabd";
+    /* Armaturenbrett wie im Fahrsimulator, aber gezeichnet: dunkle Konsole, Lüftung, Knopfreihen, Kombi-Instrument
+       hinter dem Lenkrad (#ckInstr), Navi-Bildschirm daneben (Vorbilder der Person 17.12.2026) */
+    const KONSOLE = "#5f6268",
+      KONSOLE2 = "#4a4d52";
+    function armaturen(dy, bus, bahn) {
+      path(
+        `M0 560 L0 ${dy + 30} C 200 ${dy} 380 ${dy - 6} 500 ${dy - 6} C 620 ${dy - 6} 800 ${dy} 1000 ${dy + 30} L1000 560 Z`,
+        H({ fill: KONSOLE, hachureGap: 4, fillWeight: 1.6 })
+      );
+      /* Kante oben (heller), Haube über den Instrumenten */
+      path(`M90 ${dy + 22} C 280 ${dy - 2} 720 ${dy - 2} 910 ${dy + 22}`, { stroke: "#9a9da3", strokeWidth: 3, roughness: 0.6 });
+      path(`M380 ${dy + 8} Q 500 ${dy - 30} 620 ${dy + 8} Z`, P({ fill: KONSOLE2, fillStyle: "solid" }));
+      /* Lüftungsdüsen aussen */
+      [
+        [60, dy + 50],
+        [880, dy + 50]
+      ].forEach(([x, y]) => path(`M${x} ${y} h70 v34 h-70 Z`, P({ fill: "#2f3135", fillStyle: "hachure", hachureGap: 4, stroke: "#222" })));
+      /* Knopfreihe rechts, Schalter links */
+      for (let k = 0; k < 6; k++) {
+        const x = 640 + k * 34,
+          rot = bus ? k === 3 || k === 5 : k === 2;
+        path(`M${x} ${dy + 46} h24 v18 h-24 Z`, P({ fill: rot ? "#e8414f" : "#d9d9d9", fillStyle: "solid", strokeWidth: 1.2 }));
+      }
+      for (let k = 0; k < 4; k++)
+        path(`M${250 + k * 26} ${dy + 50} h16 v26 h-16 Z`, P({ fill: "#cfcfcf", fillStyle: "solid", strokeWidth: 1.1 }));
+      if (bus) {
+        T(752, dy + 98, "Halt", { fill: "#ffd7d2" });
+        T(285, dy + 100, "Türen", { fill: "#e6e6e6" });
+      }
+      if (bahn) T(296, dy + 100, "Gleis frei", { mono: true, fill: "#9ff0b4" });
+      instrument(true);
+    }
     if (kind === "car" || kind === "van") {
       const dy = kind === "van" ? 470 : 430,
         sw = kind === "van" ? 34 : 62;
@@ -2928,11 +2989,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       /* A-Säulen links und rechts, aussen ein Seitenspiegel */
       path(`M0 40 L${sw} 40 L${sw * 0.25} ${dy - 30} L0 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
       path(`M1000 40 L${1000 - sw} 40 L${1000 - sw * 0.25} ${dy - 30} L1000 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
-      path(`M0 560 L0 ${dy} C 250 ${dy - 38} 750 ${dy - 38} 1000 ${dy} L1000 560 Z`, H({ fill: DASH }));
-      path(`M120 ${dy - 14} C 300 ${dy - 36} 700 ${dy - 36} 880 ${dy - 14}`, { stroke: PENCIL, strokeWidth: 1.2, roughness: 1 });
-      /* Lüftungsgitter und Warnblinkknopf in der Mitte */
-      path(`M470 ${dy + 6} h60 v18 h-60 Z`, P({ fill: "#8c877d", fillStyle: "hachure", hachureGap: 4 }));
-      path(`M590 ${dy + 4} l10 -16 l10 16 Z`, P({ fill: "#e8414f", strokeWidth: 1.4 }));
+      armaturen(dy, false);
     } else if (kind === "big") {
       path("M0 0 H1000 V34 H0 Z", P());
       /* Zielanzeige oben wie beim echten Bus */
@@ -2943,26 +3000,20 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       /* schmale Säulen, grosse Scheibe */
       path("M0 34 L20 34 L20 466 L0 466 Z", H({ fill: "#bfbab0" }));
       path("M1000 34 L980 34 L980 466 L1000 466 Z", H({ fill: "#bfbab0" }));
-      path("M0 560 L0 466 L1000 466 L1000 560 Z", H({ fill: DASH }));
-      if (sub === "bus") {
-        /* «Halt verlangt»-Lampe rechts neben dem Lenkrad (links liegt der Zettel mit dem Auftrag) */
-        path("M672 482 H800 V530 H672 Z", P({ fill: "#fff" }));
-        if (rc) add(rc.circle(696, 506, 22, P({ fill: "#e8414f", fillStyle: "solid", strokeWidth: 1.4 })));
-        T(748, 514, "Halt");
-      }
+      armaturen(440, sub === "bus");
     } else if (kind === "rail") {
       /* Führerstand: rote Wände, dunkles Pult mit Anzeige */
       path("M0 0 H1000 V52 H0 Z", P({ fill: "#c8453a" }));
       if (ziel) T(190, 36, ziel.slice(0, 22), { mono: true, fill: "#fff" });
       path("M0 52 L46 52 L0 470 Z", P({ fill: "#c8453a" }));
       path("M1000 52 L954 52 L1000 470 Z", P({ fill: "#c8453a" }));
-      path("M0 560 L0 470 Q500 452 1000 470 L1000 560 Z", H({ fill: "#7d7a74" }));
-      path("M380 488 H560 V535 H380 Z", P({ fill: "#1f2a24" }));
-      T(470, 520, "Gleis frei", { mono: true, size: 19, fill: "#9ff0b4" });
+      armaturen(452, false, true);
     } else if (kind === "moto") {
       path("M0 0 H1000 V40 Q500 110 0 40 Z", H({ fill: "#5a5a5a", hachureGap: 5 }));
     }
+    if (kind === "bike" || kind === "moto") instrument(false);
     seiten(kind, sub, P, H, DASH);
+    navTablet(kind);
     const w = $("ckWheel"),
       g = $("ckWheelG");
     g.innerHTML = "";
@@ -2989,13 +3040,28 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     } else {
       const big = kind === "big";
       Object.assign(w.style, { left: big ? "37%" : "36%", width: big ? "26%" : "28%", bottom: big ? "-21%" : "-24%", height: "auto" });
-      addw(rc.circle(0, 0, 186, wp({ strokeWidth: 9 })));
-      addw(rc.circle(0, 0, 46, wp({ fill: "#bdb8ad", fillStyle: "solid" })));
+      /* Lenkrad mit Griffwulst, drei Speichen, Prallplatte; Hände auf 10 vor 2 (drehen mit) */
       [
-        [-88, 0],
-        [88, 0],
-        [0, 88]
-      ].forEach(([x, y]) => addw(rc.line(0, 0, x, y, wp({ strokeWidth: 9 }))));
+        [-86, 4],
+        [86, 4],
+        [0, 86]
+      ].forEach(([x, y]) => addw(rc.line(0, 0, x, y, wp({ strokeWidth: 14, stroke: "#2c2d30" }))));
+      addw(rc.circle(0, 0, 192, wp({ strokeWidth: 15, stroke: "#26272a" })));
+      addw(rc.circle(0, 0, 176, wp({ strokeWidth: 1.5, stroke: "#6b6d72" })));
+      addw(rc.ellipse(0, 6, 74, 58, wp({ strokeWidth: 3, fill: "#3a3c40", fillStyle: "solid" })));
+      addw(rc.ellipse(0, 6, 28, 18, wp({ strokeWidth: 2, fill: "#c9cbd0", fillStyle: "solid" })));
+      [-1, 1].forEach(sd => {
+        const x = sd * 84,
+          y = -44;
+        addw(
+          rc.path(
+            `M${x - 16} ${y + 10} L${x * 1.55 - 30} 175 L${x * 1.55 + 30} 175 L${x + 16} ${y + 12} Z`,
+            wp({ strokeWidth: 2.5, fill: "#8d96a3", fillStyle: "solid" })
+          )
+        );
+        addw(rc.ellipse(x, y, 34, 40, wp({ strokeWidth: 2.5, fill: "#f0c39c", fillStyle: "solid" })));
+        addw(rc.line(x - 10 * sd, y - 14, x + 4 * sd, y - 18, wp({ strokeWidth: 1.6 })));
+      });
     }
   }
 
@@ -3039,6 +3105,22 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     h += `<text x="${cx}" y="${cy + 32}" text-anchor="middle" font-family="${HAND}" font-size="26" fill="#1f1f1f">${v < 0 ? "rückwärts " + -v * 10 : v * 10} km/h</text>`;
     s.setAttribute("viewBox", "0 0 240 160");
     s.innerHTML = h;
+    const it = $("ckInstrT");
+    if (it) it.innerHTML = `<circle cx="120" cy="118" r="112" fill="#f6f4ee"/>` + h;
+    const iu = $("ckInstrU");
+    if (iu) {
+      const m = A.minutes(),
+        ha = (((m / 60) % 12) / 12) * Math.PI * 2,
+        ma = ((m % 60) / 60) * Math.PI * 2;
+      iu.innerHTML = `<circle cx="80" cy="80" r="74" fill="#f6f4ee" stroke="${PENCIL}" stroke-width="3"/>${[...Array(12)]
+        .map((_, k) => {
+          const a = (k / 12) * Math.PI * 2;
+          return `<line x1="${80 + Math.sin(a) * 62}" y1="${80 - Math.cos(a) * 62}" x2="${80 + Math.sin(a) * 70}" y2="${80 - Math.cos(a) * 70}" stroke="${PENCIL}" stroke-width="3"/>`;
+        })
+        .join(
+          ""
+        )}<line x1="80" y1="80" x2="${80 + Math.sin(ha) * 38}" y2="${80 - Math.cos(ha) * 38}" stroke="${PENCIL}" stroke-width="6" stroke-linecap="round"/><line x1="80" y1="80" x2="${80 + Math.sin(ma) * 56}" y2="${80 - Math.cos(ma) * 56}" stroke="${PENCIL}" stroke-width="3.5" stroke-linecap="round"/><circle cx="80" cy="80" r="6" fill="#e8414f"/>`;
+    }
     s.setAttribute("aria-label", `Tacho: ${v * 10} km/h geplant`);
   }
 
@@ -3218,6 +3300,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     moto: [-55, 22, 0.18]
   };
   function placeHorn() {
+    navTablet($("ckView").dataset.kind || "car");
     const k = $("ckView").dataset.kind || "car",
       w = $("ckWheel"),
       hb = $("ckHorn"),
@@ -3919,7 +4002,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       k = W / 560;
     x.save();
     x.beginPath();
-    x.arc(W / 2, H / 2, W / 2 - 2, 0, 7);
+    if (c.classList.contains("tablet")) x.rect(0, 0, W, H);
+    else x.arc(W / 2, H / 2, W / 2 - 2, 0, 7);
     x.clip();
     x.translate(W / 2, H * 0.64);
     x.rotate(-Math.PI / 2 - camState.a);
@@ -3981,7 +4065,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     x.lineWidth = 3;
     x.strokeStyle = PENCIL;
     x.beginPath();
-    x.arc(W / 2, H / 2, W / 2 - 2, 0, 7);
+    if (!c.classList.contains("tablet")) x.arc(W / 2, H / 2, W / 2 - 2, 0, 7);
     x.stroke();
     x.fillStyle = "#1f1f1f";
     x.font = `22px ${HAND}`;
