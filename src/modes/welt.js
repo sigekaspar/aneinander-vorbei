@@ -1808,7 +1808,9 @@ export function start(root, OPTS) {
       else if (stop && st.s >= stop.s0 - 1e-6 && st.s <= stop.s1 + 1e-6)
         n = stop.deliver
           ? `Pizza für ${stop.name}: diese Runde mit 0 km/h halten und abgeben.`
-          : `Haltestelle ${stop.name}: diese Runde mit 0 km/h halten.`;
+          : stop.halt
+            ? `Bahnhof ${stop.name}: diese Runde am Perron halten (0 km/h), die Reisenden steigen ein und aus.`
+            : `Haltestelle ${stop.name}: diese Runde mit 0 km/h halten.`;
       else if (stop)
         n = stop.deliver
           ? `Nächste Lieferung: ${stop.name}. Dort eine Runde halten.`
@@ -1960,6 +1962,8 @@ export function start(root, OPTS) {
       txt = `Die Schranke ist zu! Der Zug ${Wd.trains[res.fail.train].name} kommt. ${V[ids[0]].person} muss vor den Gleisen warten.`;
     else if (res.fail.type === "train")
       txt = `Achtung, Zug! ${V[ids[0]].person} ist dem Zug ${Wd.trains[res.fail.train].name} in die Quere gekommen.`;
+    else if (res.fail.type === "abschnitt")
+      txt = `Achtung, Luftraum! ${V[ids[0]].person} und ${V[ids[1]].person} sind beide im Flugabschnitt ${res.fail.abschnitt}. In jedem Abschnitt darf nur ein Flugzeug sein: eines fliegt langsamer.`;
     else if (res.fail.type === "road") txt = `${V[ids[0]].person}: ${V[ids[0]].label} passt hier nicht durch.`;
     else if (res.fail.type === "tunnel")
       txt = `Ups! ${V[ids[0]].person} und ${V[ids[1]].person} treffen sich im Tunnel. Der Tunnel hat nur eine Spur: Wer zuerst drin ist, fährt durch, die andere Seite wartet davor. Abmachen!`;

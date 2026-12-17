@@ -18,7 +18,13 @@ function anlagen(st, akt) {
     const v = L.vehicles[i], s = st[i];
     if (!v.netz || s.arrived || s.gone) continue;
     const a = E.anlOf(L, st);
-    if (v.key === "flugzeug" && !s.frei && rand() < 0.8) druck("tower", "frei:" + i);
+    if (v.key === "flugzeug" && !s.frei && rand() < 0.7) {
+      /* Tower: das Flugzeug, das der Piste am nächsten ist */
+      const d = j => { const q = L.vehicles[j].route.segs.find(g => g.s0 != null && g.tile && g.tile.piste && st[j].s < g.s0 + 5); return q ? q.s0 - st[j].s : 1e9; };
+      const w = L.vehicles.map((u, j) => j).filter(j => L.vehicles[j].key === "flugzeug" && L.vehicles[j].netz && !st[j].frei && !st[j].arrived && !st[j].gone && d(j) < 1e9);
+      w.sort((a, b) => d(a) - d(b));
+      if (w[0] === i || rand() < 0.15) druck("tower", "frei:" + i);
+    }
     if (v.key === "zug") {
       const sg = v.route.segs.find(q => q.s0 != null && q.tile && q.tile.weiche && s.s < q.s0 + 1e-6);
       if (sg) { const will = [sg.entry, sg.exit].includes(sg.tile.ast) ? "abzweig" : "gerade"; if ((a.wl[sg.tile.weiche] || "gerade") !== will) druck("stellwerk", "weiche:" + sg.tile.weiche); else fest.add("weiche:" + sg.tile.weiche); }
@@ -58,7 +64,7 @@ for (let run = 0; run < runs; run++) {
   if (!ok || !st.every(s => s.arrived || s.gone)) {
     const left = st.map((s, k) => (s.arrived || s.gone ? null : L.vehicles[k].person)).filter(Boolean);
     const key = left.length > 4 ? "viele" : left.join("+"); fails[key] = (fails[key] || 0) + 1;
-    if (process.env.DBGV && left.length <= 2) st.forEach((s, k) => { if (s.arrived || s.gone) return; const sp = L.vehicles.map(() => 0); sp[k] = 1; const q = E.simulate(L, st, sp, 3, r, sp.map(() => 0)); const p = E.sample(L.vehicles[k].route, s.s).t; console.log("  ", r, L.vehicles[k].person, "s", s.s.toFixed(1), "/", L.vehicles[k].goal.toFixed(1), "Kachel", p.x + "," + p.y, "stop", s.stopIdx, "/", L.vehicles[k].stops.length, "clr", s.clr, q.fail ? q.fail.type + " " + q.fail.ids.map(j => L.vehicles[j].person).join("+") + (q.fail.block ? " " + q.fail.block.art : "") : "frei", JSON.stringify(E.allowed(L, L.vehicles[k], s, true).list)); });
+    if (process.env.DBGV && left.length <= +(process.env.DBGV)) st.forEach((s, k) => { if (s.arrived || s.gone) return; const sp = L.vehicles.map(() => 0); sp[k] = 1; const q = E.simulate(L, st, sp, 3, r, sp.map(() => 0)); const p = E.sample(L.vehicles[k].route, s.s).t; console.log("  ", r, L.vehicles[k].person, "s", s.s.toFixed(1), "/", L.vehicles[k].goal.toFixed(1), "Kachel", p.x + "," + p.y, "stop", s.stopIdx, "/", L.vehicles[k].stops.length, "clr", s.clr, q.fail ? q.fail.type + " " + q.fail.ids.map(j => L.vehicles[j].person).join("+") + (q.fail.block ? " " + q.fail.block.art : "") : "frei", JSON.stringify(E.allowed(L, L.vehicles[k], s, true).list)); });
     continue;
   }
   const late = L.vehicles.reduce((a, v, k) => a + Math.max(0, arr[k] - (D.vehicles[k].deadline ?? 1e9)), 0);

@@ -430,9 +430,11 @@ export const PISTE_B = 96;
 export function drawPiste(gB, gR, t, onRoad) {
   const x0 = t.x * T,
     y0 = t.y * T,
-    ns = (t.type === "gleis" ? t.arms : t.rail.split("")).includes("N"),
+    ns = t.type === "gleis" ? t.arms[0] === "N" || t.arms[0] === "S" : t.rail.split("").includes("N"),
     P = (u, o) => (ns ? [x0 + HT + o, y0 + u] : [x0 + u, y0 + HT + o]),
     h = PISTE_B / 2;
+  /* Ausfahrt zum Rollweg: ein Stück Rollweg von der Piste zum Rand */
+  (t.ausfahrt || []).forEach(d => rollArm(gB, gR, t, d, h - 6));
   if (!onRoad) {
     const r = ns ? [x0 + HT - h, y0, PISTE_B, T] : [x0, y0 + HT - h, T, PISTE_B];
     el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: "#9a9a9a", opacity: 0.55 }, gB);
@@ -460,7 +462,71 @@ export function drawPiste(gB, gR, t, onRoad) {
     );
   }
 }
+/* Flughafen-Kacheln (Alles zusammen): Rollweg, Vorfeld, Gate – und Luft (Flugabschnitt) */
+const ROLL_B = 40,
+  BETON = "#b4b4b4";
+function rollArm(gB, gR, t, d, von = 0) {
+  const x0 = t.x * T,
+    y0 = t.y * T,
+    c = [x0 + HT, y0 + HT],
+    e = [c[0] + DIR[d][0] * HT, c[1] + DIR[d][1] * HT],
+    a = [c[0] + DIR[d][0] * von, c[1] + DIR[d][1] * von],
+    ns = d === "N" || d === "S",
+    r = ns
+      ? [x0 + HT - ROLL_B / 2, Math.min(a[1], e[1]), ROLL_B, Math.abs(e[1] - a[1])]
+      : [Math.min(a[0], e[0]), y0 + HT - ROLL_B / 2, Math.abs(e[0] - a[0]), ROLL_B];
+  el("rect", { x: r[0], y: r[1], width: r[2], height: r[3], fill: BETON, opacity: 0.8 }, gB);
+  el("line", { x1: a[0], y1: a[1], x2: e[0], y2: e[1], stroke: C.yellow, "stroke-width": 2.2 }, gR);
+}
+export function drawFlug(gB, gR, t) {
+  const x0 = t.x * T,
+    y0 = t.y * T,
+    c = [x0 + HT, y0 + HT],
+    edge = d => [c[0] + DIR[d][0] * HT, c[1] + DIR[d][1] * HT];
+  if (t.fk === "luft") {
+    /* Luftstrasse: gestrichelte blaue Linie, darunter die Landschaft */
+    const [a, b] = t.arms.map(edge),
+      d = OPP[t.arms[0]] === t.arms[1] ? `M${a[0]} ${a[1]} L${b[0]} ${b[1]}` : `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`;
+    el("path", { d, fill: "none", stroke: "#5b9bd5", "stroke-width": 34, opacity: 0.2, "stroke-linecap": "butt" }, gB);
+    el("path", { d, fill: "none", stroke: "#2f6fb0", "stroke-width": 4, "stroke-dasharray": "14 10", opacity: 0.85 }, gR);
+    if (t.abschnitt)
+      el(
+        "text",
+        { x: c[0] + (t.arms.includes("N") ? 20 : 0), y: c[1] + (t.arms.includes("N") ? 4 : -16), class: "hand", "font-size": 14, "font-weight": 700, fill: "#2f6fb0" },
+        gR
+      ).textContent = "✈ " + t.abschnitt;
+    return;
+  }
+  if (t.fk === "vorfeld" || t.fk === "gate") el("rect", { x: x0 + 2, y: y0 + 2, width: T - 4, height: T - 4, fill: BETON, opacity: 0.55 }, gB);
+  else el("rect", { x: c[0] - ROLL_B / 2, y: c[1] - ROLL_B / 2, width: ROLL_B, height: ROLL_B, fill: BETON, opacity: 0.8 }, gB);
+  const arms = t.arms;
+  arms.forEach(d => rollArm(gB, gR, t, d, t.fk === "rollweg" ? ROLL_B / 2 - 1 : 0));
+  /* Rollweg-Kurve: gelbe Mittellinie als Bogen */
+  if (t.fk === "rollweg" && arms.length === 2 && OPP[arms[0]] !== arms[1]) {
+    const [a, b] = arms.map(edge);
+    el("path", { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, fill: "none", stroke: BETON, "stroke-width": ROLL_B, opacity: 0.8 }, gB);
+  }
+  if (t.fk === "gate") {
+    /* Standplatz: gelbes T, Terminal auf der Seite gegenüber der Zufahrt */
+    const d = arms[0],
+      o = OPP[d],
+      ns = d === "N" || d === "S",
+      tw = ns ? [x0 + 14, o === "S" ? y0 + T - 30 : y0 + 6, T - 28, 24] : [o === "E" ? x0 + T - 30 : x0 + 6, y0 + 14, 24, T - 28];
+    el("rect", { x: tw[0], y: tw[1], width: tw[2], height: tw[3], rx: 3, fill: C.paper, stroke: C.pencil, "stroke-width": 1 }, gB);
+    const s = [c[0] + DIR[o][0] * 28, c[1] + DIR[o][1] * 28];
+    el("line", { x1: c[0], y1: c[1], x2: s[0], y2: s[1], stroke: C.yellow, "stroke-width": 2.2 }, gR);
+    el(
+      "line",
+      { x1: s[0] - (ns ? 16 : 0), y1: s[1] - (ns ? 0 : 16), x2: s[0] + (ns ? 16 : 0), y2: s[1] + (ns ? 0 : 16), stroke: C.yellow, "stroke-width": 3 },
+      gR
+    );
+    const m = [tw[0] + tw[2] / 2, tw[1] + tw[3] / 2];
+    el("text", { x: m[0], y: m[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: "#222" }, gR).textContent =
+      "Gate " + (t.station === "Gate" ? "" : t.station);
+  }
+}
 export function drawTrack(gB, gR, t, onRoad) {
+  if (t.fk) return drawFlug(gB, gR, t);
   if (t.piste) return drawPiste(gB, gR, t, onRoad);
   const ra = railArms(t),
     x0 = t.x * T,
