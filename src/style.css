@@ -372,3 +372,12 @@ body.grossbild .toolbar #grossbild,.toolbar #grossbild[aria-pressed=true]{backgr
 /* Steuerleiste mit «Los!»/«Bereit?» auch in der Cockpit-Sicht immer zeigen */
 body.v-ck #dock:not([hidden]){display:flex!important}
 .anl{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .anlb{font-weight:700} .anlwhy{font-size:13px;color:var(--muted)}
+/* Fracht und Reisende (Alles zusammen) */
+.frachtkarte{border-color:#b26a00;background:#fff8e1}
+.frachtkarte .fricon{font-size:26px;line-height:1}
+.frkette{margin:4px 0;font-size:13px;line-height:1.9}
+.fretappe{display:inline-block;padding:0 6px;border-radius:9px;border:1.5px solid var(--pc);white-space:nowrap}
+.fretappe small{color:var(--muted)}
+.fretappe.ok{opacity:.55}
+.fretappe.jetzt{background:var(--pc);color:#fff;font-weight:700}
+.fretappe.jetzt small{color:#fff}
