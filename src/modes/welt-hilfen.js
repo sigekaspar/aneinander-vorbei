@@ -866,8 +866,9 @@ export function naiveOk(P) {
 export const CK_PL = [],
   CK_TR = [],
   CK_SG = [];
-export function s3(par, kind, x, y, v) {
+/* a: Richtung, in die die Tafel schaut (Bogenmass, Karte x/y); fehlt sie, dreht sich die Tafel zur Kamera */
+export function s3(par, kind, x, y, v, a) {
   const g = el("g", { class: "s3d" }, par);
-  CK_SG.push({ kind, x, y, v });
+  CK_SG.push({ kind, x, y, v, a });
   return g;
 }
