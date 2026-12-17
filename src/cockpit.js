@@ -9,7 +9,7 @@ import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
 import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
-import { svgZuBoden, bodenMaterial, schriftBoden, svgHuelle, zusammenfassen } from "./cockpit-vektor.js";
+import { svgZuBoden, bodenMaterial, schriftBoden, svgHuelle, zusammenfassen, RELIEF } from "./cockpit-vektor.js";
 export function createCockpit(A) {
   /* für die Prüfung (Tests): Häuser, die auf belegter Fläche stehen */
   try {
@@ -240,6 +240,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
   <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label>
   <button type="button" id="ckBlick" class="small" title="Wie breit siehst du aus dem Fahrzeug?">↔ Blick: normal</button>
+  <label id="ckSchL" title="Weiche Schatten der Sonne (braucht etwas mehr Rechenkraft)"><input type="checkbox" id="ckSch"> Schatten</label>
   <label id="ckFolgL" title="Die Kamera folgt dem gewählten Fahrzeug"><input type="checkbox" id="ckFolg"> 🎯 Folgen</label>
   <button type="button" id="ckHeim" class="small" title="Ganze Karte zeigen">⌂ Ganze Karte</button>
   <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden</label></div>
@@ -419,6 +420,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 900, 4200);
+  let SONNE = null;
   const cam = new THREE.PerspectiveCamera(55, 1.8, 1.5, 9000),
     mcam = new THREE.PerspectiveCamera(16, 2.4, 1.5, 9000),
     scam = new THREE.PerspectiveCamera(24, 0.8, 1.5, 9000);
@@ -487,6 +489,53 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       dl = new THREE.DirectionalLight("#ffffff", 1.4);
     dl.position.set(300, 600, 400);
     scene.add(hl, dl);
+    SONNE = dl;
+  }
+  /* ---------- Schatten (Wunsch 17.12.2026: räumlicher, Stil bleibt gezeichnet) ----------
+     Die Sonne wirft weiche Schatten von Häusern, Bäumen und Fahrzeugen auf eine durchsichtige Schattenfläche über
+     dem Boden. Das Schattenbild folgt dem Blick, damit es scharf bleibt. Auf dem Handy aus (kann man einschalten). */
+  let schatten = store.get("ck-schatten", HANDY ? "0" : "1") === "1";
+  const SONNE_DIR = new THREE.Vector3(-420, 480, 330).normalize();
+  R.shadowMap.enabled = true;
+  R.shadowMap.type = THREE.PCFSoftShadowMap;
+  SONNE.castShadow = schatten;
+  SONNE.shadow.mapSize.set(HANDY ? 1024 : 2048, HANDY ? 1024 : 2048);
+  SONNE.shadow.bias = -0.0006;
+  SONNE.shadow.normalBias = 0.6;
+  SONNE.shadow.radius = 3;
+  scene.add(SONNE.target);
+  const schattenFlaeche = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShadowMaterial({ color: "#3b3a52", opacity: 0.34, depthWrite: false })
+  );
+  schattenFlaeche.rotation.x = -Math.PI / 2;
+  schattenFlaeche.position.y = 0.06;
+  schattenFlaeche.receiveShadow = true;
+  schattenFlaeche.renderOrder = -4;
+  schattenFlaeche.visible = schatten;
+  scene.add(schattenFlaeche);
+  function wirftSchatten(g) {
+    g.traverse(o => {
+      if (o.isMesh && !o.userData.eigenMat && !(o.material && o.material.transparent)) o.castShadow = true;
+    });
+  }
+  function schattenFolgen(cx, cz, half) {
+    if (!schatten) return;
+    const S = SONNE.shadow.camera;
+    half = Math.max(120, half);
+    if (S.right !== half) {
+      S.left = S.bottom = -half;
+      S.right = S.top = half;
+      S.near = 10;
+      S.far = 4000;
+      S.updateProjectionMatrix();
+    }
+    /* auf Bildpunkte einrasten, damit die Schattenkanten beim Fahren nicht flimmern */
+    const px = (2 * half) / SONNE.shadow.mapSize.x;
+    cx = Math.round(cx / px) * px;
+    cz = Math.round(cz / px) * px;
+    SONNE.target.position.set(cx, 0, cz);
+    SONNE.position.set(cx + SONNE_DIR.x * 1500, SONNE_DIR.y * 1500, cz + SONNE_DIR.z * 1500);
   }
   const mk = (w, h) => {
     const c = document.createElement("canvas");
@@ -2164,6 +2213,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   /* ---------- Versuch: Boden aus Vektoren (scharf, wenig Speicher) ---------- */
   let vekAktiv = false,
     vMesh = null,
+    vRelief = null,
     vText = null,
     vDyn = null,
     vStat = { ecken: 0, ms: 0, schriftPx: 0 };
@@ -2200,6 +2250,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     vMesh = weg(vMesh);
     vText = weg(vText);
     vDyn = weg(vDyn);
+    vRelief = weg(vRelief);
   }
   /* Schriften der Draufsicht (Haltestellen, Liniennummern, Tempo …) mit Ort und Drehung */
   function kartenSchriften() {
@@ -2241,8 +2292,13 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     useNear = false;
     const cl = kartenKopie(false, true);
     const flaeche = VB.w * VB.h,
-      geo = svgZuBoden(new XMLSerializer().serializeToString(cl), (x, y, a) => a > flaeche * 0.25 || !belegtAt || !belegtAt(x, y));
+      geo = svgZuBoden(new XMLSerializer().serializeToString(cl), (x, y, a) => a > flaeche * 0.25 || !belegtAt || !belegtAt(x, y), true);
     vMesh = new THREE.Mesh(geo, vMat);
+    if (geo.userData.relief && geo.userData.relief.attributes.position.count) {
+      vRelief = new THREE.Mesh(geo.userData.relief, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      vRelief.renderOrder = -6;
+      scene.add(vRelief);
+    }
     vMesh.renderOrder = -20;
     vMesh.frustumCulled = false;
     scene.add(vMesh);
@@ -2464,6 +2520,12 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       HOUSES.forEach((h, i) => (h.i = i));
       verschmolzen = zusammenfassen(world, HOUSES);
     }
+    wirftSchatten(world);
+    if (A.vb()) {
+      const VB = A.vb();
+      schattenFlaeche.scale.set(VB.w + 2000, VB.h + 2000, 1);
+      schattenFlaeche.position.set(VB.x + VB.w / 2, 0.06, VB.y + VB.h / 2);
+    }
     infos = A.vehs().map((v, i) => A.info(i));
     needGlobal = true;
     pump();
@@ -2476,6 +2538,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       const inf = infos[i] || A.info(i);
       pool[i] = f.parts.map((p, k) => {
         const g = makePart(inf, p.len, k === 0, k === f.parts.length - 1, inf.color, i);
+        wirftSchatten(g);
         dyn.add(g);
         return g;
       });
@@ -2485,6 +2548,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       const inf = A.npcInfo(j);
       npool[j] = f.parts.map((p, k) => {
         const g = makePart(inf, p.len, k === 0, k === f.parts.length - 1, inf.color, j + 1);
+        wirftSchatten(g);
         dyn.add(g);
         return g;
       });
@@ -2493,6 +2557,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       if (!f || tpool[j]) return;
       tpool[j] = f.parts.map((p, k) => {
         const g = makePart({ key: "zug", W: A.trainW ? A.trainW(j) : 29, line: "" }, p.len, k === 0, k === f.parts.length - 1, RED);
+        wirftSchatten(g);
         dyn.add(g);
         return g;
       });
@@ -3434,7 +3499,19 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     LOOK = { yaw: 0, pitch: 0, t: 0 },
     PTR = new Map();
   let folgen = store.get("ck-folgen", "0") === "1";
+  try {
+    window.__avOrb = ORB; /* für Prüfbilder (Tests) */
+  } catch (e) {
+    /* */
+  }
   $("ckFolg").checked = folgen;
+  $("ckSch").checked = schatten;
+  $("ckSch").onchange = e => {
+    schatten = e.target.checked;
+    store.set("ck-schatten", schatten ? "1" : "0");
+    SONNE.castShadow = schatten;
+    schattenFlaeche.visible = schatten;
+  };
   $("ckFolg").onchange = e => {
     folgen = e.target.checked;
     store.set("ck-folgen", folgen ? "1" : "0");
@@ -3549,6 +3626,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       y = Math.sin(ORB.pitch) * ORB.dist + 4;
     cam.position.set(x, y, z);
     cam.lookAt(ORB.tx, 0, ORB.tz);
+    schattenFolgen(ORB.tx, ORB.tz, ORB.dist * 1.1);
     cam.far = Math.max(9000, ORB.dist * 4);
     scene.fog.near = ORB.dist * 1.3 + 400;
     scene.fog.far = ORB.dist * 4 + 3000;
@@ -3590,7 +3668,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         const p = f && f.parts[k];
         g.visible = !!p;
         if (p) {
-          g.position.set(p.cx, 0, p.cy);
+          g.position.set(p.cx, vRelief ? RELIEF.schotter : 0, p.cy); /* Zug fährt auf dem Bahndamm */
           g.rotation.y = -p.ang;
         }
       });
@@ -3724,6 +3802,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       const ldx = Math.cos(la),
         ldy = Math.sin(la);
       cam.position.set(x, e, y);
+      schattenFolgen(x + ldx * 260, y + ldy * 260, 380);
       cam.lookAt(x + ldx * 100, e - 100 * Math.tan((4.5 * Math.PI) / 180 - LOOK.pitch), y + ldy * 100);
       markG.children.forEach(m => {
         m.visible = Math.hypot(m.position.x - x, m.position.z - y) > 60;
