@@ -107,6 +107,8 @@ Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: 
 - **Neuer Boden (seit Dez. 2026 Standard):** Haken «Neuer Boden» in der Cockpit-Leiste (ohne Haken: altes Bodenbild). Der Boden wird aus den Formen der Karte als 3D-Dreiecke gebaut (`src/cockpit-vektor.js`): scharf in jeder Entfernung, wenig Speicher. Häuser, Schilder und Tunnel werden zu wenigen Formen verschmolzen. Weisses wird nur neben der Strasse zur Wiese; Grasbüschel nie auf Strasse, Gleis oder Wasser. `?boden=neu` oder `?boden=alt` in der Adresse erzwingt eine Variante.
 - **Lebendiger (neuer Boden):** Häuser in sechs Wandfarben und fünf Dachfarben, teils mit Fensterläden oder Blumenkisten; Blumen in der Wiese, Gras im Wind, ziehende Wolken, Vögel; der Blick dreht weich nach.
 - **↔ Blick:** normal, breit, sehr breit (bleibt auf dem Gerät).
+- **Umherschauen:** im Cockpit mit Maus oder Finger ziehen; der Blick dreht nach gut einer Sekunde von selbst zurück (Doppelklick: sofort). In Kurven schaut der Kopf etwas voraus.
+- **3D-Welt:** neue Sicht neben Draufsicht/Cockpit: die ganze Karte in 3D. Ziehen dreht, Mausrad oder zwei Finger zoomen, rechte Taste/Shift schiebt; «🎯 Folgen» hängt die Kamera an das gewählte Fahrzeug, «⌂ Ganze Karte» (oder Doppelklick) zeigt wieder alles.
 - Alles liegt im Bild: Zettel mit Person, Weg und Frist (Auto: auf dem Armaturenbrett, Velo und Töff: am Lenker), kleiner Tacho, Navi und Uhr oben rechts.
 - **Tempo-Schieber** senkrecht rechts: oben schneller, unten rückwärts, antippen oder ziehen (▲ ▼ geht auch).
 - **Hupe**: Mitte vom Lenkrad bzw. Klingel am Lenker. Auf dem Handy liegen Hupe, Überholen, 💬 und «Los!» in einer Leiste unten im Bild.

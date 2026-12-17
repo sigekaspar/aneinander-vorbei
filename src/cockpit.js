@@ -201,6 +201,15 @@ export function createCockpit(A) {
 .viewsw[hidden]{display:none}
 .viewlock{font-size:13px;color:var(--muted)}
 body.v-top #ck{display:none!important}
+.ckview.frei{touch-action:none;cursor:grab}
+.ckview.frei:active{cursor:grabbing}
+.ckview.frei .ckframe,.ckview.frei .ckwheel,.ckview.frei .ckmirror,.ckview.frei .cknavi,.ckview.frei .cktacho,.ckview.frei .ckhorn,.ckview.frei .ckspd,.ckview.frei .cklanes,.ckview.frei .cksay,.ckview.frei .ckgone,.ckview.frei .ckrev,.ckview.frei #ckChat{display:none!important}
+.ckview.frei .cknote{bottom:auto;top:10px;left:10px;transform:none}
+.ckhint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;color:#555;background:rgba(255,255,255,.85);border-radius:8px;padding:2px 10px;pointer-events:none;white-space:nowrap}
+.ckview:not(.frei) .ckhint{display:none}
+@media (max-width:600px){.ckhint{display:none}}
+.ck.frei #ckMir,.ck.frei label:has(#ckMir),.ck.frei #ckBlick{display:none}
+.ck:not(.frei) #ckFolgL,.ck:not(.frei) #ckHeim{display:none}
 body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 `;
   const style = document.createElement("style");
@@ -220,6 +229,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
   <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label>
   <button type="button" id="ckBlick" class="small" title="Wie breit siehst du aus dem Fahrzeug?">↔ Blick: normal</button>
+  <label id="ckFolgL" title="Die Kamera folgt dem gewählten Fahrzeug"><input type="checkbox" id="ckFolg"> 🎯 Folgen</label>
+  <button type="button" id="ckHeim" class="small" title="Ganze Karte zeigen">⌂ Ganze Karte</button>
   <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden</label></div>
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
@@ -238,6 +249,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <div class="ckhup" id="ckHup" hidden>HUP!</div>
   <div class="ckgone" id="ckGone" hidden></div>
   <div class="ckcurtain" id="ckCurtain" hidden></div>
+  <div class="ckhint">Ziehen: drehen · Mausrad oder zwei Finger: näher/weiter · rechte Taste oder Shift: schieben</div>
 </div>`;
   const anchor = $("mapbox");
   anchor.parentNode.insertBefore(sec, anchor);
@@ -315,6 +327,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const VW = [
     ["draufsicht", "Draufsicht"],
     ["cockpit", "Cockpit"],
+    ["welt", "3D-Welt"],
     ["beides", "beides"]
   ];
   const sw = document.createElement("span");
@@ -336,7 +349,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   function applyView() {
     const v = locked || view;
     document.body.classList.toggle("v-top", v === "draufsicht");
-    document.body.classList.toggle("v-ck", v === "cockpit");
+    document.body.classList.toggle("v-ck", v === "cockpit" || v === "welt");
+    setFrei(v === "welt");
     sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
     sw.hidden = !!locked;
     lock.hidden = !locked;
@@ -3074,6 +3088,138 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       b.scale.set(1.4, 1 + Math.sin(t * 7 + i * 1.7) * 1.6, 1.4); /* Flügelschlag */
     });
   }
+  /* ---------- 3D-Welt: die ganze Karte frei drehen und zoomen (Wunsch 17.12.2026) ----------
+     und im Cockpit: Blick mit dem Finger/der Maus umherschauen, er dreht danach langsam zurück */
+  let frei = false;
+  const ORB = { tx: 0, tz: 0, dist: 0, yaw: 0, pitch: 0.9, init: false },
+    LOOK = { yaw: 0, pitch: 0, t: 0 },
+    PTR = new Map();
+  let folgen = store.get("ck-folgen", "0") === "1";
+  $("ckFolg").checked = folgen;
+  $("ckFolg").onchange = e => {
+    folgen = e.target.checked;
+    store.set("ck-folgen", folgen ? "1" : "0");
+  };
+  function orbHeim() {
+    const VB = builtVB;
+    if (!VB) return;
+    ORB.tx = VB.x + VB.w / 2;
+    ORB.tz = VB.y + VB.h / 2;
+    ORB.dist = Math.max(VB.w, VB.h * 1.4) * 0.85;
+    ORB.yaw = 0;
+    ORB.pitch = 0.9;
+    ORB.init = true;
+  }
+  $("ckHeim").onclick = () => {
+    folgen = $("ckFolg").checked = false;
+    store.set("ck-folgen", "0");
+    orbHeim();
+  };
+  function setFrei(on) {
+    frei = on;
+    sec.classList.toggle("frei", on);
+    $("ckView").classList.toggle("frei", on);
+    sec.querySelector(".cktitle").textContent = on ? "3D-Welt" : "Cockpit";
+    $("ck3d").setAttribute("aria-label", on ? "Die ganze Welt in 3D" : "Blick durch die Frontscheibe");
+  }
+  const orbMax = () => (builtVB ? Math.max(builtVB.w, builtVB.h) * 2 : 4000);
+  function zoom(f) {
+    ORB.dist = Math.max(40, Math.min(orbMax(), ORB.dist * f));
+  }
+  function pan(dx, dy) {
+    const k = ORB.dist / Math.max(200, $("ckView").clientHeight),
+      c = Math.cos(ORB.yaw),
+      s = Math.sin(ORB.yaw);
+    ORB.tx -= (dx * c + dy * s) * k * 1.2;
+    ORB.tz -= (-dx * s + dy * c) * k * 1.2;
+    if (folgen) folgen = $("ckFolg").checked = false;
+  }
+  {
+    const cv = $("ck3d");
+    cv.addEventListener("pointerdown", e => {
+      cv.setPointerCapture(e.pointerId);
+      PTR.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey });
+    });
+    const up = e => {
+      PTR.delete(e.pointerId);
+      LOOK.t = performance.now();
+    };
+    cv.addEventListener("pointerup", up);
+    cv.addEventListener("pointercancel", up);
+    cv.addEventListener("contextmenu", e => frei && e.preventDefault());
+    cv.addEventListener("pointermove", e => {
+      const p = PTR.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x,
+        dy = e.clientY - p.y;
+      if (PTR.size === 2) {
+        const [a, b] = [...PTR.values()],
+          d0 = Math.hypot(a.x - b.x, a.y - b.y);
+        p.x = e.clientX;
+        p.y = e.clientY;
+        const d1 = Math.hypot(a.x - b.x, a.y - b.y);
+        if (frei) {
+          if (d0 > 10 && d1 > 10) zoom(d0 / d1);
+          pan(dx / 2, dy / 2);
+        }
+        return;
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+      const h = Math.max(200, $("ckView").clientHeight);
+      if (frei) {
+        if (p.b === 2 || p.sh || e.shiftKey) pan(dx, dy);
+        else {
+          ORB.yaw -= (dx / h) * 3;
+          ORB.pitch = Math.max(0.12, Math.min(1.45, ORB.pitch + (dy / h) * 2));
+        }
+      } else if (cur >= 0) {
+        /* im Cockpit umherschauen: bis fast nach hinten zur Seite, wenig nach oben/unten */
+        LOOK.yaw = Math.max(-2.2, Math.min(2.2, LOOK.yaw - (dx / h) * 2.4));
+        LOOK.pitch = Math.max(-0.35, Math.min(0.45, LOOK.pitch + (dy / h) * 1.2));
+        LOOK.t = performance.now();
+      }
+    });
+    cv.addEventListener("dblclick", () => {
+      if (frei) orbHeim();
+      else LOOK.yaw = LOOK.pitch = 0;
+    });
+    $("ckView").addEventListener(
+      "wheel",
+      e => {
+        if (!frei) return;
+        e.preventDefault();
+        zoom(Math.exp(e.deltaY * 0.0012));
+      },
+      { passive: false }
+    );
+  }
+  function orbitKamera(now, dt, fr) {
+    if (!ORB.init) orbHeim();
+    if (folgen && cur >= 0) {
+      const f = fr.vehs[cur];
+      if (f && f.f) {
+        const k = Math.min(1, dt * 4);
+        ORB.tx += (f.f.x - ORB.tx) * k;
+        ORB.tz += (f.f.y - ORB.tz) * k;
+      }
+    }
+    const cp = Math.cos(ORB.pitch),
+      x = ORB.tx + Math.sin(ORB.yaw) * cp * ORB.dist,
+      z = ORB.tz + Math.cos(ORB.yaw) * cp * ORB.dist,
+      y = Math.sin(ORB.pitch) * ORB.dist + 4;
+    cam.position.set(x, y, z);
+    cam.lookAt(ORB.tx, 0, ORB.tz);
+    cam.far = Math.max(9000, ORB.dist * 4);
+    scene.fog.near = ORB.dist * 1.3 + 400;
+    scene.fog.far = ORB.dist * 4 + 3000;
+    const sk = Math.max(1, (ORB.dist * 2.2) / 8000);
+    skyDome.scale.setScalar(sk);
+    skyDome.position.set(ORB.tx, -200 * sk, ORB.tz);
+    markG.children.forEach(m => (m.visible = true));
+    updFade(now, null);
+    lebendig(now, { x: ORB.tx, y: ORB.tz });
+  }
   function frameLoop(now) {
     requestAnimationFrame(frameLoop);
     if (!visible || document.hidden || !A.ready()) return;
@@ -3092,7 +3238,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       if (!P) return;
       P.forEach((g, k) => {
         const p = f && f.parts[k];
-        g.visible = !!p && i !== cur;
+        g.visible = !!p && (i !== cur || frei);
         if (!p) return;
         g.position.set(p.cx, 0, p.cy);
         g.rotation.y = -p.ang;
@@ -3161,7 +3307,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         blab[i] = { t, s: sp };
       }
       const sp = blab[i].s;
-      if (sp && f && i !== cur) {
+      if (sp && f && (i !== cur || frei)) {
         const p = f.parts[0];
         sp.position.set(p.cx, (HGT[(infos[i] || {}).key] || 20) + 16, p.cy);
         sp.visible = true;
@@ -3173,7 +3319,15 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     updGhost(A.anim() ? -1 : cur);
     const f = cur >= 0 ? fr.vehs[cur] : null,
       inf = cur >= 0 ? infos[cur] || A.info(cur) : null;
-    if (f && inf) {
+    if (frei && builtVB) orbitKamera(now, dt, fr);
+    else if (f && inf) {
+      if (cam.far !== 9000) {
+        cam.far = 9000;
+        scene.fog.near = 900;
+        scene.fog.far = 4200;
+        skyDome.scale.setScalar(1);
+        skyDome.position.y = -200;
+      }
       const a = f.ang,
         dx = Math.cos(a),
         dy = Math.sin(a),
@@ -3216,10 +3370,22 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         smCur = cur;
         la = smA + (A.anim() ? Math.sin(now / 1700) * 0.012 : 0);
       }
+      /* in Kurven schaut der Kopf etwas voraus; nach dem Umherschauen dreht er langsam zurück */
+      la += steer * 0.22;
+      if (!PTR.size && now - LOOK.t > 1200) {
+        const k = Math.min(1, dt * 2.5);
+        LOOK.yaw -= LOOK.yaw * k;
+        LOOK.pitch -= LOOK.pitch * k;
+      }
+      if (LOOK.cur !== cur) {
+        LOOK.cur = cur;
+        LOOK.yaw = LOOK.pitch = 0;
+      }
+      la += LOOK.yaw;
       const ldx = Math.cos(la),
         ldy = Math.sin(la);
       cam.position.set(x, e, y);
-      cam.lookAt(x + ldx * 100, e - 100 * Math.tan((4.5 * Math.PI) / 180), y + ldy * 100);
+      cam.lookAt(x + ldx * 100, e - 100 * Math.tan((4.5 * Math.PI) / 180 - LOOK.pitch), y + ldy * 100);
       markG.children.forEach(m => {
         m.visible = Math.hypot(m.position.x - x, m.position.z - y) > 60;
       }); /* Ziel-/Haltestellen-Stange nicht direkt vor der Nase */
@@ -3232,19 +3398,13 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       updFade(now, camState);
       lebendig(now, camState);
     } else if (builtVB) {
-      updFade(now, null);
-      markG.children.forEach(m => {
-        m.visible = true;
-      });
-      const VB = builtVB;
-      cam.position.set(VB.x + VB.w / 2, Math.max(VB.w, VB.h) * 0.8, VB.y + VB.h + VB.h * 0.4);
-      cam.lookAt(VB.x + VB.w / 2, 0, VB.y + VB.h / 2);
+      orbitKamera(now, dt, fr);
     }
     const W = R.domElement.width / R.getPixelRatio(),
       H = R.domElement.height / R.getPixelRatio(),
       asp = W / H;
     cam.aspect = asp;
-    cam.fov = (2 * Math.atan(Math.tan((blickHalb * Math.PI) / 180) / asp) * 180) / Math.PI;
+    cam.fov = frei || !f ? 48 : (2 * Math.atan(Math.tan((blickHalb * Math.PI) / 180) / asp) * 180) / Math.PI;
     cam.updateProjectionMatrix();
     R.setViewport(0, 0, W, H);
     R.setScissorTest(false);
@@ -3253,7 +3413,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     ckStat.calls = R.info.render.calls;
     ckStat.tris = R.info.render.triangles;
     ckStat.frames++;
-    if (showMir && f) {
+    if (showMir && f && !frei) {
       const vr = $("ckView").getBoundingClientRect(),
         mr = $("ckMirror").getBoundingClientRect(),
         mx = mr.left - vr.left + 3,
