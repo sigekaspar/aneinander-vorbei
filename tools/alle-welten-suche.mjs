@@ -5,8 +5,10 @@
 import * as E from "../src/engine/welt.js";
 import { ALLE_WELTEN } from "../src/levels/alle-welten.js";
 const txt0 = ALLE_WELTEN[+(process.env.LV || 1)];
-const txt = process.env.FREI ? txt0.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt0;
-const L = E.parseWorld(txt), D = E.parseWorld(txt0);
+/* NUR=Regex: nur diese Fahrzeuge (zum Prüfen einzelner Teile einer grossen Karte) */
+const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l)).join("\n") : txt0;
+const txt = process.env.FREI ? txt1.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt1;
+const L = E.parseWorld(txt), D = E.parseWorld(txt1);
 let rnd = +(process.env.SEED || 7); const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
 const N = L.vehicles.length, MAXR = +(process.env.MAXR || 90), MAXD = +(process.env.MAXD || 14);
 let best = null, fails = {};
@@ -20,7 +22,8 @@ function anlagen(st, akt) {
     const a = E.anlOf(L, st);
     if (v.key === "flugzeug" && !s.frei && rand() < 0.7) {
       /* Tower: das Flugzeug, das der Piste am nächsten ist */
-      const d = j => { const q = L.vehicles[j].route.segs.find(g => g.s0 != null && g.tile && g.tile.piste && st[j].s < g.s0 + 5); return q ? q.s0 - st[j].s : 1e9; };
+      /* Landende zuerst (wer am Gate oder Rollweg steht, wartet) */
+      const d = j => { const q = L.vehicles[j].route.segs.find(g => g.s0 != null && g.tile && g.tile.piste && st[j].s < g.s0 + 5); const ab = L.vehicles[j].route.segs[0].tile.fk && L.vehicles[j].route.segs[0].tile.fk !== "luft"; return q ? q.s0 - st[j].s + (ab ? 60 : 0) : 1e9; };
       const w = L.vehicles.map((u, j) => j).filter(j => L.vehicles[j].key === "flugzeug" && L.vehicles[j].netz && !st[j].frei && !st[j].arrived && !st[j].gone && d(j) < 1e9);
       w.sort((a, b) => d(a) - d(b));
       if (w[0] === i || rand() < 0.15) druck("tower", "frei:" + i);

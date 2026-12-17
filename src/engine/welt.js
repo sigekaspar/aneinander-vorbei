@@ -250,15 +250,28 @@ function parseWorld0(txt) {
       if (t == null) err(i, "Zeit wie 7:30 schreiben");
       else W.start = t;
     } else if (key === "karte") {
-      W.cols = Math.max(1, Math.min(20, +p[0] || 6));
-      W.rows = Math.max(1, Math.min(14, +p[1] || 4));
+      /* bis 48 × 36 Kacheln (grosse Karte «Alles zusammen»; vorher 20 × 14, Hafenstadt 22 × 15 wurde abgeschnitten) */
+      W.cols = Math.max(1, Math.min(48, +p[0] || 6));
+      W.rows = Math.max(1, Math.min(36, +p[1] || 4));
     } else if (key === "kachel") {
       const x = +p[0],
-        y = +p[1],
-        art = (p[2] || "").toLowerCase();
+        y = +p[1];
+      let art = (p[2] || "").toLowerCase();
       if (!(x >= 0 && y >= 0)) {
         err(i, "Kachel braucht x und y");
         return;
+      }
+      /* Fernkachel (Alles zusammen, 17.12.2026): «Fern Gleis EW km=40» oder «Fern Luft EW km=200» – eine Kachel steht für eine lange Strecke.
+         Darauf fährt ein Zug pro Runde bis 2 Kacheln, ein Flugzeug bis 4 Kacheln (sonst 1 Kachel ≈ 1 Runde). */
+      if (art === "fern") {
+        const km = p.find(o => /^km=/i.test(o));
+        (W._fern = W._fern || []).push({ x, y, km: km ? +km.split("=")[1] || null : null, line: i });
+        p.splice(2, 1);
+        art = (p[2] || "").toLowerCase();
+        if (art !== "gleis" && art !== "luft") {
+          err(i, "Fernkacheln gibt es nur für Gleis und Luft, z. B. «Fern Gleis EW km=40»");
+          return;
+        }
       }
       if (art === "schleuse") {
         /* Schleuse (Alles zusammen): Kammer auf einer geraden Wasser-Kachel. oben=N heisst: Norden ist das obere Wasser.
@@ -844,6 +857,14 @@ function parseWorld0(txt) {
       if (!W.places[name]) W.places[name] = { name, x: rx, y: ry, side: OPP[d], kind: "ort", auto: true };
     });
   }
+  (W._fern || []).forEach(f => {
+    const t = W.tiles[f.x + "," + f.y];
+    if (!t || t.type !== "gleis" || t.piste || t.weiche || t.station || t.bridge || (t.fk && t.fk !== "luft"))
+      return W.errors.push(`Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`);
+    t.fern = true;
+    t.km = f.km;
+  });
+  delete W._fern;
   const persons = [];
   W.vehicles.forEach((v, i) => {
     v.id = i;
@@ -2294,6 +2315,36 @@ function netzSegs(v, f) {
 }
 const schleuseSeite = (t, d) => (d === t.oben ? "oben" : "unten");
 const hatAnlagen = W => W.vehicles.some(v => v.netz);
+/* Pistengruppen: zusammenhängende Pisten (auch über Pistenübergänge) sind ein Flughafen. Die Freigabe gilt pro Flughafen. */
+function pistenGruppen(W) {
+  if (W._pg) return W._pg;
+  const pg = new Map(),
+    isP = t => !!t && !!t.piste;
+  let n = 0;
+  Object.values(W.tiles).forEach(t => {
+    if (!isP(t) || pg.has(t)) return;
+    n++;
+    const q = [t];
+    pg.set(t, n);
+    while (q.length) {
+      const u = q.pop();
+      ["N", "E", "S", "W"].forEach(d => {
+        const w = tileAt(W, u.x + DIR[d][0], u.y + DIR[d][1]);
+        if (isP(w) && !pg.has(w)) {
+          pg.set(w, n);
+          q.push(w);
+        }
+      });
+    }
+  });
+  return (W._pg = pg);
+}
+const flugPG = (W, v) => v._pg || (v._pg = new Set(netzSegs(v, t => t.piste).map(q => pistenGruppen(W).get(q.tile))));
+/* Wer hat schon die Freigabe auf einer Piste, die Flugzeug i braucht? (-1: niemand) */
+function freiHalter(W, states, i) {
+  const a = flugPG(W, W.vehicles[i]);
+  return states.findIndex((o, j) => j !== i && o.frei && W.vehicles[j].netz && [...flugPG(W, W.vehicles[j])].some(g => a.has(g)));
+}
 /* Hat das Flugzeug noch Piste vor sich oder unter sich? */
 const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
 function anlOf(W, states) {
@@ -2406,10 +2457,10 @@ function anlagenKnoepfe(W, states, rolle) {
         });
       });
   if (rolle === "tower") {
-    const h = states.findIndex(o => o.frei);
     W.vehicles.forEach((v, i) => {
       const st = states[i];
       if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone || !pisteVor(v, st)) return;
+      const h = freiHalter(W, states, i);
       if (st.frei) {
         out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es die Piste verlassen hat." });
         return;
@@ -2468,7 +2519,7 @@ function anlagenGrund(W, states, i) {
   if (!v || !v.netz || st.arrived || st.gone) return "";
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
   if (v.key === "flugzeug" && !st.frei && pisteVor(v, st)) {
-    const h = states.findIndex(o => o.frei);
+    const h = freiHalter(W, states, i);
     return h >= 0 ? `Der Tower hat die Piste für ${W.vehicles[h].person} freigegeben. Warten.` : "Wartet auf die Freigabe vom Tower.";
   }
   if (v.key === "zug") {
@@ -2539,6 +2590,19 @@ function crossingZone(tl) {
     ]
   };
 }
+const FERN_SCHRITT = { zug: 10, flugzeug: 20 };
+/* Liegt die Front auf einer Fernstrecke (zusammenhängende Fernkacheln)? → { start, end } in Feldern */
+function fernStrecke(v, s) {
+  if (!v.netz || !FERN_SCHRITT[v.key] || !v.route || !v.route.segs) return null;
+  const G = v.route.segs,
+    a = k => (G[k].s0 != null ? G[k].s0 : G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 - 5 : null),
+    b = k => (G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 : a(k) + 5);
+  const k = G.findIndex((q, j) => q.tile && q.tile.fern && a(j) != null && a(j) <= s + 1e-6 && s < b(j) - 1e-6);
+  if (k < 0) return null;
+  let e = k;
+  while (G[e + 1] && G[e + 1].tile && G[e + 1].tile.fern) e++;
+  return { start: a(k), end: b(e) };
+}
 function allowed(W, v, st, warned) {
   if (st.gone || (st.arrived && v.offS == null)) return { min: 0, max: 0, list: [0], why: null };
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
@@ -2561,6 +2625,12 @@ function allowed(W, v, st, warned) {
   }
   const here = Math.floor(sample(v.route, st.s + 0.02).v / 10);
   if (max < Math.min(v.t.max, here)) why = "langsamer";
+  /* Fernkachel: Zug bis 2 Kacheln (10 Felder), Flugzeug bis 4 Kacheln (20 Felder) pro Runde, höchstens bis zum Ende der Fernstrecke */
+  const fe = fernStrecke(v, st.s);
+  if (fe) {
+    max = Math.max(0, Math.min(FERN_SCHRITT[v.key], Math.floor(fe.end - st.s + 1e-6)));
+    why = null;
+  }
   const stop = v.stops[st.stopIdx];
   if (stop) max = Math.min(max, Math.max(0, Math.floor(stop.s1 - st.s + 1e-6)));
   const ag = anlagenGrenze(W, v, st);
@@ -3691,6 +3761,7 @@ export {
   anlagenRollen,
   anlagenGrund,
   anlOf,
+  fernStrecke,
   netzBlocks,
   netzSegs,
   TRAIN_V,
