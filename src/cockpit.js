@@ -145,6 +145,14 @@ export function createCockpit(A) {
 .ckview svg.ckframe{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ckwheel{position:absolute;pointer-events:none;overflow:visible}
 .ckdeko{position:absolute;inset:0;pointer-events:none}
+.ckcab{position:absolute;inset:0;pointer-events:none;will-change:transform}
+.ckdoor{position:absolute;top:0;height:100%;width:110%;pointer-events:none}
+.ckdoor.l{left:-110%}.ckdoor.r{left:100%}
+.ckside{position:absolute;border:4px solid #2b2b2b;border-radius:14px 10px 16px 9px/10px 15px 9px 14px;background:transparent;box-shadow:0 2px 0 3px rgba(0,0,0,.12)}
+.ckside[hidden]{display:none}
+.cknote .ckwho button{min-height:0;height:26px;width:26px;padding:0;font-size:13px;border-radius:8px;background:#fff;flex:none}
+.cknote .ckwho .ckein{width:auto;padding:0 8px;font-family:var(--hand);font-size:15px}
+.ckview:not(.frei) .ckein{display:none}
 .ckdeko span{position:absolute;transform:translate(-50%,-78%);font-family:var(--hand);font-size:clamp(11px,1.8vw,19px);white-space:nowrap}
 .ckdeko span.mono{font:700 clamp(10px,1.6vw,18px) ui-monospace,Menlo,Consolas,monospace}
 .ckmirror{position:absolute;left:36%;width:28%;top:2.5%;height:15%;border:2.4px solid var(--ink);border-radius:22px 14px 26px 12px/14px 24px 12px 22px;box-shadow:0 0 0 3px #fff,0 2px 0 4px rgba(0,0,0,.12);pointer-events:none}
@@ -154,7 +162,7 @@ export function createCockpit(A) {
 .ckclock .ckdigi{font:700 13px ui-monospace,Menlo,Consolas,monospace;background:#1f2a24;color:#9ff0b4;border-radius:5px;padding:2px 5px 1px}
 .ckrev{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-family:var(--hand);font-size:16px;color:#fff;background:var(--alert);padding:2px 10px;border-radius:10px;pointer-events:none;z-index:2}
 .cksay{position:absolute;left:50%;top:21%;transform:translateX(-50%);max-width:60%;font-family:var(--hand);font-size:17px;background:#fff;border:1.6px solid var(--ink);border-radius:12px;padding:3px 12px;pointer-events:none;z-index:2}
-.ckview canvas.cknavi{position:absolute;inset:auto;right:84px;top:8px;width:78px;height:78px;border-radius:50%;background:${GROUND};border:1.4px solid var(--ink);pointer-events:none}
+.ckview canvas.cknavi{position:absolute;inset:auto;right:84px;top:8px;width:min(130px,17vw);height:min(130px,17vw);border-radius:50%;background:${GROUND};border:1.4px solid var(--ink);pointer-events:none}
 .cknote{position:absolute;left:2%;bottom:3%;width:min(30%,270px);background:#fff8c9;padding:6px 10px 7px;border:1.2px solid var(--ink);border-radius:3px 10px 4px 12px/12px 4px 10px 3px;transform:rotate(-1.6deg);display:grid;gap:1px;font-size:13.5px;line-height:1.25;box-shadow:2px 3px 0 rgba(0,0,0,.12);z-index:2}
 .cknote .ckwho{font-family:var(--hand);font-size:19px;line-height:1.05;display:flex;gap:6px;align-items:center}
 .cknote .ckwho i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid var(--ink);flex:none}
@@ -186,7 +194,7 @@ export function createCockpit(A) {
 .cklanes button.on{background:#fbefc9}
 .ckerr{padding:14px 18px;background:#fff}
 .ckclock svg{width:62px;height:62px;background:rgba(255,255,255,.9);border-radius:50%}
-@media (max-width:600px){.ckclock svg{width:46px;height:46px}.ckview canvas.cknavi{width:54px;height:54px;right:62px}
+@media (max-width:600px){.ckclock svg{width:46px;height:46px}.ckview canvas.cknavi{width:84px;height:84px;right:62px}
  .ckspd{width:50px;top:66px;bottom:54px}.ckspd .pm{width:50px;height:40px}.cktrack .nt{font-size:12px}.cktrack .nt.on{font-size:14px}
  .cknote{width:44%;font-size:11.5px;padding:4px 7px;bottom:54px}.cknote .ckwho{font-size:15px}.cknote .ckwhat,.cknote .ckintent{display:none}
  .ckview[data-kind=bike] .cknote,.ckview[data-kind=moto] .cknote{right:auto;left:2%;bottom:56px;width:44%}
@@ -206,7 +214,7 @@ export function createCockpit(A) {
 body.v-top #ck{display:none!important}
 .ckview.frei{touch-action:none;cursor:grab}
 .ckview.frei:active{cursor:grabbing}
-.ckview.frei .ckframe,.ckview.frei .ckwheel,.ckview.frei .ckmirror,.ckview.frei .cknavi,.ckview.frei .cktacho,.ckview.frei .ckhorn,.ckview.frei .ckspd,.ckview.frei .cklanes,.ckview.frei .cksay,.ckview.frei .ckgone,.ckview.frei .ckrev,.ckview.frei #ckChat{display:none!important}
+.ckview.frei .ckcab,.ckview.frei .ckframe,.ckview.frei .ckwheel,.ckview.frei .ckmirror,.ckview.frei .cknavi,.ckview.frei .cktacho,.ckview.frei .ckhorn,.ckview.frei .ckspd,.ckview.frei .cklanes,.ckview.frei .cksay,.ckview.frei .ckgone,.ckview.frei .ckrev,.ckview.frei #ckChat{display:none!important}
 .ckview.frei .cknote{bottom:auto;top:10px;left:10px;transform:none}
 .ckhint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;color:#555;background:rgba(255,255,255,.85);border-radius:8px;padding:2px 10px;pointer-events:none;white-space:nowrap}
 .ckview:not(.frei) .ckhint{display:none}
@@ -237,9 +245,14 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden</label></div>
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
+  <div class="ckcab" id="ckCab">
   <svg class="ckframe" id="ckFrame" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg class="ckdoor l" id="ckDoorL" viewBox="0 0 1100 560" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg class="ckdoor r" id="ckDoorR" viewBox="0 0 1100 560" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="ckside" id="ckSideL" hidden></div><div class="ckside" id="ckSideR" hidden></div>
   <div class="ckdeko" id="ckDeko" aria-hidden="true"></div>
   <svg class="ckwheel" id="ckWheel" viewBox="-100 -100 200 200" aria-hidden="true"><g id="ckWheelG"></g></svg>
+  </div>
   <div class="ckmirror" id="ckMirror"><span>Rückspiegel</span></div>
   <div class="cksay" id="ckSay" hidden></div>
   <div class="ckclock" id="ckClock"></div>
@@ -407,7 +420,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 900, 4200);
   const cam = new THREE.PerspectiveCamera(55, 1.8, 1.5, 9000),
-    mcam = new THREE.PerspectiveCamera(16, 2.4, 1.5, 9000);
+    mcam = new THREE.PerspectiveCamera(16, 2.4, 1.5, 9000),
+    scam = new THREE.PerspectiveCamera(24, 0.8, 1.5, 9000);
   const world = new THREE.Group(),
     dyn = new THREE.Group();
   scene.add(world, dyn);
@@ -2651,6 +2665,172 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const rc = rough.svg($("ckFrame"));
   let frameKind = "";
   let frameSub = "";
+  /* Seitenfenster, Türen und Aussenspiegel: beim Umherschauen kommen sie ins Bild (Rückmeldung 17.12.2026: «Gefühl, im Cockpit zu sitzen») */
+  const SPIEGEL = {
+    car: { l: [0.8, 47, 9.5, 12], r: [0.8, 47, 9.5, 12] },
+    van: { l: [0.6, 40, 8, 17], r: [0.6, 40, 8, 17] },
+    big: { l: [0.5, 16, 6.5, 30], r: [0.5, 16, 6.5, 30] },
+    moto: { l: [9, 62, 8, 9], r: [9, 62, 8, 9] }
+  };
+  function seiten(kind, sub, P, H, DASH) {
+    const L = $("ckDoorL"),
+      Rr = $("ckDoorR");
+    L.innerHTML = Rr.innerHTML = "";
+    /* Spiegel-Plätze (in % der Ansicht: Abstand vom Rand, oben, Breite, Höhe); rechts Platz für die Tempo-Leiste */
+    const sp = SPIEGEL[kind],
+      sl = $("ckSideL"),
+      sr = $("ckSideR");
+    sl.hidden = sr.hidden = !sp;
+    if (sp) {
+      Object.assign(sl.style, { left: sp.l[0] + "%", right: "", top: sp.l[1] + "%", width: sp.l[2] + "%", height: sp.l[3] + "%" });
+      Object.assign(sr.style, {
+        left: "",
+        right: `calc(${sp.r[0]}% + 84px)`,
+        top: sp.r[1] + "%",
+        width: sp.r[2] + "%",
+        height: sp.r[3] + "%"
+      });
+    }
+    if (!rc || kind === "bike" || kind === "moto") return;
+    const both = (fn, o) => {
+      L.appendChild(fn(false, o));
+      Rr.appendChild(fn(true, o));
+    };
+    /* x in der linken Tür von aussen (0) zur Frontscheibe (1100); rechts gespiegelt */
+    const X = (r, x) => (r ? 1100 - x : x),
+      pth = (r, pts) => "M" + pts.map(([x, y]) => X(r, x) + " " + y).join(" L") + " Z";
+    const rail = kind === "rail",
+      big = kind === "big",
+      wy = big ? 470 : rail ? 470 : kind === "van" ? 330 : 300; /* Unterkante Fenster */
+    both(
+      (r, o) =>
+        rc.path(
+          pth(r, [
+            [0, 0],
+            [1100, 0],
+            [1100, 40],
+            [0, 40]
+          ]),
+          o
+        ),
+      P(rail ? { fill: "#c8453a" } : {})
+    );
+    /* Fensterrahmen und Säulen */
+    both(
+      (r, o) =>
+        rc.path(
+          pth(r, [
+            [0, 40],
+            [140, 40],
+            [140, wy],
+            [0, wy]
+          ]),
+          o
+        ),
+      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+    );
+    both(
+      (r, o) =>
+        rc.path(
+          pth(r, [
+            [1040, 40],
+            [1100, 40],
+            [1100, wy],
+            [1040, wy]
+          ]),
+          o
+        ),
+      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+    );
+    if (big || rail)
+      both(
+        (r, o) =>
+          rc.path(
+            pth(r, [
+              [560, 40],
+              [600, 40],
+              [600, wy],
+              [560, wy]
+            ]),
+            o
+          ),
+        H({ fill: rail ? "#c8453a" : "#bfbab0" })
+      );
+    /* Glas: ganz leicht getönt, mit einem Lichtstreifen */
+    both(
+      (r, o) =>
+        rc.path(
+          pth(r, [
+            [140, 40],
+            [1040, 40],
+            [1040, wy],
+            [140, wy]
+          ]),
+          o
+        ),
+      { stroke: PENCIL, strokeWidth: 2, roughness: 0.6, fill: "rgba(170,205,225,.12)", fillStyle: "solid" }
+    );
+    both((r, o) => rc.line(X(r, 300), wy - 20, X(r, 520), 60, o), { stroke: "#ffffff", strokeWidth: 6, roughness: 0.4 });
+    /* Türverkleidung mit Armlehne, Griff, Fensterknopf, Lautsprecher */
+    both(
+      (r, o) =>
+        rc.path(
+          pth(r, [
+            [0, wy],
+            [1100, wy],
+            [1100, 560],
+            [0, 560]
+          ]),
+          o
+        ),
+      H({ fill: rail ? "#7d7a74" : DASH })
+    );
+    if (!big && !rail) {
+      both(
+        (r, o) =>
+          rc.path(
+            pth(r, [
+              [220, wy + 70],
+              [900, wy + 70],
+              [930, wy + 110],
+              [200, wy + 110]
+            ]),
+            o
+          ),
+        P({ fill: "#a9a397" })
+      );
+      both(
+        (r, o) =>
+          rc.path(
+            pth(r, [
+              [700, wy + 30],
+              [800, wy + 30],
+              [800, wy + 52],
+              [700, wy + 52]
+            ]),
+            o
+          ),
+        P({ fill: "#8c877d" })
+      );
+      both((r, o) => rc.circle(X(r, 420), wy + 190, 90, o), P({ fill: "#8c877d", fillStyle: "hachure", hachureGap: 5 }));
+      both((r, o) => rc.rectangle(X(r, r ? 640 : 560), wy + 82, 80, 16, o), P({ fill: "#555", fillStyle: "solid", strokeWidth: 1.2 }));
+    } else if (big && sub === "bus") {
+      /* Bus rechts: Falttür aus Glas */
+      Rr.appendChild(
+        rc.path(
+          pth(true, [
+            [620, 40],
+            [1040, 40],
+            [1040, 560],
+            [620, 560]
+          ]),
+          { stroke: PENCIL, strokeWidth: 2.5, roughness: 0.6, fill: "rgba(170,205,225,.18)", fillStyle: "solid" }
+        )
+      );
+      Rr.appendChild(rc.line(X(true, 830), 40, X(true, 830), 560, { stroke: PENCIL, strokeWidth: 3 }));
+      Rr.appendChild(rc.line(X(true, 650), 300, X(true, 800), 300, { stroke: "#e2b23a", strokeWidth: 8 }));
+    }
+  }
   function drawFrame(kind, sub, ziel = "") {
     if (kind + sub + ziel === frameKind) return;
     frameKind = kind + sub + ziel;
@@ -2683,8 +2863,6 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       /* A-Säulen links und rechts, aussen ein Seitenspiegel */
       path(`M0 40 L${sw} 40 L${sw * 0.25} ${dy - 30} L0 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
       path(`M1000 40 L${1000 - sw} 40 L${1000 - sw * 0.25} ${dy - 30} L1000 ${dy - 25} Z`, H({ fill: "#bfbab0" }));
-      path(`M4 ${dy - 150} L${sw + 34} ${dy - 158} L${sw + 30} ${dy - 104} L4 ${dy - 98} Z`, P({ fill: "#d8ecf6" }));
-      path(`M996 ${dy - 150} L${966 - sw} ${dy - 158} L${970 - sw} ${dy - 104} L996 ${dy - 98} Z`, P({ fill: "#d8ecf6" }));
       path(`M0 560 L0 ${dy} C 250 ${dy - 38} 750 ${dy - 38} 1000 ${dy} L1000 560 Z`, H({ fill: DASH }));
       path(`M120 ${dy - 14} C 300 ${dy - 36} 700 ${dy - 36} 880 ${dy - 14}`, { stroke: PENCIL, strokeWidth: 1.2, roughness: 1 });
       /* Lüftungsgitter und Warnblinkknopf in der Mitte */
@@ -2719,6 +2897,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     } else if (kind === "moto") {
       path("M0 0 H1000 V40 Q500 110 0 40 Z", H({ fill: "#5a5a5a", hachureGap: 5 }));
     }
+    seiten(kind, sub, P, H, DASH);
     const w = $("ckWheel"),
       g = $("ckWheelG");
     g.innerHTML = "";
@@ -2837,6 +3016,13 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     select(c[k]);
   };
   $("ckPrev").onclick = () => step(-1);
+  /* Fahrzeug direkt im Cockpit wechseln (Zettel unten) und aus der 3D-Welt einsteigen */
+  $("ckPlan").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.st) step(+b.dataset.st);
+    else if (b.classList.contains("ckein")) sw.querySelector('button[data-v="cockpit"]').click();
+  });
   $("ckNext").onclick = () => step(1);
   const click = id => {
     const b = $(id);
@@ -3080,7 +3266,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     const due = $("due" + i),
       note = $("note" + i);
     $("ckPlan").innerHTML =
-      `<div class="ckwho"><i style="background:${inf.color}"></i>${esc(inf.person)}<span class="ckwhat">${esc(inf.label)}</span></div>
+      `<div class="ckwho">${ch.length > 1 ? `<button type="button" data-st="-1" aria-label="voriges Fahrzeug">◀</button>` : ""}<i style="background:${inf.color}"></i>${esc(inf.person)}<span class="ckwhat">${esc(inf.label)}</span>${ch.length > 1 ? `<button type="button" data-st="1" aria-label="nächstes Fahrzeug">▶</button>` : ""}<button type="button" class="ckein" title="In dieses Fahrzeug einsteigen">Einsteigen</button></div>
     <p><b>${esc(inf.from && inf.to ? inf.from + " → " + inf.to : inf.from ? "ab " + inf.from : inf.to ? "nach " + inf.to : "fährt durch")}</b></p>
     <p class="ckdue ${due ? due.className.replace("due", "") : ""}">${esc(due ? due.textContent : "")}</p><p class="cknote2">${esc(note ? note.textContent : "")}</p>`;
     tachoSvg(i);
@@ -3497,7 +3683,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         e += Math.sin(now / 23) * 0.5;
       }
       if (A.anim() && !f.shake) e += Math.sin(now / 90) * 0.12;
-      camState = { x, y, dx, dy, a };
+      camState = { x, y, dx, dy, a, lx, ly, e, W: inf.W || 20, fx: f.f.x, fy: f.f.y, off };
       if (useNear && !A.anim() && (!nInfo || Math.hypot(nInfo.cx - (x + dx * 170), nInfo.cy - (y + dy * 170)) > 90)) {
         needNear = true;
         pump();
@@ -3566,6 +3752,47 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     ckStat.calls = R.info.render.calls;
     ckStat.tris = R.info.render.triangles;
     ckStat.frames++;
+    /* Cockpit dreht beim Umherschauen mit: Säulen, Türen und Spiegel wandern seitlich */
+    {
+      const sh = frei || !f ? 0 : (-LOOK.yaw / ((blickHalb * Math.PI) / 180)) * (W / 2);
+      $("ckCab").style.transform = Math.abs(sh) > 0.5 ? `translateX(${sh.toFixed(1)}px)` : "";
+    }
+    /* Aussenspiegel: echtes Spiegelbild nach hinten, das eigene Fahrzeug ist darin zu sehen */
+    if (f && !frei && camState && camState.W) {
+      const vr = $("ckView").getBoundingClientRect(),
+        cs = camState;
+      [
+        ["ckSideL", 1],
+        ["ckSideR", -1]
+      ].forEach(([id, sd]) => {
+        const el = $(id);
+        if (el.hidden) return;
+        const r = el.getBoundingClientRect(),
+          mx = r.left - vr.left + 4,
+          my = r.top - vr.top + 4,
+          mw = r.width - 8,
+          mh = r.height - 8;
+        if (mw < 8 || mh < 8 || mx + mw < 0 || mx > W) return;
+        const side = cs.W / 2 + 3,
+          px = cs.fx - cs.dx * cs.off * 0.6 + cs.lx * side * sd,
+          pz = cs.fy - cs.dy * cs.off * 0.6 + cs.ly * side * sd;
+        scam.position.set(px, cs.e - 2, pz);
+        scam.lookAt(px - cs.dx * 100 + cs.lx * 14 * sd, cs.e - 6 - cs.e * 0.08, pz - cs.dy * 100 + cs.ly * 14 * sd);
+        const yb = H - my - mh;
+        R.setScissorTest(true);
+        R.setScissor(mx, yb, mw, mh);
+        R.setViewport(mx, yb, mw, mh);
+        R.clear();
+        scam.aspect = mw / mh;
+        scam.fov = 26;
+        scam.updateProjectionMatrix();
+        scam.projectionMatrix.elements[0] *= -1;
+        scam.projectionMatrixInverse.copy(scam.projectionMatrix).invert();
+        pool[cur] && pool[cur].forEach(g => (g.visible = true));
+        R.render(scene, scam);
+        R.setScissorTest(false);
+      });
+    }
     if (showMir && f && !frei) {
       const vr = $("ckView").getBoundingClientRect(),
         mr = $("ckMirror").getBoundingClientRect(),
