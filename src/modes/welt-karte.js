@@ -324,19 +324,22 @@ export function makeKarte(S_) {
         const travel = S_.OPP[d],
           rs = S_.RIGHTOF[travel],
           h = ahw(d);
-        const sg = t.signs[d];
+        const sg = t.signs[d],
+          fa = Math.atan2(S_.DIR[d][1], S_.DIR[d][0]); /* Tafel schaut den ankommenden Fahrzeugen entgegen */
         if (sg) {
           const p = S_.armPoint(t, d, t.arms.length >= 3 ? S_.HT - boxH(d) - 12 : 24, rs, h + 10);
-          sg === "stop" ? S_.signStop(S_.s3(gS, sg, p[0], p[1]), p[0], p[1]) : S_.signYield(S_.s3(gS, "yield", p[0], p[1]), p[0], p[1]);
+          sg === "stop"
+            ? S_.signStop(S_.s3(gS, sg, p[0], p[1], undefined, fa), p[0], p[1])
+            : S_.signYield(S_.s3(gS, "yield", p[0], p[1], undefined, fa), p[0], p[1]);
         } else if (t.prio && t.prio.includes(d) && t.arms.length >= 3) {
           const p = S_.armPoint(t, d, S_.HT - boxH(d) - 12, rs, h + 10);
-          S_.signPrio(S_.s3(gS, "prio", p[0], p[1]), p[0], p[1]);
+          S_.signPrio(S_.s3(gS, "prio", p[0], p[1], undefined, fa), p[0], p[1]);
         }
         const n = S_.tileAt(S_.Wd, t.x + S_.DIR[d][0], t.y + S_.DIR[d][1]);
         if (n && n.type === "strasse" && n.arms.includes(S_.OPP[d]) && S_.limit2(n) > lim) {
           const p = S_.armPoint(t, d, 8, rs, h + 11);
           if (!S_.placedBands.has(t.x + "," + t.y + "," + rs) || t.arms.length !== 2)
-            S_.signSpeed(S_.s3(gS, "speed", p[0], p[1], lim), p[0], p[1], lim);
+            S_.signSpeed(S_.s3(gS, "speed", p[0], p[1], lim, fa), p[0], p[1], lim);
         }
       });
       if (t.arms.length >= 3 && t.regel === "frei") {
@@ -364,7 +367,7 @@ export function makeKarte(S_) {
       if (ax === "EW") {
         const x = t.x * S_.T + 10,
           y = b[1] + b[3] - 10,
-          gg = S_.s3(gS, "name", x + w / 2, y, name);
+          gg = S_.s3(gS, "name", x + w / 2, y, name, 0);
         S_.el(
           "polygon",
           {
@@ -387,7 +390,7 @@ export function makeKarte(S_) {
       } else {
         const x = b[0] + b[2] - 10,
           y = t.y * S_.T + 10,
-          g = S_.el("g", { transform: `rotate(90 ${x} ${y})` }, S_.s3(gS, "name", x, y + w / 2, name));
+          g = S_.el("g", { transform: `rotate(90 ${x} ${y})` }, S_.s3(gS, "name", x, y + w / 2, name, Math.PI / 2));
         S_.el(
           "polygon",
           {
