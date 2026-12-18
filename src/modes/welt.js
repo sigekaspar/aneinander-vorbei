@@ -332,8 +332,11 @@ export function start(root, OPTS) {
     hasDienst: () => !!(Wd && Wd.traffic && Wd.traffic.length),
     /* Alles zusammen: Stellwerk, Tower, Kontrollschiff – die Spielleitung teilt sie zusätzlich zum Fahrzeug zu */
     rollen: () =>
-      ALLE && Wd ? E.anlagenRollen(Wd).map(r => ({ key: r.key, label: `${r.icon} ${esc(r.name)} <span class="meta">(${esc(r.was)})</span>` })) : [],
-    rollenHint: m => `Du bist ${m.map(r => (ROLLEN.find(q => q.key === r.key) || { name: r.key }).name).join(" und ")}: Deine Karte ist unten. Danach «Bereit?».`,
+      ALLE && Wd
+        ? E.anlagenRollen(Wd).map(r => ({ key: r.key, label: `${r.icon} ${esc(r.name)} <span class="meta">(${esc(r.was)})</span>` }))
+        : [],
+    rollenHint: m =>
+      `Du bist ${m.map(r => (ROLLEN.find(q => q.key === r.key) || { name: r.key }).name).join(" und ")}: Deine Karte ist unten. Danach «Bereit?».`,
     setLotse(l) {
       if (anim || finished) return;
       Wd.lotse = l;
@@ -1697,7 +1700,8 @@ export function start(root, OPTS) {
         ? `Das macht ${NET.rolleName(r.key)}.`
         : wer +
           (ks.length
-            ? ks.find(q => !q.ok && q.why && !q.an)?.why || (r.key === "tower" ? "Antippen, um einem Flugzeug die Piste freizugeben." : "Antippen zum Umstellen.")
+            ? ks.find(q => !q.ok && q.why && !q.an)?.why ||
+              (r.key === "tower" ? "Antippen, um einem Flugzeug die Piste freizugeben." : "Antippen zum Umstellen.")
             : "Gerade gibt es nichts zu tun.");
       if (box.dataset.sig === sig) return;
       box.dataset.sig = sig;
@@ -3052,229 +3056,228 @@ export function start(root, OPTS) {
     }
   });
 
-  /* «Alles zusammen»: noch kein Cockpit (passt für Zug, Schiff, Flugzeug noch nicht; Wunsch 16.12.2026) */
-  if (!ALLE)
-    makeCockpitAnschluss({
-      get drawPlace() {
-        return drawPlace;
-      },
-      set drawPlace(v) {
-        drawPlace = v;
-      },
-      get el() {
-        return el;
-      },
-      get CK_PL() {
-        return CK_PL;
-      },
-      get tree() {
-        return tree;
-      },
-      set tree(v) {
-        tree = v;
-      },
-      get CK_TR() {
-        return CK_TR;
-      },
-      get buildMap() {
-        return buildMap;
-      },
-      set buildMap(v) {
-        buildMap = v;
-      },
-      get CK_SG() {
-        return CK_SG;
-      },
-      get CKo() {
-        return CKo;
-      },
-      set CKo(v) {
-        CKo = v;
-      },
-      get update() {
-        return update;
-      },
-      set update(v) {
-        update = v;
-      },
-      get createCockpit() {
-        return createCockpit;
-      },
-      get Wd() {
-        return Wd;
-      },
-      get round() {
-        return round;
-      },
-      get S() {
-        return S;
-      },
-      get plan() {
-        return plan;
-      },
-      get VB() {
-        return VB;
-      },
-      get $() {
-        return $;
-      },
-      get lvl() {
-        return lvl;
-      },
-      get trafficOn() {
-        return trafficOn;
-      },
-      get svg() {
-        return svg;
-      },
-      get T() {
-        return T;
-      },
-      get gPics() {
-        return gPics;
-      },
-      get gPlan() {
-        return gPlan;
-      },
-      get gGhost() {
-        return gGhost;
-      },
-      get gVeh() {
-        return gVeh;
-      },
-      get bahnSicht() {
-        return bahnSicht;
-      },
-      get gNpc() {
-        return gNpc;
-      },
-      get gNpcG() {
-        return gNpcG;
-      },
-      get gFog() {
-        return gFog;
-      },
-      get gFx() {
-        return gFx;
-      },
-      get gHit() {
-        return gHit;
-      },
-      get gBlk() {
-        return gBlk;
-      },
-      get LAST_PRUNED() {
-        return LAST_PRUNED;
-      },
-      get PLAN_R() {
-        return PLAN_R;
-      },
-      get sendChat() {
-        return sendChat;
-      },
-      get lookOf() {
-        return lookOf;
-      },
-      get pcol() {
-        return pcol;
-      },
-      get NET() {
-        return NET;
-      },
-      get canCtl() {
-        return canCtl;
-      },
-      get allowed() {
-        return allowed;
-      },
-      get warned() {
-        return warned;
-      },
-      get anim() {
-        return anim;
-      },
-      get finished() {
-        return finished;
-      },
-      get curPos() {
-        return curPos;
-      },
-      get curOv() {
-        return curOv;
-      },
-      get HT() {
-        return HT;
-      },
-      get E() {
-        return E;
-      },
-      get lotLeave() {
-        return lotLeave;
-      },
-      get lotPose() {
-        return lotPose;
-      },
-      get lotEnter() {
-        return lotEnter;
-      },
-      get lotEnterPose() {
-        return lotEnterPose;
-      },
-      get parkInAng() {
-        return parkInAng;
-      },
-      get bodyAt() {
-        return bodyAt;
-      },
-      get fx() {
-        return fx;
-      },
-      get curNpc() {
-        return curNpc;
-      },
-      get npcActive() {
-        return npcActive;
-      },
-      get NST() {
-        return NST;
-      },
-      get C() {
-        return C;
-      },
-      get NP() {
-        return NP;
-      },
-      get npcWaiting() {
-        return npcWaiting;
-      },
-      get WHY_DE() {
-        return WHY_DE;
-      },
-      get clearedMask() {
-        return clearedMask;
-      },
-      get blockOn() {
-        return blockOn;
-      },
-      get tileAt() {
-        return tileAt;
-      },
-      get lane() {
-        return lane;
-      },
-      get sample() {
-        return sample;
-      },
-      get planOv() {
-        return planOv;
-      },
-      get pathOk() {
-        return pathOk;
-      },
-      get VIEWQ() {
-        return VIEWQ;
-      }
-    });
+  /* Cockpit überall, auch in «Alles zusammen» (seit 18.12.2026 mit Führerstand, Schiffsbrücke und Flugzeug-Cockpit) */
+  makeCockpitAnschluss({
+    get drawPlace() {
+      return drawPlace;
+    },
+    set drawPlace(v) {
+      drawPlace = v;
+    },
+    get el() {
+      return el;
+    },
+    get CK_PL() {
+      return CK_PL;
+    },
+    get tree() {
+      return tree;
+    },
+    set tree(v) {
+      tree = v;
+    },
+    get CK_TR() {
+      return CK_TR;
+    },
+    get buildMap() {
+      return buildMap;
+    },
+    set buildMap(v) {
+      buildMap = v;
+    },
+    get CK_SG() {
+      return CK_SG;
+    },
+    get CKo() {
+      return CKo;
+    },
+    set CKo(v) {
+      CKo = v;
+    },
+    get update() {
+      return update;
+    },
+    set update(v) {
+      update = v;
+    },
+    get createCockpit() {
+      return createCockpit;
+    },
+    get Wd() {
+      return Wd;
+    },
+    get round() {
+      return round;
+    },
+    get S() {
+      return S;
+    },
+    get plan() {
+      return plan;
+    },
+    get VB() {
+      return VB;
+    },
+    get $() {
+      return $;
+    },
+    get lvl() {
+      return lvl;
+    },
+    get trafficOn() {
+      return trafficOn;
+    },
+    get svg() {
+      return svg;
+    },
+    get T() {
+      return T;
+    },
+    get gPics() {
+      return gPics;
+    },
+    get gPlan() {
+      return gPlan;
+    },
+    get gGhost() {
+      return gGhost;
+    },
+    get gVeh() {
+      return gVeh;
+    },
+    get bahnSicht() {
+      return bahnSicht;
+    },
+    get gNpc() {
+      return gNpc;
+    },
+    get gNpcG() {
+      return gNpcG;
+    },
+    get gFog() {
+      return gFog;
+    },
+    get gFx() {
+      return gFx;
+    },
+    get gHit() {
+      return gHit;
+    },
+    get gBlk() {
+      return gBlk;
+    },
+    get LAST_PRUNED() {
+      return LAST_PRUNED;
+    },
+    get PLAN_R() {
+      return PLAN_R;
+    },
+    get sendChat() {
+      return sendChat;
+    },
+    get lookOf() {
+      return lookOf;
+    },
+    get pcol() {
+      return pcol;
+    },
+    get NET() {
+      return NET;
+    },
+    get canCtl() {
+      return canCtl;
+    },
+    get allowed() {
+      return allowed;
+    },
+    get warned() {
+      return warned;
+    },
+    get anim() {
+      return anim;
+    },
+    get finished() {
+      return finished;
+    },
+    get curPos() {
+      return curPos;
+    },
+    get curOv() {
+      return curOv;
+    },
+    get HT() {
+      return HT;
+    },
+    get E() {
+      return E;
+    },
+    get lotLeave() {
+      return lotLeave;
+    },
+    get lotPose() {
+      return lotPose;
+    },
+    get lotEnter() {
+      return lotEnter;
+    },
+    get lotEnterPose() {
+      return lotEnterPose;
+    },
+    get parkInAng() {
+      return parkInAng;
+    },
+    get bodyAt() {
+      return bodyAt;
+    },
+    get fx() {
+      return fx;
+    },
+    get curNpc() {
+      return curNpc;
+    },
+    get npcActive() {
+      return npcActive;
+    },
+    get NST() {
+      return NST;
+    },
+    get C() {
+      return C;
+    },
+    get NP() {
+      return NP;
+    },
+    get npcWaiting() {
+      return npcWaiting;
+    },
+    get WHY_DE() {
+      return WHY_DE;
+    },
+    get clearedMask() {
+      return clearedMask;
+    },
+    get blockOn() {
+      return blockOn;
+    },
+    get tileAt() {
+      return tileAt;
+    },
+    get lane() {
+      return lane;
+    },
+    get sample() {
+      return sample;
+    },
+    get planOv() {
+      return planOv;
+    },
+    get pathOk() {
+      return pathOk;
+    },
+    get VIEWQ() {
+      return VIEWQ;
+    }
+  });
   /* ---------- Schritt 4: Welten-Editor auf der Karte, Zeichnungen, gemeinsam bauen ---------- */
   {
     const _fp = baukasten.fromParsed;

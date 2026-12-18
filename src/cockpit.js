@@ -8,7 +8,7 @@ import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
-import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
+import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE, schiff as schiff3d, verschmelze } from "./fahrzeuge3d.js";
 import { svgZuBoden, bodenMaterial, schriftBoden, svgHuelle, zusammenfassen, RELIEF } from "./cockpit-vektor.js";
 export function createCockpit(A) {
   /* für die Prüfung (Tests): Häuser, die auf belegter Fläche stehen */
@@ -53,7 +53,9 @@ export function createCockpit(A) {
     lastwagen: 30,
     gelenkbus: 28,
     tram: 30,
-    zug: 32
+    zug: 32,
+    schiff: 40,
+    flugzeug: 24
   };
   const HGT = {
     kleinbus: 29,
@@ -69,7 +71,9 @@ export function createCockpit(A) {
     lastwagen: 40,
     gelenkbus: 35,
     tram: 40,
-    zug: 45
+    zug: 45,
+    schiff: 40,
+    flugzeug: 30
   };
   const DRV = {
     kleinbus: 16,
@@ -85,7 +89,9 @@ export function createCockpit(A) {
     lastwagen: 11,
     gelenkbus: 7,
     tram: 6,
-    zug: 8
+    zug: 8,
+    schiff: 30,
+    flugzeug: 8
   };
   const LAT = {
     kleinbus: 0.22,
@@ -112,7 +118,9 @@ export function createCockpit(A) {
     lastwagen: "big",
     gelenkbus: "big",
     tram: "rail",
-    zug: "rail"
+    zug: "rail",
+    schiff: "ship",
+    flugzeug: "plane"
   };
   const BIKE = { velo: 1, töff: 1, pizza: 1 };
   const BLAU = { polizei: "#2f6fd8", ambulanz: "#2f6fd8", feuerwehr: "#2f6fd8" };
@@ -1858,8 +1866,136 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     return GRUND.some(g => Math.hypot(g.c[0] - c[0], g.c[1] - c[1]) < rr + g.r && !getrennt(P, g.P));
   };
   const platzHaus = (c, ax, aw, w, d) => GRUND.push({ c: [c[0], c[1]], r: Math.hypot(w, d) / 2, P: grundEcken(c, ax, aw, w, d) });
+  /* Gärten hinter den Wohnhäusern (Wunsch 18.12.2026: «Zäune, Gärten»): Rasen, Zaun oder Hecke an drei Seiten,
+     Gartentor, Beete mit Blumen, manchmal Gartenhaus, Trampolin, Wäscheständer oder Obstbaum. Nur wo frei ist
+     (keine Strasse, kein Gleis, kein Wasser, kein anderes Haus oder anderer Garten). Erst nach allen Häusern gebaut. */
+  let GARTEN_HAEUSER = [];
+  function gaerten(onRoad, extraT) {
+    const ZAUN = [flatMat("#ffffff"), inkMat("#b07a45", 1), inkMat("#7d8a8f", 1)],
+      HECKE = inkMat("#3f9a50", 1),
+      RASEN = inkMat("#a8d48a", 0),
+      ERDE = inkMat("#8a5a2b", 1),
+      BLUME = ["#ff5a4e", "#ffd23a", "#ff8fc7", "#a777ff", "#ffffff"].map(f => flatMat(f));
+    GARTEN_HAEUSER.forEach(h => {
+      const vv = Math.abs(Math.round(h.c[0] * 2.37 + h.c[1] * 4.91)) % 60,
+        neg = q => [-q[0], -q[1]],
+        /* hinter dem Haus, sonst daneben (links oder rechts, je nach Haus zuerst) */
+        seiten = [
+          { dir: h.aw, quer: h.ax, W: h.w + 8, halb: h.d / 2 },
+          { dir: h.ax, quer: neg(h.aw), W: h.d + 4, halb: h.w / 2 },
+          { dir: neg(h.ax), quer: h.aw, W: h.d + 4, halb: h.w / 2 }
+        ];
+      if (vv % 2) seiten.push(seiten.splice(1, 1)[0]);
+      const passt = (S, cc, D) => {
+        for (let u = -0.5; u <= 0.501; u += 0.125)
+          for (let v = -0.5; v <= 0.501; v += 0.25) {
+            const x = cc[0] + S.quer[0] * u * S.W + S.dir[0] * v * D,
+              y = cc[1] + S.quer[1] * u * S.W + S.dir[1] * v * D;
+            if ((A.frei && !A.frei(x, y)) || onRoad(x, y)) return false;
+          }
+        return !ueberlappt(cc, S.quer, S.dir, S.W - 2, D - 2);
+      };
+      let S = null,
+        D = 0,
+        cc = null;
+      suche: for (const T of seiten)
+        for (const t of [48, 40, 32, 24, 16]) {
+          const q = [h.c[0] + T.dir[0] * (T.halb + t / 2 + 1), h.c[1] + T.dir[1] * (T.halb + t / 2 + 1)];
+          if (passt(T, q, t)) {
+            S = T;
+            D = t;
+            cc = q;
+            break suche;
+          }
+        }
+      if (!S) return;
+      platzHaus(cc, S.quer, S.dir, S.W, D);
+      const g = new THREE.Group();
+      g.position.set(cc[0], 0, cc[1]);
+      /* lokales z zeigt vom Haus weg; kein Spiegeln, sonst stimmen die Flächen beim Zusammenfassen nicht */
+      g.rotation.y = Math.atan2(S.dir[0], S.dir[1]);
+      world.add(g);
+      const W = S.W;
+      const rm = new THREE.Mesh(new THREE.BoxGeometry(W - 1, 0.4, D - 1), RASEN);
+      rm.position.y = 0.2;
+      g.add(rm);
+      /* Zaun oder Hecke: links, rechts, hinten; vorne steht das Haus */
+      const hecke = vv % 4 === 0,
+        zm = ZAUN[vv % 3],
+        seite = (x0, z0, x1, z1, tor) => {
+          const L = Math.hypot(x1 - x0, z1 - z0),
+            mx = (x0 + x1) / 2,
+            mz = (z0 + z1) / 2,
+            langX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+          if (hecke) {
+            teil(g, langX ? L : 2.6, 5.5, langX ? 2.6 : L, mx, 2.75, mz, HECKE);
+            return;
+          }
+          /* Latten (Staketenzaun) als eine Reihe schmaler Kisten, zwei Querbalken, Tor in der Mitte */
+          const n = Math.max(2, Math.round(L / 3.2));
+          for (let i = 0; i <= n; i++) {
+            const f = i / n,
+              x = x0 + (x1 - x0) * f,
+              z = z0 + (z1 - z0) * f;
+            if (tor && Math.abs(f - 0.5) < 0.08) continue;
+            teil(g, 0.9, 5.2, 0.9, x, 2.6, z, zm, false);
+          }
+          [1.6, 3.9].forEach(y => teil(g, langX ? L : 0.6, 0.7, langX ? 0.6 : L, mx, y, mz, zm, false));
+        };
+      seite(-W / 2, -D / 2, -W / 2, D / 2);
+      seite(W / 2, -D / 2, W / 2, D / 2);
+      seite(-W / 2, D / 2, W / 2, D / 2, true);
+      /* Beete mit Blumen */
+      const nB = 1 + (vv % 2);
+      for (let b = 0; b < nB; b++) {
+        const bx = -W / 2 + 8 + b * (W * 0.32),
+          bz = D / 2 - 6,
+          bw = Math.min(22, W * 0.25);
+        teil(g, bw, 1, 5, bx + bw / 2, 0.5, bz, ERDE, false);
+        for (let f = 0; f < 5; f++) teil(g, 1.4, 1.4, 1.4, bx + 2 + f * (bw - 4) / 4, 1.6, bz + (f % 2 ? 1 : -1), BLUME[(f + vv) % 5], false);
+      }
+      /* Weg vom Haus zum Gartentor */
+      teil(g, 4, 0.5, D - 2, 0, 0.45, 0, flatMat("#d6cfc2"), false);
+      /* Extras */
+      if (vv % 4 === 1 && D >= 30) {
+        /* Gartenhaus */
+        const sx = W / 2 - 10,
+          sz2 = -D / 2 + 9;
+        teil(g, 13, 9, 11, sx, 4.5, sz2, inkMat("#b07a45", 1));
+        const rg = gable(15, 5, 13),
+          r2 = new THREE.Mesh(rg, roofMat(vv));
+        r2.position.set(sx, 9, sz2);
+        g.add(r2);
+        edgeLines(rg, r2, 0);
+      } else if (vv % 4 === 2 && D >= 30) {
+        /* Trampolin */
+        const tg = new THREE.CylinderGeometry(8, 8, 1, 18),
+          tm = new THREE.Mesh(tg, inkMat("#2f3f6a", 1));
+        tm.position.set(W / 2 - 12, 5, -2);
+        g.add(tm);
+        edgeLines(tg, tm, 0);
+        [0, 1, 2, 3].forEach(k => teil(g, 0.8, 5, 0.8, W / 2 - 12 + Math.cos(k * 1.57 + 0.78) * 7, 2.5, -2 + Math.sin(k * 1.57 + 0.78) * 7, flatMat(LIGHT), false));
+      } else if (vv % 4 === 3) {
+        /* Wäscheständer mit Wäsche */
+        const wx = W / 2 - 10,
+          wz = 0;
+        teil(g, 0.8, 14, 0.8, wx, 7, wz, flatMat(LIGHT), false);
+        teil(g, 12, 0.4, 0.4, wx, 13.5, wz, flatMat(LIGHT), false);
+        ["#ff5a4e", "#3aa0ff", "#ffd23a"].forEach((f, i) => teil(g, 3, 4, 0.3, wx - 4 + i * 4, 11.3, wz, flatMat(f), false));
+      }
+      /* Obstbaum oder Busch in der Ecke */
+      if (vv % 3 !== 1) {
+        /* lokal x = -W/2 + 7, z = -D/2 + 7 (lokales x zeigt nach (dir.z, -dir.x)), weg vom Gartenhaus */
+        const lx = -W / 2 + 7,
+          lz = -D / 2 + 7,
+          q = [cc[0] + S.dir[1] * lx + S.dir[0] * lz, cc[1] - S.dir[0] * lx + S.dir[1] * lz];
+        extraT.push({ x: q[0], z: q[1], s: vv % 3 ? 0.55 : 0.7, kind: vv % 3 ? 2 : 0 });
+      }
+    });
+  }
   function buildPlaces() {
     GRUND = [];
+    GARTEN_HAEUSER = [];
     const svg = A.svg(),
       extraT = [],
       rt = roadTester(svg),
@@ -2005,13 +2141,17 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         const cr = label("+", { size: 18, bg: "#fff", ink: RED, line: RED });
         cr.position.set(r.c[0], r.top + 14, r.c[1]);
         world.add(cr);
-      } else r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R, tuer);
+      } else {
+        r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R, tuer);
+        if (R && k !== "laden") GARTEN_HAEUSER.push({ c: [c[0], c[1]], ax, aw, w, d });
+      }
       if (r && KIND_DE[k]) {
         const lb = label(KIND_DE[k], { size: 8 });
         lb.position.set(r.c[0], r.top + 12, r.c[1]);
         world.add(lb);
       }
     });
+    gaerten(onRoad, extraT);
     if (extraT.length) buildTrees(extraT, true);
     (A.pics ? A.pics() : []).forEach(p => {
       const img = new Image();
@@ -2908,26 +3048,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         r.rotation.set(0.4, 0.8, 0.2);
         g.add(r);
       } else if (o.art === "schiff") {
-        const sh = new THREE.Shape();
-        sh.moveTo(-34, -11);
-        sh.lineTo(20, -11);
-        sh.quadraticCurveTo(38, -8, 40, 0);
-        sh.quadraticCurveTo(38, 8, 20, 11);
-        sh.lineTo(-34, 11);
-        sh.closePath();
-        const hg = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: false });
-        hg.rotateX(-Math.PI / 2);
-        const hull = sk(new THREE.Mesh(hg, inkMat("#ffffff", 1)), hg);
-        hull.position.y = -4;
-        g.add(hull);
-        const cg = new THREE.BoxGeometry(28, 12, 14),
-          cab = sk(new THREE.Mesh(cg, inkMat("#ffd23a", 1)), cg);
-        cab.position.set(-12, 10, 0);
-        g.add(cab);
-        const ch = new THREE.CylinderGeometry(2.5, 2.5, 10, 8),
-          c2 = sk(new THREE.Mesh(ch, inkMat(RED, 1)), ch);
-        c2.position.set(10, 8, 0);
-        g.add(c2);
+        /* gleiches Schiff wie in «Alles zusammen», kleiner für den Kanal der Strassenwelt */
+        g.add(verschmelze(schiff3d("#3aa0ff", 74, 34)));
       } else if (o.art === "brücke") {
         const w = o.w || 40,
           len = o.len || 150;
@@ -3006,7 +3128,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     el.hidden = !on;
   }
   /* Navi als Bildschirm auf dem Armaturenbrett (breite Ansicht); schmal bleibt es oben rechts */
-  const NAVPLATZ = { car: [66, 20, 12], van: [66, 16, 12], big: [65, 13, 13], rail: [62, 13, 12] };
+  const NAVPLATZ = { car: [66, 20, 12], van: [66, 16, 12], big: [65, 13, 13], rail: [62, 13, 12], ship: [64, 12, 12], plane: [70, 6, 11] };
   function navTablet(kind) {
     const c = $("ckNavi"),
       p = NAVPLATZ[kind],
@@ -3047,7 +3169,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     /* x in der linken Tür von aussen (0) zur Frontscheibe (1100); rechts gespiegelt */
     const X = (r, x) => (r ? 1100 - x : x),
       pth = (r, pts) => "M" + pts.map(([x, y]) => X(r, x) + " " + y).join(" L") + " Z";
-    const rail = kind === "rail",
+    /* Führerstand, Schiffsbrücke und Flugzeug-Cockpit: hohe Fenster, Wände in eigener Farbe */
+    const rail = kind === "rail" || kind === "ship" || kind === "plane",
+      wandF = kind === "ship" ? "#9a6a3c" : kind === "plane" ? "#8d939b" : "#c8453a",
       big = kind === "big",
       wy = big ? 470 : rail ? 470 : kind === "van" ? 330 : 300; /* Unterkante Fenster */
     both(
@@ -3061,7 +3185,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      P(rail ? { fill: "#c8453a" } : {})
+      P(rail ? { fill: wandF } : {})
     );
     /* Fensterrahmen und Säulen */
     both(
@@ -3075,7 +3199,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+      H({ fill: rail ? wandF : "#bfbab0" })
     );
     both(
       (r, o) =>
@@ -3088,7 +3212,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+      H({ fill: rail ? wandF : "#bfbab0" })
     );
     if (big || rail)
       both(
@@ -3102,7 +3226,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
             ]),
             o
           ),
-        H({ fill: rail ? "#c8453a" : "#bfbab0" })
+        H({ fill: rail ? wandF : "#bfbab0" })
       );
     /* Glas: ganz leicht getönt, mit einem Lichtstreifen */
     both(
@@ -3262,6 +3386,55 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       path("M0 52 L46 52 L0 470 Z", P({ fill: "#c8453a" }));
       path("M1000 52 L954 52 L1000 470 Z", P({ fill: "#c8453a" }));
       armaturen(452, false, true);
+    } else if (kind === "ship") {
+      /* Schiffsbrücke (Wunsch 18.12.2026): Holzdecke, Fenster mit Sprossen, Pult mit Kompass, Pegel und Maschinentelegraf */
+      path("M0 0 H1000 V46 H0 Z", H({ fill: "#9a6a3c", hachureGap: 5 }));
+      [0, 1000].forEach(x0 => path(`M${x0} 46 L${x0 ? 952 : 48} 46 L${x0 ? 960 : 40} 470 L${x0} 470 Z`, H({ fill: "#9a6a3c", hachureGap: 5 })));
+      [250, 500, 750].forEach(x => path(`M${x - 7} 46 H${x + 7} V430 H${x - 7} Z`, P({ fill: "#7a5230" })));
+      path("M0 560 L0 450 C 300 425 700 425 1000 450 L1000 560 Z", H({ fill: "#7a5230", hachureGap: 4, fillWeight: 1.6 }));
+      path("M40 455 C 320 432 680 432 960 455", { stroke: "#c9a27a", strokeWidth: 4, roughness: 0.6 });
+      /* Kompass */
+      path("M455 470 a45 45 0 1 0 90 0 a45 45 0 1 0 -90 0 Z", P({ fill: "#f4efe2" }));
+      path("M500 432 L510 470 L500 508 L490 470 Z", P({ fill: "#e8414f", strokeWidth: 1.4 }));
+      T(486, 452, "N", { fill: PENCIL });
+      /* Pegel-Anzeige und Tiefgang */
+      path("M120 470 h120 v70 h-120 Z", P({ fill: "#1f2a24" }));
+      T(132, 497, "Pegel ▲▼", { mono: true, fill: "#9ff0b4" });
+      T(132, 525, "Tiefgang 2 m", { mono: true, fill: "#ffcf4a" });
+      /* Maschinentelegraf rechts */
+      path("M780 520 a50 50 0 0 1 100 0 Z", P({ fill: "#d9c9a0" }));
+      path("M830 520 L860 478", { stroke: PENCIL, strokeWidth: 5, roughness: 0.6 });
+      T(788, 548, "Voll · Halb · Stop", { fill: "#f4efe2" });
+      instrument(false);
+    } else if (kind === "plane") {
+      /* Flugzeug-Cockpit (Wunsch 18.12.2026): Fensterstreben, Blendschutz, Horizont, Tempo, Tower-Funk */
+      path("M0 0 H1000 V70 Q500 20 0 70 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M0 70 L150 60 L210 300 L0 360 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M1000 70 L850 60 L790 300 L1000 360 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M488 40 L512 40 L520 330 L480 330 Z", P({ fill: "#6d737b" }));
+      path("M0 560 L0 340 L200 300 C 400 285 600 285 800 300 L1000 340 L1000 560 Z", H({ fill: "#3c3f44", hachureGap: 4, fillWeight: 1.6 }));
+      path("M200 300 C 400 285 600 285 800 300 L800 318 C 600 304 400 304 200 318 Z", P({ fill: "#2a2c30" }));
+      /* künstlicher Horizont: Himmel blau, Erde braun, Flugzeugsymbol */
+      const hx = 300,
+        hy = 410,
+        hr = 62;
+      path(`M${hx - hr} ${hy} a${hr} ${hr} 0 0 1 ${2 * hr} 0 Z`, P({ fill: "#4aa3e8", strokeWidth: 1.6 }));
+      path(`M${hx - hr} ${hy} a${hr} ${hr} 0 0 0 ${2 * hr} 0 Z`, P({ fill: "#a86a3c", strokeWidth: 1.6 }));
+      path(`M${hx - 40} ${hy} h28 l12 10 l12 -10 h28`, { stroke: "#ffd23a", strokeWidth: 5, roughness: 0.4 });
+      T(hx - 34, hy + 96, "Horizont", { fill: "#e6e6e6" });
+      /* Tempo- und Höhenband, Funk */
+      path("M420 360 h150 v110 h-150 Z", P({ fill: "#1f2a24" }));
+      T(432, 395, "Tempo 140 kn", { mono: true, fill: "#9ff0b4" });
+      T(432, 430, "Höhe ▲ 3000 ft", { mono: true, fill: "#9ff0b4" });
+      T(432, 462, "Tower: frei?", { mono: true, fill: "#ffcf4a" });
+      for (let k = 0; k < 8; k++)
+        path(`M${600 + k * 22} 340 h14 v14 h-14 Z`, P({ fill: k % 3 ? "#cfcfcf" : "#ffd23a", fillStyle: "solid", strokeWidth: 1 }));
+      /* Schubhebel in der Mitte */
+      [470, 515].forEach(x => {
+        path(`M${x} 560 L${x + 6} 480 L${x + 20} 480 L${x + 26} 560 Z`, P({ fill: "#5a5d63" }));
+        path(`M${x - 4} 470 h34 v14 h-34 Z`, P({ fill: "#d9d9d9", fillStyle: "solid" }));
+      });
+      instrument(false);
     } else if (kind === "moto") {
       path("M0 0 H1000 V40 Q500 110 0 40 Z", H({ fill: "#5a5a5a", hachureGap: 5 }));
     }
@@ -3286,6 +3459,25 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       addw(rc.line(0, 30, 0, 100, wp({ strokeWidth: 7 })));
       if (kind === "moto") addw(rc.circle(0, 52, 46, wp({ strokeWidth: 3, fill: "#fff", fillStyle: "solid" })));
       addw(rc.circle(-55, 22, 22, wp({ strokeWidth: 2.5, fill: "#f2c230", fillStyle: "solid" })));
+    } else if (kind === "ship") {
+      /* Steuerrad aus Holz mit acht Griffen */
+      Object.assign(w.style, { left: "36%", width: "28%", bottom: "-30%", height: "auto" });
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2,
+          c = Math.cos(a),
+          sn = Math.sin(a);
+        addw(rc.line(c * 14, sn * 14, c * 118, sn * 118, wp({ strokeWidth: 9, stroke: "#7a5230" })));
+        addw(rc.ellipse(c * 128, sn * 128, 16, 26, wp({ strokeWidth: 2.5, fill: "#9a6a3c", fillStyle: "solid" })));
+      }
+      addw(rc.circle(0, 0, 196, wp({ strokeWidth: 12, stroke: "#8a5a2b" })));
+      addw(rc.circle(0, 0, 34, wp({ strokeWidth: 3, fill: "#c9a27a", fillStyle: "solid" })));
+    } else if (kind === "plane") {
+      /* Steuerhorn (Yoke) */
+      Object.assign(w.style, { left: "17%", width: "26%", bottom: "-24%", height: "auto" });
+      addw(rc.rectangle(-12, 30, 24, 160, wp({ strokeWidth: 3, fill: "#3a3c40", fillStyle: "solid" })));
+      addw(rc.path("M-110 -20 L-110 40 Q-110 60 -90 60 L90 60 Q110 60 110 40 L110 -20 L80 -20 L80 30 L-80 30 L-80 -20 Z", wp({ strokeWidth: 3, fill: "#2c2d30", fillStyle: "solid" })));
+      addw(rc.ellipse(0, 45, 60, 26, wp({ strokeWidth: 2, fill: "#c9cbd0", fillStyle: "solid" })));
+      [-1, 1].forEach(sd => addw(rc.ellipse(sd * 95, -26, 34, 40, wp({ strokeWidth: 2.5, fill: "#f0c39c", fillStyle: "solid" }))));
     } else if (kind === "rail") {
       Object.assign(w.style, { left: "64%", width: "16%", bottom: "-2%", height: "auto" });
       addw(rc.circle(0, 40, 120, wp({ fill: "#e9e6de", fillStyle: "solid" })));
@@ -3781,6 +3973,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     }
   }
   /* für Messungen (Tests): Zeichenaufträge, Dreiecke, Bilder im Speicher */
+  let flugH = 0;
   const ckStat = { calls: 0, tris: 0, frames: 0 };
   try {
     window.__avCk = () => ({
@@ -4098,6 +4291,17 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         e += Math.sin(now / 23) * 0.5;
       }
       if (A.anim() && !f.shake) e += Math.sin(now / 90) * 0.12;
+      /* Schiff schaukelt leicht; Flugzeug steigt über Luft-Kacheln und sinkt zur Piste (Wunsch 18.12.2026) */
+      if (key === "schiff") {
+        e += Math.sin(now / 900) * 0.9;
+        x += Math.sin(now / 1300) * lx * 0.6;
+        y += Math.sin(now / 1300) * ly * 0.6;
+      }
+      if (key === "flugzeug") {
+        const ziel = A.flughoehe ? A.flughoehe(f.f.x, f.f.y) : 0;
+        flugH += (ziel - flugH) * Math.min(1, dt * 0.8);
+        e += flugH;
+      } else flugH = 0;
       camState = { x, y, dx, dy, a, lx, ly, e, W: inf.W || 20, fx: f.f.x, fy: f.f.y, off };
       if (useNear && !A.anim() && (!nInfo || Math.hypot(nInfo.cx - (x + dx * 170), nInfo.cy - (y + dy * 170)) > 90)) {
         needNear = true;

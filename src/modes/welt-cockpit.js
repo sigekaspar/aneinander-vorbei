@@ -84,6 +84,11 @@ export function makeCockpitAnschluss(X) {
     trees: () => X.CK_TR,
     signs: () => X.CK_SG,
     blocked: (x, y) => !!(X.PLAN_R && X.PLAN_R.blocked(x, y, 0)),
+    /* Flughöhe im Cockpit (mm über Boden): über Luft-Kacheln (auch Fernkacheln) hoch, sonst am Boden */
+    flughoehe(x, y) {
+      const t = X.Wd.tiles[Math.floor(x / X.T) + "," + Math.floor(y / X.T)];
+      return t && t.fk === "luft" ? 260 : 0;
+    },
     /* Darf hier ein Haus stehen? Nicht auf Berg, Stadt, Parkplatz, nicht auf dem Fluss (mit Ufer) und nicht neben dem Gleis
        (Rückmeldung 17.12.2026: Häuser auf Fluss, Bergen und Gleis). Reine Rechnung mit den Kacheln, darum schnell. */
     frei(x, y) {
