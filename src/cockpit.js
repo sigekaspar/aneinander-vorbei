@@ -8,7 +8,7 @@ import * as THREE from "three";
 import rough from "roughjs";
 import { clockSvg } from "./draw/pen.js";
 import { honk } from "./ui.js";
-import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE } from "./fahrzeuge3d.js";
+import { fahrzeug3d, fahrzeugTeil3d, NEU3D, NEU3D_TEILE, schiff as schiff3d, verschmelze } from "./fahrzeuge3d.js";
 import { svgZuBoden, bodenMaterial, schriftBoden, svgHuelle, zusammenfassen, RELIEF } from "./cockpit-vektor.js";
 export function createCockpit(A) {
   /* für die Prüfung (Tests): Häuser, die auf belegter Fläche stehen */
@@ -53,7 +53,9 @@ export function createCockpit(A) {
     lastwagen: 30,
     gelenkbus: 28,
     tram: 30,
-    zug: 32
+    zug: 32,
+    schiff: 40,
+    flugzeug: 24
   };
   const HGT = {
     kleinbus: 29,
@@ -69,7 +71,9 @@ export function createCockpit(A) {
     lastwagen: 40,
     gelenkbus: 35,
     tram: 40,
-    zug: 45
+    zug: 45,
+    schiff: 40,
+    flugzeug: 30
   };
   const DRV = {
     kleinbus: 16,
@@ -85,7 +89,9 @@ export function createCockpit(A) {
     lastwagen: 11,
     gelenkbus: 7,
     tram: 6,
-    zug: 8
+    zug: 8,
+    schiff: 30,
+    flugzeug: 8
   };
   const LAT = {
     kleinbus: 0.22,
@@ -112,7 +118,9 @@ export function createCockpit(A) {
     lastwagen: "big",
     gelenkbus: "big",
     tram: "rail",
-    zug: "rail"
+    zug: "rail",
+    schiff: "ship",
+    flugzeug: "plane"
   };
   const BIKE = { velo: 1, töff: 1, pizza: 1 };
   const BLAU = { polizei: "#2f6fd8", ambulanz: "#2f6fd8", feuerwehr: "#2f6fd8" };
@@ -3040,26 +3048,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         r.rotation.set(0.4, 0.8, 0.2);
         g.add(r);
       } else if (o.art === "schiff") {
-        const sh = new THREE.Shape();
-        sh.moveTo(-34, -11);
-        sh.lineTo(20, -11);
-        sh.quadraticCurveTo(38, -8, 40, 0);
-        sh.quadraticCurveTo(38, 8, 20, 11);
-        sh.lineTo(-34, 11);
-        sh.closePath();
-        const hg = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: false });
-        hg.rotateX(-Math.PI / 2);
-        const hull = sk(new THREE.Mesh(hg, inkMat("#ffffff", 1)), hg);
-        hull.position.y = -4;
-        g.add(hull);
-        const cg = new THREE.BoxGeometry(28, 12, 14),
-          cab = sk(new THREE.Mesh(cg, inkMat("#ffd23a", 1)), cg);
-        cab.position.set(-12, 10, 0);
-        g.add(cab);
-        const ch = new THREE.CylinderGeometry(2.5, 2.5, 10, 8),
-          c2 = sk(new THREE.Mesh(ch, inkMat(RED, 1)), ch);
-        c2.position.set(10, 8, 0);
-        g.add(c2);
+        /* gleiches Schiff wie in «Alles zusammen», kleiner für den Kanal der Strassenwelt */
+        g.add(verschmelze(schiff3d("#3aa0ff", 74, 34)));
       } else if (o.art === "brücke") {
         const w = o.w || 40,
           len = o.len || 150;
@@ -3138,7 +3128,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     el.hidden = !on;
   }
   /* Navi als Bildschirm auf dem Armaturenbrett (breite Ansicht); schmal bleibt es oben rechts */
-  const NAVPLATZ = { car: [66, 20, 12], van: [66, 16, 12], big: [65, 13, 13], rail: [62, 13, 12] };
+  const NAVPLATZ = { car: [66, 20, 12], van: [66, 16, 12], big: [65, 13, 13], rail: [62, 13, 12], ship: [64, 12, 12], plane: [70, 6, 11] };
   function navTablet(kind) {
     const c = $("ckNavi"),
       p = NAVPLATZ[kind],
@@ -3179,7 +3169,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     /* x in der linken Tür von aussen (0) zur Frontscheibe (1100); rechts gespiegelt */
     const X = (r, x) => (r ? 1100 - x : x),
       pth = (r, pts) => "M" + pts.map(([x, y]) => X(r, x) + " " + y).join(" L") + " Z";
-    const rail = kind === "rail",
+    /* Führerstand, Schiffsbrücke und Flugzeug-Cockpit: hohe Fenster, Wände in eigener Farbe */
+    const rail = kind === "rail" || kind === "ship" || kind === "plane",
+      wandF = kind === "ship" ? "#9a6a3c" : kind === "plane" ? "#8d939b" : "#c8453a",
       big = kind === "big",
       wy = big ? 470 : rail ? 470 : kind === "van" ? 330 : 300; /* Unterkante Fenster */
     both(
@@ -3193,7 +3185,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      P(rail ? { fill: "#c8453a" } : {})
+      P(rail ? { fill: wandF } : {})
     );
     /* Fensterrahmen und Säulen */
     both(
@@ -3207,7 +3199,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+      H({ fill: rail ? wandF : "#bfbab0" })
     );
     both(
       (r, o) =>
@@ -3220,7 +3212,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ]),
           o
         ),
-      H({ fill: rail ? "#c8453a" : "#bfbab0" })
+      H({ fill: rail ? wandF : "#bfbab0" })
     );
     if (big || rail)
       both(
@@ -3234,7 +3226,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
             ]),
             o
           ),
-        H({ fill: rail ? "#c8453a" : "#bfbab0" })
+        H({ fill: rail ? wandF : "#bfbab0" })
       );
     /* Glas: ganz leicht getönt, mit einem Lichtstreifen */
     both(
@@ -3394,6 +3386,55 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       path("M0 52 L46 52 L0 470 Z", P({ fill: "#c8453a" }));
       path("M1000 52 L954 52 L1000 470 Z", P({ fill: "#c8453a" }));
       armaturen(452, false, true);
+    } else if (kind === "ship") {
+      /* Schiffsbrücke (Wunsch 18.12.2026): Holzdecke, Fenster mit Sprossen, Pult mit Kompass, Pegel und Maschinentelegraf */
+      path("M0 0 H1000 V46 H0 Z", H({ fill: "#9a6a3c", hachureGap: 5 }));
+      [0, 1000].forEach(x0 => path(`M${x0} 46 L${x0 ? 952 : 48} 46 L${x0 ? 960 : 40} 470 L${x0} 470 Z`, H({ fill: "#9a6a3c", hachureGap: 5 })));
+      [250, 500, 750].forEach(x => path(`M${x - 7} 46 H${x + 7} V430 H${x - 7} Z`, P({ fill: "#7a5230" })));
+      path("M0 560 L0 450 C 300 425 700 425 1000 450 L1000 560 Z", H({ fill: "#7a5230", hachureGap: 4, fillWeight: 1.6 }));
+      path("M40 455 C 320 432 680 432 960 455", { stroke: "#c9a27a", strokeWidth: 4, roughness: 0.6 });
+      /* Kompass */
+      path("M455 470 a45 45 0 1 0 90 0 a45 45 0 1 0 -90 0 Z", P({ fill: "#f4efe2" }));
+      path("M500 432 L510 470 L500 508 L490 470 Z", P({ fill: "#e8414f", strokeWidth: 1.4 }));
+      T(486, 452, "N", { fill: PENCIL });
+      /* Pegel-Anzeige und Tiefgang */
+      path("M120 470 h120 v70 h-120 Z", P({ fill: "#1f2a24" }));
+      T(132, 497, "Pegel ▲▼", { mono: true, fill: "#9ff0b4" });
+      T(132, 525, "Tiefgang 2 m", { mono: true, fill: "#ffcf4a" });
+      /* Maschinentelegraf rechts */
+      path("M780 520 a50 50 0 0 1 100 0 Z", P({ fill: "#d9c9a0" }));
+      path("M830 520 L860 478", { stroke: PENCIL, strokeWidth: 5, roughness: 0.6 });
+      T(788, 548, "Voll · Halb · Stop", { fill: "#f4efe2" });
+      instrument(false);
+    } else if (kind === "plane") {
+      /* Flugzeug-Cockpit (Wunsch 18.12.2026): Fensterstreben, Blendschutz, Horizont, Tempo, Tower-Funk */
+      path("M0 0 H1000 V70 Q500 20 0 70 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M0 70 L150 60 L210 300 L0 360 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M1000 70 L850 60 L790 300 L1000 360 Z", H({ fill: "#8d939b", hachureGap: 5 }));
+      path("M488 40 L512 40 L520 330 L480 330 Z", P({ fill: "#6d737b" }));
+      path("M0 560 L0 340 L200 300 C 400 285 600 285 800 300 L1000 340 L1000 560 Z", H({ fill: "#3c3f44", hachureGap: 4, fillWeight: 1.6 }));
+      path("M200 300 C 400 285 600 285 800 300 L800 318 C 600 304 400 304 200 318 Z", P({ fill: "#2a2c30" }));
+      /* künstlicher Horizont: Himmel blau, Erde braun, Flugzeugsymbol */
+      const hx = 300,
+        hy = 410,
+        hr = 62;
+      path(`M${hx - hr} ${hy} a${hr} ${hr} 0 0 1 ${2 * hr} 0 Z`, P({ fill: "#4aa3e8", strokeWidth: 1.6 }));
+      path(`M${hx - hr} ${hy} a${hr} ${hr} 0 0 0 ${2 * hr} 0 Z`, P({ fill: "#a86a3c", strokeWidth: 1.6 }));
+      path(`M${hx - 40} ${hy} h28 l12 10 l12 -10 h28`, { stroke: "#ffd23a", strokeWidth: 5, roughness: 0.4 });
+      T(hx - 34, hy + 96, "Horizont", { fill: "#e6e6e6" });
+      /* Tempo- und Höhenband, Funk */
+      path("M420 360 h150 v110 h-150 Z", P({ fill: "#1f2a24" }));
+      T(432, 395, "Tempo 140 kn", { mono: true, fill: "#9ff0b4" });
+      T(432, 430, "Höhe ▲ 3000 ft", { mono: true, fill: "#9ff0b4" });
+      T(432, 462, "Tower: frei?", { mono: true, fill: "#ffcf4a" });
+      for (let k = 0; k < 8; k++)
+        path(`M${600 + k * 22} 340 h14 v14 h-14 Z`, P({ fill: k % 3 ? "#cfcfcf" : "#ffd23a", fillStyle: "solid", strokeWidth: 1 }));
+      /* Schubhebel in der Mitte */
+      [470, 515].forEach(x => {
+        path(`M${x} 560 L${x + 6} 480 L${x + 20} 480 L${x + 26} 560 Z`, P({ fill: "#5a5d63" }));
+        path(`M${x - 4} 470 h34 v14 h-34 Z`, P({ fill: "#d9d9d9", fillStyle: "solid" }));
+      });
+      instrument(false);
     } else if (kind === "moto") {
       path("M0 0 H1000 V40 Q500 110 0 40 Z", H({ fill: "#5a5a5a", hachureGap: 5 }));
     }
@@ -3418,6 +3459,25 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       addw(rc.line(0, 30, 0, 100, wp({ strokeWidth: 7 })));
       if (kind === "moto") addw(rc.circle(0, 52, 46, wp({ strokeWidth: 3, fill: "#fff", fillStyle: "solid" })));
       addw(rc.circle(-55, 22, 22, wp({ strokeWidth: 2.5, fill: "#f2c230", fillStyle: "solid" })));
+    } else if (kind === "ship") {
+      /* Steuerrad aus Holz mit acht Griffen */
+      Object.assign(w.style, { left: "36%", width: "28%", bottom: "-30%", height: "auto" });
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2,
+          c = Math.cos(a),
+          sn = Math.sin(a);
+        addw(rc.line(c * 14, sn * 14, c * 118, sn * 118, wp({ strokeWidth: 9, stroke: "#7a5230" })));
+        addw(rc.ellipse(c * 128, sn * 128, 16, 26, wp({ strokeWidth: 2.5, fill: "#9a6a3c", fillStyle: "solid" })));
+      }
+      addw(rc.circle(0, 0, 196, wp({ strokeWidth: 12, stroke: "#8a5a2b" })));
+      addw(rc.circle(0, 0, 34, wp({ strokeWidth: 3, fill: "#c9a27a", fillStyle: "solid" })));
+    } else if (kind === "plane") {
+      /* Steuerhorn (Yoke) */
+      Object.assign(w.style, { left: "17%", width: "26%", bottom: "-24%", height: "auto" });
+      addw(rc.rectangle(-12, 30, 24, 160, wp({ strokeWidth: 3, fill: "#3a3c40", fillStyle: "solid" })));
+      addw(rc.path("M-110 -20 L-110 40 Q-110 60 -90 60 L90 60 Q110 60 110 40 L110 -20 L80 -20 L80 30 L-80 30 L-80 -20 Z", wp({ strokeWidth: 3, fill: "#2c2d30", fillStyle: "solid" })));
+      addw(rc.ellipse(0, 45, 60, 26, wp({ strokeWidth: 2, fill: "#c9cbd0", fillStyle: "solid" })));
+      [-1, 1].forEach(sd => addw(rc.ellipse(sd * 95, -26, 34, 40, wp({ strokeWidth: 2.5, fill: "#f0c39c", fillStyle: "solid" }))));
     } else if (kind === "rail") {
       Object.assign(w.style, { left: "64%", width: "16%", bottom: "-2%", height: "auto" });
       addw(rc.circle(0, 40, 120, wp({ fill: "#e9e6de", fillStyle: "solid" })));
@@ -3913,6 +3973,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     }
   }
   /* für Messungen (Tests): Zeichenaufträge, Dreiecke, Bilder im Speicher */
+  let flugH = 0;
   const ckStat = { calls: 0, tris: 0, frames: 0 };
   try {
     window.__avCk = () => ({
@@ -4230,6 +4291,17 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         e += Math.sin(now / 23) * 0.5;
       }
       if (A.anim() && !f.shake) e += Math.sin(now / 90) * 0.12;
+      /* Schiff schaukelt leicht; Flugzeug steigt über Luft-Kacheln und sinkt zur Piste (Wunsch 18.12.2026) */
+      if (key === "schiff") {
+        e += Math.sin(now / 900) * 0.9;
+        x += Math.sin(now / 1300) * lx * 0.6;
+        y += Math.sin(now / 1300) * ly * 0.6;
+      }
+      if (key === "flugzeug") {
+        const ziel = A.flughoehe ? A.flughoehe(f.f.x, f.f.y) : 0;
+        flugH += (ziel - flugH) * Math.min(1, dt * 0.8);
+        e += flugH;
+      } else flugH = 0;
       camState = { x, y, dx, dy, a, lx, ly, e, W: inf.W || 20, fx: f.f.x, fy: f.f.y, off };
       if (useNear && !A.anim() && (!nInfo || Math.hypot(nInfo.cx - (x + dx * 170), nInfo.cy - (y + dy * 170)) > 90)) {
         needNear = true;
