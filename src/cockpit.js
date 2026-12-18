@@ -1858,8 +1858,136 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     return GRUND.some(g => Math.hypot(g.c[0] - c[0], g.c[1] - c[1]) < rr + g.r && !getrennt(P, g.P));
   };
   const platzHaus = (c, ax, aw, w, d) => GRUND.push({ c: [c[0], c[1]], r: Math.hypot(w, d) / 2, P: grundEcken(c, ax, aw, w, d) });
+  /* Gärten hinter den Wohnhäusern (Wunsch 18.12.2026: «Zäune, Gärten»): Rasen, Zaun oder Hecke an drei Seiten,
+     Gartentor, Beete mit Blumen, manchmal Gartenhaus, Trampolin, Wäscheständer oder Obstbaum. Nur wo frei ist
+     (keine Strasse, kein Gleis, kein Wasser, kein anderes Haus oder anderer Garten). Erst nach allen Häusern gebaut. */
+  let GARTEN_HAEUSER = [];
+  function gaerten(onRoad, extraT) {
+    const ZAUN = [flatMat("#ffffff"), inkMat("#b07a45", 1), inkMat("#7d8a8f", 1)],
+      HECKE = inkMat("#3f9a50", 1),
+      RASEN = inkMat("#a8d48a", 0),
+      ERDE = inkMat("#8a5a2b", 1),
+      BLUME = ["#ff5a4e", "#ffd23a", "#ff8fc7", "#a777ff", "#ffffff"].map(f => flatMat(f));
+    GARTEN_HAEUSER.forEach(h => {
+      const vv = Math.abs(Math.round(h.c[0] * 2.37 + h.c[1] * 4.91)) % 60,
+        neg = q => [-q[0], -q[1]],
+        /* hinter dem Haus, sonst daneben (links oder rechts, je nach Haus zuerst) */
+        seiten = [
+          { dir: h.aw, quer: h.ax, W: h.w + 8, halb: h.d / 2 },
+          { dir: h.ax, quer: neg(h.aw), W: h.d + 4, halb: h.w / 2 },
+          { dir: neg(h.ax), quer: h.aw, W: h.d + 4, halb: h.w / 2 }
+        ];
+      if (vv % 2) seiten.push(seiten.splice(1, 1)[0]);
+      const passt = (S, cc, D) => {
+        for (let u = -0.5; u <= 0.501; u += 0.125)
+          for (let v = -0.5; v <= 0.501; v += 0.25) {
+            const x = cc[0] + S.quer[0] * u * S.W + S.dir[0] * v * D,
+              y = cc[1] + S.quer[1] * u * S.W + S.dir[1] * v * D;
+            if ((A.frei && !A.frei(x, y)) || onRoad(x, y)) return false;
+          }
+        return !ueberlappt(cc, S.quer, S.dir, S.W - 2, D - 2);
+      };
+      let S = null,
+        D = 0,
+        cc = null;
+      suche: for (const T of seiten)
+        for (const t of [48, 40, 32, 24, 16]) {
+          const q = [h.c[0] + T.dir[0] * (T.halb + t / 2 + 1), h.c[1] + T.dir[1] * (T.halb + t / 2 + 1)];
+          if (passt(T, q, t)) {
+            S = T;
+            D = t;
+            cc = q;
+            break suche;
+          }
+        }
+      if (!S) return;
+      platzHaus(cc, S.quer, S.dir, S.W, D);
+      const g = new THREE.Group();
+      g.position.set(cc[0], 0, cc[1]);
+      /* lokales z zeigt vom Haus weg; kein Spiegeln, sonst stimmen die Flächen beim Zusammenfassen nicht */
+      g.rotation.y = Math.atan2(S.dir[0], S.dir[1]);
+      world.add(g);
+      const W = S.W;
+      const rm = new THREE.Mesh(new THREE.BoxGeometry(W - 1, 0.4, D - 1), RASEN);
+      rm.position.y = 0.2;
+      g.add(rm);
+      /* Zaun oder Hecke: links, rechts, hinten; vorne steht das Haus */
+      const hecke = vv % 4 === 0,
+        zm = ZAUN[vv % 3],
+        seite = (x0, z0, x1, z1, tor) => {
+          const L = Math.hypot(x1 - x0, z1 - z0),
+            mx = (x0 + x1) / 2,
+            mz = (z0 + z1) / 2,
+            langX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+          if (hecke) {
+            teil(g, langX ? L : 2.6, 5.5, langX ? 2.6 : L, mx, 2.75, mz, HECKE);
+            return;
+          }
+          /* Latten (Staketenzaun) als eine Reihe schmaler Kisten, zwei Querbalken, Tor in der Mitte */
+          const n = Math.max(2, Math.round(L / 3.2));
+          for (let i = 0; i <= n; i++) {
+            const f = i / n,
+              x = x0 + (x1 - x0) * f,
+              z = z0 + (z1 - z0) * f;
+            if (tor && Math.abs(f - 0.5) < 0.08) continue;
+            teil(g, 0.9, 5.2, 0.9, x, 2.6, z, zm, false);
+          }
+          [1.6, 3.9].forEach(y => teil(g, langX ? L : 0.6, 0.7, langX ? 0.6 : L, mx, y, mz, zm, false));
+        };
+      seite(-W / 2, -D / 2, -W / 2, D / 2);
+      seite(W / 2, -D / 2, W / 2, D / 2);
+      seite(-W / 2, D / 2, W / 2, D / 2, true);
+      /* Beete mit Blumen */
+      const nB = 1 + (vv % 2);
+      for (let b = 0; b < nB; b++) {
+        const bx = -W / 2 + 8 + b * (W * 0.32),
+          bz = D / 2 - 6,
+          bw = Math.min(22, W * 0.25);
+        teil(g, bw, 1, 5, bx + bw / 2, 0.5, bz, ERDE, false);
+        for (let f = 0; f < 5; f++) teil(g, 1.4, 1.4, 1.4, bx + 2 + f * (bw - 4) / 4, 1.6, bz + (f % 2 ? 1 : -1), BLUME[(f + vv) % 5], false);
+      }
+      /* Weg vom Haus zum Gartentor */
+      teil(g, 4, 0.5, D - 2, 0, 0.45, 0, flatMat("#d6cfc2"), false);
+      /* Extras */
+      if (vv % 4 === 1 && D >= 30) {
+        /* Gartenhaus */
+        const sx = W / 2 - 10,
+          sz2 = -D / 2 + 9;
+        teil(g, 13, 9, 11, sx, 4.5, sz2, inkMat("#b07a45", 1));
+        const rg = gable(15, 5, 13),
+          r2 = new THREE.Mesh(rg, roofMat(vv));
+        r2.position.set(sx, 9, sz2);
+        g.add(r2);
+        edgeLines(rg, r2, 0);
+      } else if (vv % 4 === 2 && D >= 30) {
+        /* Trampolin */
+        const tg = new THREE.CylinderGeometry(8, 8, 1, 18),
+          tm = new THREE.Mesh(tg, inkMat("#2f3f6a", 1));
+        tm.position.set(W / 2 - 12, 5, -2);
+        g.add(tm);
+        edgeLines(tg, tm, 0);
+        [0, 1, 2, 3].forEach(k => teil(g, 0.8, 5, 0.8, W / 2 - 12 + Math.cos(k * 1.57 + 0.78) * 7, 2.5, -2 + Math.sin(k * 1.57 + 0.78) * 7, flatMat(LIGHT), false));
+      } else if (vv % 4 === 3) {
+        /* Wäscheständer mit Wäsche */
+        const wx = W / 2 - 10,
+          wz = 0;
+        teil(g, 0.8, 14, 0.8, wx, 7, wz, flatMat(LIGHT), false);
+        teil(g, 12, 0.4, 0.4, wx, 13.5, wz, flatMat(LIGHT), false);
+        ["#ff5a4e", "#3aa0ff", "#ffd23a"].forEach((f, i) => teil(g, 3, 4, 0.3, wx - 4 + i * 4, 11.3, wz, flatMat(f), false));
+      }
+      /* Obstbaum oder Busch in der Ecke */
+      if (vv % 3 !== 1) {
+        /* lokal x = -W/2 + 7, z = -D/2 + 7 (lokales x zeigt nach (dir.z, -dir.x)), weg vom Gartenhaus */
+        const lx = -W / 2 + 7,
+          lz = -D / 2 + 7,
+          q = [cc[0] + S.dir[1] * lx + S.dir[0] * lz, cc[1] - S.dir[0] * lx + S.dir[1] * lz];
+        extraT.push({ x: q[0], z: q[1], s: vv % 3 ? 0.55 : 0.7, kind: vv % 3 ? 2 : 0 });
+      }
+    });
+  }
   function buildPlaces() {
     GRUND = [];
+    GARTEN_HAEUSER = [];
     const svg = A.svg(),
       extraT = [],
       rt = roadTester(svg),
@@ -2005,13 +2133,17 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
         const cr = label("+", { size: 18, bg: "#fff", ink: RED, line: RED });
         cr.position.set(r.c[0], r.top + 14, r.c[1]);
         world.add(cr);
-      } else r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R, tuer);
+      } else {
+        r = boxW(c[0], c[1], ang, w, d, H, k === "laden" ? "laden" : "haus", R, tuer);
+        if (R && k !== "laden") GARTEN_HAEUSER.push({ c: [c[0], c[1]], ax, aw, w, d });
+      }
       if (r && KIND_DE[k]) {
         const lb = label(KIND_DE[k], { size: 8 });
         lb.position.set(r.c[0], r.top + 12, r.c[1]);
         world.add(lb);
       }
     });
+    gaerten(onRoad, extraT);
     if (extraT.length) buildTrees(extraT, true);
     (A.pics ? A.pics() : []).forEach(p => {
       const img = new Image();
