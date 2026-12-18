@@ -149,6 +149,8 @@ export function createCockpit(A) {
 .ckbar a{font-size:15px;color:var(--muted)}
 .ckview{position:relative;width:100%;aspect-ratio:16/8.6;max-height:78vh;min-height:300px;overflow:hidden;background:${SKY};touch-action:pan-y}
 @media (max-width:700px){.ckview{aspect-ratio:3/3.5;max-height:80vh}}
+/* Handy quer (Rückmeldung 18.12.2026): Cockpit füllt die Höhe über der Steuerleiste */
+@media (orientation:landscape) and (max-height:540px){body:not(.grossbild) .ckview{aspect-ratio:auto;max-height:none;min-height:220px;height:calc(100dvh - var(--ck-unten,72px))}.ckbar{min-height:0}}
 .ckview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .ckview svg.ckframe{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ckwheel{position:absolute;pointer-events:none;overflow:visible}
@@ -235,7 +237,6 @@ body.v-top #ck{display:none!important}
 .ckhint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:13px;color:#555;background:rgba(255,255,255,.85);border-radius:8px;padding:2px 10px;pointer-events:none;white-space:nowrap}
 .ckview:not(.frei) .ckhint{display:none}
 @media (max-width:600px){.ckhint{display:none}}
-.ck.frei #ckMir,.ck.frei label:has(#ckMir),.ck.frei #ckBlick{display:none}
 .ck:not(.frei) #ckFolgL,.ck:not(.frei) #ckHeim{display:none}
 body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 `;
@@ -251,15 +252,12 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   const backHref = location.protocol === "http:" && !/\.html$/.test(location.pathname) ? "/" : "index.html";
   sec.innerHTML = `
 <div class="ckbar"><b class="cktitle">Cockpit</b>
-  <button type="button" id="ckPrev" aria-label="voriges Fahrzeug">◀</button><select id="ckSel" aria-label="Aus welchem Fahrzeug schauen?"></select><button type="button" id="ckNext" aria-label="nächstes Fahrzeug">▶</button>
+  <span hidden><button type="button" id="ckPrev" aria-label="voriges Fahrzeug">◀</button><select id="ckSel" aria-label="Aus welchem Fahrzeug schauen?"></select><button type="button" id="ckNext" aria-label="nächstes Fahrzeug">▶</button></span>
   <span class="sp"></span>
-  <label><input type="checkbox" id="ckMir" checked> Rückspiegel</label>
   <label id="ckTurnL"><input type="checkbox" id="ckTurn"> Reihum (ein Gerät)</label>
-  <button type="button" id="ckBlick" class="small" title="Wie breit siehst du aus dem Fahrzeug?">↔ Blick: normal</button>
   <label id="ckSchL" title="Weiche Schatten der Sonne (braucht etwas mehr Rechenkraft)"><input type="checkbox" id="ckSch"> Schatten</label>
   <label id="ckFolgL" title="Die Kamera folgt dem gewählten Fahrzeug"><input type="checkbox" id="ckFolg"> 🎯 Folgen</label>
-  <button type="button" id="ckHeim" class="small" title="Ganze Karte zeigen">⌂ Ganze Karte</button>
-  <label id="ckVekL" title="Versuch: Boden aus den Formen der Karte statt als grosses Bild"><input type="checkbox" id="ckVek"> Neuer Boden</label></div>
+  <button type="button" id="ckHeim" class="small" title="Ganze Karte zeigen">⌂ Ganze Karte</button></div>
 <div class="ckview box" id="ckView" data-kind="car">
   <canvas id="ck3d" aria-label="Blick durch die Frontscheibe"></canvas>
   <div class="ckcab" id="ckCab">
@@ -304,46 +302,12 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
       } catch (e) {}
     }
   };
-  let showMir = store.get("ck-mir", "1") === "1",
-    turn = store.get("ck-turn", "0") === "1";
-  $("ckMir").checked = showMir;
+  /* Rückspiegel immer an; Fahrzeug wechseln mit ◀ ▶ auf dem Zettel (Rückmeldung 18.12.2026: Schalter weg) */
+  const showMir = true;
+  let turn = store.get("ck-turn", "0") === "1";
   $("ckTurn").checked = turn;
-  $("ckMir").onchange = e => {
-    showMir = e.target.checked;
-    store.set("ck-mir", showMir ? "1" : "0");
-    $("ckMirror").hidden = !showMir;
-  };
-  $("ckMirror").hidden = !showMir;
-  /* Blickwinkel: normal, breit, sehr breit (halber Winkel quer, Wunsch 16.12.2026) */
-  const BLICK = [
-      ["normal", 41],
-      ["breit", 52],
-      ["sehr breit", 61]
-    ],
-    blickWahl = () =>
-      Math.max(
-        0,
-        BLICK.findIndex(b => b[0] === store.get("ck-blick", "normal"))
-      );
-  let blickHalb = BLICK[blickWahl()][1];
-  const zeigBlick = () => ($("ckBlick").textContent = "↔ Blick: " + BLICK[blickWahl()][0]);
-  zeigBlick();
-  $("ckBlick").onclick = () => {
-    const b = BLICK[(blickWahl() + 1) % BLICK.length];
-    store.set("ck-blick", b[0]);
-    blickHalb = b[1];
-    zeigBlick();
-  };
-  /* Versuch neuer Boden: Wahl bleibt auf dem Gerät */
-  $("ckVek").onchange = e => {
-    try {
-      localStorage.setItem("av-ckboden2", e.target.checked ? "neu" : "alt");
-    } catch (er) {
-      /* */
-    }
-    builtKey = null;
-    rebuild();
-  };
+  /* Blickbreite fest (Rückmeldung 18.12.2026: Umherschauen ersetzt die Wahl «breit»); halber Winkel quer */
+  const blickHalb = 41;
   $("ckTurn").onchange = e => {
     turn = e.target.checked;
     store.set("ck-turn", turn ? "1" : "0");
@@ -379,6 +343,23 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     tb.insertBefore(lock, tb.firstChild);
     tb.insertBefore(sw, tb.firstChild);
   }
+  /* Handy quer: Höhe der Steuerleiste abziehen und das Cockpit ganz ins Bild schieben */
+  const QUER = matchMedia("(orientation:landscape) and (max-height:540px)");
+  function quer(schieben) {
+    const cv = $("ckView"),
+      d = $("dock");
+    if (!cv) return;
+    const unten = d && !d.hidden && getComputedStyle(d).display !== "none" ? d.offsetHeight + 4 : 0;
+    cv.style.setProperty("--ck-unten", unten + "px");
+    if (schieben && QUER.matches && document.body.classList.contains("v-ck") && !document.body.classList.contains("grossbild"))
+      scrollTo(0, Math.max(0, cv.getBoundingClientRect().top + scrollY));
+  }
+  try {
+    QUER.addEventListener("change", () => setTimeout(() => quer(true), 250));
+  } catch (e) {
+    /* alt */
+  }
+  addEventListener("resize", () => quer(false));
   let view = store.get("sicht", "draufsicht"),
     locked = null;
   function applyView() {
@@ -386,6 +367,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     document.body.classList.toggle("v-top", v === "draufsicht");
     document.body.classList.toggle("v-ck", v === "cockpit" || v === "welt");
     setFrei(v === "welt");
+    setTimeout(() => quer(true), 200);
     sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
     sw.hidden = !!locked;
     lock.hidden = !locked;
@@ -2565,12 +2547,10 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     try {
       const q = new URLSearchParams(location.search).get("boden");
       if (q === "neu" || q === "alt") return q === "neu";
-      const s = localStorage.getItem("av-ckboden2");
-      if (s === "neu" || s === "alt") return s === "neu";
     } catch (e) {
       /* */
     }
-    /* ohne Wahl: neuer Boden überall (seit 16.12.2026, nach dem Versuch in der Busstadt) */
+    /* neuer Boden immer (seit 18.12.2026 ohne Schalter; ?boden=alt nur zum Vergleichen) */
     return true;
   }
   function weg(m) {
@@ -2860,7 +2840,6 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     blab = [];
     builtKey = A.key();
     vekAktiv = vekWahl();
-    if ($("ckVek")) $("ckVek").checked = vekAktiv;
     buildHills();
     buildPlaces();
     /* Versuch: feste Teile (Häuser, Schilder …) zu wenigen Formen verschmelzen */
@@ -4027,6 +4006,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   let frei = false;
   const ORB = { tx: 0, tz: 0, dist: 0, yaw: 0, pitch: 0.9, init: false },
     LOOK = { yaw: 0, pitch: 0, t: 0 },
+    LOOK_MAX = (75 * Math.PI) / 180,
     PTR = new Map();
   let folgen = store.get("ck-folgen", "0") === "1";
   try {
@@ -4120,9 +4100,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
           ORB.pitch = Math.max(0.12, Math.min(1.45, ORB.pitch + (dy / h) * 2));
         }
       } else if (cur >= 0) {
-        /* im Cockpit umherschauen: bis fast nach hinten zur Seite, wenig nach oben/unten */
-        LOOK.yaw = Math.max(-2.2, Math.min(2.2, LOOK.yaw - (dx / h) * 2.4));
-        LOOK.pitch = Math.max(-0.35, Math.min(0.45, LOOK.pitch + (dy / h) * 1.2));
+        /* nur waagrecht, insgesamt höchstens 150° (Rückmeldung 18.12.2026: kleiner als 180°, nie senkrecht) */
+        LOOK.yaw = Math.max(-LOOK_MAX, Math.min(LOOK_MAX, LOOK.yaw - (dx / h) * 2.4));
         LOOK.t = performance.now();
       }
     });

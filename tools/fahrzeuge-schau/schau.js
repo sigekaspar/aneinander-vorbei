@@ -34,7 +34,13 @@ const col = "#3aa0ff",
     ["gelenkbus", () => { const g = new THREE.Group(), a = F.busTeil(col, "5", 90, true, false), b = F.busTeil(col, "5", 80, false, true); a.position.x = 45; b.position.x = -42; g.add(a, b); return g; }],
     ["tram", () => { const g = new THREE.Group(), a = F.tramTeil(col, "2", 90, true, false), b = F.tramTeil(col, "2", 90, false, true); a.position.x = 46; b.position.x = -46; g.add(a, b); return g; }],
     ["schiff", () => F.schiff("#41c46a")],
+    ["fähre", () => F.schiff("#ff5a4e", 110, 40, "faehre")],
+    ["kies", () => F.schiff("#ffd23a", 110, 40, "kies")],
+    ["ozean", () => F.schiff("#2f7fc1", 110, 40, "ozean")],
     ["flugzeug", () => F.flugzeug("#ff5a4e")],
+    ["fracht", () => F.flugzeug("#41c46a", 120, "fracht")],
+    ["propeller", () => F.flugzeug("#2f7fc1", 120, "prop")],
+    ["güterzug", () => { const g = new THREE.Group(); [F.zugTeil("#41c46a", 72, true, false), F.gueterwagen("#41c46a", 72, false, false, 34, 0), F.gueterwagen("#41c46a", 72, false, false, 34, 1), F.gueterwagen("#c94a3a", 72, false, true, 34, 2)].forEach((t, i) => { t.position.x = 110 - i * 73.5; g.add(t); }); return g; }],
     ["zug", () => { const g = new THREE.Group(), a = F.zugTeil("#ff5a4e", 120, true, false), b = F.zugTeil("#ff5a4e", 120, false, true); a.position.x = 61; b.position.x = -61; g.add(a, b); return g; }]
   ].concat(F.EXTRA3D ? F.EXTRA3D() : []);
 const nah = Q.get("nah"),
