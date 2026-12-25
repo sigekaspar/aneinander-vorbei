@@ -70,6 +70,6 @@ export const SCHULWEG = {
       keineTreppe: true
     }
   ],
-  /* beste gefundene Wartezeit in 17000 Zufallsspielen (tools/fuss-suche.mjs). Fristen = Ankunft in dieser Lösung + 2 bis 4 Minuten */
-  beste: 8
+  /* kleinste gefundene Zahl verlorener Minuten (tools/fuss-suche.mjs: jede Reihenfolge, jede Figur sucht ihren schnellsten Weg) */
+  beste: 7
 };

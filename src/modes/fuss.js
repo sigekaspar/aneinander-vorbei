@@ -1,30 +1,41 @@
-/* Fussgängerwelt (Test, 25.12.2026): Die Spielenden schicken jede Figur selbst. Regeln: src/engine/fuss.js.
-   Bedienung: Figur antippen, Ort antippen, «Los». Passen zwei nicht aneinander vorbei, hält die Uhr. */
+/* Fussgängerwelt (Test, 25.12.2026): eine Figur nach der anderen mit den Pfeiltasten steuern, Schritt für Schritt. Regeln: src/engine/fuss.js.
+   Schon gesteuerte Figuren gehen ihren Weg gleichzeitig mit. Am Schluss sieht man alle zusammen. */
 import * as G from "../engine/fuss.js";
 import { SCHULWEG as L } from "../levels/fuss-schulweg.js";
 import { zeichneQuartier, zeichneFigur, U } from "../draw/fuss.js";
-import { NS, PCOL, INK, el, txt, clockSvg } from "../draw/pen.js";
-import { esc, fmt, fmtDigi, ding, fanfare, honk, tick } from "../ui.js";
+import { NS, PCOL, INK, C, el, txt, clockSvg } from "../draw/pen.js";
+import { esc, fmt, fmtDigi, ding, fanfare, honk, tick, uff } from "../ui.js";
 
-const MIN_MS = 850 /* so lange dauert eine Spielminute */,
-  TAKT = MIN_MS / G.MIN,
+const TAKT = 45 /* Millisekunden pro Takt beim Steuern */,
+  TAKT_SCHLUSS = 38,
+  TASTEN = { ArrowRight: 0, ArrowLeft: 1, ArrowDown: 2, ArrowUp: 3, " ": G.WARTEN },
   farbe = i => PCOL[[0, 1, 4, 3][i]];
 
 export function start(root) {
   const K = G.vorbereiten(L),
-    F = K.F;
-  let Z,
-    laeuft = false,
-    ende = false,
-    halt = null,
+    F = K.F,
+    alle = F.map((f, i) => i);
+  let spuren = {} /* fertig gesteuerte Figuren */,
+    teile = {} /* angefangene Wege */,
     wahl = 0,
+    spur = [],
+    Z,
+    phase = "steuern" /* steuern | schluss | ende | fest */,
+    laeuft = false,
+    taste = null,
+    gehalten = null,
+    meldung = null /* { art: "wand" | "wer", j } */,
+    fest = [],
+    lang = false,
+    still = 0,
     rest = 0,
-    zuletzt = 0,
-    erklaert = false;
+    zuletzt = 0;
   document.body.classList.add("fuss");
   root.innerHTML = `<header class="bar"><h1>${esc(L.name)}</h1><div class="clockbox"><span id="fuuhr"></span><b id="fuzeit" class="digi"></b></div></header>
   <div class="fuwelt"><div class="box fukarte" id="fukarte"></div><div class="fuseite">
-  <section class="box futext" id="futext" aria-live="polite"></section><div class="fuknopf" id="fuknopf"></div><div class="fuleute" id="fuleute"></div></div></div>`;
+  <section class="box futext" id="futext" aria-live="polite"></section>
+  <div class="fupad" id="fupad"><button type="button" data-a="zurueck" aria-label="Schritt zurück">↶<small>zurück</small></button><button type="button" data-r="3" aria-label="nach oben">▲</button><button type="button" data-r="4" aria-label="warten">Ⅱ<small>warten</small></button><button type="button" data-r="1" aria-label="nach links">◀</button><button type="button" data-r="2" aria-label="nach unten">▼</button><button type="button" data-r="0" aria-label="nach rechts">▶</button></div>
+  <div class="fuknopf" id="fuknopf"></div><div class="fuleute" id="fuleute"></div></div></div>`;
   const $ = id => document.getElementById(id),
     face = clockSvg(16),
     svg = document.createElementNS(NS, "svg");
@@ -34,163 +45,210 @@ export function start(root) {
   svg.setAttribute("aria-label", "Karte vom Schulweg");
   $("fukarte").appendChild(svg);
   const { autos } = zeichneQuartier(svg, K, farbe),
-    gFeld = el("g", {}, svg),
     gWeg = el("g", {}, svg),
     gLeute = el("g", {}, svg),
     gOben = el("g", {}, svg),
     leute = F.map((f, i) => zeichneFigur(gLeute, f, farbe(i))),
-    winkel = F.map(() => -90);
-
-  const mitte = (i, x, y) => [(x + F[i].breit / 2) * U, (y + F[i].breit / 2) * U],
+    winkel = F.map(() => -90),
+    mitte = (i, x, y) => [(x + F[i].breit / 2) * U, (y + F[i].breit / 2) * U],
+    n = i => esc(F[i].name),
+    breit = i => (F[i].breit === 1 ? "1 Feld breit" : F[i].breit + " Felder breit"),
+    mitSpur = () => ({ ...spuren, [wahl]: spur }),
     ort = i => {
       const f = Z.f[i],
-        u = Math.min(1, (Z.t + rest / TAKT - f.t0) / F[i].takte);
+        u = Math.min(1, (Z.t + rest - f.t0) / F[i].takte);
       return mitte(i, f.vx + (f.x - f.vx) * u, f.vy + (f.y - f.vy) * u);
-    },
-    da = i => Z.f[i].an != null,
-    ohnePlan = () => F.findIndex((f, i) => !da(i) && !Z.f[i].plan && !Z.f[i].bleibt);
-
-  function neu() {
-    Z = G.neu(K);
-    laeuft = ende = false;
-    halt = null;
-    wahl = 0;
-    rest = 0;
-    zeige();
-  }
-
-  /* ---------- Wie heisst der Ort, wo es eng ist? ---------- */
-  function wo(i, j) {
-    const a = Z.f[i],
-      felder = [...K.felder(i, a.x, a.y), ...K.felder(j, Z.f[j].x, Z.f[j].y)],
-      art = felder.map(([x, y]) => K.feld(x, y)),
-      eng = Math.min(...felder.map(([x, y]) => G.breite(K, x, y)));
-    if (art.includes("Z")) return ["mitten auf dem Zebrastreifen", 3];
-    if (art.includes("R") || art.includes("B")) return ["auf der Rampe", 2];
-    if (art.includes("S")) return ["auf der Treppe", 2];
-    if (art.includes("N")) return ["beim Hauseingang", 3];
-    return eng < 3 ? ["bei der Baustelle", 2] : ["auf dem Trottoir", 3];
-  }
-  const felderWort = n => (n === 1 ? "1 Feld" : n + " Felder");
+    };
 
   /* ---------- Ablauf ---------- */
-  function los() {
-    if (ende) return neu();
-    if (!Z.f.some(f => f.an == null && f.plan)) return;
-    laeuft = true;
-    halt = null;
-    wahl = -1;
-    erklaert = true;
-    G.losgehen(K, Z);
-    tick();
+  /* Figur i steuern; schon gemachte Schritte von vorne nachrechnen */
+  function steuere(i, schritte = []) {
+    wahl = i;
+    spur = schritte;
+    delete spuren[i];
+    delete teile[i];
+    phase = "steuern";
+    laeuft = false;
+    taste = meldung = null;
+    rest = 0;
+    Z = G.neu(K, [...Object.keys(spuren).map(Number), i]);
+    const f = Z.f[i];
+    for (let k = 0; k < 4000 && f.an == null && !(f.k >= spur.length && G.bereit(K, Z, i)); k++) G.takt(K, Z, mitSpur());
     zeige();
   }
-  function stopp(h) {
+  function waehle(i) {
+    if (phase === "steuern" && i === wahl) return;
+    if (phase === "steuern" && spur.length) teile[wahl] = spur;
+    steuere(i, teile[i] || []);
+  }
+  const neu = () => {
+    spuren = {};
+    teile = {};
+    steuere(0);
+  };
+  function druecke(r) {
+    if (phase !== "steuern") return;
+    if (laeuft) {
+      taste = r;
+      return;
+    }
+    const f = Z.f[wahl];
+    if (r < 4) {
+      const x = f.x + G.RICHT[r][0],
+        y = f.y + G.RICHT[r][1],
+        j = K.passt(wahl, x, y) ? G.wer(K, Z, wahl, x, y) : -1;
+      if (!K.passt(wahl, x, y) || j >= 0) {
+        const m =
+          j >= 0
+            ? { art: "wer", j }
+            : { art: "wand", treppe: F[wahl].keineTreppe && K.felder(wahl, x, y).some(([a, b]) => K.feld(a, b) === "S") };
+        if (!meldung || meldung.art !== m.art || meldung.j !== m.j) {
+          if (j >= 0) honk();
+          meldung = m;
+          zeige();
+        }
+        return;
+      }
+    }
+    spur.push(r);
+    laeuft = true;
+    if (meldung) {
+      meldung = null;
+      zeige();
+    }
+  }
+  function zurueck() {
+    if (phase !== "steuern" || laeuft || !spur.length) return;
+    steuere(wahl, spur.slice(0, -1));
+    tick();
+  }
+  function angekommen() {
+    ding();
+    spuren[wahl] = spur;
     laeuft = false;
-    halt = h || { art: "hand" };
-    Z.f.forEach(f => (f.bleibt = false));
-    wahl = halt.i ?? -1;
-    if (halt.art === "fest") {
-      honk();
-      if (!Z.f[halt.j].plan || F[halt.j].breit < F[halt.i].breit) wahl = halt.j;
-    } else if (h) tick();
+    taste = gehalten = null;
+    const i = alle.find(j => !spuren[j]);
+    if (i != null) return steuere(i, teile[i] || []);
+    /* alle zusammen von vorne */
+    phase = "schluss";
+    wahl = -1;
+    Z = G.neu(K, alle);
+    still = rest = 0;
     zeige();
+  }
+  function einTakt() {
+    if (phase === "schluss") {
+      const vor = Z.f.filter(f => f.an != null).length;
+      still = G.takt(K, Z, spuren) ? 0 : still + 1;
+      const da = Z.f.filter(f => f.an != null).length;
+      if (da > vor) {
+        ding();
+        leuteZeigen();
+      }
+      if (da === K.n) {
+        phase = "ende";
+        fanfare();
+        zeige();
+      } else if (still > 18) {
+        phase = "fest";
+        fest = alle.filter(i => Z.f[i].an == null);
+        uff();
+        zeige();
+      }
+      return;
+    }
+    G.takt(K, Z, mitSpur());
+    const f = Z.f[wahl];
+    if (f.an != null) return angekommen();
+    if (f.grund === "steht" && f.k < spur.length) {
+      /* jemand ist im selben Moment auf dieses Feld gegangen: der Schritt gilt nicht, die Zeit geht zurück */
+      const j = f.auf;
+      steuere(wahl, spur.slice(0, -1));
+      gehalten = null;
+      meldung = { art: "wer", j };
+      honk();
+      zeige();
+      return;
+    }
+    if (f.k >= spur.length && G.bereit(K, Z, wahl)) {
+      laeuft = false;
+      leuteZeigen();
+      const r = taste ?? gehalten;
+      taste = null;
+      if (r != null) druecke(r);
+    }
   }
   function bild(now) {
     if (!document.body.contains(svg)) return;
     requestAnimationFrame(bild);
     const dt = Math.min(200, now - zuletzt);
     zuletzt = now;
-    if (laeuft) {
-      rest += dt;
-      while (laeuft && rest >= TAKT) {
-        rest -= TAKT;
-        const vorher = Z.f.map(f => f.an),
-          h = G.schritt(K, Z);
-        if (Z.f.some((f, i) => f.an != null && vorher[i] == null)) {
-          ding();
-          leuteZeigen();
-        }
-        if (G.fertig(Z)) {
-          laeuft = false;
-          ende = true;
-          halt = null;
-          fanfare();
-          zeige();
-        } else if (h) stopp(h);
+    if (laeuft || phase === "schluss") {
+      rest += dt / (phase === "schluss" ? TAKT_SCHLUSS : TAKT);
+      while (rest >= 1 && (laeuft || phase === "schluss")) {
+        rest -= 1;
+        einTakt();
       }
+      if (!laeuft && phase !== "schluss") rest = 0;
       uhr();
-      wege();
     }
+    svg.dataset.geht = laeuft ? 1 : 0;
     zeichne(now, dt);
   }
-  function schicke(i, plan) {
-    G.schicke(K, Z, i, plan);
-    Z.f[i].bleibt = !plan;
-    ding();
-    /* vor dem ersten Los reihum: jede Figur bekommt ihren Weg */
-    if (Z.t === 0) wahl = ohnePlan();
-    zeige();
-  }
 
-  /* ---------- Antippen ---------- */
-  svg.addEventListener("click", ev => {
-    if (ende) return;
-    const r = svg.getScreenCTM().inverse(),
-      p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(r);
-    /* Fähnchen der gewählten Figur zuerst: dort steht am Anfang oft jemand anderes */
-    if (!laeuft && wahl >= 0) {
-      const z = F[wahl].ziel,
-        [zx, zy] = mitte(wahl, ...z);
-      if (Math.hypot(p.x - zx, p.y - zy) < 1.3 * U) return schicke(wahl, z);
-    }
-    let nah = -1,
-      d = 1.35 * U;
-    F.forEach((f, i) => {
-      if (da(i)) return;
-      const [x, y] = ort(i),
-        q = Math.hypot(p.x - x, p.y - y) - (f.breit - 1) * U * 0.4;
-      if (q < d) {
-        d = q;
-        nah = i;
-      }
-    });
-    if (nah >= 0 && nah !== wahl) {
-      if (laeuft) stopp(null);
-      wahl = nah;
-      zeige();
-      return;
-    }
-    if (laeuft || wahl < 0 || nah === wahl) return;
-    const i = wahl,
-      d0 = K.fest(i, [Z.f[i].x, Z.f[i].y]);
-    let best = null,
-      bd = 2.2 * U;
-    for (let y = 0; y < K.H; y++)
-      for (let x = 0; x < K.B; x++) {
-        if (d0[y * K.B + x] <= 0 || K.aufZebra(i, x, y)) continue;
-        const [mx, my] = mitte(i, x, y),
-          q = Math.hypot(p.x - mx, p.y - my);
-        if (q < bd) {
-          bd = q;
-          best = [x, y];
-        }
-      }
-    if (best) schicke(i, best);
+  /* ---------- Eingabe ---------- */
+  window.addEventListener("keydown", ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key in TASTEN) {
+      ev.preventDefault();
+      lang = ev.repeat;
+      druecke(TASTEN[ev.key]);
+    } else if (ev.key === "Backspace") {
+      ev.preventDefault();
+      zurueck();
+    } else if (ev.key >= "1" && ev.key <= String(K.n)) waehle(+ev.key - 1);
   });
+  /* Nach langem Drücken sofort anhalten; kurze, schnelle Tipper bleiben gemerkt */
+  window.addEventListener("keyup", ev => {
+    if (lang && TASTEN[ev.key] === taste) taste = null;
+    lang = false;
+  });
+  const pad = $("fupad");
+  pad.addEventListener("pointerdown", ev => {
+    const b = ev.target.closest("[data-r]");
+    if (!b) return;
+    ev.preventDefault();
+    druecke(+b.dataset.r);
+    const r = +b.dataset.r;
+    clearTimeout(pad.warte);
+    pad.warte = setTimeout(() => {
+      gehalten = r;
+      if (!laeuft) druecke(r);
+    }, 260);
+  });
+  ["pointerup", "pointercancel", "blur"].forEach(e =>
+    window.addEventListener(e, () => {
+      clearTimeout(pad.warte);
+      gehalten = null;
+    })
+  );
+  pad.addEventListener("contextmenu", ev => ev.preventDefault());
   root.addEventListener("click", ev => {
     const b = ev.target.closest("button");
     if (!b) return;
-    if (b.dataset.i != null) {
-      if (da(+b.dataset.i) || ende) return;
-      if (laeuft) stopp(null);
-      wahl = +b.dataset.i;
-      zeige();
-    } else if (b.dataset.a === "los") los();
-    else if (b.dataset.a === "halt") stopp(null);
+    if (ev.detail) b.blur();
+    /* Tastatur-Klick auf einen Pfeilknopf (Enter) */
+    if (b.dataset.r != null && !ev.detail) druecke(+b.dataset.r);
+    else if (b.dataset.i != null) waehle(+b.dataset.i);
+    else if (b.dataset.a === "zurueck") zurueck();
     else if (b.dataset.a === "neu") neu();
-    else if (b.dataset.a === "ziel") schicke(wahl, F[wahl].ziel);
-    else if (b.dataset.a === "bleib") schicke(wahl, null);
+    else if (b.dataset.a === "vorne") steuere(wahl);
+    else if (b.dataset.a === "nochmals") {
+      phase = "schluss";
+      Z = G.neu(K, alle);
+      still = rest = 0;
+      zeige();
+    }
   });
 
   /* ---------- Anzeige ---------- */
@@ -199,111 +257,116 @@ export function start(root) {
     $("fuzeit").textContent = fmtDigi(m);
     if (face.setTime) face.setTime(m);
   }
+  const zuBreit = () => meldung && meldung.art === "wer" && F[wahl].breit + F[meldung.j].breit > 3;
   function text() {
-    if (ende) {
-      const w = G.wartezeit(K, Z),
-        alle = F.every((f, i) => G.puenktlich(K, Z, i)),
-        n = 1 + (alle ? 1 : 0) + (alle && w <= L.beste + 2 ? 1 : 0);
-      return `<h2><span class="fust">${"★".repeat(n)}${"☆".repeat(3 - n)}</span> ${n === 3 ? "Super abgesprochen!" : alle ? "Alle sind rechtzeitig da." : "Alle sind da, aber nicht alle rechtzeitig."}</h2><p>Zusammen habt ihr <b>${w} Minuten</b> verloren. ${Z.staus ? `${Z.staus === 1 ? "Einmal" : Z.staus + "-mal"} standet ihr euch im Weg. ` : ""}${n < 3 ? `Es geht mit ${L.beste}.` : ""}</p>`;
+    if (phase === "schluss") return `<h2>Jetzt gehen alle zusammen.</h2><p>Schaut zu, ob euer Plan aufgeht.</p>`;
+    if (phase === "fest")
+      return `<h2>${fest.map(n).join(" und ")} stecken fest.</h2><p>Tippt eine dieser Figuren an und steuert sie neu.</p>`;
+    if (phase === "ende") {
+      const w = G.verloren(K, Z),
+        gut = alle.every(i => G.puenktlich(K, Z, i)),
+        s = 1 + (gut ? 1 : 0) + (gut && w <= L.beste + 4 ? 1 : 0);
+      return `<h2><span class="fust">${"★".repeat(s)}${"☆".repeat(3 - s)}</span> ${s === 3 ? "Super abgesprochen!" : gut ? "Alle sind rechtzeitig da." : "Alle sind da, aber nicht alle rechtzeitig."}</h2><p>Zusammen habt ihr <b>${w} Minuten</b> verloren.${s < 3 ? ` Es geht mit ${L.beste}. Tippt eine Figur an, um nur sie neu zu steuern.` : ""}</p>`;
     }
-    if (laeuft) return `<h2>Alle sind unterwegs.</h2><p>Tippt eine Figur an, wenn sie anders gehen soll. Dann hält die Uhr.</p>`;
-    const n = i => esc(F[i].name),
-      frage = wahl >= 0 ? `<b style="color:${farbe(wahl)}">●</b> <b>${n(wahl)}</b>: Tippe auf die Karte, wohin.` : "Tippt eine Figur an.";
-    if (halt && halt.art === "fest") {
-      const [ortName, platz] = wo(halt.i, halt.j),
-        zus = F[halt.i].breit + F[halt.j].breit;
-      if (!Z.f[halt.j].plan)
-        return `<h2>${n(halt.j)} steht ${ortName} im Weg.</h2><p>${n(halt.i)} kommt nicht vorbei. Wer macht Platz, und wo?</p><p>${frage}</p>`;
-      return `<h2>${n(halt.i)} und ${n(halt.j)} kommen nicht aneinander vorbei!</h2><p>${zus > platz ? `Zusammen sind sie ${felderWort(zus)} breit, ${ortName} hat es nur ${platz}.` : `Sie stehen sich ${ortName} im Weg.`} Wer macht Platz, und wo?</p><p>${frage}</p>`;
+    if (meldung && meldung.art === "wer") {
+      const j = meldung.j;
+      return zuBreit()
+        ? `<h2>Hier kommen ${n(wahl)} und ${n(j)} nicht aneinander vorbei!</h2><p>Zusammen sind sie 4 Felder breit, der Weg höchstens 3. ${n(wahl)} muss ganz zur Seite, zum Beispiel an einen <b class="fugruen">grünen Platz</b>, und dort warten.</p>`
+        : `<h2>${n(j)} steht im Weg.</h2><p>Geht daneben vorbei, wartet oder macht Platz.</p>`;
     }
-    if (halt && halt.art === "frei") return `<h2>Der Weg ist frei für ${n(halt.i)}.</h2><p>${frage}</p>`;
-    if (halt && halt.art === "da") return `<h2>${n(halt.i)} ist da. Wie weiter?</h2><p>${frage}</p>`;
-    if (halt && halt.art === "still") return `<h2>Alle stehen still.</h2><p>Wer geht zuerst? ${frage}</p>`;
-    if (halt) return `<h2>Halt! Was ändert ihr?</h2><p>${frage}</p>`;
-    if (wahl < 0)
-      return `<h2>Alle wissen, wohin.</h2><p>Schaut die Wege an: Wo treffen sich zwei, die nicht aneinander vorbeikommen? Ändert etwas oder drückt «Los!».</p>`;
-    return `<h2>Wohin geht ${n(wahl)} zuerst?</h2><p>Tippe auf das Fähnchen oder auf einen Platz zum Warten.${erklaert ? "" : " Passt auf: Das Trottoir ist 3 Felder breit, Rampe und Baustelle nur 2."}</p>`;
+    if (meldung)
+      return `<h2>Hier geht es nicht durch.</h2><p>${meldung.treppe ? `${n(wahl)} kann die Treppe nicht nehmen. Nehmt die Rampe.` : `${n(wahl)} ist ${breit(wahl)}.`}</p>`;
+    const fertig = Object.keys(spuren).map(Number);
+    return `<h2><span style="color:${farbe(wahl)}">●</span> Steuert ${n(wahl)} zum Fähnchen: ${esc(F[wahl].ort)}</h2><p>${
+      fertig.length
+        ? `${fertig.map(n).join(" und ")} ${fertig.length > 1 ? "gehen" : "geht"} gleichzeitig den eigenen Weg. Kommt aneinander vorbei!`
+        : "Ein Druck auf einen Pfeil ist ein Schritt. Warten geht auch mit der Leertaste. Die Zeit läuft nur, wenn ihr drückt."
+    }</p>`;
   }
   function leuteZeigen() {
     $("fuleute").innerHTML = F.map((f, i) => {
       const q = Z.f[i],
-        gut = da(i) && G.puenktlich(K, Z, i),
-        st = da(i)
-          ? `${gut ? "✓ da um" : "zu spät:"} ${fmt(L.start + G.minuten(q.an))}`
-          : q.plan
-            ? G.amZiel(K, i, q.plan)
-              ? "zum Ziel"
-              : "zum Warteplatz"
-            : q.bleibt || laeuft || q.wartet
-              ? "wartet"
-              : "wohin?";
-      return `<button type="button" class="fukind${da(i) ? (gut ? " gut" : " spaet") : ""}" data-i="${i}" aria-pressed="${wahl === i}" style="--pc:${farbe(i)}"><b>${esc(f.name)}</b><span class="fubreit">${esc(f.was)}, ${felderWort(f.breit)} breit</span><span>${esc(f.ort)}<br>bis ${fmt(f.bis)}</span><em>${st}</em></button>`;
+        da = q.an != null,
+        gut = da && G.puenktlich(K, Z, i),
+        st =
+          phase === "steuern" && i === wahl
+            ? "steuert ihr"
+            : da
+              ? `${gut ? "✓ da um" : "zu spät:"} ${fmt(L.start + G.minuten(q.an))}`
+              : q.grund === "steht"
+                ? `wartet auf ${n(q.auf)}`
+                : q.da
+                  ? "geht mit"
+                  : teile[i]
+                    ? "angefangen"
+                    : "kommt noch";
+      return `<button type="button" class="fukind${da ? (gut ? " gut" : " spaet") : ""}" data-i="${i}" aria-pressed="${phase === "steuern" && wahl === i}" style="--pc:${farbe(i)}"><b>${n(i)}</b><span class="fubreit">${esc(f.was)}, ${breit(i)}</span><span>${esc(f.ort)}<br>bis ${fmt(f.bis)}</span><em>${st}</em></button>`;
     }).join("");
   }
   function zeige() {
     uhr();
     leuteZeigen();
     $("futext").innerHTML = text();
-    $("futext").className = "box futext " + (halt ? halt.art : "");
-    const geht = Z.f.some(f => f.an == null && f.plan);
-    $("fuknopf").innerHTML = ende
-      ? `<button type="button" class="go" data-a="neu">Nochmals</button>`
-      : laeuft
-        ? `<button type="button" class="go" data-a="halt">Halt!</button>`
-        : `${wahl >= 0 ? `<button type="button" data-a="ziel">Zum Ziel</button><button type="button" data-a="bleib">Hier warten</button>` : ""}<button type="button" class="go" data-a="los"${geht ? "" : " disabled"}>${Z.t ? "Weiter" : "Los!"}</button>${Z.t ? `<button type="button" data-a="neu" aria-label="Von vorne">↺</button>` : ""}`;
-    /* erreichbare Felder der gewählten Figur */
-    gFeld.innerHTML = "";
-    if (!laeuft && !ende && wahl >= 0) {
-      const d = K.fest(wahl, [Z.f[wahl].x, Z.f[wahl].y]),
-        an = new Set();
-      for (let y = 0; y < K.H; y++)
-        for (let x = 0; x < K.B; x++) if (d[y * K.B + x] >= 0) K.felder(wahl, x, y).forEach(q => an.add(q.join()));
-      const w = [...an].map(s => s.split(",")).map(([x, y]) => `M${x * U + 2} ${y * U + 2}h${U - 4}v${U - 4}h${4 - U}z`);
-      el("path", { d: w.join(""), fill: farbe(wahl), opacity: 0.16 }, gFeld);
-    }
+    $("futext").className = "box futext" + ((meldung && meldung.art === "wer") || phase === "fest" ? " fest" : "");
+    pad.style.display = phase === "steuern" ? "" : "none";
+    $("fuknopf").innerHTML =
+      phase === "ende"
+        ? `<button type="button" class="go" data-a="neu">Neues Spiel</button><button type="button" data-a="nochmals">Nochmals anschauen</button>`
+        : phase === "steuern"
+          ? `<button type="button" class="small" data-a="vorne">${n(wahl)} von vorne</button><button type="button" class="small" data-a="neu">Alles von vorne</button>`
+          : "";
     wege();
   }
-  /* geplante Wege, nur was noch vor den Figuren liegt */
+  /* Wege der anderen als feine Punkte, und die Plätze zum Ausweichen, wenn es nicht geht */
   function wege() {
     gWeg.innerHTML = "";
-    if (!ende)
-      F.forEach((f, i) => {
-        const q = Z.f[i];
-        if (da(i) || !q.plan) return;
-        const pts = K.weg(i, q.x, q.y, q.plan).map(([x, y]) => mitte(i, x, y).map((v, k) => v + (k ? i - 1.5 : 1.5 - i) * 2.4));
+    if (phase === "ende") return;
+    alle.forEach(i => {
+      if (!spuren[i]) return;
+      let [x, y] = F[i].start;
+      const pts = [mitte(i, x, y)];
+      spuren[i].forEach(r => {
+        if (r === G.WARTEN) return;
+        x += G.RICHT[r][0];
+        y += G.RICHT[r][1];
+        pts.push(mitte(i, x, y));
+      });
+      el(
+        "polyline",
+        {
+          points: pts.map(p => p.map(v => v + (i - 1.5) * 2.4)).join(" "),
+          fill: "none",
+          stroke: farbe(i),
+          "stroke-width": 3,
+          "stroke-dasharray": "2 7",
+          "stroke-linecap": "round",
+          opacity: 0.75
+        },
+        gWeg
+      );
+    });
+    if (zuBreit())
+      [
+        [5, 10],
+        [12, 8],
+        [4, 23]
+      ].forEach(([x, y]) =>
         el(
-          "polyline",
+          "rect",
           {
-            points: pts.join(" "),
-            fill: "none",
-            stroke: farbe(i),
-            "stroke-width": 3,
-            "stroke-dasharray": "2 7",
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round"
+            x: x * U + 2,
+            y: y * U + 2,
+            width: 2 * U - 4,
+            height: 2 * U - 4,
+            rx: 5,
+            fill: C.grn,
+            "fill-opacity": 0.35,
+            stroke: "#2c8549",
+            "stroke-width": 4
           },
           gWeg
-        );
-        if (!G.amZiel(K, i, q.plan)) {
-          const [x, y] = q.plan;
-          el(
-            "rect",
-            {
-              x: x * U + 1.5,
-              y: y * U + 1.5,
-              width: f.breit * U - 3,
-              height: f.breit * U - 3,
-              rx: 4,
-              fill: farbe(i),
-              "fill-opacity": 0.25,
-              stroke: farbe(i),
-              "stroke-width": 2.5,
-              "stroke-dasharray": "5 3"
-            },
-            gWeg
-          );
-        }
-      });
+        )
+      );
   }
   function zeichne(now, dt) {
     gOben.innerHTML = "";
@@ -314,24 +377,28 @@ export function start(root) {
       g.setAttribute("transform", a.spur ? `translate(${(K.B - a.sx) * U} ${16.3 * U}) rotate(180)` : `translate(${a.sx * U} ${18.7 * U})`);
     });
     F.forEach((f, i) => {
-      leute[i].g.style.display = da(i) ? "none" : "";
-      if (da(i)) return;
       const q = Z.f[i],
-        [x, y] = ort(i);
-      if (q.x !== q.vx || q.y !== q.vy) {
-        const soll = (Math.atan2(q.y - q.vy, q.x - q.vx) * 180) / Math.PI,
+        g = leute[i].g;
+      g.style.display = q.an != null ? "none" : "";
+      g.style.opacity = q.da ? 1 : 0.3;
+      if (q.an != null) return;
+      const [x, y] = ort(i),
+        dreht = q.x !== q.vx || q.y !== q.vy;
+      if (dreht || q.t0 < 0) {
+        const soll = dreht ? (Math.atan2(q.y - q.vy, q.x - q.vx) * 180) / Math.PI : -90,
           dreh = ((soll - winkel[i] + 540) % 360) - 180;
         winkel[i] += dreh * Math.min(1, dt / 110);
       }
-      const geht = laeuft && q.plan && !q.grund;
-      leute[i].g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${winkel[i].toFixed(1)})`);
+      const geht = (laeuft || phase === "schluss") && q.da && dreht && !q.grund;
+      g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${winkel[i].toFixed(1)})`);
       leute[i].schritt(geht ? Math.sin(now / 90) : 0);
       const r = f.breit * U * 0.62 + 3;
-      if (i === wahl && !laeuft)
+      if (i === wahl && phase === "steuern")
         el("circle", { cx: x, cy: y, r: r + 1.5 * Math.sin(now / 220), fill: "none", stroke: farbe(i), "stroke-width": 3 }, gOben);
-      if (halt && halt.art === "fest" && (i === halt.i || i === halt.j)) blase(x, y - r - 5, "!", "#cf2059");
+      if ((meldung && meldung.art === "wer" && (i === wahl || i === meldung.j)) || (phase === "fest" && fest.includes(i)))
+        blase(x, y - r - 5, "!", "#cf2059");
       else if (q.grund === "luege") blase(x, y - r - 5, "luege", INK);
-      else {
+      else if (q.da) {
         const w = f.name.length * 6.2 + 9;
         el(
           "rect",
@@ -349,5 +416,4 @@ export function start(root) {
   }
   neu();
   requestAnimationFrame(bild);
-  return { stand: () => ({ Z, laeuft, ende, halt, wahl }) };
 }

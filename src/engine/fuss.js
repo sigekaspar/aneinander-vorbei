@@ -1,18 +1,19 @@
 /* Regeln der Fussgängerwelt (Test, 25.12.2026). Ohne Bedienung und Zeichnung, damit test/ und tools/ dieselben Regeln brauchen.
-   Die Spielenden schicken jede Figur selbst an einen Ort. Alle gehen gleichzeitig; wo genug Platz ist, weichen sie sich von selbst aus.
-   Passen zwei nicht aneinander vorbei, hält die Uhr und die Spielenden machen ab, wer Platz macht.
+   Die Spielenden steuern eine Figur nach der anderen, Schritt für Schritt. Wer schon gesteuert ist, geht seinen Weg gleichzeitig mit.
+   Die Zeit läuft nur, wenn jemand einen Schritt macht oder wartet. Wer von einer anderen Figur aufgehalten wird, bleibt stehen, bis der Weg frei ist.
 
-   Zustand Z (nur Daten): t = Takte seit dem Start (12 = 1 Minute), f[i] = { x, y, vx, vy, t0 (letzter Schritt), plan: [x, y] | null, an, grund, wartet },
+   Spur = Liste der Schritte einer Figur: 0–3 = Richtung (RICHT), 4 = einen Schritt lang warten.
+   Zustand Z (nur Daten): t = Takte seit dem Start (12 = 1 Minute), f[i] = { x, y, vx, vy, t0 (letzter Schritt), k (nächster Schritt der Spur), an, grund, auf },
    offen = Autos halten am Zebrastreifen, luege = Takte, die schon jemand am Rand wartet, autos = [{ spur, x }] */
 export const MIN = 12;
-const NACHBAR = [
+export const RICHT = [
     [1, 0],
     [-1, 0],
     [0, 1],
     [0, -1]
   ],
-  UMWEG = 6 /* so viele Felder Umweg nimmt eine Figur zum Ausweichen von selbst */,
-  AUTO = { lang: 4, tempo: 0.55, runde: 46, luecke: 1.2 };
+  WARTEN = 4;
+const AUTO = { lang: 4, tempo: 0.55, runde: 46, luecke: 1.2 };
 
 export function vorbereiten(L) {
   const B = L.karte[0].length,
@@ -52,7 +53,7 @@ export function vorbereiten(L) {
       for (let k = 0; k < q.length; k++) {
         const x = q[k] % B,
           y = (q[k] - x) / B;
-        for (const [dx, dy] of NACHBAR) {
+        for (const [dx, dy] of RICHT) {
           const a = x + dx,
             b = y + dy;
           if (!K.passt(i, a, b) || d[b * B + a] >= 0 || (zu && zu(a, b))) continue;
@@ -66,103 +67,48 @@ export function vorbereiten(L) {
       const key = i + "," + ziel;
       if (!merk.has(key)) merk.set(key, K.distanz(i, ziel, null));
       return merk.get(key);
-    },
-    /* Weg als Liste von Feldern. Geradeaus vor Abbiegen */
-    weg(i, x, y, ziel) {
-      const d = K.fest(i, ziel),
-        r = [[x, y]];
-      let dir = null;
-      if (d[y * B + x] < 0) return r;
-      while (d[y * B + x] > 0) {
-        dir = schrittZu(K, d, x, y, dir);
-        x += dir[0];
-        y += dir[1];
-        r.push([x, y]);
-      }
-      return r;
     }
   };
   const merk = new Map();
+  /* kürzester Weg ohne die anderen */
   K.allein = F.map((f, i) => {
-    const Z = neu(K);
-    Z.f.forEach((q, j) => j !== i && (q.an = 0));
-    Z.f[i].plan = f.ziel;
-    while (Z.f[i].an == null && Z.t < 5000) schritt(K, Z);
+    const Z = neu(K, [i]),
+      spur = [];
+    let { x, y } = Z.f[i];
+    for (const d = K.fest(i, f.ziel); d[y * B + x] > 0;) {
+      const r = RICHT.findIndex(([a, b]) => K.passt(i, x + a, y + b) && d[(y + b) * B + x + a] === d[y * B + x] - 1);
+      spur.push(r);
+      x += RICHT[r][0];
+      y += RICHT[r][1];
+    }
+    while (Z.f[i].an == null && Z.t < 5000) takt(K, Z, { [i]: spur });
     return Z.f[i].an;
   });
   return K;
 }
-function schrittZu(K, d, x, y, dir) {
-  const hier = d[y * K.B + x],
-    gut = NACHBAR.filter(([a, b]) => {
-      const u = x + a,
-        v = y + b;
-      return u >= 0 && v >= 0 && u < K.B && v < K.H && d[v * K.B + u] === hier - 1;
-    });
-  return (dir && gut.find(q => q[0] === dir[0] && q[1] === dir[1])) || gut[0] || null;
-}
-export const neu = K => ({
+/* da = welche Figuren unterwegs sind; die übrigen sind noch nicht gesteuert und stehen niemandem im Weg */
+export const neu = (K, da) => ({
   t: 0,
-  f: K.F.map(f => ({
+  f: K.F.map((f, i) => ({
     x: f.start[0],
     y: f.start[1],
     vx: f.start[0],
     vy: f.start[1],
     t0: -99,
-    dir: null,
-    plan: null,
+    k: 0,
+    da: da.includes(i),
     an: null,
     grund: null,
-    auf: null,
-    wartet: false,
-    best: 999,
-    seit: 0
+    auf: null
   })),
   offen: false,
   luege: 0,
-  staus: 0,
   autos: [0, 1].flatMap(spur => [2, 17, 33].map(x => ({ spur, x: x + spur * 6 })))
 });
 export const kopie = Z => ({ ...Z, f: Z.f.map(q => ({ ...q })), autos: Z.autos.map(a => ({ ...a })) });
-export const fertig = Z => Z.f.every(f => f.an != null);
-export const amZiel = (K, i, p) => !!p && p[0] === K.F[i].ziel[0] && p[1] === K.F[i].ziel[1];
-export function schicke(K, Z, i, plan) {
-  Object.assign(Z.f[i], { plan, grund: null, auf: null, wartet: false, best: 999, seit: Z.t });
-}
 const beruehrt = (K, i, x, y, j, u, v) => x < u + K.F[j].breit && u < x + K.F[i].breit && y < v + K.F[j].breit && v < y + K.F[i].breit;
-const wer = (K, Z, i, x, y) => Z.f.findIndex((g, j) => j !== i && g.an == null && beruehrt(K, i, x, y, j, g.x, g.y));
-
-/* Kommen sich i und j auf ihren Wegen entgegen, ohne dass beide nebeneinander Platz haben? */
-export function entgegen(K, Z, i, j, planI = K.F[i].ziel) {
-  const a = Z.f[i],
-    b = Z.f[j];
-  if (a.an != null || b.an != null) return false;
-  const wi = K.weg(i, a.x, a.y, planI),
-    wj = K.weg(j, b.x, b.y, b.plan || [b.x, b.y]),
-    zeit = new Map();
-  wj.forEach(([x, y], k) => K.felder(j, x, y).forEach(([u, v]) => zeit.has(v * K.B + u) || zeit.set(v * K.B + u, k)));
-  let erst = null,
-    letzt = null;
-  wi.forEach(([x, y]) =>
-    K.felder(i, x, y).forEach(([u, v]) => {
-      const k = zeit.get(v * K.B + u);
-      if (k === undefined || K.F[i].breit + K.F[j].breit <= breite(K, u, v)) return;
-      if (erst == null) erst = k;
-      letzt = k;
-    })
-  );
-  return erst != null && (erst > letzt || (erst === letzt && wj.length === 1));
-}
-/* Wie viele Felder ist der Weg hier breit? (die schmalere der beiden Richtungen) */
-export function breite(K, x, y) {
-  const frei = (a, b) => !"#=x".includes(K.feld(a, b)) && !"NB".includes(K.feld(a, b)),
-    lauf = (dx, dy) => {
-      let n = 1;
-      for (const s of [1, -1]) for (let k = 1; k < 9 && frei(x + s * k * dx, y + s * k * dy); k++) n++;
-      return n;
-    };
-  return "NB".includes(K.feld(x, y)) ? 2 : Math.min(lauf(1, 0), lauf(0, 1));
-}
+/* Wer steht dort, wo i hinwill? */
+export const wer = (K, Z, i, x, y) => Z.f.findIndex((g, j) => j !== i && g.da && g.an == null && beruehrt(K, i, x, y, j, g.x, g.y));
 function autos(K, Z, halten) {
   for (const a of Z.autos) {
     /* Weg ab dem Kartenrand gemessen, auf beiden Spuren gleich: Front = x */
@@ -185,106 +131,74 @@ const autoAufZebra = (K, Z) =>
   });
 export const AUTOLANG = AUTO.lang;
 
-/* Ein Takt. Liefert null oder den Grund, warum die Uhr hält:
-   { art: "fest", i, j } passen nicht aneinander vorbei · { art: "da", i } am Zwischenort · { art: "frei", i } Weg wieder frei · { art: "still" } niemand geht */
-export function schritt(K, Z) {
-  let halt = null;
+/* Ist i bereit für den nächsten Schritt, wenn jetzt ein Takt vergeht? */
+export const bereit = (K, Z, i) => Z.t + 1 - Z.f[i].t0 >= K.F[i].takte;
+
+/* Ein Takt für alle. spuren[i] = Spur der Figur i. Liefert, ob sich jemand bewegt hat oder noch freiwillig wartet */
+export function takt(K, Z, spuren) {
+  let lebt = false,
+    amRand = false;
   Z.t++;
-  const amRand = [];
   Z.f.forEach((f, i) => {
-    if (f.an != null || !f.plan) return;
-    if (Z.t - f.t0 < K.F[i].takte) return;
-    if (f.x === f.plan[0] && f.y === f.plan[1]) {
-      if (amZiel(K, i, f.plan)) f.an = Z.t;
-      else {
-        f.plan = null;
-        f.wartet = Z.f.some((g, j) => j !== i && entgegen(K, Z, i, j));
-        if (!f.wartet) halt = halt || { art: "da", i };
-      }
+    if (!f.da || f.an != null) return;
+    if (Z.t - f.t0 < K.F[i].takte) {
+      lebt = true;
       return;
     }
+    const s = spuren[i] || [];
     f.grund = f.auf = null;
-    const d0 = K.fest(i, f.plan),
-      hier = f.y * K.B + f.x,
-      nah = (x, y) =>
-        Z.f.some((g, j) => j !== i && g.an == null && Math.abs(g.x - f.x) + Math.abs(g.y - f.y) < 8 && beruehrt(K, i, x, y, j, g.x, g.y)),
-      d1 = K.distanz(i, f.plan, nah);
-    let dir = d1[hier] >= 0 && d1[hier] <= d0[hier] + UMWEG ? schrittZu(K, d1, f.x, f.y, f.dir) : null;
-    if (!dir) {
-      dir = schrittZu(K, d0, f.x, f.y, f.dir);
-      const j = wer(K, Z, i, f.x + dir[0], f.y + dir[1]);
-      if (j >= 0) {
-        f.grund = "steht";
-        f.auf = j;
-        return;
-      }
+    if (f.k >= s.length) return;
+    if (s[f.k] === WARTEN) {
+      Object.assign(f, { t0: Z.t, vx: f.x, vy: f.y, k: f.k + 1 });
+      lebt = true;
+      return;
     }
-    const x = f.x + dir[0],
-      y = f.y + dir[1];
+    const x = f.x + RICHT[s[f.k]][0],
+      y = f.y + RICHT[s[f.k]][1],
+      j = wer(K, Z, i, x, y);
+    if (j >= 0) {
+      f.grund = "steht";
+      f.auf = j;
+      return;
+    }
     if (K.aufZebra(i, x, y) && !K.aufZebra(i, f.x, f.y) && !Z.offen) {
       f.grund = "luege";
-      amRand.push(i);
+      amRand = lebt = true;
       return;
     }
-    Object.assign(f, { vx: f.x, vy: f.y, x, y, dir, t0: Z.t });
-    if (d0[y * K.B + x] < f.best) {
-      f.best = d0[y * K.B + x];
-      f.seit = Z.t;
-    }
+    Object.assign(f, { vx: f.x, vy: f.y, x, y, t0: Z.t, k: f.k + 1 });
+    lebt = true;
+  });
+  /* angekommen: der letzte Schritt ist fertig */
+  Z.f.forEach((f, i) => {
+    if (f.da && f.an == null && f.x === K.F[i].ziel[0] && f.y === K.F[i].ziel[1] && bereit(K, Z, i)) f.an = Z.t;
   });
   /* Zebrastreifen: erst luege, dann halten die Autos */
-  const drauf = Z.f.some((f, i) => f.an == null && (K.aufZebra(i, f.x, f.y) || K.aufZebra(i, f.vx, f.vy)));
-  if (amRand.length) Z.luege++;
+  const drauf = Z.f.some((f, i) => f.da && f.an == null && (K.aufZebra(i, f.x, f.y) || K.aufZebra(i, f.vx, f.vy)));
+  if (amRand) Z.luege++;
   if (!Z.offen && Z.luege >= 6 && !autoAufZebra(K, Z)) Z.offen = true;
-  else if (Z.offen && !drauf && !amRand.length && Z.luege-- < 0) Z.offen = false;
-  if (Z.offen && (drauf || amRand.length)) Z.luege = 6;
-  autos(K, Z, Z.offen || drauf || amRand.length > 0);
-
-  /* Wer wird von wem aufgehalten? Im Kreis oder von jemandem, der steht: die Uhr hält */
-  if (!halt)
-    for (let i = 0; i < K.n && !halt; i++) {
-      const f = Z.f[i];
-      if (f.an != null || f.grund !== "steht") continue;
-      const kette = [i];
-      for (let j = f.auf; ; j = Z.f[j].auf) {
-        if (kette.includes(j) || !Z.f[j].plan) {
-          const b = !Z.f[j].plan ? j : kette[kette.length - 1];
-          halt = { art: "fest", i: !Z.f[j].plan ? kette[kette.length - 1] : j, j: b };
-          break;
-        }
-        if (Z.f[j].an != null || Z.f[j].grund !== "steht") break;
-        kette.push(j);
-      }
-    }
-  if (!halt)
-    Z.f.forEach((f, i) => {
-      if (halt || f.an != null) return;
-      if (f.plan && f.grund == null && Z.t - f.seit > 4 * MIN && Z.t - f.t0 < 8) {
-        const j = Z.f.findIndex((g, k) => k !== i && g.an == null && Math.abs(g.x - f.x) + Math.abs(g.y - f.y) < 5);
-        if (j >= 0) halt = { art: "fest", i, j };
-        f.seit = Z.t;
-      }
-      if (!f.plan && f.wartet && !Z.f.some((g, j) => j !== i && entgegen(K, Z, i, j))) {
-        f.wartet = false;
-        halt = { art: "frei", i };
-      }
-    });
-  if (!halt && !fertig(Z) && !Z.f.some(f => f.an == null && f.plan)) halt = { art: "still" };
-  if (halt && halt.art === "fest") Z.staus++;
-  return halt;
+  else if (Z.offen && !drauf && !amRand && Z.luege-- < 0) Z.offen = false;
+  if (Z.offen && (drauf || amRand)) Z.luege = 6;
+  autos(K, Z, Z.offen || drauf || amRand);
+  return lebt;
 }
-/* Vor dem Losgehen: Wer steht und wartet, bis jemand vorbei ist? */
-export function losgehen(K, Z) {
-  Z.f.forEach((f, i) => (f.wartet = f.an == null && !f.plan && Z.f.some((g, j) => j !== i && entgegen(K, Z, i, j))));
-}
-export function bisHalt(K, Z) {
-  losgehen(K, Z);
-  while (!fertig(Z) && Z.t < 120 * MIN) {
-    const h = schritt(K, Z);
-    if (h) return h;
+/* Den neuesten Schritt der Figur i ganz ausführen (bis sie wieder bereit ist). false = jemand war im selben Moment schneller auf dem Feld */
+export function schritt(K, Z, spuren, i) {
+  const f = Z.f[i],
+    soll = spuren[i].length;
+  for (let k = 0; k < 200 && f.an == null && !(f.k >= soll && bereit(K, Z, i)); k++) {
+    takt(K, Z, spuren);
+    if (f.grund === "steht" && f.k < soll) return false;
   }
-  return null;
+  return true;
+}
+/* Alle Spuren zusammen von vorne. Liefert { Z, fest } ; fest = [i, …] wer nicht mehr weiterkommt */
+export function alle(K, spuren) {
+  const Z = neu(K, Object.keys(spuren).map(Number));
+  let still = 0;
+  while (Z.f.some(f => f.da && f.an == null) && still < 2 * MIN && Z.t < 200 * MIN) still = takt(K, Z, spuren) ? 0 : still + 1;
+  return { Z, fest: Z.f.map((f, i) => i).filter(i => Z.f[i].da && Z.f[i].an == null) };
 }
 export const minuten = t => Math.ceil(t / MIN - 1e-6);
-export const wartezeit = (K, Z) => Math.round(Z.f.reduce((a, f, i) => a + Math.max(0, (f.an ?? Z.t) - K.allein[i]), 0) / MIN);
+export const verloren = (K, Z) => Math.round(Z.f.reduce((a, f, i) => a + (f.an == null ? 0 : Math.max(0, f.an - K.allein[i])), 0) / MIN);
 export const puenktlich = (K, Z, i) => Z.f[i].an != null && K.L.start + minuten(Z.f[i].an) <= K.F[i].bis;
