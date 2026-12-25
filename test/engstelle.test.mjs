@@ -1,82 +1,127 @@
-/* «Engstellen»: Tempostab, Minutenpunkte und Streckenwechsel stimmen, die Aufgaben sind lösbar, und schlechtes Planen kostet spürbar */
-import assert from "node:assert";
-import * as E from "../src/engine/welt.js";
+/* «Engstellen»: Regeln für Minuten, Felder, Spur, Rückwärts, Kreuzungen und Hindernisse, dazu die Lösungen aller Aufgaben */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as G from "../src/engine/engstelle.js";
 import { ENGSTELLEN, aufgabe, level } from "../src/levels/engstellen.js";
-import { loese, wahllos } from "../tools/engstellen.mjs";
 
-/* ---------- Regeln ---------- */
+const LOESUNG = JSON.parse(readFileSync(new URL("./engstellen-loesung.json", import.meta.url)));
+const allein = (art, von, nach, hind) => {
+  const K = G.vorbereiten(level([[art, "A", von, nach, "8:30"]], null, hind));
+  assert.deepEqual(K.W.errors, []);
+  return K;
+};
+
+/* Tempostab: höchstens so schnell, wie es unter dem ganzen Stück erlaubt ist, und nie schneller als das Fahrzeug */
 {
-  const K = G.vorbereiten(
-      level([
-        ["Auto", "A", "Hof", "Bahnhof"],
-        ["Velo", "B", "Hof", "Bahnhof"],
-        ["Lastwagen", "C", "Hof", "Bahnhof"]
-      ])
-    ),
-    land = i => K.wege[i].find(w => w.name === "Landstrasse");
-  /* der Stab liegt nie auf einer langsameren Strasse, und ein Feld mehr ginge nicht */
-  K.wege.flat().forEach(w => {
-    for (let s = 0; s < w.ziel; s++) {
-      const d = G.stab(w, s),
-        ok = k => k <= w.v.t.max && Array.from({ length: k }, (_, j) => E.sample(w.v.route, s + j + 0.98).v >= k * 10).every(Boolean);
-      assert(ok(d), "Stab erlaubt");
-      for (let k = d + 1; k <= 8; k++) assert(!ok(k), "längster Stab");
-    }
-  });
-  const max = i => Math.max(...G.punkte(land(i), 0).map((s, k, a) => (k ? s - a[k - 1] : 0)));
-  assert.deepEqual([max(0), max(1), max(2)], [8, 2, 6], "Auto 80, Velo 20, Lastwagen 60 auf der Landstrasse");
-  /* wer allein fährt, steht nach jeder Minute genau auf seinem Punkt */
-  K.wege[0].forEach((w, v) => {
-    const P = G.punkte(w, 0),
-      Z = G.neu(K, [v, 0, 0]);
-    Z.fz[1].an = Z.fz[2].an = 0;
-    for (let m = 1; m < P.length; m++) {
-      G.minute(K, Z);
-      assert.equal(Z.fz[0].s, P[m]);
-    }
-    assert.equal(Z.fz[0].an, P.length - 1);
-  });
-  /* unterwegs umplanen: ohne Rückwärtsfahren nur vor der Verzweigung, sonst zurück bis dorthin */
-  const a = K.wege[0].findIndex(w => w.name === "Dorfgasse, obere Brücke"),
-    Z = G.neu(K, [a, 0, 0]);
-  Z.fz[1].an = Z.fz[2].an = 0;
-  let o;
-  while (!G.fertig(Z) && !(o = G.auswege(K, Z, 0).find(q => q.zurueck != null))) G.minute(K, Z);
-  assert(o, "eine Strecke braucht das Zurückfahren");
-  const vor = Z.t;
-  G.wechseln(K, Z, 0, o);
-  while (Z.fz[0].zurueck != null) G.minute(K, Z);
-  assert.equal(Z.t - vor, o.minuten, "so lange dauert das Zurückfahren");
-  assert.equal(Z.fz[0].v, o.v);
-  assert.equal(Z.fz[0].s, o.zurueck);
-  const p = K.koerper(0, a, Z.fz[0].s),
-    q = K.koerper(0, o.v, Z.fz[0].s);
-  assert(Math.hypot(p.cx - q.cx, p.cy - q.cy) < 0.5, "kein Sprung beim Wechsel");
-  while (!G.fertig(Z)) G.minute(K, Z);
+  const K = allein("Auto", "Hof", "Schwimmbad"),
+    w = K.wege[0].find(q => q.name === "Landstrasse");
+  let acht = 0;
+  for (let s = 0; s < w.ziel; s++) {
+    const d = G.stab(w, s);
+    assert.ok(d >= 1 && d <= w.max);
+    for (let j = 0; j < d; j++) assert.ok((w.tempo[s + j] ?? 9) >= d, `Feld ${s + j}`);
+    if (d === 8) acht++;
+  }
+  assert.ok(acht > 0, "auf der Landstrasse geht 80");
+  /* Punkte = wirkliche Lage nach jeder Minute */
+  const Z = G.neu(K, [K.wege[0].indexOf(w)]),
+    P = G.punkte(w, 0);
+  for (let k = 1; k < P.length; k++) {
+    G.minute(K, Z);
+    assert.equal(Z.fz[0].s, P[k]);
+  }
+  assert.equal(Z.fz[0].an, P.length - 1);
+  assert.equal(w.v.route.goalS, w.ziel, "Felder stimmen mit der Zeichnung überein");
 }
-/* ---------- Aufgaben ---------- */
+/* Tempo, Halt, Rückwärts und Spur */
+{
+  const K = allein("Auto", "Mühle", "Werft"),
+    Z = G.neu(K),
+    f = Z.fz[0];
+  f.w = 1;
+  f.l = 1;
+  G.minute(K, Z);
+  assert.deepEqual([f.s, f.ov], [1, 0], "mit 1 Feld wechselt niemand die Spur");
+  f.w = 2;
+  G.minute(K, Z);
+  assert.deepEqual([f.s, f.ov], [3, 1]);
+  f.w = 0;
+  G.minute(K, Z);
+  assert.deepEqual([f.s, f.ov], [3, 1]);
+  f.w = -3;
+  f.l = 0;
+  G.minute(K, Z);
+  assert.deepEqual([f.s, f.ov, f.an], [0, 0, null]);
+}
+/* An der Kreuzung neu abbiegen, auch nach dem Zurückfahren */
+{
+  const K = allein("Auto", "Schulhaus", "Schwimmbad"),
+    Z = G.neu(K),
+    f = Z.fz[0];
+  const start = G.kreuzungen(K, Z, 0);
+  assert.equal(start[0].entry, null, "vor dem Start: Richtung wählen");
+  let q;
+  while ((q = G.kreuzungen(K, Z, 0).at(-1)).felder > 0) {
+    f.w = Math.min(3, q.felder);
+    G.minute(K, Z);
+  }
+  const anders = q.wahl.find(w => !w.an);
+  f.w = 3;
+  G.minute(K, Z);
+  f.w = -3;
+  G.minute(K, Z);
+  const s = f.s,
+    b = K.koerper(0, f.v, s);
+  f.v = anders.v;
+  const c = K.koerper(0, f.v, s);
+  assert.ok(Math.hypot(b.cx - c.cx, b.cy - c.cy) < 0.5, "das Fahrzeug springt beim Umplanen nicht");
+  f.w = G.GAS;
+  while (!G.fertig(Z)) G.minute(K, Z);
+  assert.ok(Z.t < 60);
+}
+/* Hindernis: davor warten, danach weiter */
+{
+  const zu = [[5, 6, "7:30", "8:00", "Kühe"]],
+    K = allein("Auto", "Spital", "Kirche", zu),
+    v = K.wege[0].findIndex(w => w.zu.length),
+    Z = G.neu(K, [v]),
+    grenze = K.wege[0][v].zu[0].s;
+  for (let k = 0; k < 30; k++) G.minute(K, Z);
+  assert.equal(Z.fz[0].s, grenze);
+  G.minute(K, Z);
+  assert.ok(Z.fz[0].s > grenze);
+}
+/* Aufgaben: ohne Steuern geht es nicht, die gespeicherte Lösung hält alle Fristen ein, und niemand muss plötzlich bremsen */
 ENGSTELLEN.forEach((L, k) => {
   const K = G.vorbereiten(aufgabe(k));
-  assert.deepEqual(K.W.errors, []);
+  assert.deepEqual(K.W.errors, [], L.name);
+  const O = G.neu(K);
+  for (let m = 0; m < 45; m++) G.minute(K, O);
+  assert.ok(!G.fertig(O), `${L.name}: ohne Steuern bleibt jemand stecken`);
   for (let i = 0; i < K.n; i++)
-    for (let j = 0; j < i; j++)
-      K.wege[i].forEach((w, a) => K.wege[j].forEach((u, b) => assert(!K.beruehrt(i, a, 0, j, b, 0), `${L.name}: Start frei`)));
-  const Z = G.spielen(K, (q, z, n) => L.pfad[n], G.neu(K, L.start)).Z;
-  assert.equal(G.verloren(K, Z), L.beste, `${L.name}: verlorene Zeit der Lösung`);
-  assert.equal(Z.staus, 0);
-  K.W.vehicles.forEach((v, i) =>
-    assert(G.puenktlich(K, Z, i), `${L.name}: ${v.person} kommt ${E.fmtTime(K.W.start + Z.fz[i].an)}, Frist ${E.fmtTime(v.deadline)}`)
+    for (let j = i + 1; j < K.n; j++)
+      if (O.fz[i].an == null && O.fz[j].an == null)
+        assert.equal(
+          K.beruehrt(...[i, j].map(q => K.koerper(q, O.fz[q].v, O.fz[q].s, O.fz[q].ov))),
+          0,
+          `${L.name}: niemand fährt ineinander`
+        );
+  const P = LOESUNG[k].map(p => p.zug.split(" ").map(q => [parseInt(q), q.endsWith("L") ? 1 : 0])),
+    Z = G.neu(
+      K,
+      LOESUNG[k].map(p => p.v)
+    );
+  while (!G.fertig(Z) && Z.t < 60) {
+    P.forEach((p, i) => {
+      const n = p[Z.t + 1];
+      if (n) Object.assign(Z.fz[i], { w: n[0] - Z.fz[i].s, l: n[1] });
+    });
+    assert.deepEqual(G.minute(K, Z).paare, [], `${L.name}, Minute ${Z.t}`);
+  }
+  assert.equal(G.verloren(K, Z), L.beste, L.name);
+  assert.ok(
+    Z.fz.every((f, i) => G.puenktlich(K, Z, i)),
+    `${L.name}: Fristen`
   );
-  assert.equal(loese(K, 4000).best.w, L.beste, `${L.name}: nichts Besseres gefunden`);
-  const kurz = wahllos(
-    K,
-    K.wege.map(() => 0)
-  );
-  console.log(
-    `${L.name}: beste ${L.beste} Min. Alle auf dem kürzesten Weg und wahllos abgemacht: im Schnitt ${kurz.w.toFixed(0)} Min. (mindestens ${kurz.min}), Nase an Nase ${(kurz.stau * 100).toFixed(0)} %, ausweglos ${(kurz.fehler * 100).toFixed(0)} %`
-  );
-  assert(kurz.w > L.beste * 2 && kurz.min > L.beste, "wer nicht plant, verliert mehr Zeit");
-  assert.equal(kurz.fehler, 0);
 });
-console.log("Engstellen: alles in Ordnung");
+console.log(`Engstellen: Regeln und ${ENGSTELLEN.length} Aufgaben in Ordnung`);
