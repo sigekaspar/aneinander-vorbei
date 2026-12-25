@@ -55,7 +55,7 @@ function zeichneKarte(svg, W) {
   return { gVeh: S_.gVeh, gPlan: S_.gPlan, gFx: S_.gFx, gHit: S_.gHit, VB: S_.VB };
 }
 
-export function start(root) {
+export function start(root, opts = {}) {
   let lvl = 0,
     W,
     K,
@@ -77,7 +77,7 @@ export function start(root) {
     }
   })();
   document.body.classList.add("engst");
-  root.innerHTML = `<header class="bar"><a class="back" href="${homeHref()}">← Start</a><h1>Engstellen</h1><nav class="enlv" id="enlv" aria-label="Aufgabe wählen"></nav><div class="clockbox"><span id="enuhr"></span><b id="enzeit" class="digi">07:30</b></div></header>
+  root.innerHTML = `<header class="bar">${opts.allein ? "" : `<a class="back" href="${homeHref()}">← Start</a>`}<h1>Engstellen</h1><nav class="enlv" id="enlv" aria-label="Aufgabe wählen"></nav><div class="clockbox"><span id="enuhr"></span><b id="enzeit" class="digi">07:30</b></div></header>
   <div class="mapbox"><div class="mapwrap box enmap" id="enmap"></div></div>
   <section class="box enfrage" id="enfrage" aria-live="polite"></section>
   <div class="enfz" id="enfz"></div>`;
