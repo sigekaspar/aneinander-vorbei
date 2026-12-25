@@ -6,6 +6,7 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
+import { makeFussBau } from "./fuss-bauen.js";
 import { makeFuss } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
@@ -82,7 +83,7 @@ export function start(root, OPTS = {}) {
   const alle = () => LEVELS.concat(meine().map(m => m.txt));
   const LVKEY = AUF ? "lvl-auf" : FUSS ? "lvl-fuss" : "lvl";
   let JB = [];
-  let lvl = Math.min(+store.get(LVKEY, "0") || 0, alle().length - 1),
+  let lvl = Math.max(0, Math.min(+store.get(LVKEY, "0") || 0, alle().length - 1)),
     txt0 = "",
     Wd,
     S,
@@ -188,7 +189,24 @@ export function start(root, OPTS = {}) {
     );
     return W;
   }
+  /* Baumodus «Zu Fuss»: zeichnet auf der gleichen Karte, eigene Karten sind das Level −1 */
+  let FB = null,
+    fussVorher = 0;
+  const fussBau = () =>
+    FB ||
+    (FB = makeFussBau({
+      E,
+      form: "waben",
+      svg,
+      vorlage: () => alle()[lvl < 0 ? fussVorher : lvl],
+      zeige(t) {
+        if (lvl >= 0) fussVorher = lvl;
+        loadLevel(-1, t);
+      },
+      zurueck: () => loadLevel(fussVorher)
+    }));
   function loadLevel(i, text) {
+    if (i >= 0 && FB && FB.an()) return false; /* beim Bauen lädt nichts anderes dazwischen */
     lvl = i;
     store.set(LVKEY, String(i));
     txt0 = text || alle()[i];
@@ -234,6 +252,7 @@ export function start(root, OPTS = {}) {
         grp: (FUSS ? null : gesamtVon0(i)) ? "Mit Bahn (Gesamtmodus)" : undefined
       };
     });
+    if (lvl < 0) items.unshift({ i: -1, name: Wd.name, own: true });
     levelSelect(
       lvl,
       items,
@@ -241,7 +260,7 @@ export function start(root, OPTS = {}) {
       AUF
         ? [["✎ Bauen", () => bauen(), "bauBtn"]]
         : [
-            ["✎ Bauen", () => bauen(), "bauBtn"],
+            ["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen()), "bauBtn"],
             ...(FUSS ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])
           ]
     );
@@ -879,7 +898,7 @@ export function start(root, OPTS = {}) {
       : `${ende}Geschafft um ${hm(Wd.start + round)}, alle pünktlich!${tries ? ` (${tries}× gehupt)` : ""}`);
     say(m, spaet.length ? "" : "good", [
       ["Nochmals", () => loadLevel(lvl, txt0)],
-      ...(lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
+      ...(lvl < 0 ? [["✎ Weiter bauen", () => fussBau().oeffnen()]] : lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
     ]);
     /* Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026), im Mehrspiel auch bei allen */
     NET.setMsg(m, spaet.length ? "" : "good");
@@ -1358,6 +1377,7 @@ ${
   const NET = createNet(G);
   void esc;
   NET.boot();
+  if (FUSS && OPTS.fussBauen) setTimeout(() => fussBau().oeffnen(), 50);
   if (OPTS.bauen) setTimeout(bauen, 50);
   /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen an der ganzen Wabenwelt */
   if (OPTS.gemeinsam)

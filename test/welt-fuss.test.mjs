@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { fussLevels } from "../src/levels/fuss-welt.js";
 import * as EW from "../src/engine/welt.js";
 import * as EH from "../src/engine/wabe.js";
+import { makeBau } from "../src/engine/welt-fuss-bau.js";
+import { lauf, wuerfel } from "../src/engine/welt-fuss-loeser.js";
 import * as P from "../src/engine/welt-fuss.js";
 
 const loesungen = JSON.parse(readFileSync(new URL("fuss-welt-loesungen.json", import.meta.url), "utf8"));
@@ -60,4 +62,36 @@ const W = EW.parseWorld(fussLevels("strecke")[0]),
   breit = i => K.felder(i, 0, 0).length;
 assert.equal(breit(ott), 4);
 assert.equal(breit(lea), 4);
+/* Baumodus: jedes Level lässt sich öffnen und wieder schreiben; zufällig gelegte Stücke geben immer eine Karte ohne Fehler */
+for (const form of ["strecke", "kachel", "waben"]) {
+  const E = form === "waben" ? EH : EW,
+    B = makeBau(form, E);
+  fussLevels(form).forEach(txt => {
+    const M = B.lies(txt),
+      t = B.text(M);
+    assert.deepEqual([...t.karte, ...t.grund.fz, ...t.grund.leute].filter(Boolean), [], M.name);
+    assert.equal(M.leute.length, (txt.match(/^zufuss:/gm) || []).length);
+    assert.deepEqual(B.lies(t.txt).T, M.T, M.name);
+    /* mit leerem Rand rundherum: Angekommene Fahrzeuge fahren hinaus, die Karte bleibt lösbar */
+    B.schiebe(M);
+    if (M.stufe === "leicht")
+      assert.ok(
+        [1, 2, 3, 4].some(i => lauf(B.text(M).txt, E, wuerfel(i)).runden),
+        M.name + " (eigene)"
+      );
+  });
+  for (let s = 1; s <= 6; s++) {
+    const z = wuerfel(s),
+      w = a => a[Math.floor(z() * a.length)],
+      M = B.neu();
+    for (let i = 0; i < 9; i++) {
+      const k = w(B.rand(M).filter(q => form !== "strecke" || B.xy(q)[1] === 1)),
+        stuecke = k ? B.passend(M, k, w(["gasse", "quartierstrasse", "dorfstrasse"])) : [];
+      if (!stuecke.length) continue;
+      B.lege(M, k, w(w(stuecke).dreh));
+      B.schiebe(M);
+    }
+    assert.deepEqual(B.text(M).karte, [], form + " Zufallskarte " + s);
+  }
+}
 console.log("Welt zu Fuss: " + zahl + " Levels in Ordnung");

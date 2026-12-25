@@ -254,6 +254,7 @@ function parseWorld0(txt) {
       /* bis 48 × 36 Kacheln (grosse Karte «Alles zusammen»; vorher 20 × 14, Hafenstadt 22 × 15 wurde abgeschnitten) */
       W.cols = Math.max(1, Math.min(48, +p[0] || 6));
       W.rows = Math.max(1, Math.min(36, +p[1] || 4));
+      W.offen = p[2] === "offen"; /* eigene Karten «Zu Fuss»: Eine Strasse, die auf ein leeres Feld zeigt, führt aus der Karte hinaus */
     } else if (key === "kachel") {
       const x = +p[0],
         y = +p[1];
@@ -334,11 +335,14 @@ function parseWorld0(txt) {
         /* Flughafen und Luft (Alles zusammen, Wunsch 17.12.2026):
            Rollweg NE (2–4 Richtungen) · Vorfeld (offene Fläche, alle 4 Richtungen) · Gate S name=A1 (Standplatz, eine Zufahrt)
            Luft EW abschnitt=L1 unten=stadt (Flugabschnitt: in jedem Abschnitt nur ein Flugzeug; darunter Landschaft) */
-        const arms = (p[3] && !p[3].includes("=") ? p[3] : art === "vorfeld" ? "NESW" : "")
-          .toUpperCase()
-          .replace(/[^NESW]/g, "");
+        const arms = (p[3] && !p[3].includes("=") ? p[3] : art === "vorfeld" ? "NESW" : "").toUpperCase().replace(/[^NESW]/g, "");
         const n = art === "gate" ? 1 : 2;
-        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length !== 2) || new Set(arms).size !== arms.length) {
+        if (
+          arms.length < n ||
+          (art === "gate" && arms.length !== 1) ||
+          (art === "luft" && arms.length !== 2) ||
+          new Set(arms).size !== arms.length
+        ) {
           err(
             i,
             art === "gate"
@@ -880,7 +884,9 @@ function parseWorld0(txt) {
   (W._fern || []).forEach(f => {
     const t = W.tiles[f.x + "," + f.y];
     if (!t || t.type !== "gleis" || t.piste || t.weiche || t.station || t.bridge || (t.fk && t.fk !== "luft"))
-      return W.errors.push(`Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`);
+      return W.errors.push(
+        `Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`
+      );
     t.fern = true;
     t.km = f.km;
   });
@@ -1293,7 +1299,7 @@ function fitsTile(t, e, x, veh) {
   return partsOf(veh).every(L => L < LONG || curveFit(L, veh.W, w / 2).fits);
 }
 function exitPath(W, a, entry, veh) {
-  const outside = (x, y) => x < 0 || y < 0 || x >= W.cols || y >= W.rows;
+  const outside = (x, y) => x < 0 || y < 0 || x >= W.cols || y >= W.rows || (W.offen && !W.tiles[x + "," + y]);
   const key = (t, e) => t.x + "," + t.y + "," + e,
     prev = {},
     q = [[a, entry]];
@@ -2324,7 +2330,15 @@ function newStates(W) {
     W,
     anlagenStart(
       W,
-      W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart || v.ab > W.start ? { lot: true } : {}), ...(v.ab > W.start ? { noch: v.ab - W.start } : {}) }))
+      W.vehicles.map(v => ({
+        s: v.s0 || 0,
+        arrived: false,
+        gone: false,
+        stopIdx: 0,
+        ln: 0,
+        ...(v.lotStart || v.ab > W.start ? { lot: true } : {}),
+        ...(v.ab > W.start ? { noch: v.ab - W.start } : {})
+      }))
     )
   );
 }
@@ -2441,7 +2455,8 @@ function freiHalter(W, states, i) {
 /* Hat das Flugzeug noch Piste vor sich oder unter sich? */
 const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
 /* … auf dem Flughafen g (Pistengruppe)? */
-const pisteVorG = (W, v, st, g) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6 && pistenGruppen(W).get(q.tile) === g);
+const pisteVorG = (W, v, st, g) =>
+  netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6 && pistenGruppen(W).get(q.tile) === g);
 function anlOf(W, states) {
   const i = W.vehicles.findIndex((v, k) => v.netz && states[k] && states[k].anl);
   return i >= 0 ? states[i].anl : null;
@@ -2517,8 +2532,7 @@ function anlagenNachRunde(W, states) {
   const out = states.map((st, i) => {
     const v = W.vehicles[i];
     /* Freigabe zurück, wenn das Flugzeug am Ziel ist oder die Piste ganz verlassen hat (dann darf das nächste) */
-    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVorG(W, v, st, st.frei)))
-      return { ...st, frei: false };
+    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVorG(W, v, st, st.frei))) return { ...st, frei: false };
     return st;
   });
   return anlSetzen(W, out, { wl: a.wl, lv, chg });
@@ -2528,7 +2542,8 @@ function anlagenRollen(W) {
   const T = Object.values(W.tiles),
     out = [];
   if (T.some(t => t.weiche)) out.push({ key: "stellwerk", name: "Stellwerk", icon: "🚦", was: "stellt die Weichen" });
-  if (W.vehicles.some(v => v.netz && v.key === "flugzeug")) out.push({ key: "tower", name: "Tower", icon: "🗼", was: "gibt den Flugzeugen die Piste frei" });
+  if (W.vehicles.some(v => v.netz && v.key === "flugzeug"))
+    out.push({ key: "tower", name: "Tower", icon: "🗼", was: "gibt den Flugzeugen die Piste frei" });
   if (T.some(t => t.schleuse)) out.push({ key: "kontrollschiff", name: "Kontrollschiff", icon: "⛴", was: "bedient die Schleusen" });
   return out;
 }
@@ -2557,7 +2572,13 @@ function anlagenKnoepfe(W, states, rolle) {
       if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone || !pisteVor(v, st)) return;
       const h = freiHalter(W, states, i);
       if (st.frei) {
-        out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es die Piste verlassen hat." });
+        out.push({
+          key: "frei:" + i,
+          text: `🗼 ${v.person}: Piste frei ✓`,
+          an: true,
+          ok: false,
+          why: "Hat die Freigabe, bis es die Piste verlassen hat."
+        });
         return;
       }
       out.push({
@@ -3172,7 +3193,8 @@ function luftAbschnitte(v, s) {
   G.forEach((q, k) => {
     const a = q.s0 != null ? q.s0 : G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 - 5 : null,
       b = G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 : a + 5;
-    if (a != null && q.tile && q.tile.fk === "luft" && a < s - 1e-6 && b > r + 1e-6) out.push(q.tile.abschnitt || kachelName(q.tile.x, q.tile.y));
+    if (a != null && q.tile && q.tile.fk === "luft" && a < s - 1e-6 && b > r + 1e-6)
+      out.push(q.tile.abschnitt || kachelName(q.tile.x, q.tile.y));
   });
   return out;
 }
@@ -3331,7 +3353,7 @@ function edgeExits(W) {
         (t.arms || []).some(
           d =>
             !W.tiles[x + DIR[d][0] + "," + (y + DIR[d][1])] &&
-            (x + DIR[d][0] < 0 || y + DIR[d][1] < 0 || x + DIR[d][0] >= W.cols || y + DIR[d][1] >= W.rows)
+            (W.offen || x + DIR[d][0] < 0 || y + DIR[d][1] < 0 || x + DIR[d][0] >= W.cols || y + DIR[d][1] >= W.rows)
         )
       )
         out.push([x, y]);

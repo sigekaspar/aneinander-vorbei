@@ -3,6 +3,7 @@
 import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
+import { makeFussBau } from "./fuss-bauen.js";
 import { makeFuss } from "./welt-fuss.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeKarte } from "./welt-karte.js";
@@ -453,8 +454,9 @@ export function start(root, OPTS) {
       : ALLE
         ? textWahl(LEVELS, "alle")
         : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
+  let fussText = LV[0]; /* «Zu Fuss»: die eigene Karte aus dem Baumodus (Level −1) */
   const NB = LV.length,
-    getText = i => (i < NB ? LV[i] : customs[i - NB]),
+    getText = i => (i < 0 ? fussText : i < NB ? LV[i] : customs[i - NB]),
     setText = (i, t) => {
       if (i >= NB) {
         customs[i - NB] = t;
@@ -830,7 +832,25 @@ export function start(root, OPTS) {
       },
       go: () => go()
     }));
+  /* Baumodus «Zu Fuss»: zeichnet auf der gleichen Karte */
+  let FB = null,
+    fussVorher = 0;
+  const fussBau = () =>
+    FB ||
+    (FB = makeFussBau({
+      E,
+      form: OPTS.fuss,
+      svg,
+      vorlage: () => getText(lvl < 0 ? fussVorher : lvl),
+      zeige(t, spielen) {
+        if (lvl >= 0) fussVorher = lvl;
+        fussText = t;
+        loadLevel(-1, !spielen);
+      },
+      zurueck: () => loadLevel(fussVorher)
+    }));
   function loadLevel(i, keep) {
+    if (i >= 0 && FB && FB.an()) return false; /* beim Bauen lädt nichts anderes dazwischen */
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = parseWorld(levelText(i));
     showErrors(P.errors);
@@ -2221,7 +2241,8 @@ export function start(root, OPTS) {
           ? "Alle Pläne haben geklappt."
           : `${met} von ${alleN} Plänen haben geklappt.`
         : "Alle sind angekommen.";
-      const nxt = lvl < NB - 1 ? [["Nächste Welt", () => loadLevel(lvl + 1)]] : [];
+      const nxt =
+        lvl < 0 ? [["✎ Weiter bauen", () => fussBau().oeffnen()]] : lvl < NB - 1 ? [["Nächste Welt", () => loadLevel(lvl + 1)]] : [];
       /* Schluss: Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026) */
       const schnellHtml = AUF
         ? ""
@@ -2615,11 +2636,12 @@ export function start(root, OPTS) {
         [
           "✎ Bauen",
           () => {
-            if (BAU) BAU.toggle();
+            if (FUSS) fussBau().oeffnen();
+            else if (BAU) BAU.toggle();
           },
           "bauBtn"
         ],
-        ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"],
+        ...(FUSS ? [] : [["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"]]),
         ...(AUF || FUSS ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
       ],
       { ordner: true }
@@ -3585,4 +3607,5 @@ export function start(root, OPTS) {
     OPTS
   );
   BAU.start();
+  if (FUSS && OPTS.fussBauen) setTimeout(() => fussBau().oeffnen(), 50);
 }

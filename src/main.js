@@ -202,7 +202,6 @@ function wahl(el, multi, server, extra) {
     return { k: mitZ ? "waben-auftrag" : "waben", name };
   };
   const ziel = ({ k, f }) => {
-    if (k === "fuss" && was === "bauen") return null;
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
@@ -264,7 +263,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "fuss" ? (was === "bauen" ? "Bauen kommt noch" : "zu Fuss geht es vorerst nur einzeln") : "gemeinsam bauen gibt es hier noch nicht"}</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "fuss" ? "zu Fuss geht es vorerst nur einzeln" : "gemeinsam bauen gibt es hier noch nicht"}</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
@@ -493,8 +492,8 @@ function route() {
   } else if (r === "fuss" || r === "fuss-bauen") {
     const f = form || "kachel";
     document.title = "Aneinander vorbei · Zu Fuss";
-    if (f === "waben") Waben.start(root, { fuss: true });
-    else Welt.start(root, { ...options, fuss: f });
+    if (f === "waben") Waben.start(root, { fuss: true, fussBauen: r === "fuss-bauen" });
+    else Welt.start(root, { ...options, fuss: f, fussBauen: r === "fuss-bauen" });
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
     Welt.start(root, { ...options, alle: true });

@@ -23,8 +23,6 @@
 /* breiter Bildschirm: Karte in der Mitte */
 .zufuss #map{margin:0 auto}
 
-/* Der Baumodus für «Zu Fuss» fehlt noch */
-.zufuss #bauBtn,.zufuss #meineBtn{display:none}
 /* Testdatei: oben die Form wählen, darunter das Spiel */
 .nurtest header a[href]{display:none}
 body.formwahl{margin:0;padding:0;overflow:hidden}
@@ -33,3 +31,40 @@ body.formwahl{margin:0;padding:0;overflow:hidden}
 .formwahl #app button{min-height:36px;padding:2px 14px}
 .formwahl #app button[aria-pressed=true]{background:var(--ink);color:#fff}
 .formwahl iframe{flex:1;width:100%;border:0}
+/* Baumodus: Leiste unten, Karte darüber */
+.fbau{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:2.5px solid var(--ink);padding:6px 10px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;height:min(280px,46dvh)}
+.fbau[hidden]{display:none}
+.fbkopfzeile,.fbreihe{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fblu{flex:1}
+.fbinhalt{overflow-y:auto;display:grid;gap:7px;align-content:start;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);flex:1}
+.fbau button{margin:0;min-height:38px;padding:2px 11px;font-size:16px}
+.fbau button.ein{background:var(--ink);color:#fff}
+.fbau [data-a=spielen]{background:#ffe9a8}
+.fbau label{display:inline-flex;gap:6px;align-items:center}
+.fbau input,.fbau select{font-size:16px;min-height:36px}
+.fbhin{margin:4px 0;font-size:17px}
+.fbmeldung{margin:0;padding:4px 9px;border-radius:9px;background:#fff6da;font-size:16px}
+.fbau i{font-style:normal;color:var(--alert);font-size:14px}
+.fbstuecke{display:flex;gap:6px;overflow-x:auto;padding:2px}
+.fbstuecke button{min-height:88px;flex:0 0 auto;display:grid;justify-items:center;padding:4px 6px;font-size:13px;line-height:1.2;background:#fff;border:2px solid #bbb;border-radius:12px;box-shadow:none}
+.fbstuecke button.ein{background:#fff6da;color:inherit;border-color:#e08a00}
+.fbpersonen{display:grid;gap:5px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:start}
+.fbperson{border:1.5px solid #bbb;border-radius:10px;display:grid;gap:5px;padding:3px}
+.fbperson.auf{border-color:#e08a00;grid-column:1/-1}
+.fbau .fbkopf{border:0;box-shadow:none;background:none;text-align:left;justify-content:flex-start;display:block;font-size:15px;line-height:1.3}
+.fbkopf i{display:block}
+.fbkarte b{min-width:130px}
+body.fussbau{padding-bottom:0}
+.fussbau .mapwrap.mapwrap{height:calc(100dvh - var(--fbh,270px) - 100px);overflow:auto}
+.fussbau .mapwrap>svg{width:max(100%,var(--fbw,0px))!important;height:100%!important}
+.fussbau #storybox,.fussbau #people{display:none}
+.fussbau .dock,.fussbau .toolbar,.fussbau #story,.fussbau #msg,.fussbau #lvsel,.fussbau #bauBtn,.fussbau .levelbar,.fussbau #cardsBtn{display:none!important}
+.fussbau .mapwrap>svg{cursor:pointer}
+@media (max-width:640px){
+  .fbau{padding:5px 6px;height:48dvh}
+  .fbau button{padding:2px 8px;font-size:15px;min-height:40px}
+  .fbkopfzeile [data-teil]{font-size:14px;padding:2px 6px}
+  .fbl{display:none}.fbkopfzeile{flex-wrap:nowrap;gap:4px}.fblu{display:none}.fbkopfzeile [data-teil]{flex:1 1 auto}.fbau [data-a=spielen]{min-width:46px}
+  .fussbau header.bar{display:none}.fussbau .mapwrap.mapwrap{height:calc(100dvh - var(--fbh,48dvh) - 16px)}
+  .fbwunsch{flex-wrap:nowrap;overflow-x:auto}.fbwunsch>*{flex:0 0 auto}
+}

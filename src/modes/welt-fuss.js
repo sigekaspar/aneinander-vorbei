@@ -292,7 +292,7 @@ export function makeFuss(S_) {
   /* ---------- Eingabe ---------- */
   document.addEventListener("keydown", ev => {
     if (!an() || ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target || {}).tagName || "")) return;
-    if (document.body.classList.contains("bauen")) return;
+    if (/(^| )(bauen|fussbau)( |$)/.test(document.body.className)) return;
     const r = TASTEN[ev.key];
     if (r != null && (K.hex || !/^[a-z]$/.test(ev.key))) {
       ev.preventDefault();
