@@ -9,7 +9,7 @@
 .wfnote{flex:1 1 100%;margin:0;font-size:15px;line-height:1.3;min-height:1.3em}.wfnote.warn{color:#9a5a00}.wfnote.bad{color:var(--alert);font-weight:700}
 @media (max-width:640px){
   .wfleute{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:1 1 100%;gap:4px}
-  .wfp{padding:2px 3px 2px 5px;border-left-width:5px;font-size:11px}.wfp b{font-size:13px;white-space:nowrap;overflow:hidden}.wfp span{white-space:normal}.wfp i{letter-spacing:0;font-size:9px}
+  .wfp{padding:2px 3px 2px 5px;border-left-width:5px;font-size:11px}.wfp b{font-size:13px;white-space:nowrap;overflow:hidden}.wfp span{white-space:normal}.wfp i{letter-spacing:-.5px;font-size:9px;overflow-wrap:anywhere;line-height:1.1}
   .wftasten{flex:1 1 100%}.wftasten button{flex:1;min-height:44px}.wfnote{font-size:13.5px}
 }
 .wftasten.hex{display:grid;grid-template-columns:repeat(4,44px)}

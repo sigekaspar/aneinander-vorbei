@@ -106,11 +106,22 @@ export function createNet(G) {
     return c ? c.name : "Gerät (getrennt)";
   };
   const rollenListe = () => (G.rollen ? G.rollen() : []);
-  const rollenIds = () => rollenListe().map(r => N.rollen[r.key] || "");
+  /* wer schon angekommen ist, muss nicht mehr «Bereit» drücken (G.da, z. B. «Zu Fuss») */
+  const nochDabei = k => !(G.da && G.da(k));
+  const rollenIds = () => rollenListe().map(r => (nochDabei(r.key) ? N.rollen[r.key] || "" : ""));
+  /* Wörter für die Mitspielenden; eine Spielart kann eigene haben */
+  const WORTE = {
+    hast: "Du hast ein Fahrzeug. Gleich gibt die Spielleitung den Start frei.",
+    plane: "Stell dein Tempo ein und drück auf „Bereit?“.",
+    warte: "Warte, bis die Spielleitung dir ein Fahrzeug zuteilt.",
+    los: "Das Los hat die Fahrzeuge verteilt.",
+    ...G.worte
+  };
   const meineRollen = id => rollenListe().filter(r => N.rollen[r.key] === id);
   const roleIds = () => [
     ...new Set(
       N.assign
+        .filter((a, i) => nochDabei(i))
         .concat(G.hasDienst && G.hasDienst() ? [N.dienst] : [], G.hasZentrale && G.hasZentrale() ? [N.zentrale] : [], rollenIds())
         .filter(Boolean)
     )
@@ -137,8 +148,8 @@ export function createNet(G) {
           <div id="netassign" class="netassign"></div>
           <div class="netbtns"><button type="button" class="small" id="netrandom">Zufällig verteilen</button><button type="button" class="small" id="netclear">Alle zur Spielleitung</button></div></div>
         <div class="netopts"><h3>2 · Für alle Geräte</h3>
-          <label class="frow"><span class="lab">Sicht</span><select id="netview">${VIEWS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
-          <p class="meta" id="netviewnote"></p><span id="nettraffic"></span>
+          <label class="frow"${G.ohneSicht ? " hidden" : ""}><span class="lab">Sicht</span><select id="netview">${VIEWS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
+          <p class="meta" id="netviewnote"${G.ohneSicht ? " hidden" : ""}></p><span id="nettraffic"></span>
           <label class="chk"><input type="checkbox" id="netauto" checked> Losfahren, sobald alle bereit sind</label>
           <div class="netbtns"><button type="button" class="small" id="netsave">Spielstand speichern</button><button type="button" class="small" id="netload">Laden …</button></div>
           <div id="netsaves" class="saves" hidden></div></div>
@@ -201,14 +212,18 @@ export function createNet(G) {
         G.say("Noch keine Geräte verbunden.", "bad");
         return;
       }
-      const ids = shuffle(G.vehicles().map((v, i) => i)),
+      const ids = shuffle(
+          G.vehicles()
+            .map((v, i) => i)
+            .concat(G.rollenLosen ? rollenListe().map(r => r.key) : [])
+        ),
         ps = shuffle(pl);
       ids.forEach((i, k) => {
-        N.assign[i] = ps[k % ps.length].id;
+        (typeof i === "number" ? N.assign : N.rollen)[i] = ps[k % ps.length].id;
       });
       N.ready = {};
       renderPanel();
-      G.say("Das Los hat die Fahrzeuge verteilt.", "good");
+      G.say(WORTE.los, "good");
       G.update();
     };
     $("netclear").onclick = () => {
@@ -392,7 +407,7 @@ export function createNet(G) {
       if (st)
         st.textContent = !N.started
           ? mine
-            ? "Du hast ein Fahrzeug. Gleich gibt die Spielleitung den Start frei."
+            ? WORTE.hast
             : "Die Spielleitung bereitet das Spiel vor."
           : isD && !N.assign.some(a => a === N.id)
             ? N.ready[N.id]
@@ -405,8 +420,8 @@ export function createNet(G) {
             : mine
               ? N.ready[N.id]
                 ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
-                : "Stell dein Tempo ein und drück auf „Bereit?“."
-              : "Warte, bis die Spielleitung dir ein Fahrzeug zuteilt.";
+                : WORTE.plane
+              : WORTE.warte;
     }
     document.body.classList.toggle("running", N.started);
     if (N.mode === "host") {
@@ -449,6 +464,11 @@ export function createNet(G) {
       if (N.mode === "host" && N.started && N.rollen[msg.rolle] === msg.from && G.anlage && !G.busy()) G.anlage(msg.rolle, msg.key);
       return;
     }
+    /* Schritte einer Person zu Fuss: nur von dem Gerät, dem sie zugeteilt ist */
+    if (msg.type === "schritte") {
+      if (N.mode === "host" && N.started && N.rollen[msg.rolle] === msg.from && G.schritte && !G.busy()) G.schritte(msg.rolle, msg.p);
+      return;
+    }
     if (msg.type === "take") {
       if (N.mode === "host" && N.started && G.take && (msg.from === N.zentrale || meineRollen(msg.from).length))
         G.take(
@@ -488,7 +508,7 @@ export function createNet(G) {
         if (G.busy()) N.pending = msg;
         else applyState(msg);
       }
-      if (msg.type === "move" && !G.busy()) G.runMove(msg.sp, msg.lp, true);
+      if (msg.type === "move" && !G.busy()) G.runMove(msg.sp, msg.lp, true, msg.fu);
     }
   }
   function applyState(m) {
@@ -552,7 +572,7 @@ export function createNet(G) {
   }
   function hostGo() {
     const p = G.planNow();
-    send({ type: "move", sp: p.sp, lp: p.lp });
+    send({ type: "move", sp: p.sp, lp: p.lp, fu: p.fu });
     G.runMove(p.sp, p.lp);
   }
 
@@ -626,7 +646,7 @@ export function createNet(G) {
     }
     if (d.kind !== G.kind) {
       G.say(
-        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt" }[d.kind] || d.kind}».`,
+        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt", fussn: "Zu Fuss · Normal", fussk: "Zu Fuss · Kachel", fussw: "Zu Fuss · Wabe" }[d.kind] || d.kind}».`,
         "bad"
       );
       return;
@@ -683,6 +703,15 @@ export function createNet(G) {
       return N.started && N.rollen[key] === N.id;
     },
     rolleName: key => nameOf(N.rollen[key]),
+    get started() {
+      return N.started;
+    },
+    /* Steuert genau dieses Gerät die Rolle? Die Spielleitung nur, was niemandem zugeteilt ist */
+    eigeneRolle: key => N.mode === "solo" || (N.started && (N.rollen[key] || "") === (N.mode === "host" ? "" : N.id)),
+    schritte(rolle, p) {
+      if (N.mode === "player") send({ type: "schritte", rolle, p });
+      else NET.update();
+    },
     hatZentrale: () => N.mode !== "player" || N.zentrale === N.id,
     take(i, jid) {
       if (N.mode === "player") {

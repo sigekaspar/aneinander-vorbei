@@ -157,7 +157,18 @@ export function start(root, OPTS = {}) {
     set dirty(q) {
       if (q && !anim) FU.render(performance.now());
     },
-    go: () => $("go").click()
+    go: () => $("go").click(),
+    netz: {
+      eigen: i => NET.eigeneRolle("fuss" + i),
+      wer: i => NET.rolleName("fuss" + i),
+      get modus() {
+        return NET.mode;
+      },
+      get laeuft() {
+        return NET.started;
+      },
+      sende: (i, p) => NET.schritte("fuss" + i, p)
+    }
   });
 
   /* ---------- Level laden ---------- */
@@ -1280,8 +1291,8 @@ ${
 
   /* ---------- Mehrspiel ---------- */
   const G = {
-    kind: AUF ? "wabena" : "waben",
-    pfad: AUF ? "waben-auftrag" : "waben",
+    kind: AUF ? "wabena" : FUSS ? "fussw" : "waben",
+    pfad: AUF ? "waben-auftrag" : FUSS ? "fuss?form=waben" : "waben",
     vehicles: () => Wd.vehicles,
     /* Aufträge: eine Person ist die Zentrale und verteilt sie (wie in der Kachelwelt) */
     hasZentrale: () => AUF,
@@ -1303,7 +1314,8 @@ ${
       finished,
       tries,
       bahn: BP ? BP.zustand() : null,
-      au: AUF ? auNet() : null
+      au: AUF ? auNet() : null,
+      ...FU.stand()
     }),
     apply(m, o = {}) {
       if (m.txt !== txt0 || (m.tOn !== false) !== trafficOn || !!m.tW !== trafficWenig) {
@@ -1316,6 +1328,7 @@ ${
         bahnAn(m.lvl, m.txt);
         $("lvname").textContent = Wd.name || "Wabenwelt";
         $("story").textContent = Wd.story || "";
+        FU.lade();
         buildMap();
         buildCards();
         levels();
@@ -1328,6 +1341,7 @@ ${
       plan = m.plan.slice();
       planLn = (m.planLn || plan.map(() => 0)).slice();
       round = m.round;
+      FU.setze(m, null, !!keep && !!o.keepMine);
       refreshNpc();
       arrivedAt = m.arrivedAt || Wd.vehicles.map(() => null);
       if (BP && m.bahn) BP.setzen(m.bahn, Wd);
@@ -1349,12 +1363,13 @@ ${
       setPlan(i, l.includes(v) ? v : l.reduce((b, s) => (Math.abs(s - v) < Math.abs(b - v) ? s : b), l[0]), ln, true);
     },
     planOf: i => ({ v: plan[i], ln: planLn[i] }),
-    planNow: () => ({ sp: plan.slice(), lp: planLn.slice() }),
-    runMove(sp, lp, remote) {
+    planNow: () => ({ sp: plan.slice(), lp: planLn.slice(), fu: FU.plaene() }),
+    runMove(sp, lp, remote, fu) {
       if (anim || finished) return;
       if (remote) {
         plan = sp.slice();
         planLn = (lp || sp.map(() => 0)).slice();
+        if (fu) FU.allePlaene(fu);
       }
       runMove(sp, lp);
     },
@@ -1372,7 +1387,23 @@ ${
       setTraffic(x !== "aus", false, x === "weniger");
     },
     hasZentrale: () => false,
-    hasDienst: () => false
+    hasDienst: () => false,
+    ...(FUSS
+      ? {
+          ohneSicht: true,
+          rollenLosen: true,
+          rollen: () => (Wd ? FU.rollen() : []),
+          rollenHint: () => "Steuere deine Leute mit den Pfeilen zum Fähnchen. Danach «Bereit?».",
+          worte: {
+            hast: "Du bist dabei. Gleich gibt die Spielleitung den Start frei.",
+            plane: "Mach deine Schritte, stell dein Tempo ein und drück auf „Bereit?“.",
+            warte: "Warte, bis die Spielleitung dir jemanden zuteilt.",
+            los: "Das Los hat Leute und Fahrzeuge verteilt."
+          },
+          da: k => (typeof k === "number" ? !!(S[k] && (S[k].arrived || S[k].gone)) : FU.angekommen(+k.slice(4))),
+          schritte: (rolle, p) => FU.fern(+rolle.slice(4), p)
+        }
+      : {})
   };
   const NET = createNet(G);
   void esc;

@@ -218,7 +218,8 @@ export function start(root, OPTS) {
     MEINE = null,
     SAM = null;
   const G = {
-    kind: AUF ? "auftrag" : "welt",
+    kind: AUF ? "auftrag" : FUSS ? (OPTS.fuss === "strecke" ? "fussn" : "fussk") : "welt",
+    pfad: FUSS ? "fuss?form=" + OPTS.fuss : undefined,
     vehicles: () => (Wd ? Wd.vehicles : []),
     color: i => pcol(Wd.vehicles[i].pi),
     sig: () => lvl + "|" + curText + "|" + trafficOn + (trafficWenig ? "w" : ""),
@@ -256,6 +257,7 @@ export function start(root, OPTS) {
         $("lvname").textContent = Wd.name;
         $("story").textContent = Wd.story || "";
         $("story").hidden = !Wd.story;
+        fuss().lade();
         buildMap();
         buildCards();
         fitZoom();
@@ -272,7 +274,7 @@ export function start(root, OPTS) {
       round = m.round;
       NST = m.N || newNpc(Wd);
       Wd.lotse = m.lotse || null;
-      if (m.F) fuss().setze(m);
+      if (m.F) fuss().setze(m, null, same && !!o.keepMine);
       refreshNpc();
       tries = m.tries || 0;
       finished = !!m.finished;
@@ -302,12 +304,13 @@ export function start(root, OPTS) {
       update();
     },
     planOf: i => ({ v: plan[i], ln: planLn[i] }),
-    planNow: () => ({ sp: plan.slice(), lp: planLn.slice() }),
-    runMove(sp, lp, remote) {
+    planNow: () => ({ sp: plan.slice(), lp: planLn.slice(), fu: fuss().plaene() }),
+    runMove(sp, lp, remote, fu) {
       if (anim || finished) return;
       if (remote) {
         plan = sp.slice();
         planLn = (lp || sp.map(() => 0)).slice();
+        if (fu) fuss().allePlaene(fu);
       }
       runMove(sp, lp);
     },
@@ -357,7 +360,23 @@ export function start(root, OPTS) {
     },
     onDienst() {
       dienstUi();
-    }
+    },
+    ...(FUSS
+      ? {
+          ohneSicht: true,
+          rollenLosen: true,
+          rollen: () => (Wd ? fuss().rollen() : []),
+          rollenHint: () => "Steuere deine Leute mit den Pfeilen zum Fähnchen. Danach «Bereit?».",
+          worte: {
+            hast: "Du bist dabei. Gleich gibt die Spielleitung den Start frei.",
+            plane: "Mach deine Schritte, stell dein Tempo ein und drück auf „Bereit?“.",
+            warte: "Warte, bis die Spielleitung dir jemanden zuteilt.",
+            los: "Das Los hat Leute und Fahrzeuge verteilt."
+          },
+          da: k => (typeof k === "number" ? !!(S[k] && (S[k].arrived || S[k].gone)) : fuss().angekommen(+k.slice(4))),
+          schritte: (rolle, p) => fuss().fern(+rolle.slice(4), p)
+        }
+      : {})
   };
   const NET = createNet(G);
   G.chat = (i, t) => CHAT.sayFrom(i, t);
@@ -830,7 +849,18 @@ export function start(root, OPTS) {
       set dirty(q) {
         dirty = q;
       },
-      go: () => go()
+      go: () => go(),
+      netz: {
+        eigen: i => NET.eigeneRolle("fuss" + i),
+        wer: i => NET.rolleName("fuss" + i),
+        get modus() {
+          return NET.mode;
+        },
+        get laeuft() {
+          return NET.started;
+        },
+        sende: (i, p) => NET.schritte("fuss" + i, p)
+      }
     }));
   /* Baumodus «Zu Fuss»: zeichnet auf der gleichen Karte */
   let FB = null,

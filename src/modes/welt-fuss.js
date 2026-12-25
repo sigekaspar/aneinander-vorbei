@@ -1,6 +1,6 @@
 /* Leute zu Fuss in der Kachel- und der Wabenwelt (ab 25.12.2026): Bedienung und Zeichnung. Regeln: src/engine/welt-fuss.js.
    Jede Runde: Person wählen, mit den Pfeiltasten ihre Schritte machen, bei den Fahrzeugen das Tempo wählen, dann «Los!» (Enter).
-   S_ = Brücke zu welt.js oder waben.js: E, Wd, S, anim, finished, round, svg, dirty, go */
+   S_ = Brücke zu welt.js oder waben.js: E, Wd, S, anim, finished, round, svg, dirty, go, netz (Mehrspieler: Wer steuert wen?) */
 import * as P from "../engine/welt-fuss.js";
 import { el, txt, shape, INK, C } from "../draw/pen.js";
 import { zeichneFigur } from "../draw/fuss.js";
@@ -96,6 +96,11 @@ export function makeFuss(S_) {
     darf = () => an() && !S_.anim && !S_.finished,
     rest = i => K.L[i].schritte - plan[i].length,
     da = i => F[i].an != null,
+    meine = i => !S_.netz || S_.netz.eigen(i),
+    allein = () => !S_.netz || S_.netz.modus === "solo",
+    /* nächste Person dieses Geräts, die noch unterwegs ist */
+    naechste = () => F.findIndex((q, i) => q.an == null && meine(i)),
+    melde = i => S_.netz && S_.netz.sende(i, plan[i].slice()),
     ort = (i, q) => K.mitte(i, q.x, q.y),
     amZiel = i => {
       const h = K.L[i].halte,
@@ -122,18 +127,40 @@ export function makeFuss(S_) {
     n.className = "wfnote" + (art ? " " + art : "");
   };
   const hinweis = () => {
-    if (wahl < 0 || da(wahl)) return note("Alle zu Fuss sind da.");
+    if (wahl < 0 || da(wahl)) {
+      const offen = F.some(q => q.an == null);
+      return note(
+        !offen
+          ? "Alle zu Fuss sind da."
+          : !S_.netz.laeuft
+            ? S_.netz.modus === "host"
+              ? "Teilt zuerst die Leute und Fahrzeuge zu, dann «Spiel starten»."
+              : "Gleich geht es los. Die Spielleitung teilt gerade zu."
+            : K.L.some((f, i) => meine(i))
+              ? "Deine Leute sind da. Schaut, dass auch die anderen durchkommen."
+              : "Die Leute zu Fuss steuern andere. Sprecht euch ab, wer zuerst geht."
+      );
+    }
     const f = K.L[wahl],
       r = rest(wahl);
+    if (R.gemacht[wahl] < plan[wahl].length)
+      return note(
+        `${(K.L[R.halt[wahl]] || { name: "Jemand" }).name} ist ${f.name} jetzt im Weg. Mit ↶ zurück und neu gehen, oder absprechen.`,
+        "warn"
+      );
     note(
       r === f.schritte
         ? `${f.name} zum Fähnchen steuern (${f.orte[R.ende[wahl].h]}): ${f.schritte} Schritte pro Runde, mit den ${tippen ? "Pfeilen. Ⅱ heisst warten" : "Pfeiltasten. Leertaste heisst warten"}.`
         : r
           ? `${f.name}: noch ${r} ${r === 1 ? "Schritt" : "Schritte"} in dieser Runde.`
-          : `${f.name} ist bereit. Wenn alle bereit sind: Tempo der Fahrzeuge wählen, dann «Los!».`
+          : allein()
+            ? `${f.name} ist bereit. Wenn alle bereit sind: Tempo der Fahrzeuge wählen, dann «Los!».`
+            : `${f.name} ist bereit. Dann «${S_.netz.modus === "host" ? "Los!" : "Bereit?"}».`
     );
   };
 
+  const pruefe = (i, p) =>
+    (Array.isArray(p) ? p : []).filter(r => r === P.WARTEN || (Number.isInteger(r) && K.RICHT[r])).slice(0, K.L[i].schritte);
   /* nach dem Lesen der Welt, vor dem Zeichnen */
   function lade() {
     const W = S_.Wd;
@@ -148,7 +175,7 @@ export function makeFuss(S_) {
     tastenfeld();
     F = P.neu(K);
     leer();
-    wahl = K.n ? 0 : -1;
+    wahl = naechste();
     winkel = K.L.map(() => -90);
     gleiten = null;
     rechne();
@@ -220,13 +247,14 @@ export function makeFuss(S_) {
     return a === b ? (neigung > 0 ? re : li) : a > b ? re : li;
   }
   function druecke(r) {
-    if (!darf() || wahl < 0 || da(wahl)) return;
+    if (!darf() || wahl < 0 || da(wahl) || !meine(wahl)) return;
     const i = wahl,
       f = K.L[i],
       p = R.ende[i];
     if (r === "z") {
       plan[i].pop();
       rechne();
+      melde(i);
       tick();
       return zeige();
     }
@@ -278,9 +306,10 @@ export function makeFuss(S_) {
       }
       return zeige(true);
     }
+    melde(i);
     /* alle Schritte gemacht oder am Ziel: nächste Person */
     if (!rest(i) || amZiel(i)) {
-      const n = K.L.findIndex((q, j) => !da(j) && !amZiel(j) && !plan[j].length);
+      const n = K.L.findIndex((q, j) => !da(j) && meine(j) && !amZiel(j) && !plan[j].length);
       if (n >= 0) {
         wahl = n;
         los = true;
@@ -309,6 +338,8 @@ export function makeFuss(S_) {
   });
   const waehle = i => {
     if (!an() || da(i)) return;
+    if (!meine(i))
+      return S_.netz.laeuft && note(`${K.L[i].name} wird von ${S_.netz.wer(i).replace(/^Spielleitung$/, "der Spielleitung")} gesteuert.`);
     wahl = i;
     zeige();
   };
@@ -349,6 +380,13 @@ export function makeFuss(S_) {
   /* ---------- Anzeige ---------- */
   function zeige(meldungBleibt) {
     if (!an()) return;
+    /* Mehrspieler: Zuteilung geändert, gestartet oder angekommen */
+    if (wahl < 0 || da(wahl) || !meine(wahl)) {
+      const n = naechste();
+      if (n !== wahl || !allein()) meldungBleibt = false;
+      wahl = n;
+    }
+    feld.classList.toggle("zuschauen", !allein() && !K.L.some((f, i) => meine(i)));
     const zeit = S_.Wd.start + S_.round;
     document.getElementById("wfleute").innerHTML = K.L.map((f, i) => {
       const spaet = f.bis != null && (da(i) ? F[i].an > f.bis : zeit >= f.bis),
@@ -357,7 +395,7 @@ export function makeFuss(S_) {
         da(i)
           ? `${spaet ? "zu spät" : "✓ da"} ${fmt(F[i].an)}`
           : `${n > 1 ? F[i].h + 1 + "/" + n + " " : ""}${esc(f.orte[F[i].h])}${f.bis != null ? (n > 1 ? " · " : " bis ") + fmt(f.bis) : ""}`
-      }</span><i>${da(i) ? "" : "●".repeat(plan[i].length) + "○".repeat(rest(i))}</i></button>`;
+      }</span>${allein() || !S_.netz.laeuft ? "" : `<span class="wfwer">${meine(i) ? (S_.netz.modus === "host" ? "ihr" : "du") : esc(S_.netz.wer(i))}</span>`}<i>${da(i) ? "" : "●".repeat(plan[i].length) + "○".repeat(rest(i))}</i></button>`;
     }).join("");
     if (!meldungBleibt) hinweis();
     folge();
@@ -445,13 +483,44 @@ export function makeFuss(S_) {
     karte: (g, teil) => K && (teil === "zebra" ? zeichneZebras : zeichneTrottoirs)(g, K),
     fertig: () => !an() || P.fertig(F),
     stand: () => (an() ? { F: kopie(), wfPlan: plan.map(p => p.slice()) } : {}),
-    setze(f, von) {
+    /* Mehrspieler */
+    rollen: () =>
+      an()
+        ? K.L.map((f, i) => ({
+            key: "fuss" + i,
+            label: `<span class="chip" style="background:${FARBEN[i % 6]}"></span> 🚶 ${esc(f.name)} · ${esc(f.ort)}`
+          }))
+        : [],
+    angekommen: i => !an() || !F[i] || da(i),
+    plaene: () => (an() ? plan.map(p => p.slice()) : null),
+    allePlaene(p) {
+      if (!an()) return;
+      plan = K.L.map((q, i) => pruefe(i, p[i]));
+      rechne();
+    },
+    /* Schritte von einem anderen Gerät (nur bei der Spielleitung) */
+    fern(i, p) {
+      if (!darf() || !K.L[i] || da(i)) return;
+      plan[i] = pruefe(i, p);
+      rechne();
+      zeige(true);
+      melde(i);
+    },
+    /* behalten: gleiche Runde, die eigenen Schritte sind neuer als der Stand der Spielleitung */
+    setze(f, von, behalten) {
       if (!an() || !f.F) return;
       gleiten = von ? kopie() : null;
       F = f.F.map(q => ({ ...q }));
+      const alt = plan;
       plan = K.L.map((q, i) => ((f.wfPlan || [])[i] || []).slice());
+      if (behalten)
+        plan.forEach((p, i) => {
+          if (da(i) || !meine(i) || p.join() === alt[i].join()) return;
+          plan[i] = alt[i];
+          melde(i);
+        });
       rechne();
-      if (wahl < 0 || da(wahl)) wahl = F.findIndex(q => q.an == null);
+      if (wahl < 0 || da(wahl)) wahl = naechste();
       zeige();
     },
     /* Sperren für die Fahrzeuge in dieser Runde: benützte Zebrastreifen */
@@ -480,7 +549,7 @@ export function makeFuss(S_) {
         msgs.push(`${f.name} ist da: ${f.ort}${f.bis != null ? (zeit <= f.bis ? ", rechtzeitig." : ", aber zu spät.") : "."}`);
       });
       leer();
-      wahl = F.findIndex(q => q.an == null);
+      wahl = naechste();
       los = true;
       rechne();
       zeige();
