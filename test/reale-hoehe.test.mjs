@@ -2,10 +2,10 @@
 import assert from "node:assert";
 import { center, edgeMid, parseWorld } from "../src/engine/welt.js";
 import { HOEHEN } from "../src/levels/reale-hoehen.js";
-import { REAL2 } from "../src/levels/reale-welt-waben.js";
+import { REAL2, REAL2_KURZ } from "../src/levels/reale-welt-waben.js";
 import { makeHoehen, meterZuY, yZuMeter } from "../src/modes/welt-3d-hoehe.js";
 const W = parseWorld(REAL2),
-  H = makeHoehen(W, HOEHEN);
+  H = makeHoehen(W, HOEHEN, REAL2_KURZ);
 /* echtes Relief: km ab Bern */
 const m = (e, n) => H.meter(H.karteX(e), H.karteY(n));
 assert(Math.abs(m(0, 0) - 550) < 40, "Bern");

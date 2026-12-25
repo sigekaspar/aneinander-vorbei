@@ -32,7 +32,9 @@ function anlagen(st, akt) {
     }
     if (v.key === "zug") {
       const sg = v.route.segs.find(q => q.s0 != null && q.tile && q.tile.weiche && s.s < q.s0 + 1e-6);
-      if (sg) { const will = [sg.entry, sg.exit].includes(sg.tile.ast) ? "abzweig" : "gerade"; if ((a.wl[sg.tile.weiche] || "gerade") !== will) druck("stellwerk", "weiche:" + sg.tile.weiche); else fest.add("weiche:" + sg.tile.weiche); }
+      /* wer näher an der Weiche steht, bekommt sie (sonst sperren sich zwei Züge gegenseitig) */
+      const naeher = sg && L.vehicles.some((u, j) => { if (j === i || u.key !== "zug" || !u.netz || st[j].arrived || st[j].gone || !akt.includes(j)) return false; const q = u.route.segs.find(g => g.s0 != null && g.tile && g.tile.weiche && st[j].s < g.s0 + 1e-6); return q && q.tile.weiche === sg.tile.weiche && q.s0 - st[j].s < sg.s0 - s.s - 1e-6; });
+      if (sg && !naeher) { const will = [sg.entry, sg.exit].includes(sg.tile.ast) ? "abzweig" : "gerade"; if ((a.wl[sg.tile.weiche] || "gerade") !== will) druck("stellwerk", "weiche:" + sg.tile.weiche); else fest.add("weiche:" + sg.tile.weiche); }
     }
     if (v.key === "schiff") {
       const sg = v.route.segs.find(q => q.s0 != null && q.tile && q.tile.schleuse && s.s < q.s0 + 5 + 1e-6);

@@ -18,7 +18,7 @@ import {
   zweiOf
 } from "../engine/welt.js";
 import { C, ROAD } from "../draw/pen.js";
-import { seeUmriss } from "./welt-waben.js";
+import { KIES, hausSeiten, seeUmriss } from "./welt-waben.js";
 import { UEBERHOEHT, makeHoehen, yZuMeter } from "./welt-3d-hoehe.js";
 
 const SEITEN = ["A", "B", "C", "D", "F", "G"],
@@ -109,8 +109,8 @@ export function schild(text, { farbe = TINTE, gross = 1, rahmen = null } = {}) {
   return s;
 }
 
-export function baueSzene(Wd, daten, schoen) {
-  const H = makeHoehen(Wd, daten),
+export function baueSzene(Wd, daten, schoen, kurz) {
+  const H = makeHoehen(Wd, daten, kurz),
     szene = new THREE.Scene(),
     [B, L] = kartenMass(Wd),
     alle = eb => Object.values(eb ? (Wd.ebenen || {})[eb] || {} : Wd.tiles),
@@ -313,7 +313,8 @@ export function baueSzene(Wd, daten, schoen) {
       drei = b != null && STREETS[t.kind].drei;
     unterbau(t, P, w + 8);
     band(N.rand, P, w + 7, t.eb === "oben" ? "#d8cfbd" : TINTE);
-    band(N.belag, P, w, ROAD, { y: 0.4 });
+    band(N.belag, P, w, t.kind === "kiesweg" ? KIES : ROAD, { y: t.kind === "kiesweg" ? 0.3 : 0.4 });
+    if (t.kind === "kiesweg" || t.kind === "quartierstrasse") return;
     if (b == null || (t.arms.length > 2 && OPP[a] !== b)) return;
     if (drei) {
       const z = zweiOf(t),
@@ -421,8 +422,8 @@ export function baueSzene(Wd, daten, schoen) {
       if (t.type === "strasse") {
         if (t.arms.length === 1) {
           strassenWeg(t, t.arms[0], null);
-          kreis(N.rand, t, 56, TINTE, 0);
-          kreis(N.belag, t, 53, ROAD, 0.4);
+          kreis(N.rand, t, t.kind === "kiesweg" ? 42 : 56, TINTE, 0);
+          kreis(N.belag, t, t.kind === "kiesweg" ? 39 : 53, t.kind === "kiesweg" ? KIES : ROAD, 0.4);
           kreis(N.linie, t, 14, "#bcd49a", 1);
         } else paare(t.arms).forEach(([a, b]) => strassenWeg(t, a, b));
         if (t.rail) gleisWeg(t, ...railArms(t));
@@ -603,11 +604,7 @@ export function baueSzene(Wd, daten, schoen) {
   const setzeHaus = (x, y, ang, s, wandF, dachF, hoch = 1) => haeuser.push({ x, y, h: H.boden(x, y), ang, s, wandF, dachF, hoch });
   const WAND = ["#ffe9a8", "#fff6e0", "#f4d9c0", "#e8e4da", "#dbe7ee", "#f7e3c2"],
     DACH = ["#c8553d", "#a8503c", "#8f5a44", "#b5523f", "#7a5a4a"],
-    wahl = (Q, z) => Q[Math.floor(z * Q.length)],
-    orte = Object.values(Wd.places)
-      .filter(p => p.kind === "ort")
-      .map(p => center({ x: p.x, y: p.y, wabe: true })),
-    ortNah = (x, y) => Math.min(...orte.map(o => Math.hypot(o[0] - x, o[1] - y)));
+    wahl = (Q, z) => Q[Math.floor(z * Q.length)];
   const mehr = schoen ? 1 : 0.55;
   alle("").forEach(t => {
     const m = center(t),
@@ -632,21 +629,20 @@ export function baueSzene(Wd, daten, schoen) {
           y = m[1] + (Math.floor(k / 3) - 1) * 42 + (z(k + 20) - 0.5) * 9;
         setzeHaus(x, y, z(k + 30) < 0.5 ? 0 : Math.PI / 2, 0.95, wahl(WAND, z(k + 40)), wahl(DACH, z(k + 50)), 1 + z(k + 60) * 0.9);
       }
-    } else if (t.type === "strasse" && !t.rail) {
-      /* Häuser neben der Strasse, dichter bei den Ortschaften */
-      const nah = ortNah(m[0], m[1]),
-        dicht = nah < 40 ? 1 : nah < 190 ? 0.55 : nah < 340 ? 0.18 : 0.03;
-      SEITEN.forEach((d, k) => {
-        if (t.arms.includes(d) || z(k + 5) > dicht) return;
-        const q = edgeMid(t, d),
-          x = q[0] + UV[d][0] * 6,
-          y = q[1] + UV[d][1] * 6,
-          neben1 = nb(t, d);
-        if (neben1 && ["gleis", "strasse", "wasser"].includes(neben1.type)) return;
-        setzeHaus(x, y, Math.atan2(UV[d][1], UV[d][0]), 0.85, wahl(WAND, z(k + 40)), wahl(DACH, z(k + 50)), 1 + z(k + 60) * 0.4);
-      });
     }
   });
+  /* Häuser an der Strasse, gleich wie in der Draufsicht */
+  hausSeiten(Wd).forEach(({ x, y, dir, klein, z }) =>
+    setzeHaus(
+      x,
+      y,
+      Math.atan2(dir[0], -dir[1]),
+      klein ? 0.62 : 0.85,
+      wahl(WAND, (z * 7) % 1),
+      wahl(DACH, (z * 13) % 1),
+      1 + ((z * 29) % 1) * 0.4
+    )
+  );
   const M4 = new THREE.Matrix4(),
     Q = new THREE.Quaternion(),
     HOCHACHSE = new THREE.Vector3(0, 1, 0),

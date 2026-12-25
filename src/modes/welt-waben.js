@@ -2,13 +2,63 @@
    Tunnel, Brücken, Luftwege und Orte. Gleiche Farben und Striche wie die Kachelkarte. Alles Gleichartige wird zu EINER Linie
    zusammengefasst: so bleibt auch eine Karte mit über 4000 Waben auf dem Handy flüssig.
    S_: Brücke zum Spielzustand wie in welt-karte.js. */
-import { DIR, EBENEN, UV, OPP, WABE_R, bogen, center, draussen, edgeMid, kartenMass, railArms, seiten, waterArms } from "../engine/welt.js";
+import {
+  DIR,
+  EBENEN,
+  STREETS,
+  UV,
+  OPP,
+  WABE_R,
+  bogen,
+  center,
+  draussen,
+  edgeMid,
+  kartenMass,
+  railArms,
+  seiten,
+  waterArms
+} from "../engine/welt.js";
 import { ROAD as ROADC } from "../draw/pen.js";
 import { andreas, crossingGeo, GAUGE, PISTE_B } from "./welt-hilfen.js";
 import { makeLandschaft } from "./welt-landschaft.js";
 const f1 = z => z.toFixed(1),
   pt = p => f1(p[0]) + " " + f1(p[1]),
   poly = P => "M" + P.map(pt).join("L") + "Z";
+/* Farbe der Feld- und Bergwege */
+export const KIES = "#e9dcbd";
+/* Wie dicht stehen Häuser an der Strasse? In den Ortschaften überall, draussen selten (für Draufsicht und 3D gleich) */
+export function hausSeiten(Wd) {
+  const orte = Object.values(Wd.places)
+      .filter(p => p.kind === "ort")
+      .map(p => [center({ x: p.x, y: p.y, wabe: true }), p]),
+    belegt = new Set(orte.map(([, p]) => p.x + "," + p.y + p.side)),
+    zufall = (x, y, k) => {
+      const h = Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453;
+      return h - Math.floor(h);
+    },
+    out = [];
+  Object.values(Wd.tiles).forEach(t => {
+    if (t.type !== "strasse" || t.rail) return;
+    const c = center(t),
+      d = Math.min(...orte.map(([o]) => Math.hypot(o[0] - c[0], o[1] - c[1]))),
+      dicht = d < 170 ? 1 : d < 330 ? 0.6 : t.kind === "kiesweg" || t.kind === "autostrasse" ? 0.04 : 0.16;
+    seiten(Wd).forEach((s, k) => {
+      if (t.arms.includes(s) || belegt.has(t.x + "," + t.y + s) || zufall(t.x, t.y, k) > dicht) return;
+      const breit = STREETS[t.kind].w / 2;
+      if (breit > 40) return;
+      /* zwischen zwei Strassenarmen ist nur Platz, wenn sie nicht direkt daneben liegen */
+      const eng = t.arms.some(a => UV[a][0] * UV[s][0] + UV[a][1] * UV[s][1] > 0.4);
+      out.push({
+        x: c[0] + UV[s][0] * (eng ? 64 : 58),
+        y: c[1] + UV[s][1] * (eng ? 64 : 58),
+        dir: UV[s],
+        klein: eng,
+        z: zufall(t.y, t.x, k + 9)
+      });
+    });
+  });
+  return out;
+}
 export const wabenEcken = ([x, y], r = WABE_R) =>
   [0, 1, 2, 3, 4, 5].map(k => {
     const a = ((60 * k - 90) * Math.PI) / 180;
@@ -189,22 +239,26 @@ export function makeWaben(S_) {
       const A = t.arms,
         c = center(t),
         rand = { stroke: C.pencil },
-        bel = { stroke: ROADC };
+        kies = t.kind === "kiesweg",
+        bel = { stroke: kies ? KIES : ROADC },
+        bk = kies ? "2a" : "2b";
       if (A.length === 1) {
         const w = breite(t, A[0]);
         S.add("1r" + w, pfad(t, A[0]), { ...rand, "stroke-width": w + 4 });
-        S.add("2b" + w, pfad(t, A[0]), { ...bel, "stroke-width": w });
+        S.add(bk + w, pfad(t, A[0]), { ...bel, "stroke-width": w });
         const kreis = r => `M${f1(c[0] - r)} ${f1(c[1])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-        S.add("1w", kreis(56), { fill: C.pencil });
-        S.add("2w", kreis(54), { fill: ROADC });
+        S.add("1w", kreis(kies ? 42 : 56), { fill: C.pencil });
+        S.add(kies ? "2k" : "2w", kreis(kies ? 40 : 54), { fill: bel.stroke });
         S.add("4i", kreis(14), { fill: C.lawn, stroke: C.pencil, "stroke-width": 1.4 });
         return;
       }
       paare(A).forEach(([a, b]) => {
         const w = Math.min(breite(t, a), breite(t, b));
         S.add("1r" + w, pfad(t, a, b), { ...rand, "stroke-width": w + 4 });
-        S.add("2b" + w, pfad(t, a, b), { ...bel, "stroke-width": w });
+        S.add(bk + w, pfad(t, a, b), { ...bel, "stroke-width": w });
         if (A.length > 2 && OP[a] !== b) return;
+        /* kleine Strassen haben keine Leitlinie */
+        if (kies || t.kind === "quartierstrasse") return;
         if (STREETS[t.kind].drei) {
           /* zwei Spuren in eine Richtung, eine zurück: Leitlinie zwischen den beiden, Sicherheitslinie zur Gegenspur */
           const z = S_.E.zweiOf(t),
@@ -423,6 +477,22 @@ export function makeWaben(S_) {
   }
   /* ---------- Orte: Häuschen neben der Strasse, Name darunter ---------- */
   function orte(g) {
+    /* Häuser der Ortschaften von oben: zwei Dachhälften mit First */
+    const H = sammler(S_, g),
+      DACH = [
+        ["#d9826c", "#c86f5a"],
+        ["#c99a78", "#b88866"],
+        ["#cf7a62", "#bb6650"]
+      ];
+    hausSeiten(Wd).forEach(({ x, y, dir, klein, z }) => {
+      const l = klein ? 9 : 12.5,
+        b = klein ? 7 : 9.5,
+        p = (u, v) => [x - dir[1] * u + dir[0] * v, y + dir[0] * u + dir[1] * v],
+        [h, d] = DACH[Math.floor(z * 3)];
+      H.add("a" + h, poly([p(-l, -b), p(l, -b), p(l, 0), p(-l, 0)]), { fill: h, stroke: C.pencil, "stroke-width": 0.9 });
+      H.add("b" + d, poly([p(-l, 0), p(l, 0), p(l, b), p(-l, b)]), { fill: d, stroke: C.pencil, "stroke-width": 0.9 });
+    });
+    H.fertig();
     Object.values(Wd.places).forEach(p => {
       const t = S_.tileAt(Wd, p.x, p.y);
       if (!t || t.type !== "strasse" || p.kind !== "ort") return;

@@ -3,7 +3,14 @@
 # Lage nach OpenStreetMap (Overture Maps 2026-12-16, ODbL); Seeufer in seen.json.
 import heapq, json, math, os
 D = os.path.dirname(os.path.abspath(__file__))
-COLS, ROWS, E0, N0, SX = 48, 90, -4.2, 2.2, 45
+# Die leeren Alpen sind gekürzt (Wunsch 25.12.2026): Norden in Wirklichkeit → Norden auf der Karte, dazwischen gleichmässig
+KURZ = [(10, 10), (-42, -42), (-49, -46), (-52.5, -49.5), (-62, -54.5), (-67, -59.5), (-69.5, -61.5), (-90, -82)]
+def _um(n, i, j):
+    for a, b in zip(KURZ, KURZ[1:]):
+        if n >= b[i] or b is KURZ[-1]: return a[j] + (n - a[i]) * (b[j] - a[j]) / (b[i] - a[i])
+def auf(q): return (q[0], _um(q[1], 0, 1))      # echte km → km auf der Karte
+def echt(q): return (q[0], _um(q[1], 1, 0))     # km auf der Karte → echte km
+COLS, ROWS, E0, N0, SX = 48, 81, -4.2, 2.2, 45
 R6 = 'ABCDFG'                       # Seiten im Uhrzeigersinn: oben rechts, rechts, unten rechts, unten links, links, oben links
 DIR = {'A': (1, -1), 'B': (1, 0), 'C': (0, 1), 'D': (-1, 1), 'F': (-1, 0), 'G': (0, -1)}
 rot = lambda d, k: R6[(R6.index(d) + k) % 6]
@@ -14,7 +21,7 @@ def spalte(p): return p[0] + p[1] // 2 - SX
 def innen(p): return 0 <= spalte(p) < COLS and 0 <= p[1] < ROWS
 def geh(p, d, n=1): return (p[0] + DIR[d][0] * n, p[1] + DIR[d][1] * n)
 # q: Wabe (zwei ganze Zahlen aus der Karte) oder Punkt in km (Kommazahlen)
-def weit(p, q): a, b = km(p), (km(q) if isinstance(q[0], int) else q); return math.hypot(a[0] - b[0], a[1] - b[1])
+def weit(p, q): a, b = km(p), (km(q) if isinstance(q[0], int) else auf(q)); return math.hypot(a[0] - b[0], a[1] - b[1])
 def alle(): return [(c - r // 2 + SX, r) for r in range(ROWS) for c in range(COLS)]
 ALLE = alle()
 def nahe(o, r): o = (float(o[0]), float(o[1])); return sorted((p for p in ALLE if weit(p, o) <= r), key=lambda p: weit(p, o))
@@ -40,7 +47,8 @@ def linie(name, net, pts, kind=None, bue=False, eb0='', attr=None):
     P = [zahl(tuple(q for q in p if not isinstance(q, dict))) for p in pts]
     X = [next((q for q in p if isinstance(q, dict)), {}) for p in pts]
     eb_nach = [x.get('eb', eb0) for x in X]
-    def ort(p): return {'p': lambda: p[1:3], 'bf': lambda: p[2:4], 'gl2': lambda: p[2:4], 'rand': lambda: p[1:3], 'an': lambda: p[2:4], 'hex': lambda: km(p[1]), 'see': lambda: p[2:4], 'hafen': lambda: p[2:4]}[p[0]]()
+    def ort(p): return km(p[1]) if p[0] == 'hex' else auf(lage(p))
+    def lage(p): return {'p': lambda: p[1:3], 'bf': lambda: p[2:4], 'gl2': lambda: p[2:4], 'rand': lambda: p[1:3], 'an': lambda: p[2:4], 'see': lambda: p[2:4], 'hafen': lambda: p[2:4]}[p[0]]()
     O = [ort(p) for p in P]
     korridor = {}
     for p in ALLE:
@@ -197,7 +205,7 @@ def im(poly, p):
 def seen():
     for n, poly in json.load(open(os.path.join(D, 'seen.json')))['seen'].items():
         for p in ALLE:
-            x, y = km(p); k = [(x + dx * 0.2, y + dy * 0.2) for dx in range(-2, 3) for dy in range(-2, 3)]
+            x, y = echt(km(p)); k = [(x + dx * 0.2, y + dy * 0.2) for dx in range(-2, 3) for dy in range(-2, 3)]
             if sum(im(poly, q) for q in k) >= 12: SEE[p] = n
 HAFEN = {}
 def hafen(name, E, N):

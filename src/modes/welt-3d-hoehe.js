@@ -8,7 +8,7 @@ export const KM = 150,
   UEBERHOEHT = 1.4 /* Berge etwas steiler als in Wirklichkeit, sonst wirken sie neben den grossen Fahrzeugen flach */,
   NULL_M = 480; /* Höhe über Meer bei y = 0 */
 const BRUECKE = 44,
-  TIEF = 95,
+  TIEF = 70,
   REIHE = 129.9;
 export const meterZuY = m => ((m - NULL_M) / 1000) * KM * UEBERHOEHT;
 export const yZuMeter = y => (y / KM / UEBERHOEHT) * 1000 + NULL_M;
@@ -19,13 +19,22 @@ const weich = f => {
   abstand = (a, x, y) => Math.hypot(a[0] - x, a[1] - y),
   armeVon = t => (t.type === "wasser" ? [] : t.type === "strasse" ? t.arms || [] : t.arms || railArms(t) || []);
 
-export function makeHoehen(Wd, H) {
+export function makeHoehen(Wd, H, kurz = null) {
+  /* gekürzte Alpen: Norden echt ↔ Norden auf der Karte */
+  const um = (n, i, j) => {
+    if (!kurz) return n;
+    let k = 1;
+    while (k < kurz.length - 1 && n < kurz[k][i]) k++;
+    const a = kurz[k - 1],
+      b = kurz[k];
+    return a[j] + ((n - a[i]) * (b[j] - a[j])) / (b[i] - a[i]);
+  };
   const roh = atob(H.daten),
     wert = (sp, ze) =>
       roh.charCodeAt(Math.max(0, Math.min(H.hoehe - 1, ze)) * H.breite + Math.max(0, Math.min(H.breite - 1, sp))) * H.meter,
     /* Karte → km ab Bern (gleiche Umrechnung wie tools/realewelt/waben_karte.py) */
     kmE = x => x / KM - 4.7,
-    kmN = y => 2.2 - (y - 86.6) / KM,
+    kmN = y => um(2.2 - (y - 86.6) / KM, 1, 0),
     raster = (x, y) => [(kmE(x) - H.E0) / H.schritt, (H.N0 - kmN(y)) / H.schritt];
   function meter(x, y) {
     const [sp, ze] = raster(x, y),
@@ -174,7 +183,7 @@ export function makeHoehen(Wd, H) {
   };
   tunnel.forEach(w => {
     w.portale = w.A.filter(a => !innen(w, a));
-    w.max = weg.has(key(w.t.x, w.t.y)) ? weghoehe(w.c[0], w.c[1]) - (w.portale.length ? 62 : TIEF) : 1e9;
+    w.max = weg.has(key(w.t.x, w.t.y)) ? weghoehe(w.c[0], w.c[1]) - (w.portale.length ? 46 : TIEF) : 1e9;
   });
   for (let r = 0; r < 400; r++)
     tunnel.forEach(w => {
@@ -259,6 +268,6 @@ export function makeHoehen(Wd, H) {
     kmE,
     kmN,
     karteX: e => (e + 4.7) * KM,
-    karteY: n => 86.6 + (2.2 - n) * KM
+    karteY: n => 86.6 + (2.2 - um(n, 0, 1)) * KM
   };
 }

@@ -2,7 +2,7 @@
 # Karte in waben_karte.py (echte Lagen in km). Hier stehen Orte, Landschaft, Fahrzeuge; Fristen in fristen-waben.json (Ankunft + 3 Min.).
 import json, os, re
 import waben as w
-import waben_karte as wk
+import waben_karte as wk, waben_ausbau
 from waben import OCC, SEE, HAFEN, FLUG, GATE, ORTE_BF, WEGE, FEHLER, ALLE, R6, OPP, geh, km, weit, spalte
 D = os.path.dirname(os.path.abspath(__file__))
 # Orte an der Strasse: Name, echte Lage (km ab Bern), «bei» = Bahnhof, Hafen oder Gate zum Umladen (höchstens 2 Waben)
@@ -39,9 +39,21 @@ FZ = [
  'Auto | Herr Gerber | Einigen → Leissigen | | Am linken Seeufer entlang nach Leissigen.',
  'Bus | Frau Huber | Hilterfingen → Beatushöhlen | | Am rechten Seeufer entlang: Gunten, Merligen, Beatenbucht, Beatushöhlen.',
  'Velo | Tim | Interlaken Harder → Ringgenberg | | Von Interlaken über die Aare dem Brienzersee entlang nach Ringgenberg.',
+ 'Bus | Chauffeurin Rosa | Köniz → Riggisberg | | Postauto von Köniz über den Längenberg nach Riggisberg.',
+ 'Auto | Frau Zbinden | Konolfingen → Worb | | Kurze Fahrt durch das Hügelland nach Worb.',
+ 'Zug Regio | Lokführerin Sara | [Worb#-1] → halt [Konolfingen#-1] → halt [Langnau#-1] → [Emmental^-1] | | Durch das Emmental: Konolfingen, Langnau und weiter Richtung Luzern.',
+ 'Lastwagen | Herr Käser | Langnau → Signau | | Bringt Emmentaler Käse von Langnau nach Signau.',
+ 'Töff | Jonas | Schwarzenegg → Steffisburg | | Von Schwarzenegg hinunter nach Steffisburg.',
+ 'Zug Regio | Lokführer Urs | [Boltigen#0] → halt [Erlenbach#0] → [Wimmis#-1] | | Simmentalbahn: von Boltigen das Simmental hinaus nach Wimmis.',
+ 'Auto | Frau Mani | Wimmis → Diemtigen | | Von Wimmis hinauf nach Diemtigen.',
+ 'Zug Regio | Lokführerin Anna | [Wilderswil#-1] → halt [Zweilütschinen#-1] → [Lauterbrunnen#-1] | | Berner Oberland-Bahn in das Lauterbrunnental.',
+ 'Kleinbus | Herr von Allmen | Lauterbrunnen → Zweilütschinen | | Fährt Gäste durch das Lauterbrunnental hinaus.',
+ 'Bus | Chauffeur Beni | Leuk → Leukerbad | | Postauto von Leuk hinauf nach Leukerbad.',
+ 'Auto | Frau Rieder | Blatten → Wiler | | Im Lötschental von Blatten nach Wiler.',
+ 'Velo | Lea Moser | Gerzensee → Kirchdorf | | Mit dem Velo von Gerzensee nach Kirchdorf.',
 ]
 from level import FRACHT
-VERKEHR = ['verkehr: Auto | [A8^-1] → [A6^0] | 7:31 | alle 14 immer', 'verkehr: Lastwagen | [Kantonsstrasse^0] → [Kantonsstrasse^-1] | 7:32 | alle 17 immer']
+VERKEHR = ['verkehr: Auto | [A8^-1] → [A6^0] | 7:31 | alle 14 immer', 'verkehr: Lastwagen | [Kantonsstrasse^0] → [Kantonsstrasse^-1] | 7:32 | alle 17 immer', 'verkehr: Auto | [Emmentalstrasse^-1] → [Emmentalstrasse^0] | 7:33 | alle 13 immer', 'verkehr: Auto | [Simmentalstrasse^-1] → [Simmentalstrasse^0] | 7:34 | alle 15 immer', 'verkehr: Lastwagen | [Rhone Nord^0] → [Rhone Nord^-1] | 7:36 | alle 16 immer']
 def bei(n):
     if n.startswith('G:'): return [p for g, p in GATE.items() if g.startswith(n[2:])]
     if n.startswith('H:'): return [p for p, h in HAFEN.items() if h == n[2:]]
@@ -53,9 +65,16 @@ def stelle(m):
     if '^' in n: a, i = n.split('^'); return xy(WEGE[a][int(i)][0])
     if n.startswith('H:'): return xy(bei(n)[0])
     return xy(GATE[n])
-def orte():
+# Dörfer am dichten Netz (gesetzt, wenn alle Strassen liegen)
+DOERFER = [('Köniz', -1.9, -3.2), ('Worb', 9.6, -2.2), ('Vechigen', 9.5, -.2), ('Biglen', 14.4, -2.7), ('Grosshöchstetten', 15.2, -4.8), ('Konolfingen', 13.9, -8), ('Zäziwil', 17, -5.5), ('Signau', 21.9, -3.5), ('Langnau', 26.6, -1.3), ('Trub', 33.5, -.9),
+ ('Escholzmatt', 37.8, -4), ('Eggiwil', 27.4, -8.4), ('Röthenbach', 23.3, -10.8), ('Schangnau', 32.2, -13.6), ('Linden', 18.2, -11.4), ('Oberdiessbach', 13.8, -12.3), ('Schwarzenegg', 21.1, -17.1), ('Sigriswil', 21.2, -26), ('Habkern', 32.6, -24.8),
+ ('Beatenberg', 26.4, -28.6), ('Zimmerwald', 2.4, -7.8), ('Riggisberg', 3.1, -15.6), ('Wattenwil', 5.3, -20.2), ('Blumenstein', 6.3, -23.3), ('Gerzensee', 8, -12.6), ('Kirchdorf', 8.4, -14.6), ('Wimmis', 15.2, -30.8), ('Erlenbach', 8.8, -32.2),
+ ('Diemtigen', 9.8, -33.5), ('Boltigen', -3.7, -35.7), ('Aeschi', 19.7, -32.5), ('Kiental', 21.9, -40.3), ('Zweilütschinen', 35.4, -35.5), ('Lauterbrunnen', 36, -39.6), ('Leuk', 15.1, -70.5), ('Leukerbad', 14.5, -63.5), ('Salgesch', 10.1, -71.1),
+ ('Turtmann', 20.3, -72.2), ('Naters', 42.3, -69.5), ('Mund', 38.7, -70.6), ('Blatten', 29.3, -58.9), ('Wiler', 26.5, -60.8)]
+voll, besetzt = set(), set()
+def orte(ORTE):
     """Jeder Ort kommt an die nächste freie Strassenwabe; seine Seite ist eine Seite ohne Strasse, die am besten zur echten Lage passt"""
-    out, voll, besetzt = [], set(), set()
+    out = []
     for n, e, no, *b in ORTE:
         e, no = float(e), float(no)
         c = []
@@ -77,7 +96,7 @@ def orte():
         if weit(p, (e, no)) > 3: print('weit weg:', n, round(weit(p, (e, no)), 1), 'km')
     return out
 def rest(p):
-    e, n = km(p); h = (p[0] * 7 + p[1] * 13 + p[0] * p[1]) % 10
+    e, n = w.echt(km(p)); h = (p[0] * 7 + p[1] * 13 + p[0] * p[1]) % 10
     if any(weit(p, (float(a), float(b))) <= r for _, a, b, r in STADT): return 'Stadt'
     nah = any(('', geh(p, d)) in OCC for d in R6)
     # Hügel und Berge beginnen nicht an einer geraden Linie: südlich von Bern sanft, ab dem Thunersee hoch
@@ -113,14 +132,17 @@ def text(eb, p, nets):
     if n == {'air'}: t = T('air'); return f"Fern Luft {order(achse(t['arms']))} abschnitt={t['attr']['abschnitt'].replace(' ', '_')}"
     raise Exception((eb, p, nets))
 def level():
-    wk.karte(); assert not FEHLER, FEHLER
+    wk.karte(); waben_ausbau.bahnen(); assert not FEHLER, FEHLER
+    O = orte(ORTE)
+    for _, p, d in O: OCC[('', p)]['road']['attr']['ort'] = 1; waben_ausbau.SPERR.add(geh(p, d))      # dort kommt nichts Neues hin
+    waben_ausbau.taeler(); waben_ausbau.strassen(STADT, [(float(q[1]), float(q[2])) for q in ORTE + DOERFER]); O += orte(DOERFER); assert not FEHLER, FEHLER
     f = os.path.join(D, 'fristen-waben.json'); F = json.load(open(f)) if os.path.exists(f) else {}
     L = ['name: Reale Welt 2: Bern – Interlaken – Brig in Waben', 'stufe: schwer', 'kapitel: Reale Welt', 'form: wabe', 'start: 7:30',
-      'geschichte: Das ist die echte Schweiz in Waben: von Bern durch das Aaretal nach Thun, am Thunersee entlang nach Interlaken und durch den Lötschberg nach Brig. Eine Wabe ist ein Kilometer, Norden ist oben. Durch den Berg gibt es zwei Wege: den Basistunnel und die alte Bergstrecke mit dem Autoverlad. Frau Globus landet in Bern und will nach Interlaken, Familie Berger fährt mit dem Auto ins Wallis.',
+      'geschichte: Das ist die echte Schweiz in Waben: von Bern durch das Aaretal nach Thun, am Thunersee entlang nach Interlaken und durch den Lötschberg nach Brig. Eine Wabe ist ein Kilometer, Norden ist oben. Die Alpen sind gekürzt, dafür haben mehr Strassen und Wege Platz. Durch den Berg gibt es zwei Wege: den Basistunnel und die alte Bergstrecke mit dem Autoverlad. Frau Globus landet in Bern und will nach Interlaken, Familie Berger fährt mit dem Auto ins Wallis.',
       'ende: Frau Globus ist in Interlaken, Familie Berger in Visp, und der Intercity ist durch Brig gefahren. Alle sind aneinander vorbeigekommen!',
       f'karte: {w.COLS} {w.ROWS}']
-    for n, e, no in GEBIET: y = (w.N0 - no) / w.W32; L.append(f'gebiet: {n} {round(e - w.E0 + w.SX - y / 2, 1)} {round(y, 1)}')
-    O = orte(); haus = {geh(p, d) for _, p, d in O}      # neben einem Ort keine Stadt: das Häuschen braucht Platz
+    for n, e, no in GEBIET: no = w.auf((e, no))[1]; y = (w.N0 - no) / w.W32; L.append(f'gebiet: {n} {round(e - w.E0 + w.SX - y / 2, 1)} {round(y, 1)}')
+    haus = {geh(p, d) for _, p, d in O}      # neben einem Ort keine Stadt: das Häuschen braucht Platz
     for p in sorted(ALLE, key=lambda p: (p[1], p[0])):
         t = OCC.get(('', p))
         if p in SEE: assert not t; r = 'See' + (f" hafen={HAFEN[p].replace(' ', '_')}" if p in HAFEN else '')
@@ -136,5 +158,5 @@ def level():
 if __name__ == '__main__':
     L = level()
     open(os.path.join(D, '../../src/levels/reale-welt-waben.js'), 'w').write('/* Erzeugt mit python3 tools/realewelt/waben_level.py – nicht von Hand ändern.\n   Lage nach OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL, über Overture Maps 2026-12-16). */\nexport const REAL2 = [\n'
-      + ',\n'.join('  ' + json.dumps(l, ensure_ascii=False) for l in L) + '\n].join("\\n");\n')
+      + ',\n'.join('  ' + json.dumps(l, ensure_ascii=False) for l in L) + '\n].join("\\n");\n/* gekürzte Alpen: Norden in km ab Bern, echt → Karte */\nexport const REAL2_KURZ = ' + json.dumps(w.KURZ) + ';\n')
     print(len(L), 'Zeilen')

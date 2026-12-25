@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { bodyAt } from "../engine/welt.js";
 import { HOEHEN } from "../levels/reale-hoehen.js";
+import { REAL2_KURZ } from "../levels/reale-welt-waben.js";
 import { fahrzeug3d, fahrzeugTeil3d, NEU3D_TEILE } from "../fahrzeuge3d.js";
 import { baueSzene, schild } from "./welt-3d-szene.js";
 import { yZuMeter } from "./welt-3d-hoehe.js";
@@ -132,7 +133,7 @@ export function makeWelt3d({ A, welt, zeichne }) {
   function baue() {
     if (!R || !welt()) return;
     raeume();
-    W3 = baueSzene(welt(), HOEHEN, schoen);
+    W3 = baueSzene(welt(), HOEHEN, schoen, REAL2_KURZ);
     W3.szene.background = new THREE.Color(HIMMEL);
     W3.szene.fog = new THREE.Fog(HIMMEL, 9000, 30000);
     R.setPixelRatio(Math.min(devicePixelRatio || 1, schoen ? 2 : 1.4));
