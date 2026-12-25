@@ -381,3 +381,5 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 .fretappe.ok{opacity:.55}
 .fretappe.jetzt{background:var(--pc);color:#fff;font-weight:700}
 .fretappe.jetzt small{color:#fff}
+/* fünf Verkehrsmittel in einer Reihe */
+@media (min-width:641px){.vmblock .wahlseg{display:flex;flex-wrap:nowrap}.vmblock .wahlseg button{padding-left:11px;padding-right:11px;white-space:nowrap;flex:1 0 auto}}

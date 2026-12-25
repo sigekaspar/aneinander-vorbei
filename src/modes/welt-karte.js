@@ -56,8 +56,13 @@ export function makeKarte(S_) {
       }
       if (t.type === "gleis" && t.bridge) S_.water(gW, t.x * S_.T, t.y * S_.T, t.arms.includes("N") ? "EW" : "NS", 80);
     });
+    /* Trottoirs (Leute zu Fuss): unter den Strassen; Häuser weichen auf die Nachbarkachel, keine Bäume auf dem Streifen */
+    const zuFuss = !!S_.Wd.fuss,
+      rand = zuFuss ? 24 : 0;
+    if (zuFuss) S_.fussKarte(gF, "trottoir");
     all.forEach(t => {
       if (t.type === "strasse") S_.drawRoad(gF, gL, t);
+      if (zuFuss && t.type === "strasse") ["N", "E", "S", "W"].forEach(d => S_.placedBands.add(t.x + "," + t.y + "," + d));
     });
     /* Übergang zwischen verschieden breiten Strassen: die breitere läuft auf den letzten 30 mm schräg auf die schmalere zu */
     all.forEach(t => {
@@ -141,8 +146,8 @@ export function makeKarte(S_) {
           gi = grp.indexOf(p),
           gn = grp.length;
         /* Der Ort gehört zur Strassenkachel: im Streifen zwischen Strassenrand und Kachelrand */
-        let b = S_.freeBands(t)[p.side];
-        if (!b && !t.arms.includes(p.side)) {
+        let b = zuFuss ? null : S_.freeBands(t)[p.side];
+        if (!b && !zuFuss && !t.arms.includes(p.side)) {
           const h = S_.STREETS[t.kind].w / 2,
             x0 = t.x * S_.T,
             y0 = t.y * S_.T,
@@ -281,7 +286,7 @@ export function makeKarte(S_) {
             gS
           );
           S_.placedBands.add(p.x + "," + p.y + "," + sd);
-          const sp = [t.x * S_.T + S_.HT + S_.DIR[sd][0] * (h + 16), t.y * S_.T + S_.HT + S_.DIR[sd][1] * (h + 16)];
+          const sp = [t.x * S_.T + S_.HT + S_.DIR[sd][0] * (h + 16 + rand), t.y * S_.T + S_.HT + S_.DIR[sd][1] * (h + 16 + rand)];
           /* mehrere Linien: «7 13 467», die Tafel wird breiter */
           const lt = haltLinien(p.line).join(" "),
             bw = Math.max(24, lt.length * 6 + 8);
@@ -327,18 +332,18 @@ export function makeKarte(S_) {
         const sg = t.signs[d],
           fa = Math.atan2(S_.DIR[d][1], S_.DIR[d][0]); /* Tafel schaut den ankommenden Fahrzeugen entgegen */
         if (sg) {
-          const p = S_.armPoint(t, d, t.arms.length >= 3 ? S_.HT - boxH(d) - 12 : 24, rs, h + 10);
+          const p = S_.armPoint(t, d, t.arms.length >= 3 ? S_.HT - boxH(d) - 12 : 24, rs, h + 10 + rand);
           sg === "stop"
             ? S_.signStop(S_.s3(gS, sg, p[0], p[1], undefined, fa), p[0], p[1])
             : S_.signYield(S_.s3(gS, "yield", p[0], p[1], undefined, fa), p[0], p[1]);
         } else if (t.prio && t.prio.includes(d) && t.arms.length >= 3) {
-          const p = S_.armPoint(t, d, S_.HT - boxH(d) - 12, rs, h + 10);
+          const p = S_.armPoint(t, d, S_.HT - boxH(d) - 12, rs, h + 10 + rand);
           S_.signPrio(S_.s3(gS, "prio", p[0], p[1], undefined, fa), p[0], p[1]);
         }
         const n = S_.tileAt(S_.Wd, t.x + S_.DIR[d][0], t.y + S_.DIR[d][1]);
         if (n && n.type === "strasse" && n.arms.includes(S_.OPP[d]) && S_.limit2(n) > lim) {
-          const p = S_.armPoint(t, d, 8, rs, h + 11);
-          if (!S_.placedBands.has(t.x + "," + t.y + "," + rs) || t.arms.length !== 2)
+          const p = S_.armPoint(t, d, 8, rs, h + 11 + rand);
+          if (zuFuss || !S_.placedBands.has(t.x + "," + t.y + "," + rs) || t.arms.length !== 2)
             S_.signSpeed(S_.s3(gS, "speed", p[0], p[1], lim, fa), p[0], p[1], lim);
         }
       });
@@ -586,6 +591,7 @@ export function makeKarte(S_) {
         S_.el("text", { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink }, g).textContent =
           "🏁 " + t;
       });
+    if (zuFuss) S_.fussKarte(S_.gLot, "zebra");
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
     S_.gPlan = S_.el("g", {}, S_.svg);
@@ -607,6 +613,7 @@ export function makeKarte(S_) {
     S_.gFx = S_.el("g", {}, S_.svg);
     S_.gHit = S_.el("g", {}, S_.svg);
     S_.el("g", { id: "errmarks", "pointer-events": "none" }, S_.svg);
+    S_.fussEbenen(S_.gFx);
     S_.drawErr();
     Object.values(S_.Wd.tiles)
       .filter(t => t.type === "parkplatz" || (t.type === "busbahnhof" && S_.E.lotKeyOf(S_.Wd, t) === t.x + "," + t.y))
