@@ -4,7 +4,9 @@ import { STADT } from "./stadt.js";
 import { BODENKARTE } from "./bodenkarte.js";
 /* und das erste Level mit allen Welten (Strasse, Zug, Schiff, Flugzeug) auf einer Karte */
 import { ALLE_WELTEN } from "./alle-welten.js";
-const LEVELS = [...STADT, ...BODENKARTE, ...ALLE_WELTEN];
+/* Bern – Interlaken – Brig nach der echten Karte (tools/realewelt/level.py) */
+import { REALE_WELT } from "./reale-welt.js";
+const LEVELS = [...STADT, ...BODENKARTE, ...ALLE_WELTEN, ...REALE_WELT];
 const CUSTOM_TEMPLATE = `name: Meine Welt
 start: 7:30
 karte: 6 4`;

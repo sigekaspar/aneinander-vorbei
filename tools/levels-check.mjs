@@ -26,7 +26,8 @@ const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 
   /* 16.12.2026: Lösung mit Zufalls-Gierigsuche (alle 2 Min. vor der Frist) */ "Alle Welten 1: Hafenbach": 1,
   /* 17.12.2026 (ganze Karte 22 × 15): LV=1 SEED=41 MAXR=110 node tools/alle-welten-suche.mjs 90 → alle 20 vor der Frist */ "Alle Welten 2: Hafenstadt": 1,
   /* 17.12.2026: LV=2 SEED=5 MAXR=80 node tools/alle-welten-suche.mjs 100 → alle 11 vor der Frist */ "Alle Welten 3: Seeflug": 1,
-  /* 17.12.2026: LV=3 SEED=9 MAXR=130 MAXD=30 node tools/alle-welten-suche.mjs 30 → alle 26 vor der Frist (mit Container und Frau Globus) */ "Alle Welten 4: Weltreise": 1 };
+  /* 17.12.2026: LV=3 SEED=9 MAXR=130 MAXD=30 node tools/alle-welten-suche.mjs 30 → alle 26 vor der Frist (mit Container und Frau Globus) */ "Alle Welten 4: Weltreise": 1,
+  /* 25.12.2026: LEVEL=real SEED=22 MAXR=170 MAXD=20 node tools/alle-welten-suche.mjs 40 → alle 22 vor der Frist */ "Reale Welt 1: Bern – Interlaken – Brig": 1 };
 let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
 const NPCV = 2; /* Verkehr mit Wegwahl: Zwischenstand gilt nur, wenn mit dieser Version gerechnet */
 const SEK = +(process.env.SEK || 8), bad = [], warn = []; let ok = 0;

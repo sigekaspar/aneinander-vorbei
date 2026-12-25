@@ -184,6 +184,7 @@ function parseWorld0(txt) {
     cols: 6,
     rows: 4,
     tiles: {},
+    ebenen: { tief: {}, unten: {}, oben: {}, luft: {} },
     places: {},
     lines: {},
     vehicles: [],
@@ -205,7 +206,15 @@ function parseWorld0(txt) {
       err(i, "nicht verstanden");
       return;
     }
-    const key = m[1].toLowerCase(),
+    /* Ebenen (Reale Welt, 25.12.2026): «tief:», «unten:», «oben:», «luft:» vor einer Kachel legt sie unter bzw. über die normale Kachel
+       (Bahntunnel, Autobahnbrücke, Flugweg). Auf verschiedenen Ebenen berührt man sich nicht. */
+    const key0 = m[1].toLowerCase(),
+      eb = EBENEN.includes(key0) ? key0 : null,
+      key = eb ? "kachel" : key0,
+      put = t => {
+        if (eb) t.eb = eb;
+        (eb ? W.ebenen[eb] : W.tiles)[t.x + "," + t.y] = t;
+      },
       val = m[2].trim(),
       p = val.split(/\s+/);
     if (key === "name") W.name = val;
@@ -214,6 +223,12 @@ function parseWorld0(txt) {
     else if (key === "kapitel") W.kapitel = val;
     else if (key === "geschichte") W.story = val;
     else if (key === "ende") W.outro = val;
+    /* gebiet: Name x y → grosse Beschriftung in der Übersicht (herausgezoomt) */
+    else if (key === "gebiet") {
+      const q = val.match(/^(.*\S)\s+([\d.]+)\s+([\d.]+)$/);
+      if (!q) return err(i, "gebiet: Name x y");
+      (W.gebiete = W.gebiete || []).push({ name: q[1], x: +q[2], y: +q[3] });
+    }
     else if (key === "hinweis") W.hint = val;
     /* Auftrag (Spielmodus Aufträge): auftrag: pizza | 7:40 | Pizzeria → Sternwarte | 8:20 | Text */
     else if (key === "auftrag") {
@@ -251,8 +266,9 @@ function parseWorld0(txt) {
       else W.start = t;
     } else if (key === "karte") {
       /* bis 48 × 36 Kacheln (grosse Karte «Alles zusammen»; vorher 20 × 14, Hafenstadt 22 × 15 wurde abgeschnitten) */
+      /* seit der Realen Welt (Bern–Brig) bis 48 × 72 */
       W.cols = Math.max(1, Math.min(48, +p[0] || 6));
-      W.rows = Math.max(1, Math.min(36, +p[1] || 4));
+      W.rows = Math.max(1, Math.min(72, +p[1] || 4));
     } else if (key === "kachel") {
       const x = +p[0],
         y = +p[1];
@@ -265,7 +281,7 @@ function parseWorld0(txt) {
          Darauf fährt ein Zug pro Runde bis 2 Kacheln, ein Flugzeug bis 4 Kacheln (sonst 1 Kachel ≈ 1 Runde). */
       if (art === "fern") {
         const km = p.find(o => /^km=/i.test(o));
-        (W._fern = W._fern || []).push({ x, y, km: km ? +km.split("=")[1] || null : null, line: i });
+        (W._fern = W._fern || []).push({ x, y, eb, km: km ? +km.split("=")[1] || null : null, line: i });
         p.splice(2, 1);
         art = (p[2] || "").toLowerCase();
         if (art !== "gleis" && art !== "luft") {
@@ -286,7 +302,13 @@ function parseWorld0(txt) {
           if (a === "name") t.schleuse = (b || "Schleuse").replace(/_/g, " ");
         });
         if (!axis.includes(t.oben) && !(axis === "EW" && "EW".includes(t.oben))) t.oben = axis[0];
-        W.tiles[x + "," + y] = t;
+        put(t);
+        return;
+      }
+      if (art === "see") {
+        /* See: offenes Wasser in alle Richtungen; «See hafen=Spiez» ist eine Schiffstation. Auf dem offenen See fährt ein Schiff bis 1 Kachel pro Runde. */
+        const h = p.find(o => /^hafen=/i.test(o));
+        put({ x, y, type: "wasser", axis: "NESW", see: true, station: h ? h.split("=")[1].replace(/_/g, " ") : null, fern: !h });
         return;
       }
       if (art === "wasser") {
@@ -294,16 +316,23 @@ function parseWorld0(txt) {
         let axis = "NS";
         if (/^(EW|WE)$/.test(q)) axis = "EW";
         else if (q.length === 2 && /[NS]/.test(q) && /[EW]/.test(q)) axis = q.match(/[NS]/)[0] + q.match(/[EW]/)[0];
-        W.tiles[x + "," + y] = { x, y, type: "wasser", axis };
+        const w = { x, y, type: "wasser", axis };
+        p.slice(4).forEach(o => {
+          const [a, b] = o.split("=");
+          /* hafen=Name: Schiffstation; zufluss=N: hier mündet ein Bach von dieser Seite */
+          if (a === "hafen") w.station = (b || "Hafen").replace(/_/g, " ");
+          if (a === "zufluss") w.zufluss = (b || "").toUpperCase()[0];
+        });
+        put(w);
         return;
       }
       if (art === "parkplatz" || art === "busbahnhof") {
         const z = [...new Set((p[3] || "").toUpperCase().replace(/[^NESW]/g, ""))].join("");
-        W.tiles[x + "," + y] = { x, y, type: art, zuf: z || null };
+        put({ x, y, type: art, zuf: z || null });
         return;
       }
       if (art === "wiese" || art === "park" || art === "wald" || art === "berg" || art === "stadt") {
-        W.tiles[x + "," + y] = { x, y, type: art };
+        put({ x, y, type: art });
         return;
       }
       if (art === "piste") {
@@ -326,7 +355,7 @@ function parseWorld0(txt) {
               .forEach(d => !t.arms.includes(d) && t.arms.push(d));
         });
         if (t.arms.length > 2) t.ausfahrt = t.arms.slice(2);
-        W.tiles[x + "," + y] = t;
+        put(t);
         return;
       }
       if (art === "rollweg" || art === "vorfeld" || art === "gate" || art === "luft") {
@@ -337,7 +366,7 @@ function parseWorld0(txt) {
           .toUpperCase()
           .replace(/[^NESW]/g, "");
         const n = art === "gate" ? 1 : 2;
-        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length !== 2) || new Set(arms).size !== arms.length) {
+        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length > 4) || new Set(arms).size !== arms.length) {
           err(
             i,
             art === "gate"
@@ -357,7 +386,7 @@ function parseWorld0(txt) {
           if (/^unten$/i.test(a)) t.unten = b.toLowerCase();
         });
         if (art === "gate" && !t.station) t.station = "Gate";
-        W.tiles[x + "," + y] = t;
+        put(t);
         return;
       }
       if (art === "gleis") {
@@ -371,6 +400,8 @@ function parseWorld0(txt) {
           const [a, b] = o.split("=");
           if (a === "bahnhof") t.station = (b || "Bahnhof").replace(/_/g, " ");
           if (/^br(ü|ue)cke$/i.test(a)) t.bridge = true;
+          /* offene Strecke zwischen den Bahnhöfen: gleiche Regel wie eine Fernkachel (bis 2 Kacheln pro Runde), normal gezeichnet */
+          if (/^schnell$/i.test(a)) t.fern = t.schnell = true;
           /* Weiche (Alles zusammen): «Gleis NS weiche=W1 abzweig=NE» – gerade N–S, dazu der Bogen von der Spitze N nach E */
           if (a === "weiche") t.weiche = b || "W";
           if (a === "abzweig")
@@ -395,7 +426,7 @@ function parseWorld0(txt) {
           err(i, "Eine Eisenbahnbrücke braucht ein gerades Gleis");
           t.bridge = false;
         }
-        W.tiles[x + "," + y] = t;
+        put(t);
         return;
       }
       const k = streetKey(art);
@@ -481,7 +512,7 @@ function parseWorld0(txt) {
         t.arms.forEach(d => {
           if (!t.prio.includes(d) && !t.signs[d]) t.signs[d] = "kein";
         });
-      W.tiles[x + "," + y] = t;
+      put(t);
     } else if (key === "ort") {
       const name = p.slice(0, p.length - 3).join(" ") || p[0],
         x = +p[p.length - 3],
@@ -872,7 +903,7 @@ function parseWorld0(txt) {
     });
   }
   (W._fern || []).forEach(f => {
-    const t = W.tiles[f.x + "," + f.y];
+    const t = (f.eb ? W.ebenen[f.eb] : W.tiles)[f.x + "," + f.y];
     if (!t || t.type !== "gleis" || t.piste || t.weiche || t.station || t.bridge || (t.fk && t.fk !== "luft"))
       return W.errors.push(`Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`);
     t.fern = true;
@@ -990,6 +1021,18 @@ function edgeKind(t, d) {
   return d === first ? t.kind : t.to;
 }
 const tileAt = (W, x, y) => W.tiles[x + "," + y];
+/* Alle Kacheln an dieser Stelle: die normale und die auf den Ebenen darunter und darüber */
+const EBENEN = ["tief", "unten", "oben", "luft"];
+function lagen(W, x, y) {
+  const k = x + "," + y,
+    out = W.tiles[k] ? [W.tiles[k]] : [];
+  if (W.ebenen) EBENEN.forEach(e => W.ebenen[e][k] && out.push(W.ebenen[e][k]));
+  return out;
+}
+/* Nachbarkachel in Richtung d, deren Strasse hierher zurückführt (auch über eine Brücke) */
+function roadNb(W, t, d) {
+  return lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).find(n => n.type === "strasse" && n.arms.includes(OPP[d])) || null;
+}
 
 /* ---------- Wege durch die Kacheln ---------- */
 function roadTile(W, x, y) {
@@ -1004,8 +1047,8 @@ function neighbors(W, t, entry) {
   const wende = (t.arms.length === 1 && entry === t.arms[0]) || !!t.kreisel;
   t.arms.forEach(d => {
     if (d === entry && !wende) return;
-    const n = roadTile(W, t.x + DIR[d][0], t.y + DIR[d][1]);
-    if (n && n.arms.includes(OPP[d])) out.push([n, d]);
+    const n = roadNb(W, t, d);
+    if (n) out.push([n, d]);
   });
   return out;
 }
@@ -1104,7 +1147,7 @@ function altCore(W, v, s0, goalPlace, stopsList) {
   J.tile.arms.forEach(d => {
     if (d === J.entry || d === J.exit) return;
     if (!fitsTile(J.tile, J.entry, d, v)) return;
-    const nb = roadTile(W, J.tile.x + DIR[d][0], J.tile.y + DIR[d][1]);
+    const nb = roadNb(W, J.tile, d);
     if (!nb || !nb.arms.includes(OPP[d])) return;
     let tail;
     if (nb === goalTile) tail = [];
@@ -1208,7 +1251,7 @@ function npcTurns(W, R, proto, pts) {
     seen++;
     J.tile.arms.forEach(d => {
       if (d === J.entry || d === J.exit || !fitsTile(J.tile, J.entry, d, proto)) return;
-      const nb = roadTile(W, J.tile.x + DIR[d][0], J.tile.y + DIR[d][1]);
+      const nb = roadNb(W, J.tile, d);
       if (!nb || !nb.arms.includes(OPP[d])) return;
       const ext = exitPath(W, nb, OPP[d], proto);
       if (!ext || !ext.length || ext.some(q => q.tile === J.tile)) return;
@@ -1308,8 +1351,8 @@ function exitPath(W, a, entry, veh) {
         }
         return steps;
       }
-      const n = roadTile(W, nx, ny);
-      if (!n || !n.arms.includes(OPP[d])) continue;
+      const n = roadNb(W, t, d);
+      if (!n) continue;
       const k = key(n, OPP[d]);
       if (k in prev) continue;
       prev[k] = [key(t, e), t, e, d];
@@ -1336,16 +1379,18 @@ function railNeighbors(W, t, entry) {
     ww = weicheWeiter(t, entry);
   (railArms(t) || []).forEach(d => {
     if (d === entry || (ww && !ww.includes(d))) return;
-    const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
-      ra = railArms(n);
-    /* Gleis und Piste sind getrennte Netze */
-    if (ra && ra.includes(OPP[d]) && flugT(n) === flugT(t)) out.push([n, d]);
+    lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).forEach(n => {
+      const ra = railArms(n);
+      /* Gleis und Piste sind getrennte Netze */
+      if (ra && ra.includes(OPP[d]) && flugT(n) === flugT(t)) out.push([n, d]);
+    });
   });
   return out;
 }
 /* Wasser: Fluss-Kacheln, Strassenbrücken (Wasser quer zur Strasse) und Eisenbahnbrücken */
 function waterArms(t) {
   if (!t) return null;
+  if (t.see) return ["N", "E", "S", "W"];
   if (t.type === "wasser") return t.axis === "NS" ? ["N", "S"] : t.axis === "EW" ? ["E", "W"] : t.axis.split("");
   const quer = a => (a.includes("N") ? ["E", "W"] : ["N", "S"]);
   if (t.type === "strasse" && t.kind === "brücke") return quer(t.arms);
@@ -1382,7 +1427,7 @@ function netzHalte(v, R) {
 }
 /* Weg eines selbst gesteuerten Zuges, Schiffes oder Flugzeugs von Kachel zu Kachel. Endet er am Kartenrand, fährt er hinaus. */
 function netzRoute(W, v) {
-  const pts = v.ends.map(e => tileAt(W, e[0], e[1])),
+  const pts = v.ends.map(e => lagen(W, e[0], e[1]).find(t => netzArms(t, v.key))),
     nz = NETZ_NAME[v.key],
     auf = nz === "Gleis" ? "dem Gleis" : nz === "Piste" ? "Piste, Rollweg, Gate oder Luft" : "dem Wasser";
   if (pts.some(t => !netzArms(t, v.key))) return { error: `Anfang, Ende und «über» müssen auf ${auf} liegen.` };
@@ -1391,9 +1436,10 @@ function netzRoute(W, v) {
       ww = v.key === "zug" ? weicheWeiter(t, entry) : null;
     (netzArms(t, v.key) || []).forEach(d => {
       if (d === entry || (ww && !ww.includes(d))) return;
-      const n = tileAt(W, t.x + DIR[d][0], t.y + DIR[d][1]),
-        na = netzArms(n, v.key);
-      if (na && na.includes(OPP[d])) out.push([n, d]);
+      lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).forEach(n => {
+        const na = netzArms(n, v.key);
+        if (na && na.includes(OPP[d])) out.push([n, d]);
+      });
     });
     return out;
   };
@@ -1700,7 +1746,7 @@ function backSegs(W, t0, d0) {
     const n = OPP[e] === x ? 5 : 4;
     out.unshift({ tile: t, entry: e, exit: x, n });
     len += n;
-    const nt = roadTile(W, t.x + DIR[e][0], t.y + DIR[e][1]);
+    const nt = roadNb(W, t, e);
     if (!nt || !(nt.arms || []).includes(OPP[e])) break;
     t = nt;
     x = OPP[e];
@@ -1714,6 +1760,7 @@ function routeJSON(r) {
         segs: r.segs.map(s => ({
           x: s.tile.x,
           y: s.tile.y,
+          ...(s.tile.eb ? { eb: s.tile.eb } : {}),
           entry: s.entry || null,
           exit: s.exit || null,
           mark: s.mark ? s.mark.name : null,
@@ -1729,7 +1776,7 @@ function routeJSON(r) {
 function routeRestore(W, j) {
   if (!j) return null;
   const segs = j.segs.map(s => {
-    const o = { tile: W.tiles[s.x + "," + s.y], entry: s.entry, exit: s.exit };
+    const o = { tile: (s.eb ? W.ebenen[s.eb] : W.tiles)[s.x + "," + s.y], entry: s.entry, exit: s.exit };
     if (s.mark && placeOrVia(W, s.mark)) o.mark = placeOrVia(W, s.mark);
     if (s.goal) o.goal = true;
     if (s.off) o.off = true;
@@ -2233,7 +2280,7 @@ function bodyAt(v, s, ov) {
   const P0 = parts[0],
     PL = parts[parts.length - 1],
     mid = parts[Math.floor(parts.length / 2)];
-  const B = { ...P0, r: PL.r, ok, tile: F.t, parts, polys: parts.map(q => q.poly) };
+  const B = { ...P0, r: PL.r, ok, tile: F.t, parts, polys: parts.map(q => q.poly), wo: [R, F.m, v.L] };
   if (parts.length > 1) {
     B.cx = parts.length % 2 ? mid.cx : (P0.cx + PL.cx) / 2;
     B.cy = parts.length % 2 ? mid.cy : (P0.cy + PL.cy) / 2;
@@ -2258,8 +2305,37 @@ function bodyAtC(v, s, ov) {
 function touch(A, B) {
   const PA = A.parts || [A],
     PB = B.parts || [B];
-  for (const a of PA) for (const b of PB) if (touch1(a, b)) return true;
+  for (const a of PA) for (const b of PB) if (touch1(a, b)) return !getrennt(A, B);
   return false;
+}
+/* Verschiedene Ebenen: Auf allen gemeinsamen Kacheln liegt der eine oben (Brücke, Luft) und der andere unten (Tunnel) → keine Berührung */
+function lagenVon(B) {
+  if (B.lg) return B.lg;
+  const [R, m, L] = B.wo,
+    lg = new Map();
+  for (let mm = m - L; mm <= m + 0.1; mm += 10) {
+    const t = sampleByM(R, Math.min(mm, m)).t;
+    if (t) lg.set(t.x + "," + t.y, t.eb || "");
+  }
+  return (B.lg = lg);
+}
+/* Auf welcher Ebene fährt das Fahrzeug (für die Zeichnung)? "" = normale Karte, sonst tief, unten, oben oder luft */
+function ebeneVon(B) {
+  if (!B.wo) return "";
+  const e = [...lagenVon(B).values()];
+  return e.find(q => q === "luft" || q === "oben") || e[e.length >> 1] || "";
+}
+function getrennt(A, B) {
+  if (!A.wo || !B.wo) return false;
+  const a = lagenVon(A),
+    b = lagenVon(B);
+  let gemeinsam = false;
+  for (const [k, e] of a)
+    if (b.has(k)) {
+      if (b.get(k) === e) return false;
+      gemeinsam = true;
+    }
+  return gemeinsam;
 }
 function touch1(A, B) {
   if (A.rad != null && B.rad != null) {
@@ -2680,7 +2756,7 @@ function crossingZone(tl) {
     ]
   };
 }
-const FERN_SCHRITT = { zug: 10, flugzeug: 20 };
+const FERN_SCHRITT = { zug: 10, flugzeug: 20, schiff: 5 };
 /* Liegt die Front auf einer Fernstrecke (zusammenhängende Fernkacheln)? → { start, end } in Feldern */
 function fernStrecke(v, s) {
   if (!v.netz || !FERN_SCHRITT[v.key] || !v.route || !v.route.segs) return null;
@@ -3837,6 +3913,9 @@ export {
   ticksOf,
   posAt,
   tileAt,
+  lagen,
+  EBENEN,
+  ebeneVon,
   widthAt,
   lanesAt,
   activeBlocks,

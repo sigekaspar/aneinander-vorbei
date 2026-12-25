@@ -69,6 +69,7 @@ export function shell(root, title) {
     new ResizeObserver(() => {
       const d = $("dock");
       document.body.style.paddingBottom = d && !d.hidden ? d.offsetHeight + 8 + "px" : "";
+      document.body.style.setProperty("--dockh", (d && !d.hidden ? d.offsetHeight : 0) + "px");
     }).observe($("dock"));
   } catch (e) {
     /* alt */

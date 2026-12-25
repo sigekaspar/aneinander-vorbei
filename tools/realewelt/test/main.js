@@ -1,0 +1,18 @@
+/* Testdatei «Reale Welt»: öffnet direkt das Level, lädt nichts nach und öffnet sich nie neu */
+import "../../../src/style.css";
+import "../../../src/bau.css";
+import * as Welt from "../../../src/modes/welt.js";
+window.fetch = () => Promise.reject(new Error("offline"));
+Welt.start(document.getElementById("app"), { verkehr: true, alle: true });
+/* Die Levelwahl entsteht erst, wenn die Schrift geladen ist */
+const warte = setInterval(() => {
+  const s = document.getElementById("lvsel"),
+    o = s && [...s.options].find(q => q.textContent.includes("Bern"));
+  if (!o) return;
+  clearInterval(warte);
+  s.value = o.value;
+  s.dispatchEvent(new Event("change"));
+}, 60);
+document.querySelector("h1").textContent = "Reale Welt";
+document.title = "Reale Welt: Bern – Interlaken – Brig (Test)";
+window.scrollTo(0, 0);

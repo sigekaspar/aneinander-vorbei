@@ -486,6 +486,8 @@ export function start(root, OPTS) {
     gFog,
     gNpc,
     gNpcG,
+    gUeber = null,
+    gVehO = null /* Fahrzeuge auf Brücken und in der Luft (Ebenen) */,
     hits = [];
   let NST = [],
     NP = { sp: [], why: [], T: 0 },
@@ -822,6 +824,9 @@ export function start(root, OPTS) {
     $("story").textContent = Wd.story || "";
     $("story").hidden = !Wd.story;
     buildMap();
+    /* Karten mit Ebenen (Tunnel, Brücken) und sehr grosse Karten: nur Draufsicht, Cockpit und 3D kennen sie noch nicht */
+    document.body.classList.toggle("nurdrauf", mitEbenen());
+    if (mitEbenen() && CKo) CKo.setView("draufsicht");
     buildCards();
     if (typeof drawDrivers === "function") drawDrivers();
     if (keep) setZoom(zoom);
@@ -1134,6 +1139,21 @@ export function start(root, OPTS) {
     set gNpc(v) {
       gNpc = v;
     },
+    get gUeber() {
+      return gUeber;
+    },
+    set gUeber(v) {
+      gUeber = v;
+    },
+    get gVehO() {
+      return gVehO;
+    },
+    set gVehO(v) {
+      gVehO = v;
+    },
+    get drawTrack() {
+      return drawTrack;
+    },
     get gVeh() {
       return gVeh;
     },
@@ -1235,6 +1255,7 @@ export function start(root, OPTS) {
     gPlan.innerHTML = "";
     gGhost.innerHTML = "";
     gVeh.innerHTML = "";
+    if (gVehO) gVehO.innerHTML = "";
     gFx.innerHTML = "";
     if (gLab) gLab.innerHTML = "";
     labPlatz.clear();
@@ -1431,9 +1452,11 @@ export function start(root, OPTS) {
         return;
       }
       const LK = lookOf(Wd, v),
+        eb = gVehO ? E.ebeneVon(B) : "",
+        gz = eb === "oben" || eb === "luft" ? gVehO : gVeh,
         g = LK
           ? lookImage(
-              gVeh,
+              gz,
               LK.url,
               B.cx + Math.cos(B.ang) * dx,
               B.cy + Math.sin(B.ang) * dx,
@@ -1441,8 +1464,9 @@ export function start(root, OPTS) {
               (B.ang * 180) / Math.PI - LK.deg,
               { shadow: true }
             )
-          : drawVehicle(gVeh, v, B, seed + i * 7, { dx });
+          : drawVehicle(gz, v, B, seed + i * 7, { dx });
       if (S[i].arrived && !anim) g.setAttribute("opacity", ".8");
+      if (eb === "unten" || eb === "tief") g.setAttribute("opacity", ".55"); /* im Tunnel */
       vehLabel(v, B, dx);
       frachtBadge(i, B, dx);
       {
@@ -1617,7 +1641,15 @@ export function start(root, OPTS) {
       y = B.cy;
     }
     const w = $("mapwrap");
-    if (w) {
+    if (w && inUeber()) naheZu(x, y);
+    else if (w && w.clientHeight > window.innerHeight * 1.5) {
+      /* sehr hohe Karte: die Seite selbst zum Fahrzeug rollen */
+      w.scrollLeft = (x - VB.x) * zoom - w.clientWidth / 2;
+      window.scrollTo({
+        top: window.scrollY + w.getBoundingClientRect().top + (y - VB.y) * zoom - window.innerHeight * 0.4,
+        behavior: reduce ? "auto" : "smooth"
+      });
+    } else if (w) {
       const r = w.getBoundingClientRect();
       if (r.top < 0 || r.bottom > window.innerHeight) w.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
       w.scrollTo({
@@ -1792,6 +1824,7 @@ export function start(root, OPTS) {
     $("kies").hidden = true;
   }
   function update() {
+    if (gUeber && inUeber()) drawUeber();
     if (Wd) CLK.setTime(Wd.start + round);
     const now = Wd.start + round;
     Wd.vehicles.forEach((v, i) => {
@@ -2433,11 +2466,68 @@ export function start(root, OPTS) {
 
   /* ---------- Zoom ---------- */
   function setZoom(z) {
-    zoom = Math.max(0.45, Math.min(3, z));
+    /* grosse Karten: so weit hinaus, bis die ganze Karte Platz hat */
+    zoom = Math.max(grosseKarte() ? Math.min(0.45, ganzZoom()) : 0.45, Math.min(3, z));
     svg.setAttribute("width", VB.w * zoom);
     svg.setAttribute("height", VB.h * zoom);
+    drawUeber();
+  }
+  const mitEbenen = () => E.EBENEN.some(e => Object.keys((Wd.ebenen || {})[e] || {}).length);
+  const grosseKarte = () => !!Wd && Wd.cols * Wd.rows > 1500;
+  function ganzZoom() {
+    const g = Math.min(($("mapwrap").clientWidth - 6) / VB.w, Math.max(300, window.innerHeight * 0.8) / VB.h);
+    return g > 0 ? g : 0.45;
+  }
+  /* Übersicht (stark herausgezoomt): Städtenamen gross, jedes Fahrzeug als Punkt */
+  const inUeber = () => grosseKarte() && zoom < 0.2;
+  function drawUeber() {
+    const kn = $("uebersicht"),
+      gross = grosseKarte() && ganzZoom() < 0.2;
+    if (kn) {
+      kn.hidden = !gross;
+      kn.textContent = inUeber() ? "🔍 Nahe" : "🗺 Übersicht";
+    }
+    if (!gUeber) return;
+    gHit.setAttribute("pointer-events", inUeber() ? "none" : "auto"); /* in der Übersicht springt jedes Antippen hinein */
+    gUeber.innerHTML = "";
+    if (!inUeber() || !Wd) return;
+    const px = 1 / zoom;
+    Wd.vehicles.forEach((v, i) => {
+      if (!S[i] || S[i].gone) return;
+      const B = bodyAt(v, S[i].s, S[i].ln || 0);
+      el("circle", { cx: B.cx, cy: B.cy, r: 4.5 * px, fill: pcol(v.pi), stroke: "#fff", "stroke-width": 1.5 * px }, gUeber);
+    });
+    (Wd.gebiete || []).forEach(q => {
+      el(
+        "text",
+        {
+          x: q.x * T,
+          y: q.y * T,
+          "text-anchor": "middle",
+          class: "hand",
+          "font-size": 14 * px,
+          "font-weight": 700,
+          fill: C.ink,
+          stroke: "#fff",
+          "stroke-width": 3.5 * px,
+          "stroke-linejoin": "round",
+          "paint-order": "stroke"
+        },
+        gUeber
+      ).textContent = q.name;
+    });
+  }
+  /* Aus der Übersicht an eine Stelle der Karte hinein (Kartenkoordinaten) */
+  function naheZu(x, y) {
+    const w = $("mapwrap");
+    setZoom(0.6);
+    w.scrollLeft = (x - VB.x) * zoom - w.clientWidth / 2;
+    w.scrollTop = (y - VB.y) * zoom - w.clientHeight / 2;
+    if (w.clientHeight > window.innerHeight)
+      window.scrollTo({ top: window.scrollY + w.getBoundingClientRect().top + (y - VB.y) * zoom - window.innerHeight * 0.4, behavior: "auto" });
   }
   function fitZoom() {
+    if (grosseKarte() && ganzZoom() < 0.2) return setZoom(ganzZoom()); /* sehr grosse Karte: zuerst die Übersicht */
     const w = $("mapwrap").clientWidth - 6,
       hh = document.body.classList.contains("grossbild") ? $("mapwrap").clientHeight - 6 : Math.max(420, window.innerHeight * 0.78);
     setZoom(Math.max(0.55, Math.min(1.7, w / VB.w, hh / VB.h)));
@@ -2758,6 +2848,35 @@ export function start(root, OPTS) {
     buildMap();
   };
   addEventListener("av-grossbild", () => fitZoom()); /* Grossbild an/aus: Karte passend einpassen */
+  {
+    /* grosse Karten: Übersicht über alles, antippen führt hinein */
+    const kn = document.createElement("button");
+    kn.type = "button";
+    kn.id = "uebersicht";
+    kn.hidden = true;
+    kn.className = "uebersicht";
+    $("mapbox").append(kn);
+    kn.onclick = () => {
+      if (inUeber()) {
+        const B = bodyAt(Wd.vehicles[0], S[0].s, S[0].ln || 0);
+        return naheZu(B.cx, B.cy);
+      }
+      zoomKeep(kn, $("mapwrap"), () => setZoom(ganzZoom()));
+      $("mapwrap").scrollIntoView({ block: "center" });
+      say("Übersicht: Tippe auf eine Stelle, um dorthin zu springen.");
+    };
+    svg.addEventListener(
+      "click",
+      e => {
+        if (!inUeber()) return;
+        const r = svg.getBoundingClientRect();
+        e.stopPropagation();
+        naheZu(VB.x + (e.clientX - r.left) / zoom, VB.y + (e.clientY - r.top) / zoom);
+      },
+      true
+    );
+    drawUeber();
+  }
   $("zoomIn").onclick = () => zoomKeep($("zoomIn"), $("mapwrap"), () => setZoom(zoom * 1.2));
   $("zoomOut").onclick = () => zoomKeep($("zoomOut"), $("mapwrap"), () => setZoom(zoom / 1.2));
 
@@ -2802,6 +2921,9 @@ export function start(root, OPTS) {
     },
     get TILE() {
       return TILE;
+    },
+    get gVehO() {
+      return gVehO;
     },
     get gNpc() {
       return gNpc;

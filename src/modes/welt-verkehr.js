@@ -32,7 +32,7 @@ export function makeVerkehrBild(X) {
     TV.forEach((v, i) => {
       if (!X.npcActive(X.NST[i])) return;
       const B = X.bodyAt(v, ns[i]);
-      X.drawVehicle(X.gNpc, v, B, seed + 50 + i * 5, { color: X.C.npc });
+      X.drawVehicle(X.gVehO && X.E.ebeneVon(B) === "oben" ? X.gVehO : X.gNpc, v, B, seed + 50 + i * 5, { color: X.C.npc });
       /* Blinker vor dem Abbiegen */
       const tn = X.E.turnAhead(v, ns[i]);
       if (tn) {

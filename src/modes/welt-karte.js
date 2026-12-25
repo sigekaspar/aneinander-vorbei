@@ -1,5 +1,7 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). S_: Brücke zum Spielzustand. */
 import { haltHat, haltLinien } from "../engine/welt.js";
+import { makeEbenen } from "./welt-ebenen.js";
+import { makeLandschaft, GROSS } from "./welt-landschaft.js";
 export function makeKarte(S_) {
   function buildMap() {
     S_.VCACHE.clear();
@@ -47,9 +49,11 @@ export function makeKarte(S_) {
           gW
         );
     }
-    const all = Object.values(S_.Wd.tiles);
+    const all = Object.values(S_.Wd.tiles),
+      EB = makeEbenen(S_);
     all.forEach(t => {
-      if (t.type === "wasser") S_.water(gW, t.x * S_.T, t.y * S_.T, t.axis, S_.MASSE.WASSER);
+      if (t.see) EB.see(gW, t);
+      else if (t.type === "wasser") S_.water(gW, t.x * S_.T, t.y * S_.T, t.axis, S_.MASSE.WASSER);
       if (t.type === "strasse" && S_.STREETS[t.kind].bridge) {
         const ax = S_.axisOf(t);
         S_.water(gW, t.x * S_.T, t.y * S_.T, ax === "EW" ? "NS" : "EW", 80);
@@ -94,6 +98,9 @@ export function makeKarte(S_) {
       });
     });
     S_.bahnSicht.drawRailStatic(gF, gL, gS);
+    all.forEach(t => {
+      if (t.type === "wasser" && t.station) EB.hafen(gS, t);
+    });
     gF.querySelectorAll(".road").forEach(r =>
       r.addEventListener("click", e => {
         const t = S_.tileAt(S_.Wd, ...r.dataset.t.split(",").map(Number));
@@ -416,7 +423,9 @@ export function makeKarte(S_) {
     /* keine Bäume auf dem Gleis (Bahnübergang) und nicht im Wasser (Brücken) */
     const offRail = (t, x, y) =>
       !t.rail || (t.rail === "NS" ? Math.abs(x - (t.x * S_.T + S_.HT)) > 38 : Math.abs(y - (t.y * S_.T + S_.HT)) > 38);
+    const leicht = all.length > GROSS ? makeLandschaft(S_, gD) : null;
     all.forEach(t0 => {
+      if (leicht && leicht.setze(t0)) return;
       /* Flugabschnitt (Luft): darunter liegt Landschaft oder Stadt */
       const t = t0.fk === "luft" ? { x: t0.x, y: t0.y, type: ["stadt", "wald", "park"].includes(t0.unten) ? t0.unten : "wiese" } : t0;
       if (t0.fk && t0.fk !== "luft") return;
@@ -586,6 +595,7 @@ export function makeKarte(S_) {
         S_.el("text", { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink }, g).textContent =
           "🏁 " + t;
       });
+    const gT = S_.el("g", { "pointer-events": "none" }, S_.svg); /* Tunnel: über der Landschaft */
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
     S_.gPlan = S_.el("g", {}, S_.svg);
@@ -595,6 +605,14 @@ export function makeKarte(S_) {
     S_.gNpcG = S_.el("g", { "clip-path": "url(#mapclip)" }, S_.svg);
     S_.gNpc = S_.el("g", { "clip-path": "url(#mapclip)" }, S_.svg);
     S_.gVeh = S_.el("g", { id: "gveh" }, S_.svg);
+    /* Ebenen: Brücken und Flugrouten liegen über den Fahrzeugen der Karte, darüber fahren die Fahrzeuge auf der Brücke und in der Luft */
+    S_.gVehO = null;
+    if (EB.da()) {
+      EB.tunnels(gT);
+      EB.bruecken(S_.el("g", { "pointer-events": "none" }, S_.svg));
+      EB.flugrouten(S_.el("g", { "pointer-events": "none" }, S_.svg));
+      S_.gVehO = S_.el("g", {}, S_.svg);
+    }
     S_.bahnSicht.gTrain = S_.el("g", { "clip-path": "url(#mapclip)" }, S_.svg);
     S_.gTop = S_.el("g", {}, S_.svg);
     S_.bahnSicht.drawTunnels(S_.gTop);
@@ -605,6 +623,7 @@ export function makeKarte(S_) {
     });
     S_.gFog = S_.el("g", {}, S_.svg);
     S_.gFx = S_.el("g", {}, S_.svg);
+    S_.gUeber = S_.el("g", { "pointer-events": "none" }, S_.svg); /* Übersicht grosser Karten: Städtenamen und Punkte */
     S_.gHit = S_.el("g", {}, S_.svg);
     S_.el("g", { id: "errmarks", "pointer-events": "none" }, S_.svg);
     S_.drawErr();

@@ -4,7 +4,8 @@
    Aufruf: LV=1 SEED=41 MAXR=110 node tools/alle-welten-suche.mjs 90   (FREI=1: ohne Fristen, um Fristen zu finden; DBGV=1: wer hängt) */
 import * as E from "../src/engine/welt.js";
 import { ALLE_WELTEN } from "../src/levels/alle-welten.js";
-const txt0 = ALLE_WELTEN[+(process.env.LV || 1)];
+import { REALE_WELT } from "../src/levels/reale-welt.js";
+const txt0 = process.env.LEVEL === "real" ? REALE_WELT[+(process.env.LV || 0)] : ALLE_WELTEN[+(process.env.LV || 1)];
 /* NUR=Regex: nur diese Fahrzeuge (zum Prüfen einzelner Teile einer grossen Karte) */
 const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fracht:") && (!l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l))).join("\n") : txt0;
 const txt = process.env.FREI ? txt1.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt1;
