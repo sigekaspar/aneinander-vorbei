@@ -569,10 +569,11 @@ function parseWorld0(txt) {
         via: route,
         deadline: q[3] ? parseTime(q[3]) : null,
         intent: q[4] || "",
+        ...(/^ab\s/.test(q[5] || "") ? { ab: parseTime(q[5]) } : {}) /* «| ab 7:36»: kommt erst dann auf die Karte */,
         W: t.W,
         L: t.L
       });
-    } else if (key === "trottoir" || key === "zebra" || key === "eng" || key === "zufuss") {
+    } else if (FUSS.ZEILEN.includes(key)) {
       /* Leute zu Fuss (Test, Dez. 2026): src/engine/welt-fuss.js */
       const f = FUSS.lies(W, key, val, parseTime);
       if (f) err(i, f);
@@ -940,8 +941,9 @@ function parseWorld0(txt) {
       if (v.lotStart) v.lotTile = lotKeyOf(W, nb);
     }
     v.route = r;
+    /* mit Leuten zu Fuss: wer mehrere Orte anfährt (Post, Lieferung), hält bei jedem wie der Pizzakurier */
     v.stops =
-      v.key === "pizza"
+      v.key === "pizza" || (W.fuss && !v.line && wps.length > 2)
         ? r.marks
             .slice(0, -1)
             .filter(m => m.kind !== "halt" && m.kind !== "via")
@@ -958,12 +960,12 @@ function parseWorld0(txt) {
     const V = W.vehicles;
     /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
     V.forEach((v, i) => {
-      if (v.lotStart) return;
+      if (v.lotStart || v.ab) return;
       for (let k = 0; k <= 8; k++) {
         const s = k * 0.5;
         if (s > Math.max(0, (v.goal || 0) - 1) && k) break;
         const p = bodyAt(v, s);
-        if (V.slice(0, i).every(w => w.lotStart || !touch(p, bodyAt(w, w.s0 || 0)))) {
+        if (V.slice(0, i).every(w => w.lotStart || w.ab || !touch(p, bodyAt(w, w.s0 || 0)))) {
           v.s0 = s;
           break;
         }
@@ -973,7 +975,7 @@ function parseWorld0(txt) {
       const p = bodyAt(v, v.s0 || 0);
       if (!p.ok) W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
       for (let j = i + 1; j < V.length; j++)
-        if (!v.lotStart && !V[j].lotStart && touch(p, bodyAt(V[j], V[j].s0 || 0)))
+        if (!v.lotStart && !V[j].lotStart && !v.ab && !V[j].ab && touch(p, bodyAt(V[j], V[j].s0 || 0)))
           W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);
     });
   }
@@ -2322,7 +2324,7 @@ function newStates(W) {
     W,
     anlagenStart(
       W,
-      W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }))
+      W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart || v.ab > W.start ? { lot: true } : {}), ...(v.ab > W.start ? { noch: v.ab - W.start } : {}) }))
     )
   );
 }
@@ -2700,6 +2702,7 @@ function fernStrecke(v, s) {
 }
 function allowed(W, v, st, warned) {
   if (st.gone || (st.arrived && v.offS == null)) return { min: 0, max: 0, list: [0], why: null };
+  if (st.noch > 0) return { min: 0, max: 0, list: [0], why: "ab", back: 0 };
   /* wartet am Start auf Fracht oder Reisende vom Vorgänger */
   if (st.fw != null && !st.arrived) return { min: 0, max: 0, list: [0], why: "fracht", back: 0 };
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
@@ -3182,6 +3185,7 @@ function applyMove(W, states, sp, s1, lp, r) {
     const v = W.vehicles[i];
     if (st.gone) return { ...st };
     let n;
+    if (st.noch > 0) return { ...st, noch: st.noch - 1 };
     if (st.arrived) {
       n = { ...st, s: s1[i], ln: laneTarget(states, sp, lp, i, W) };
       if (v.offS != null && n.s >= v.offS - 1e-6) n.gone = true;

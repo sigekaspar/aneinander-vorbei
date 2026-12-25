@@ -1,4 +1,4 @@
-/* Leute zu Fuss in der Kachelwelt (Test) */
+/* Welt «Zu Fuss»: Leiste mit den Leuten und den Pfeilen */
 .wfpad{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border-bottom:1.5px dashed #bbb;padding-bottom:5px;margin-bottom:2px}
 .wfpad[hidden]{display:none}
 .wfleute{display:flex;gap:6px;flex:1 1 auto}
@@ -7,15 +7,29 @@
 .wfp[aria-pressed=true]{background:#fff6da;box-shadow:0 0 0 2px var(--ink)}.wfp.da{opacity:.65}
 .wftasten{display:flex;gap:5px;touch-action:none}.wftasten button{min-width:44px;padding:0;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
 .wfnote{flex:1 1 100%;margin:0;font-size:15px;line-height:1.3;min-height:1.3em}.wfnote.warn{color:#9a5a00}.wfnote.bad{color:var(--alert);font-weight:700}
-/* nur dieser Test: keine Startseite, kein Cockpit (dort sieht man die Leute zu Fuss noch nicht) */
-.nurtest .back,.nurtest #levels,.nurtest #bauslot,.nurtest #ckmode,.nurtest .viewsw,.nurtest #melden,.nurtest #dienstBtn,.nurtest #trafficBtn{display:none!important}
 @media (max-width:640px){
-  .wfleute{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1 1 100%;gap:4px}
+  .wfleute{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:1 1 100%;gap:4px}
   .wfp{padding:2px 3px 2px 5px;border-left-width:5px;font-size:11px}.wfp b{font-size:13px;white-space:nowrap;overflow:hidden}.wfp span{white-space:normal}.wfp i{letter-spacing:0;font-size:9px}
   .wftasten{flex:1 1 100%}.wftasten button{flex:1;min-height:44px}.wfnote{font-size:13.5px}
 }
-@media (max-width:600px){
-  .nurtest:not(.grossbild) .mapwrap{height:max(230px,calc(100dvh - 420px));overflow:auto}
-  .nurtest .dock .wobtn,.nurtest .dock .dchip svg{display:none}
+.wftasten.hex{display:grid;grid-template-columns:repeat(4,44px)}
+.wfpad:empty{display:none}
+/* Handy: die Karte rollt im eigenen Fenster, der Ausschnitt folgt der gesteuerten Person */
+@media (max-width:640px){
+  .wftasten.hex{grid-template-columns:repeat(4,1fr)}
+  .zufuss:not(.grossbild):not(.bauen) .mapwrap{height:max(230px,calc(100dvh - 420px));overflow:auto}
+  .zufuss .dock .wobtn{display:none}
 }
-@media (min-width:900px){.nurtest #map{margin:auto}}
+/* breiter Bildschirm: Karte in der Mitte */
+.zufuss #map{margin:0 auto}
+
+/* Der Baumodus für «Zu Fuss» fehlt noch */
+.zufuss #bauBtn,.zufuss #meineBtn{display:none}
+/* Testdatei: oben die Form wählen, darunter das Spiel */
+.nurtest header a[href]{display:none}
+body.formwahl{margin:0;padding:0;overflow:hidden}
+.formwahl #app{display:flex;flex-direction:column;height:100dvh;max-width:none;margin:0;padding:0}
+.formwahl #app>div{display:flex;gap:6px;padding:4px 8px;border-bottom:2px solid var(--ink)}
+.formwahl #app button{min-height:36px;padding:2px 14px}
+.formwahl #app button[aria-pressed=true]{background:var(--ink);color:#fff}
+.formwahl iframe{flex:1;width:100%;border:0}

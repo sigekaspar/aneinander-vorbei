@@ -4,7 +4,7 @@ import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeFuss } from "./welt-fuss.js";
-import { SEEBACH_ZU_FUSS } from "../levels/seebach-zu-fuss.js";
+import { fussLevels } from "../levels/fuss-welt.js";
 import { makeKarte } from "./welt-karte.js";
 import { makeStrassenBild } from "./welt-strassen.js";
 import { makeFehler } from "./welt-fehler.js";
@@ -180,9 +180,15 @@ export function start(root, OPTS) {
   const AUF = !!(OPTS && OPTS.auftrag);
   const BAUEN = !!(OPTS && OPTS.bauen);
   const ALLE = !!(OPTS && OPTS.alle); /* «Alles zusammen»: Levels mit allen Welten (src/levels/alle-welten.js) */
+  const FUSS = !!(OPTS && OPTS.fuss); /* Welt «Zu Fuss»: "strecke" (Normal) oder "kachel" */
   const CLK = shell(
     root,
-    (BAUEN ? "Gemeinsam bauen · " : "") + (ALLE ? "Alles zusammen · Kachel" : "Strasse · Kachel" + (AUF ? " · Aufträge" : ""))
+    (BAUEN ? "Gemeinsam bauen · " : "") +
+      (ALLE
+        ? "Alles zusammen · Kachel"
+        : FUSS
+          ? "Zu Fuss · " + (OPTS.fuss === "strecke" ? "Normal" : "Kachel")
+          : "Strasse · Kachel" + (AUF ? " · Aufträge" : ""))
   );
   let FU = null; /* Leute zu Fuss (Test): src/modes/welt-fuss.js */
   document.getElementById("mapwrap").innerHTML =
@@ -265,13 +271,13 @@ export function start(root, OPTS) {
       round = m.round;
       NST = m.N || newNpc(Wd);
       Wd.lotse = m.lotse || null;
+      if (m.F) fuss().setze(m);
       refreshNpc();
       tries = m.tries || 0;
       finished = !!m.finished;
       arrivedAt = m.arrivedAt || Wd.vehicles.map(() => null);
       warned = !!m.warned;
       history = [];
-      if (m.F) fuss().setze(m);
       if (keep && o.keepMine)
         plan.forEach((_, i) => {
           if (o.keepMine(i)) {
@@ -406,7 +412,7 @@ export function start(root, OPTS) {
   const $ = id => document.getElementById(id);
   let customs = [];
   /* Aufträge haben eine eigene Ablage für eigene Karten */
-  const CK_KEY = AUF ? "av4-custom-auf" : "av4-custom",
+  const CK_KEY = AUF ? "av4-custom-auf" : FUSS ? "av4-custom-fuss" : "av4-custom",
     TPL_W = AUF ? CUSTOM_TEMPLATE.replace("Meine Welt", "Meine Aufträge") + "\nfeierabend: 9:00" : CUSTOM_TEMPLATE;
   try {
     const s = einlagernListe(JSON.parse(localStorage.getItem(CK_KEY) || "null"));
@@ -443,7 +449,7 @@ export function start(root, OPTS) {
   const LV = AUF
     ? [AU.AUFTRAG_TEXT]
     : OPTS.fuss
-      ? [SEEBACH_ZU_FUSS]
+      ? fussLevels(OPTS.fuss)
       : ALLE
         ? textWahl(LEVELS, "alle")
         : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
@@ -497,11 +503,13 @@ export function start(root, OPTS) {
   let NST = [],
     NP = { sp: [], why: [], T: 0 },
     holdNpc = null,
-    trafficOn = !!OPTS.verkehr || AUF,
-    trafficWenig = !AUF && !!OPTS.verkehrWenig;
+    trafficOn = !!OPTS.verkehr || AUF || FUSS,
+    trafficWenig = !AUF && !FUSS && !!OPTS.verkehrWenig;
   const stufe = () => (!trafficOn ? "aus" : trafficWenig ? "weniger" : "an");
   function refreshNpc() {
+    Wd.fussSperren = fuss().wartend();
     NP = npcPlan(Wd, S, NST, round);
+    Wd.fussSperren = null;
     Wd._npcT = NP.T;
   }
   const audio = () => uiAudio();
@@ -792,11 +800,18 @@ export function start(root, OPTS) {
   const fuss = () =>
     FU ||
     (FU = makeFuss({
+      E,
       get Wd() {
         return Wd;
       },
       get S() {
         return S;
+      },
+      get NST() {
+        return NST;
+      },
+      get NP() {
+        return NP;
       },
       get anim() {
         return anim;
@@ -835,6 +850,12 @@ export function start(root, OPTS) {
     Wd = P;
     verkehrStufe(Wd, stufe());
     S = newStates(Wd);
+    round = 0;
+    fuss().lade();
+    if (Wd.errors.length) {
+      showErrors(Wd.errors);
+      say("In dieser Welt passt noch etwas nicht. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
+    }
     NST = npcSpawn(Wd, S, newNpc(Wd), Wd.start);
     refreshNpc();
     plan = Wd.vehicles.map(() => 0);
@@ -847,7 +868,6 @@ export function start(root, OPTS) {
     anim = null;
     fx = [];
     arrivedAt = Wd.vehicles.map(() => null);
-    fuss().lade();
     if (AUF) {
       JB = AU.newJobs(Wd, auftraege.auUntil(), auSel);
       AU.prepare(Wd, JB);
@@ -936,6 +956,7 @@ export function start(root, OPTS) {
   const inOrt = (x, y) => platz.near(x, y, 12, ["ort"]);
   let { buildMap } = makeKarte({
     fussEbenen: g => fuss().ebenen(g),
+    fussKarte: (g, teil) => fuss().karte(g, teil),
     get AUF() {
       return AUF;
     },
@@ -1922,7 +1943,8 @@ export function start(root, OPTS) {
       else if (al.why === "fracht") {
         const f = (Wd.fracht || []).find(q => q.kette && q.kette.includes(i) && q.kette[q.kette.indexOf(i) - 1] === st.fw);
         n = `Wartet auf ${f ? f.icon + " " + f.name : "die Fracht"}: kommt mit ${Wd.vehicles[st.fw].person}. Erst dann losfahren.`;
-      } else if (al.why && ANL_NOTE[al.why]) n = E.anlagenGrund(Wd, S, i) || "Wartet vor einer Anlage.";
+      } else if (al.why === "ab") n = `Kommt erst um ${fmtTime(v.ab)} auf die Karte, bei: ${v.from}.`;
+      else if (al.why && ANL_NOTE[al.why]) n = E.anlagenGrund(Wd, S, i) || "Wartet vor einer Anlage.";
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else if (v.netz)
         n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
@@ -2003,6 +2025,7 @@ export function start(root, OPTS) {
     const sp = sp0.slice(),
       lp = (lp0 || sp.map(() => 0)).slice(),
       res = simulate(Wd, S, sp, 10, round, lp, { N: NST, sp: NP.sp });
+    Wd.fussSperren = null;
     if (sp.some((s, i) => s > 0 && !S[i].gone) || NP.T > 0) brum();
     const T_ = ticksOf(S, sp, Wd, round);
     anim = {
@@ -2129,12 +2152,11 @@ export function start(root, OPTS) {
       nBefore = NST;
     S = applyMove(Wd, S, sp, res.s1, lp, round);
     round++;
+    const msgs = fuss().weiter(Wd.start + round);
     NST = npcSpawn(Wd, S, npcApply(Wd, NST, NP.sp), Wd.start + round);
     refreshNpc();
     planLn = S.map(s => s.ln || 0);
     warned = false;
-    Wd.fussSperren = null;
-    const msgs = fuss().weiter(Wd.start + round);
     {
       const m1 = clearedMask(S);
       Wd.blocks.forEach(b => {
@@ -2154,8 +2176,14 @@ export function start(root, OPTS) {
         B = bodyAt(v, s.s);
       if (s.stopIdx > before[i].stopIdx) {
         const st = v.stops[before[i].stopIdx];
-        fx.push({ type: "text", t: st.deliver ? "Pizza ✓" : "Halt ✓", x: B.cx, y: B.cy - 20, c: pcol(v.pi), t0: now, life: 1300 });
-        msgs.push(st.deliver ? `${v.person} hat die Pizza bei ${st.name} abgegeben.` : `${v.person} hat in ${st.name} gehalten.`);
+        fx.push({ type: "text", t: st.deliver && !FUSS ? "Pizza ✓" : "Halt ✓", x: B.cx, y: B.cy - 20, c: pcol(v.pi), t0: now, life: 1300 });
+        msgs.push(
+          st.deliver && FUSS
+            ? `${v.person} ist fertig bei: ${st.name}.`
+            : st.deliver
+              ? `${v.person} hat die Pizza bei ${st.name} abgegeben.`
+              : `${v.person} hat in ${st.name} gehalten.`
+        );
       }
       if (s.arrived && !before[i].arrived) {
         arrivedAt[i] = Wd.start + round;
@@ -2577,7 +2605,7 @@ export function start(root, OPTS) {
           () =>
             openCards({
               kind: "welt",
-              title: AUF ? "Aufträge: Hauptkarten" : "Kachelwelt: Hauptkarten",
+              title: AUF ? "Aufträge: Hauptkarten" : FUSS ? "Zu Fuss: Hauptkarten" : "Kachelwelt: Hauptkarten",
               cur: lvl,
               items: LV.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
               onPick: i => loadLevel(i)
@@ -2592,7 +2620,7 @@ export function start(root, OPTS) {
           "bauBtn"
         ],
         ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"],
-        ...(AUF ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
+        ...(AUF || FUSS ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
       ],
       { ordner: true }
     );
@@ -3106,7 +3134,9 @@ export function start(root, OPTS) {
   });
 
   /* Cockpit überall, auch in «Alles zusammen» (seit 18.12.2026 mit Führerstand, Schiffsbrücke und Flugzeug-Cockpit) */
-  makeCockpitAnschluss({
+  /* zu Fuss vorerst nur Draufsicht: Das Cockpit kennt die Leute auf dem Trottoir noch nicht */
+  const cockpitAnschluss = FUSS ? () => document.body.classList.add("v-top") : makeCockpitAnschluss;
+  cockpitAnschluss({
     get drawPlace() {
       return drawPlace;
     },

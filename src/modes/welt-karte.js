@@ -1,5 +1,4 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). S_: Brücke zum Spielzustand. */
-import { zeichneTrottoirs, zeichneZebras } from "./welt-fuss.js";
 import { haltHat, haltLinien } from "../engine/welt.js";
 export function makeKarte(S_) {
   function buildMap() {
@@ -60,7 +59,7 @@ export function makeKarte(S_) {
     /* Trottoirs (Leute zu Fuss): unter den Strassen; Häuser weichen auf die Nachbarkachel, keine Bäume auf dem Streifen */
     const zuFuss = !!S_.Wd.fuss,
       rand = zuFuss ? 24 : 0;
-    if (zuFuss) zeichneTrottoirs(gF, S_.Wd);
+    if (zuFuss) S_.fussKarte(gF, "trottoir");
     all.forEach(t => {
       if (t.type === "strasse") S_.drawRoad(gF, gL, t);
       if (zuFuss && t.type === "strasse") ["N", "E", "S", "W"].forEach(d => S_.placedBands.add(t.x + "," + t.y + "," + d));
@@ -592,7 +591,7 @@ export function makeKarte(S_) {
         S_.el("text", { x, y: y + 4, "text-anchor": "middle", class: "hand", "font-size": 11.5, fill: S_.C.ink }, g).textContent =
           "🏁 " + t;
       });
-    if (zuFuss) zeichneZebras(S_.gLot, S_.Wd);
+    if (zuFuss) S_.fussKarte(S_.gLot, "zebra");
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
     S_.gPlan = S_.el("g", {}, S_.svg);

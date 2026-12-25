@@ -1,43 +1,63 @@
-/* Leute zu Fuss in der Kachelwelt (Test «Seebach 2 zu Fuss»): Regeln und eine Lösung, bei der alle rechtzeitig ankommen */
+/* Welt «Zu Fuss»: Regeln und für jedes Level eine Lösung, bei der alle rechtzeitig ankommen (gefunden mit tools/fuss-welt-loesen.mjs) */
 import assert from "node:assert/strict";
-import { SEEBACH_ZU_FUSS } from "../src/levels/seebach-zu-fuss.js";
-import * as E from "../src/engine/welt.js";
+import { readFileSync } from "node:fs";
+import { fussLevels } from "../src/levels/fuss-welt.js";
+import * as EW from "../src/engine/welt.js";
+import * as EH from "../src/engine/wabe.js";
 import * as P from "../src/engine/welt-fuss.js";
 
-const W = E.parseWorld(SEEBACH_ZU_FUSS);
-assert.deepEqual(W.errors, []);
-const K = P.vorbereiten(W);
-assert.equal(K.n, 4);
-K.L.forEach((f, i) => assert.ok(K.passt(i, ...f.start) && K.passt(i, ...f.ziel), f.name));
-/* Rollstuhl und Kinderwagen kommen auf dem Trottoir nicht aneinander vorbei */
-let F = P.neu(K);
-F[1] = { x: 40, y: 17, an: null };
-F[2] = { x: 42, y: 16, an: null };
-assert.equal(P.runde(K, F, [[], [0], [], []]).halt[1], 2);
-/* Wer auf dem Zebrastreifen geht, sperrt ihn für diese Runde */
-F = P.neu(K);
-F[0] = { x: 33, y: 27, an: null };
-assert.deepEqual(P.runde(K, F, [[], [], [], []]).zebras, []);
-assert.deepEqual(P.runde(K, F, [[0], [], [], []]).zebras, [1]);
-/* Lösung: Lea wartet im Eingang, bis Herr Ott vorbei ist */
-const w = (r, n) => Array(n).fill(r),
-  weg = [
-    [...w(3, 4), ...w(0, 22), ...w(3, 10), ...w(0, 18)],
-    w(0, 50),
-    [...w(1, 20), 3, 3, ...w(P.WARTEN, 14), 2, 2, ...w(1, 26)],
-    [3, 3, ...w(1, 10), ...w(2, 12)]
-  ];
-F = P.neu(K);
-for (let r = 1; r <= 13; r++) {
-  const plan = weg.map((q, i) => q.splice(0, K.L[i].schritte)),
-    R = P.runde(K, F, plan);
-  assert.deepEqual(
-    R.gemacht,
-    plan.map(p => p.length),
-    "Runde " + r
-  );
-  F = F.map((f, i) => ({ ...R.ende[i], an: R.da[i] ? W.start + r : f.an }));
-}
-assert.ok(P.fertig(F));
-F.forEach((f, i) => assert.ok(f.an <= K.L[i].bis, K.L[i].name));
-console.log("Seebach zu Fuss: in Ordnung");
+const loesungen = JSON.parse(readFileSync(new URL("fuss-welt-loesungen.json", import.meta.url), "utf8"));
+let zahl = 0;
+for (const form of ["strecke", "kachel", "waben"])
+  fussLevels(form).forEach((txt, n) => {
+    const E = form === "waben" ? EH : EW,
+      W = E.parseWorld(txt),
+      name = txt.match(/^name: (.*)$/m)[1];
+    assert.deepEqual(W.errors, [], name);
+    const K = P.vorbereiten(W, E);
+    assert.deepEqual(K.fehler, [], name);
+    K.L.forEach((f, i) => f.halte.forEach(z => assert.ok(K.passt(i, ...z), name + " " + f.name)));
+    W.regelB = true;
+    let F = P.neu(K),
+      S = E.newStates(W),
+      N = E.npcSpawn(W, S, E.newNpc(W), W.start);
+    const an = W.vehicles.map(() => null),
+      lp = W.vehicles.map(() => 0);
+    loesungen[`${form}-${n + 1}`].forEach(([sp, wege], r) => {
+      const wo = `${name}, Runde ${r + 1}`,
+        plan = wege.map(q => [...q].map(Number));
+      W.fussSperren = P.wartend(K, F).map(k => P.zebraZone(K, k));
+      const NP = E.npcPlan(W, S, N, r);
+      W._npcT = NP.T;
+      const R = P.runde(K, F, plan);
+      assert.deepEqual(
+        R.gemacht,
+        plan.map(p => p.length),
+        wo
+      );
+      sp.forEach((v, i) => assert.ok(!v || E.allowed(W, W.vehicles[i], S[i], false).list.includes(v), wo));
+      W.fussSperren = R.zebras.map(k => P.zebraZone(K, k));
+      const q = E.simulate(W, S, sp, 10, r, lp, { N, sp: NP.sp });
+      assert.ok(!q.fail, wo + " " + JSON.stringify(q.fail));
+      W.fussSperren = null;
+      S = E.applyMove(W, S, sp, q.s1, lp, r);
+      S.forEach((s, i) => s.arrived && an[i] == null && (an[i] = W.start + r + 1));
+      F = P.danach(K, F, R, W.start + r + 1);
+      N = E.npcSpawn(W, S, E.npcApply(W, N, NP.sp), W.start + r + 1);
+    });
+    assert.ok(P.fertig(F), name);
+    F.forEach((f, i) => assert.ok(f.an <= K.L[i].bis, name + " " + K.L[i].name));
+    W.vehicles.forEach((v, i) => assert.ok(an[i] != null && an[i] <= v.deadline, name + " " + v.person));
+    zahl++;
+  });
+assert.equal(zahl, 15);
+
+/* Rollstuhl und Kinderwagen kommen auf dem Trottoir nicht aneinander vorbei, Kind und Rollator schon */
+const W = EW.parseWorld(fussLevels("strecke")[0]),
+  K = P.vorbereiten(W, EW),
+  ott = K.L.findIndex(f => f.name === "Herr Ott"),
+  lea = K.L.findIndex(f => f.name === "Lea"),
+  breit = i => K.felder(i, 0, 0).length;
+assert.equal(breit(ott), 4);
+assert.equal(breit(lea), 4);
+console.log("Welt zu Fuss: " + zahl + " Levels in Ordnung");

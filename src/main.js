@@ -4,6 +4,7 @@ import { startIcons } from "./icons.js";
 import { startVerwaltung } from "./verwaltung.js";
 import "./style.css";
 import "./bau.css";
+import "./welt-fuss.css";
 import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
 import * as Waben from "./modes/waben.js";
@@ -149,13 +150,14 @@ const VERKEHR = [
   ["strasse", "Strasse", "🚗"],
   ["schiene", "Schiene", "🚆"],
   ["wasser", "Wasser", "🚢"],
-  ["luft", "Luft", "✈️"]
+  ["luft", "Luft", "✈️"],
+  ["fuss", "Zu Fuss", "🚶"]
 ];
 /* «Alles zusammen» (Wunsch 16.12.2026): alle vier Welten auf einer Karte, eigener breiter Knopf unter den Verkehrsmitteln.
    Gibt es vorerst nur als Kachel (Strassen-Kachelwelt mit Zug, Schiff und Flugzeug). */
 const ALLE = ["alle", "Alles zusammen", "🌍"];
 /* Welten mit eigener Form-Wahl im Spiel: Form → die 5 Levels dieser Form (src/levels/auswahl.js) */
-const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug" };
+const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug", fuss: "fuss" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
 /* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» */
 const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
@@ -200,12 +202,13 @@ function wahl(el, multi, server, extra) {
     return { k: mitZ ? "waben-auftrag" : "waben", name };
   };
   const ziel = ({ k, f }) => {
+    if (k === "fuss" && was === "bauen") return null;
     if (wie === "einzel") {
       const r = was === "bauen" ? k + "-bauen" : k;
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
       return `#${r}${f ? "/" + f : ""}`;
     }
-    if (multi !== "leitung" || (k === "alle" && was === "bauen")) return null;
+    if (multi !== "leitung" || k === "fuss" || (k === "alle" && was === "bauen")) return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
     return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
@@ -261,7 +264,7 @@ function wahl(el, multi, server, extra) {
         txt = `${w.name} · ${wie === "einzel" ? "einzeln" : "mehrspieler"} · ${was === "bauen" ? "bauen" : "spielen"}`;
       html += z
         ? `<a class="btnlink los" href="${z}" data-k="${w.k}">▶ Los! <span>${esc(txt)}</span></a>`
-        : `<span class="btnlink los aus">${esc(txt)} <i>– gemeinsam bauen gibt es hier noch nicht</i></span>`;
+        : `<span class="btnlink los aus">${esc(txt)} <i>– ${w.k === "fuss" ? (was === "bauen" ? "Bauen kommt noch" : "zu Fuss geht es vorerst nur einzeln") : "gemeinsam bauen gibt es hier noch nicht"}</i></span>`;
     }
     el.innerHTML = html;
     /* Analog: Downloadseite unter der Auswahl; Digital: QR-Code und Geräte der Spielleitung */
@@ -463,7 +466,7 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|alle|alle-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = location.hash.slice(1).split("/");
@@ -487,6 +490,11 @@ function route() {
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Strasse · Kachel";
     Welt.start(root, options);
+  } else if (r === "fuss" || r === "fuss-bauen") {
+    const f = form || "kachel";
+    document.title = "Aneinander vorbei · Zu Fuss";
+    if (f === "waben") Waben.start(root, { fuss: true });
+    else Welt.start(root, { ...options, fuss: f });
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
     Welt.start(root, { ...options, alle: true });
