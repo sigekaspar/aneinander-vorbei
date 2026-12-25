@@ -2,6 +2,7 @@
 import { haltHat, haltLinien } from "../engine/welt.js";
 import { makeEbenen } from "./welt-ebenen.js";
 import { makeLandschaft, GROSS } from "./welt-landschaft.js";
+import { makeWaben } from "./welt-waben.js";
 export function makeKarte(S_) {
   function buildMap() {
     S_.VCACHE.clear();
@@ -20,7 +21,9 @@ export function makeKarte(S_) {
       if (t.type === "parkplatz" || t.type === "busbahnhof")
         S_.platz.reserve({ x: t.x * S_.T + 4, y: t.y * S_.T + 4, w: S_.T - 8, h: S_.T - 8 }, "parkplatz");
     });
-    S_.VB = { x: -12, y: -12, w: S_.Wd.cols * S_.T + 24, h: S_.Wd.rows * S_.T + 24 };
+    const WB = S_.Wd.wabe ? makeWaben(S_) : null,
+      [KB, KH] = S_.E.kartenMass(S_.Wd);
+    S_.VB = { x: -12, y: -12, w: KB + 24, h: KH + 24 };
     S_.svg.setAttribute("viewBox", `${S_.VB.x} ${S_.VB.y} ${S_.VB.w} ${S_.VB.h}`);
     S_.svg.innerHTML = "";
     const defs = S_.el("defs", {}, S_.svg),
@@ -35,7 +38,7 @@ export function makeKarte(S_) {
     S_.gLot = S_.el("g", {}, S_.svg);
     const gS = S_.el("g", {}, S_.svg),
       gP = S_.el("g", {}, S_.svg);
-    if (S_.showGrid) {
+    if (S_.showGrid && !WB) {
       for (let x = 0; x <= S_.Wd.cols; x++)
         S_.el(
           "line",
@@ -49,8 +52,10 @@ export function makeKarte(S_) {
           gW
         );
     }
-    const all = Object.values(S_.Wd.tiles),
-      EB = makeEbenen(S_);
+    /* Waben: eigene Zeichnung (welt-waben.js); die Kachelteile unten bekommen dann nichts zu tun */
+    const all = WB ? [] : Object.values(S_.Wd.tiles),
+      EB = WB || makeEbenen(S_);
+    if (WB) WB.boden({ gW, gD, gF, gS, gP });
     all.forEach(t => {
       if (t.see) EB.see(gW, t);
       else if (t.type === "wasser") S_.water(gW, t.x * S_.T, t.y * S_.T, t.axis, S_.MASSE.WASSER);
@@ -97,7 +102,7 @@ export function makeKarte(S_) {
         });
       });
     });
-    S_.bahnSicht.drawRailStatic(gF, gL, gS);
+    if (!WB) S_.bahnSicht.drawRailStatic(gF, gL, gS);
     all.forEach(t => {
       if (t.type === "wasser" && t.station) EB.hafen(gS, t);
     });
@@ -116,7 +121,7 @@ export function makeKarte(S_) {
       })
     );
     // Orte und Haltestellen
-    Object.values(S_.Wd.places).forEach(p => {
+    Object.values(WB ? {} : S_.Wd.places).forEach(p => {
       const t = S_.tileAt(S_.Wd, p.x, p.y);
       if (!t || t.type !== "strasse") return;
       if (p.kind === "ort") {
@@ -519,7 +524,7 @@ export function makeKarte(S_) {
       }
     });
     /* Wiese: bis 3 Bäume, die sich nicht überdecken */
-    for (let x = 0; x < S_.Wd.cols; x++)
+    for (let x = 0; x < S_.Wd.cols && !WB; x++)
       for (let y = 0; y < S_.Wd.rows; y++)
         if (!S_.Wd.tiles[x + "," + y] && !S_.usedTiles.has(x + "," + y)) {
           const pts = [];
@@ -538,6 +543,7 @@ export function makeKarte(S_) {
         }
     /* Platzplan: Bäume auf Strasse, Busspur, Ausweichstelle, Gleis, Wasser, Brücke, Haltestelle oder Ort fallen weg (Karte und Cockpit) */
     try {
+      if (WB) throw new Error("Waben: keine einzelnen Bäume");
       S_.PLAN_R = S_.makePlan(S_.svg, [gW, gF, gL, S_.gLot], S_.T);
       const plan = S_.makePlan(S_.svg, [gW, gF, gL, S_.gLot, gS, gP], S_.T, S_.platz.rects());
       S_.LAST_PRUNED = S_.pruneTrees(plan, S_.CK_TR, gD);
@@ -597,7 +603,7 @@ export function makeKarte(S_) {
       });
     const gT = S_.el("g", { "pointer-events": "none" }, S_.svg); /* Tunnel: über der Landschaft */
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
-    S_.el("rect", { x: 0, y: 0, width: S_.Wd.cols * S_.T, height: S_.Wd.rows * S_.T }, clip);
+    S_.el("rect", { x: 0, y: 0, width: KB, height: KH }, clip);
     S_.gPlan = S_.el("g", {}, S_.svg);
     S_.gGhost = S_.el("g", {}, S_.svg);
     S_.gBlk = S_.el("g", {}, S_.svg);

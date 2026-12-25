@@ -68,11 +68,67 @@ const BUSW = MASSE.BUS,
   VELOW = MASSE.VELO;
 /* Seitenspur: Busspur (32 mm, Bus, Tram, Blaulicht) oder Veloweg (14 mm, nur Velos, die ihn von selbst nehmen) */
 const sideW = t => (t.velo ? VELOW : BUSW);
-const DIR = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] },
-  OPP = { N: "S", S: "N", E: "W", W: "E" };
-const RIGHTOF = { N: "E", E: "S", S: "W", W: "N" },
-  LEFTOF = { N: "W", W: "S", S: "E", E: "N" };
-const SIDE_DE = { N: "oben", E: "rechts", S: "unten", W: "links" };
+/* Kacheln haben die Seiten N E S W. Waben («form: wabe», Spitze oben) haben sechs Seiten, im Uhrzeigersinn:
+   A oben rechts, B rechts, C unten rechts, D unten links, F links, G oben links (E ist schon Osten).
+   DIR = Schritt zur Nachbarkachel; Waben zählen axial: x läuft nach rechts, y nach unten rechts, dazu WABEN_X, damit x nie negativ ist. */
+const DIR = {
+    N: [0, -1],
+    E: [1, 0],
+    S: [0, 1],
+    W: [-1, 0],
+    A: [1, -1],
+    B: [1, 0],
+    C: [0, 1],
+    D: [-1, 1],
+    F: [-1, 0],
+    G: [0, -1]
+  },
+  OPP = { N: "S", S: "N", E: "W", W: "E", A: "D", D: "A", B: "F", F: "B", C: "G", G: "C" };
+const RIGHTOF = { N: "E", E: "S", S: "W", W: "N", A: "B", B: "C", C: "D", D: "F", F: "G", G: "A" },
+  LEFTOF = { N: "W", W: "S", S: "E", E: "N", A: "G", G: "F", F: "D", D: "C", C: "B", B: "A" };
+const SIDE_DE = {
+  N: "oben",
+  E: "rechts",
+  S: "unten",
+  W: "links",
+  A: "oben rechts",
+  B: "rechts",
+  C: "unten rechts",
+  D: "unten links",
+  F: "links",
+  G: "oben links"
+};
+const W32 = Math.sqrt(3) / 2;
+/* Richtung auf der Karte (Einheitsvektor) */
+const UV = {
+  N: DIR.N,
+  E: DIR.E,
+  S: DIR.S,
+  W: DIR.W,
+  A: [0.5, -W32],
+  B: [1, 0],
+  C: [0.5, W32],
+  D: [-0.5, W32],
+  F: [-1, 0],
+  G: [-0.5, -W32]
+};
+const WABEN_X = 45,
+  WABE_H = TILE * W32 /* Zeilenabstand */,
+  WABE_R = TILE / Math.sqrt(3) /* Mitte bis Spitze */;
+/* Alle Seiten einer Kachel dieser Welt */
+const seiten = W => (W.wabe ? ["A", "B", "C", "D", "F", "G"] : ["N", "E", "S", "W"]);
+/* Liegt die Stelle ausserhalb der Karte? */
+const spalte = (x, y) => x + Math.floor(y / 2) - WABEN_X;
+function draussen(W, x, y) {
+  const c = W.wabe ? spalte(x, y) : x;
+  return c < 0 || y < 0 || c >= W.cols || y >= W.rows;
+}
+/* Grösse der Karte in mm */
+const kartenMass = W => (W.wabe ? [(W.cols + 0.5) * TILE, (W.rows - 1) * WABE_H + 2 * WABE_R] : [W.cols * TILE, W.rows * TILE]);
+/* Kommt «entry» für jemanden, der Richtung md fährt, von rechts? Biegt man mit «exit» links ab? (Waben: zwei Seiten rechts, zwei links) */
+const vonRechts = (md, entry) => RIGHTOF[md] === entry || (md in WABENSEITE && RIGHTOF[RIGHTOF[md]] === entry);
+const nachLinks = (md, exit) => LEFTOF[md] === exit || (md in WABENSEITE && LEFTOF[LEFTOF[md]] === exit);
+const WABENSEITE = { A: 1, B: 1, C: 1, D: 1, F: 1, G: 1 };
 const moveDir = entry => OPP[entry]; // kommt von Seite "entry", fährt Richtung OPP
 /* Alle Kombinationen der Möglichkeiten nacheinander erzeugen (nicht alle auf einmal: bei vielen Fahrzeugen wären es Milliarden).
    Gleiche Reihenfolge wie vorher: das erste Fahrzeug wechselt am langsamsten. */
@@ -107,7 +163,7 @@ function lotRoadW(W, t) {
     return u && u.type === "strasse";
   };
   const z = t.zuf ? t.zuf.split("") : [];
-  return z.find(road) || (z.length ? null : ["S", "N", "E", "W"].find(road)) || null;
+  return z.find(road) || (z.length ? null : (W.wabe ? seiten(W) : ["S", "N", "E", "W"]).find(road)) || null;
 }
 /* Parkplatz (eine Kachel) oder Busbahnhof (zwei Kacheln nebeneinander, entlang der Strasse) */
 const isLot = t => !!t && (t.type === "parkplatz" || t.type === "busbahnhof");
@@ -198,6 +254,8 @@ function parseWorld0(txt) {
     errors: []
   };
   const err = (i, t) => W.errors.push(`Zeile ${i + 1}: ${t}`);
+  /* alles, was keine Seite ist (Waben haben andere Buchstaben) */
+  let NICHT = /[^NESW]/g;
   txt.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.replace(/#.*$/, "").trim();
     if (!line) return;
@@ -213,6 +271,7 @@ function parseWorld0(txt) {
       key = eb ? "kachel" : key0,
       put = t => {
         if (eb) t.eb = eb;
+        if (W.wabe) t.wabe = true;
         (eb ? W.ebenen[eb] : W.tiles)[t.x + "," + t.y] = t;
       },
       val = m[2].trim(),
@@ -268,7 +327,11 @@ function parseWorld0(txt) {
       /* bis 48 × 36 Kacheln (grosse Karte «Alles zusammen»; vorher 20 × 14, Hafenstadt 22 × 15 wurde abgeschnitten) */
       /* seit der Realen Welt (Bern–Brig) bis 48 × 72 */
       W.cols = Math.max(1, Math.min(48, +p[0] || 6));
-      W.rows = Math.max(1, Math.min(72, +p[1] || 4));
+      W.rows = Math.max(1, Math.min(W.wabe ? 90 : 72, +p[1] || 4));
+    } else if (key === "form") {
+      /* «form: wabe» (vor «karte:»): sechseckige Kacheln, Seiten A B C D F G */
+      W.wabe = /^wabe/i.test(val.trim());
+      if (W.wabe) NICHT = /[^ABCDFG]/g;
     } else if (key === "kachel") {
       const x = +p[0],
         y = +p[1];
@@ -292,7 +355,7 @@ function parseWorld0(txt) {
       if (art === "schleuse") {
         /* Schleuse (Alles zusammen): Kammer auf einer geraden Wasser-Kachel. oben=N heisst: Norden ist das obere Wasser.
            stand=oben|unten: Wasserstand in der Kammer am Anfang. Ein Schiff fährt nur hinein/hinaus, wenn der Stand zu seiner Seite passt. */
-        const q = (p[3] || "NS").toUpperCase().replace(/[^NESW]/g, ""),
+        const q = (p[3] || "NS").toUpperCase().replace(NICHT, ""),
           axis = /^(EW|WE)$/.test(q) ? "EW" : "NS",
           t = { x, y, type: "wasser", axis, schleuse: "Schleuse", oben: axis === "NS" ? "N" : "W", stand: "unten" };
         p.slice(4).forEach(o => {
@@ -308,13 +371,14 @@ function parseWorld0(txt) {
       if (art === "see") {
         /* See: offenes Wasser in alle Richtungen; «See hafen=Spiez» ist eine Schiffstation. Auf dem offenen See fährt ein Schiff bis 1 Kachel pro Runde. */
         const h = p.find(o => /^hafen=/i.test(o));
-        put({ x, y, type: "wasser", axis: "NESW", see: true, station: h ? h.split("=")[1].replace(/_/g, " ") : null, fern: !h });
+        put({ x, y, type: "wasser", axis: seiten(W).join(""), see: true, station: h ? h.split("=")[1].replace(/_/g, " ") : null, fern: !h });
         return;
       }
       if (art === "wasser") {
-        const q = (p[3] || "NS").toUpperCase().replace(/[^NESW]/g, "");
+        const q = (p[3] || "NS").toUpperCase().replace(NICHT, "");
         let axis = "NS";
         if (/^(EW|WE)$/.test(q)) axis = "EW";
+        else if (W.wabe) axis = q.length === 2 ? q : "AD";
         else if (q.length === 2 && /[NS]/.test(q) && /[EW]/.test(q)) axis = q.match(/[NS]/)[0] + q.match(/[EW]/)[0];
         const w = { x, y, type: "wasser", axis };
         p.slice(4).forEach(o => {
@@ -327,7 +391,7 @@ function parseWorld0(txt) {
         return;
       }
       if (art === "parkplatz" || art === "busbahnhof") {
-        const z = [...new Set((p[3] || "").toUpperCase().replace(/[^NESW]/g, ""))].join("");
+        const z = [...new Set((p[3] || "").toUpperCase().replace(NICHT, ""))].join("");
         put({ x, y, type: art, zuf: z || null });
         return;
       }
@@ -337,8 +401,8 @@ function parseWorld0(txt) {
       }
       if (art === "piste") {
         /* Piste (Alle Welten): gerade, wie ein Gleis für Flugzeuge; flughafen=Name ist der Halt am Terminal */
-        const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
-        if (!/^(NS|SN|EW|WE)$/.test(arms)) {
+        const arms = (p[3] || "").toUpperCase().replace(NICHT, "");
+        if (arms.length !== 2 || OPP[arms[0]] !== arms[1]) {
           err(i, "Piste braucht eine gerade Richtung: NS oder EW");
           return;
         }
@@ -350,7 +414,7 @@ function parseWorld0(txt) {
           if (/^ausfahrt$/i.test(a))
             (b || "")
               .toUpperCase()
-              .replace(/[^NESW]/g, "")
+              .replace(NICHT, "")
               .split("")
               .forEach(d => !t.arms.includes(d) && t.arms.push(d));
         });
@@ -362,11 +426,11 @@ function parseWorld0(txt) {
         /* Flughafen und Luft (Alles zusammen, Wunsch 17.12.2026):
            Rollweg NE (2–4 Richtungen) · Vorfeld (offene Fläche, alle 4 Richtungen) · Gate S name=A1 (Standplatz, eine Zufahrt)
            Luft EW abschnitt=L1 unten=stadt (Flugabschnitt: in jedem Abschnitt nur ein Flugzeug; darunter Landschaft) */
-        const arms = (p[3] && !p[3].includes("=") ? p[3] : art === "vorfeld" ? "NESW" : "")
+        const arms = (p[3] && !p[3].includes("=") ? p[3] : art === "vorfeld" ? seiten(W).join("") : "")
           .toUpperCase()
-          .replace(/[^NESW]/g, "");
+          .replace(NICHT, "");
         const n = art === "gate" ? 1 : 2;
-        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length > 4) || new Set(arms).size !== arms.length) {
+        if (arms.length < n || (art === "gate" && arms.length !== 1) || (art === "luft" && arms.length > seiten(W).length) || new Set(arms).size !== arms.length) {
           err(
             i,
             art === "gate"
@@ -390,7 +454,7 @@ function parseWorld0(txt) {
         return;
       }
       if (art === "gleis") {
-        const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
+        const arms = (p[3] || "").toUpperCase().replace(NICHT, "");
         if (arms.length !== 2 || arms[0] === arms[1]) {
           err(i, "Gleis braucht zwei Richtungen, z.B. NS oder ES");
           return;
@@ -407,7 +471,7 @@ function parseWorld0(txt) {
           if (a === "abzweig")
             t.zweig = (b || "")
               .toUpperCase()
-              .replace(/[^NESW]/g, "")
+              .replace(NICHT, "")
               .split("");
         });
         if (t.weiche) {
@@ -434,7 +498,7 @@ function parseWorld0(txt) {
         err(i, `Strassenart „${p[2]}“ gibt es nicht`);
         return;
       }
-      const arms = (p[3] || "").toUpperCase().replace(/[^NESW]/g, "");
+      const arms = (p[3] || "").toUpperCase().replace(NICHT, "");
       if (!arms.length) {
         err(i, "Arme angeben, z.B. WE oder NESW");
         return;
@@ -455,22 +519,22 @@ function parseWorld0(txt) {
         const [a, b] = o.split("=");
         const v = (b || "").toUpperCase();
         if (a === "stop")
-          v.replace(/[^NESW]/g, "")
+          v.replace(NICHT, "")
             .split("")
             .forEach(d => (t.signs[d] = "stop"));
         else if (a === "vortritt") {
-          t.prio = v.replace(/[^NESW]/g, "").split("");
+          t.prio = v.replace(NICHT, "").split("");
         } else if (a === "regel") t.regel = (b || "").toLowerCase() === "frei" ? "frei" : "rechts";
-        else if (a === "ausweichstelle") t.bay = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "ausweichstelle") t.bay = v.replace(NICHT, "")[0] || "S";
         else if (a === "insel") t.insel = true;
         else if (a === "tunnel") t.tunnel = true;
         else if (a === "kreisel") t.kreisel = true;
-        else if (a === "busspur") t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
+        else if (a === "busspur") t.bus = v.replace(NICHT, "")[0] || "S";
         else if (a === "veloweg") {
-          t.bus = v.replace(/[^NESW]/g, "")[0] || "S";
+          t.bus = v.replace(NICHT, "")[0] || "S";
           t.velo = true;
-        } else if (a === "engstelle") t.eng = v.replace(/[^NESW]/g, "")[0] || "S";
-        else if (a === "zwei") t.zwei = v.replace(/[^NESW]/g, "")[0] || null;
+        } else if (a === "engstelle") t.eng = v.replace(NICHT, "")[0] || "S";
+        else if (a === "zwei") t.zwei = v.replace(NICHT, "")[0] || null;
         else if (a === "bis") {
           const k2 = streetKey(b);
           if (k2) t.to = k2;
@@ -481,7 +545,7 @@ function parseWorld0(txt) {
           else if (t.arms.length < 3) err(i, "quer=… gibt es nur bei Einmündungen und Kreuzungen");
           else if (k2 !== t.kind) t.quer = k2;
         } else if (a === "bahn" || a === "piste") {
-          const ax = /NS/.test(v) ? "NS" : /EW|WE/.test(v) ? "EW" : null;
+          const ax = W.wabe ? (OPP[v[0]] === v[1] ? v : null) : /NS/.test(v) ? "NS" : /EW|WE/.test(v) ? "EW" : null;
           if (!ax) {
             err(i, `${a}=NS oder ${a}=EW`);
             return;
@@ -522,7 +586,7 @@ function parseWorld0(txt) {
         err(i, "ort: Name x y Seite");
         return;
       }
-      W.places[name] = { name, x, y, side: "NESW".includes(side) ? side : "S", kind: "ort" };
+      W.places[name] = { name, x, y, side: seiten(W).includes(side) ? side : W.wabe ? "C" : "S", kind: "ort" };
     } else if (key === "haltestelle") {
       const x = +p[p.length - 2],
         y = +p[p.length - 1],
@@ -924,6 +988,9 @@ function parseWorld0(txt) {
       v.route = r;
       v.stops = netzHalte(v, r);
       v.s0 = 0;
+      /* Anfang und Ziel mit Namen statt Kachelnummern, wo es einen gibt (Bahnhof, Schiffstation, Gate, Gebiet) */
+      v.from = stellenName(W, v.ends[0], v.key) || v.from;
+      v.to = stellenName(W, v.ends[v.ends.length - 1], v.key) || v.to;
       v.goal = r.goalS;
       v.offS = r.edgeS != null ? r.edgeS + v.L / 30 + 0.5 : null;
       return;
@@ -1008,6 +1075,7 @@ function parseWorld0(txt) {
 /* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
 function querArm(t, d) {
   if (!t.quer) return false;
+  if (t.wabe) return t.arms.indexOf(d) > 1; /* Waben: die Hauptachse steht zuerst */
   const ew = t.arms.includes("W") && t.arms.includes("E");
   return ew ? d === "N" || d === "S" : d === "E" || d === "W";
 }
@@ -1017,9 +1085,15 @@ function armKind(t, d) {
 function edgeKind(t, d) {
   if (querArm(t, d)) return t.quer;
   if (!t.to) return t.kind;
-  const first = t.arms.includes("W") && t.arms.includes("E") ? "W" : "N";
+  const first = t.wabe ? t.arms[0] : t.arms.includes("W") && t.arms.includes("E") ? "W" : "N";
   return d === first ? t.kind : t.to;
 }
+/* Entfernung in Kacheln (Quadrate: auch schräg zählt eins) */
+const kachelWeite = (W, a, b) => {
+  const dx = a.x - b.x,
+    dy = a.y - b.y;
+  return W.wabe ? (Math.abs(dx) + Math.abs(dy) + Math.abs(dx + dy)) / 2 : Math.max(Math.abs(dx), Math.abs(dy));
+};
 const tileAt = (W, x, y) => W.tiles[x + "," + y];
 /* Alle Kacheln an dieser Stelle: die normale und die auf den Ebenen darunter und darüber */
 const EBENEN = ["tief", "unten", "oben", "luft"];
@@ -1054,7 +1128,7 @@ function neighbors(W, t, entry) {
 }
 /* Breitensuche ohne Wenden: Zustand = Kachel + Eingangsseite */
 function legPath(W, a, b, entry, nb = neighbors) {
-  const key = (t, e) => t.x + "," + t.y + "," + e,
+  const key = (t, e) => t.x + "," + t.y + "," + e + (t.eb || ""),
     prev = {},
     q = [[a, entry]];
   prev[key(a, entry)] = null;
@@ -1202,7 +1276,7 @@ function haltSides(W, t, line) {
         if (sg.tile === t && sg.entry) sides.add(RIGHTOF[moveDir(sg.entry)]);
       })
     );
-  if (!sides.size) sides.add(t.arms.includes("N") && t.arms.includes("S") && !(t.arms.includes("E") || t.arms.includes("W")) ? "E" : "S");
+  if (!sides.size) sides.add(t.wabe ? RIGHTOF[t.arms[0]] : t.arms.includes("N") && t.arms.includes("S") && !(t.arms.includes("E") || t.arms.includes("W")) ? "E" : "S");
   return sides;
 }
 function ortKonflikte(W) {
@@ -1235,7 +1309,7 @@ function turnAhead(v, s, ahead = 6) {
     const head = OPP[sg.entry];
     if (sg.exit === head) continue;
     if (sg.tile.arms.length < 3 && !sg.goal) continue;
-    return sg.exit === RIGHTOF[head] ? "R" : sg.exit === LEFTOF[head] ? "L" : null;
+    return vonRechts(head, sg.exit) ? "R" : nachLinks(head, sg.exit) ? "L" : null;
   }
   return null;
 }
@@ -1326,10 +1400,10 @@ function fitsTile(t, e, x, veh) {
   }
   const w = Math.min(STREETS[armKind(t, e)].w, STREETS[armKind(t, x)].w);
   if (w < veh.W) return false;
-  return partsOf(veh).every(L => L < LONG || curveFit(L, veh.W, w / 2).fits);
+  return partsOf(veh).every(L => L < LONG || curveFit(L, veh.W, w / 2, bogen(t, e, x).R).fits);
 }
 function exitPath(W, a, entry, veh) {
-  const outside = (x, y) => x < 0 || y < 0 || x >= W.cols || y >= W.rows;
+  const outside = (x, y) => draussen(W, x, y);
   const key = (t, e) => t.x + "," + t.y + "," + e,
     prev = {},
     q = [[a, entry]];
@@ -1390,8 +1464,10 @@ function railNeighbors(W, t, entry) {
 /* Wasser: Fluss-Kacheln, Strassenbrücken (Wasser quer zur Strasse) und Eisenbahnbrücken */
 function waterArms(t) {
   if (!t) return null;
-  if (t.see) return ["N", "E", "S", "W"];
+  if (t.see) return t.axis.split("");
   if (t.type === "wasser") return t.axis === "NS" ? ["N", "S"] : t.axis === "EW" ? ["E", "W"] : t.axis.split("");
+  /* Waben: Wasser kreuzt Strasse und Gleis nur auf einer anderen Ebene */
+  if (t.wabe) return null;
   const quer = a => (a.includes("N") ? ["E", "W"] : ["N", "S"]);
   if (t.type === "strasse" && t.kind === "brücke") return quer(t.arms);
   if (t.type === "gleis" && t.bridge) return quer(t.arms);
@@ -1425,6 +1501,22 @@ function netzHalte(v, R) {
   });
   return out;
 }
+function stellenName(W, [x, y], key) {
+  const t = lagen(W, x, y).find(q => netzArms(q, key));
+  if (!t) return null;
+  if (t.station) return t.fk === "gate" ? "Gate " + t.station : t.station;
+  if (t.abschnitt) return t.abschnitt;
+  let best = null,
+    bd = 6;
+  (W.gebiete || []).forEach(g => {
+    const d = kachelWeite(W, t, g);
+    if (d < bd) {
+      bd = d;
+      best = g.name;
+    }
+  });
+  return best;
+}
 /* Weg eines selbst gesteuerten Zuges, Schiffes oder Flugzeugs von Kachel zu Kachel. Endet er am Kartenrand, fährt er hinaus. */
 function netzRoute(W, v) {
   const pts = v.ends.map(e => lagen(W, e[0], e[1]).find(t => netzArms(t, v.key))),
@@ -1436,10 +1528,12 @@ function netzRoute(W, v) {
       ww = v.key === "zug" ? weicheWeiter(t, entry) : null;
     (netzArms(t, v.key) || []).forEach(d => {
       if (d === entry || (ww && !ww.includes(d))) return;
-      lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).forEach(n => {
-        const na = netzArms(n, v.key);
-        if (na && na.includes(OPP[d])) out.push([n, d]);
-      });
+      /* Waben: Züge, Schiffe und Flugzeuge drehen nur sanft, nie zur Nachbarseite */
+      if (t.wabe && entry && (d === RIGHTOF[entry] || d === LEFTOF[entry])) return;
+      const da = lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).filter(n => (netzArms(n, v.key) || []).includes(OPP[d]));
+      /* auf der gleichen Ebene bleiben, wenn es dort weitergeht (sonst wechselte ein Zug im Tunnel auf das Gleis darüber) */
+      const gleich = da.filter(n => (n.eb || "") === (t.eb || ""));
+      (gleich.length ? gleich : da).forEach(n => out.push([n, d]));
     });
     return out;
   };
@@ -1463,7 +1557,7 @@ function netzRoute(W, v) {
       d =>
         d !== last.entry &&
         !tileAt(W, b.x + DIR[d][0], b.y + DIR[d][1]) &&
-        (b.x + DIR[d][0] < 0 || b.y + DIR[d][1] < 0 || b.x + DIR[d][0] >= W.cols || b.y + DIR[d][1] >= W.rows)
+        draussen(W, b.x + DIR[d][0], b.y + DIR[d][1])
     );
   Object.assign(last, { exit: out || null, goal: true, off: !!out });
   const R = geometry(W, segs, [], true);
@@ -1594,11 +1688,34 @@ function closedCrossings(W, ts) {
   );
   return out;
 }
-const center = t => [t.x * TILE + TILE / 2, t.y * TILE + TILE / 2];
+const center = t =>
+  t.wabe
+    ? [TILE * (t.x + t.y / 2 - WABEN_X + 0.5), t.y * WABE_H + WABE_R]
+    : [t.x * TILE + TILE / 2, t.y * TILE + TILE / 2];
 const edgeMid = (t, d) => {
   const c = center(t);
-  return [c[0] + (DIR[d][0] * TILE) / 2, c[1] + (DIR[d][1] * TILE) / 2];
+  return [c[0] + (UV[d][0] * TILE) / 2, c[1] + (UV[d][1] * TILE) / 2];
 };
+/* Kurve von Seite e nach x: Mittelpunkt C, Radius R, Anfangswinkel a0, Drehung da. Kachel: Viertelkreis;
+   Wabe: sanfte Kurve (Sechstelkreis, R 130) oder enge Kurve zwischen Nachbarseiten (Drittelkreis, R 43). */
+function bogen(t, e, x) {
+  const c = center(t),
+    cos = UV[e][0] * UV[x][0] + UV[e][1] * UV[x][1],
+    k = TILE / 2 / (1 + cos),
+    C = [c[0] + (UV[e][0] + UV[x][0]) * k, c[1] + (UV[e][1] + UV[x][1]) * k],
+    a = edgeMid(t, e),
+    b = edgeMid(t, x),
+    a0 = Math.atan2(a[1] - C[1], a[0] - C[0]),
+    a1 = Math.atan2(b[1] - C[1], b[0] - C[0]);
+  let da = a1 - a0;
+  if (da > Math.PI) da -= 2 * Math.PI;
+  if (da < -Math.PI) da += 2 * Math.PI;
+  return { C, R: t.wabe ? Math.hypot(a[0] - C[0], a[1] - C[1]) : TILE / 2, a0, da };
+}
+/* Felder auf einer Kachel: gerade 5, Kurve 4 (Wabe: sanfte Kurve 5, enge 3) */
+const felderN = (t, e, x) => (OPP[e] === x ? 5 : t.wabe ? (OPP[e] === RIGHTOF[x] || OPP[e] === LEFTOF[x] ? 5 : 3) : 4);
+/* Länge eines Abschnitts auf dem eigenen Netz (Kacheln rechnen wie bisher immer mit 5) */
+const netzN = sg => (sg.tile && sg.tile.wabe && sg.n) || 5;
 /* ---------- Kreisel (Minikreisel, eine Kachel) ----------
    Fahrbahn im Ring 40 mm breit, Mittellinie Radius 44 mm, Insel mit gepflastertem Rand (lange Fahrzeuge dürfen darüber).
    Man fährt gegen den Uhrzeigersinn (auf der Karte), rechts hinein, rechts hinaus. Wer drin ist, hat Vortritt.
@@ -1717,20 +1834,12 @@ function segPoint(t, e, x, u) {
   if (OPP[e] === x) {
     const a = edgeMid(t, e),
       b = edgeMid(t, x);
-    return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, tx: DIR[x][0], ty: DIR[x][1] };
+    return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, tx: UV[x][0], ty: UV[x][1] };
   }
-  const cx = t.x * TILE + (e === "E" || x === "E" ? TILE : 0),
-    cy = t.y * TILE + (e === "S" || x === "S" ? TILE : 0),
-    a = edgeMid(t, e),
-    b = edgeMid(t, x);
-  const a0 = Math.atan2(a[1] - cy, a[0] - cx),
-    a1 = Math.atan2(b[1] - cy, b[0] - cx);
-  let da = a1 - a0;
-  if (da > Math.PI) da -= 2 * Math.PI;
-  if (da < -Math.PI) da += 2 * Math.PI;
-  const ang = a0 + da * u,
+  const { C, R, a0, da } = bogen(t, e, x),
+    ang = a0 + da * u,
     sg = Math.sign(da);
-  return { x: cx + (Math.cos(ang) * TILE) / 2, y: cy + (Math.sin(ang) * TILE) / 2, tx: -Math.sin(ang) * sg, ty: Math.cos(ang) * sg };
+  return { x: C[0] + Math.cos(ang) * R, y: C[1] + Math.sin(ang) * R, tx: -Math.sin(ang) * sg, ty: Math.cos(ang) * sg, sg };
 }
 /* Strassenstück hinter dem Start (in Fahrtrichtung geordnet, endet mit der Startkachel). Folgt der Strasse: geradeaus wenn möglich, sonst der Kurve. */
 function backSegs(W, t0, d0) {
@@ -1743,7 +1852,7 @@ function backSegs(W, t0, d0) {
     if (!ar.includes(x)) break;
     const e = ar.includes(OPP[x]) ? OPP[x] : ar.filter(a => a !== x)[0];
     if (!e) break;
-    const n = OPP[e] === x ? 5 : 4;
+    const n = felderN(t, e, x);
     out.unshift({ tile: t, entry: e, exit: x, n });
     len += n;
     const nt = roadNb(W, t, e);
@@ -1805,7 +1914,7 @@ function geometry(W, segs, stops, rail) {
   const first = segs[0],
     d0 = first.exit,
     c0 = edgeMid(first.tile, d0),
-    [dx, dy] = DIR[d0];
+    [dx, dy] = UV[d0];
   const w0 = wAt(first.tile, null, d0, 1);
   const NB = Math.round(15 / STEP);
   /* Hinter dem Start: der Strasse rückwärts folgen (auch durch Kurven). Wo die Strasse aufhört, geht es gerade weiter, aber mit Tempo 0: dort darf niemand rückwärts hin. */
@@ -1871,7 +1980,7 @@ function geometry(W, segs, stops, rail) {
       e = seg.entry,
       x = seg.exit || OPP[e],
       straight = OPP[e] === x,
-      n = straight ? 5 : 4,
+      n = felderN(t, e, x),
       startS = Math.round(s);
     if (seg.mark)
       marks.push({ name: seg.mark.name, line: seg.mark.line, kind: seg.mark.kind, s0: startS, tile: t, entry: e, exit: seg.exit });
@@ -1899,7 +2008,7 @@ function geometry(W, segs, stops, rail) {
     if (!rail && seg.exit && seg.exit === e) {
       /* Sackgasse mit Wendeplatz: hinein, einmal um den Kreisel, wieder hinaus */
       const c = center(t),
-        a = [-DIR[e][0], -DIR[e][1]],
+        a = [-UV[e][0], -UV[e][1]],
         R = WENDE_R,
         E = edgeMid(t, e),
         Pi = [c[0] - a[0] * R, c[1] - a[1] * R],
@@ -1949,42 +2058,14 @@ function geometry(W, segs, stops, rail) {
     for (let k = 1; k <= Math.round(n / STEP); k++) {
       const u = k / Math.round(n / STEP);
       s = startS + u * n;
-      let px,
-        py,
-        tx,
-        ty,
-        sgTurn = 0;
-      if (straight) {
-        const a = edgeMid(t, e),
-          b = edgeMid(t, x);
-        px = a[0] + (b[0] - a[0]) * u;
-        py = a[1] + (b[1] - a[1]) * u;
-        tx = DIR[x][0];
-        ty = DIR[x][1];
-      } else {
-        const cx = t.x * TILE + (e === "E" || x === "E" ? TILE : 0),
-          cy = t.y * TILE + (e === "S" || x === "S" ? TILE : 0),
-          a = edgeMid(t, e),
-          b = edgeMid(t, x);
-        const a0 = Math.atan2(a[1] - cy, a[0] - cx),
-          a1 = Math.atan2(b[1] - cy, b[0] - cx);
-        let da = a1 - a0;
-        if (da > Math.PI) da -= 2 * Math.PI;
-        if (da < -Math.PI) da += 2 * Math.PI;
-        const ang = a0 + da * u;
-        px = cx + (Math.cos(ang) * TILE) / 2;
-        py = cy + (Math.sin(ang) * TILE) / 2;
-        const sg = Math.sign(da);
-        sgTurn = sg;
-        tx = -Math.sin(ang) * sg;
-        ty = Math.cos(ang) * sg;
-      }
+      const { x: px, y: py, tx, ty, sg: sgTurn = 0 } = segPoint(t, e, x, u);
       const w = wAt(t, e, x, u);
       push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel, w.drei);
       if (!straight && !rail) {
         const P = S[S.length - 1];
         P.turn = sgTurn;
         P.cu = u;
+        if (t.wabe) P.rc = bogen(t, e, x).R;
       }
     }
     if (seg.goal || !seg.exit) {
@@ -2030,11 +2111,10 @@ function widthAt(t, e, x, u) {
     w = we + (wx - we) * (q * q * (3 - 2 * q));
   }
   if (t.to && e) {
-    const first = edgeKind(t, e) === t.kind && (e === "W" || e === "N");
-    const wa = STREETS[t.kind].w,
+        const wa = STREETS[t.kind].w,
       wb = STREETS[t.to].w,
       q = Math.max(0, Math.min(1, (u * TILE - 65) / 20));
-    w = e === "W" || e === "N" ? wa + (wb - wa) * q : wb + (wa - wb) * q;
+    w = (t.wabe ? e === t.arms[0] : e === "W" || e === "N") ? wa + (wb - wa) * q : wb + (wa - wb) * q;
   }
   let hl = w / 2,
     hr = w / 2;
@@ -2083,6 +2163,7 @@ function widthAt(t, e, x, u) {
 /* Richtung mit zwei Spuren: wie angegeben, sonst nach Osten bzw. nach Süden */
 function zweiOf(t) {
   if (t.zwei && t.arms.includes(t.zwei)) return t.zwei;
+  if (t.wabe) return ["B", "C", "D"].find(d => t.arms.includes(d)) || t.arms[0];
   return t.arms.includes("E") ? "E" : t.arms.includes("S") ? "S" : t.arms[0];
 }
 /* Verkehrsinsel (Mitte) und Einengung (Seite): ein Feld lang, mit Anlauf */
@@ -2144,10 +2225,9 @@ function partDraw(v, parts) {
 const partsOf = v => (PARTS[v.key] || [1]).map(f => f * v.L);
 /* Lange starre Teile (ab 80 mm) holen in der Kurve aus: Abstand vom Kurvenmittelpunkt so, dass der Teil möglichst mittig in der Strasse liegt. */
 const LONG = 80,
-  RC = TILE / 2,
   _cr = {};
-function curveFit(L, W, hw) {
-  const k = L + "|" + W + "|" + hw;
+function curveFit(L, W, hw, RC = TILE / 2) {
+  const k = L + "|" + W + "|" + hw + "|" + RC;
   if (_cr[k]) return _cr[k];
   const Ri = RC - hw,
     Ro = RC + hw,
@@ -2194,9 +2274,10 @@ function lane(v, p, ov, Lp, cv) {
   } else o = (hrN - hlN) / 2;
   const b = cv ? cv.b : Lp >= LONG ? curveBlend(p) : 0,
     turn = cv ? cv.turn : p.turn,
-    hw = cv ? cv.hw : (p.hl + p.hr) / 2;
+    hw = cv ? cv.hw : (p.hl + p.hr) / 2,
+    RC = (cv ? cv.rc : p.rc) || TILE / 2;
   if (b > 0) {
-    const cf = curveFit(Lp, v.W, hw),
+    const cf = curveFit(Lp, v.W, hw, RC),
       Rn = RC - turn * o,
       R = cf.fits ? Math.max(cf.Rlo, Math.min(cf.Rhi, Rn)) : cf.R,
       oc = -turn * (R - RC);
@@ -2252,7 +2333,7 @@ function bodyAt(v, s, ov) {
           if (!best || Math.abs(q.cu - 0.5) < Math.abs(best.cu - 0.5)) best = q;
         }
       }
-      if (best) cv = { b: Math.min(1, (n * 5) / 40), turn: best.turn, hw: (best.hl + best.hr) / 2 };
+      if (best) cv = { b: Math.min(1, (n * 5) / 40), turn: best.turn, hw: (best.hl + best.hr) / 2, rc: best.rc };
     }
     let f = lane(v, A, ov, Lp, cv),
       r = lane(v, Bq, ov, Lp, cv);
@@ -2265,7 +2346,7 @@ function bodyAt(v, s, ov) {
       r = { ...r, x: r.x + dx, y: r.y + dy };
     }
     if (!f.ok || !r.ok) ok = false;
-    if (cv && cv.b > 0.5 && !curveFit(Lp, v.W, cv.hw).fits) ok = false;
+    if (cv && cv.b > 0.5 && !curveFit(Lp, v.W, cv.hw, cv.rc).fits) ok = false;
     const P = rect(f, r, v.W);
     P.Lp = Lp;
     parts.push(P);
@@ -2433,7 +2514,7 @@ function frachtAufloesen(W) {
       if (!w.route) return;
       const a = endKachel(W, v, "to"),
         b = endKachel(W, w, "from");
-      if (a && b && Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) > 2)
+      if (a && b && kachelWeite(W, a, b) > 2)
         W.errors.push(
           `${f.name}: ${v.person} kommt bei Kachel ${a.x} ${a.y} an, ${w.person} fährt bei ${b.x} ${b.y} ab – zum Umladen höchstens zwei Kacheln auseinander.`
         );
@@ -2485,7 +2566,7 @@ function pistenGruppen(W) {
     pg.set(t, n);
     while (q.length) {
       const u = q.pop();
-      ["N", "E", "S", "W"].forEach(d => {
+      seiten(W).forEach(d => {
         const w = tileAt(W, u.x + DIR[d][0], u.y + DIR[d][1]);
         if (isP(w) && !pg.has(w)) {
           pg.set(w, n);
@@ -2499,7 +2580,7 @@ function pistenGruppen(W) {
 /* Welcher Flughafen (Pistengruppe) kommt für das Flugzeug als Nächstes? null = keine Piste mehr.
    Fliegt es von einem Flughafen zum anderen, braucht es an jedem eine eigene Freigabe (st.frei = Nummer der Pistengruppe). */
 function naechstePG(W, v, st) {
-  const sg = netzSegs(v, t => t.piste).find(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
+  const sg = netzSegs(v, t => t.piste).find(q => q.s0 + netzN(q) > st.s - v.L / 30 + 1e-6);
   return sg ? pistenGruppen(W).get(sg.tile) : null;
 }
 /* Wer hat schon die Freigabe für den Flughafen, den Flugzeug i als Nächstes braucht? (-1: niemand) */
@@ -2508,9 +2589,9 @@ function freiHalter(W, states, i) {
   return states.findIndex((o, j) => j !== i && o.frei && o.frei === g && W.vehicles[j].netz);
 }
 /* Hat das Flugzeug noch Piste vor sich oder unter sich? */
-const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6);
+const pisteVor = (v, st) => netzSegs(v, t => t.piste).some(q => q.s0 + netzN(q) > st.s - v.L / 30 + 1e-6);
 /* … auf dem Flughafen g (Pistengruppe)? */
-const pisteVorG = (W, v, st, g) => netzSegs(v, t => t.piste).some(q => q.s0 + 5 > st.s - v.L / 30 + 1e-6 && pistenGruppen(W).get(q.tile) === g);
+const pisteVorG = (W, v, st, g) => netzSegs(v, t => t.piste).some(q => q.s0 + netzN(q) > st.s - v.L / 30 + 1e-6 && pistenGruppen(W).get(q.tile) === g);
 function anlOf(W, states) {
   const i = W.vehicles.findIndex((v, k) => v.netz && states[k] && states[k].anl);
   return i >= 0 ? states[i].anl : null;
@@ -2537,7 +2618,7 @@ function aufKachel(W, states, tile) {
     if (!v.netz || !st || st.gone) return false;
     const f = st.s,
       r = st.s - v.L / 30;
-    return netzSegs(v, t => t === tile).some(q => f > q.s0 + 1e-6 && r < q.s0 + 5 - 1e-6);
+    return netzSegs(v, t => t === tile).some(q => f > q.s0 + 1e-6 && r < q.s0 + netzN(q) - 1e-6);
   });
 }
 /* Wie weit darf die Front höchstens fahren (in Feldern), wegen Weiche, Schleuse oder Tower? null = keine Grenze */
@@ -2548,7 +2629,7 @@ function anlagenGrenze(W, v, st) {
   const anl = st.anl || { wl: {}, lv: {}, chg: {} };
   /* Flugzeug ohne Freigabe: wartet vor der nächsten Piste (in der Warteschlaufe bzw. am Rollweg) */
   if (v.key === "flugzeug") {
-    const sg = netzSegs(v, t => t.piste).find(q => st.s < q.s0 + 5 - 1e-6);
+    const sg = netzSegs(v, t => t.piste).find(q => st.s < q.s0 + netzN(q) - 1e-6);
     if (sg && (!st.frei || st.frei !== pistenGruppen(W).get(sg.tile))) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
   }
   if (v.key === "zug")
@@ -2566,8 +2647,8 @@ function anlagenGrenze(W, v, st) {
         if (zu || lv !== schleuseSeite(sg.tile, sg.entry)) lim(Math.max(0, Math.floor(sg.s0 - st.s + 1e-6)));
         break;
       }
-      if (st.s < sg.s0 + 5 + 1e-6) {
-        if (zu || lv !== schleuseSeite(sg.tile, sg.exit || OPP[sg.entry])) lim(Math.max(0, Math.floor(sg.s0 + 5 - st.s + 1e-6)));
+      if (st.s < sg.s0 + netzN(sg) + 1e-6) {
+        if (zu || lv !== schleuseSeite(sg.tile, sg.exit || OPP[sg.entry])) lim(Math.max(0, Math.floor(sg.s0 + netzN(sg) - st.s + 1e-6)));
         break;
       }
     }
@@ -2649,7 +2730,7 @@ function anlagenKnoepfe(W, states, rolle) {
           if (w.key !== "schiff" || !w.netz || !o || o.gone) return false;
           const f = o.s,
             r = o.s - w.L / 30;
-          return netzSegs(w, q => q === t).some(q => (f > q.s0 && r < q.s0) || (f > q.s0 + 5 && r < q.s0 + 5));
+          return netzSegs(w, q => q === t).some(q => (f > q.s0 && r < q.s0) || (f > q.s0 + netzN(q) && r < q.s0 + netzN(q)));
         });
         out.push({
           key: "schleuse:" + k,
@@ -2692,7 +2773,7 @@ function anlagenGrund(W, states, i) {
       return `Vor Weiche ${sg.tile.weiche}: Das Stellwerk muss sie auf ${weicheBraucht(sg) === "gerade" ? "geradeaus" : "Abzweig"} stellen.`;
   }
   if (v.key === "schiff") {
-    const sg = netzSegs(v, t => t.schleuse).find(q => st.s < q.s0 + 5 + 1e-6);
+    const sg = netzSegs(v, t => t.schleuse).find(q => st.s < q.s0 + netzN(q) + 1e-6);
     if (sg) {
       const drin = st.s > sg.s0 + 1e-6,
         will = schleuseSeite(sg.tile, drin ? sg.exit || OPP[sg.entry] : sg.entry),
@@ -2712,7 +2793,7 @@ function netzBlocks(W, states) {
     const tail = st.s - v.L / 30;
     netzSegs(v, t => t.type === "strasse").forEach(sg => {
       const t = sg.tile;
-      if (tail > sg.s0 + 5) return;
+      if (tail > sg.s0 + netzN(sg)) return;
       /* wartet auf Fracht oder Reisende: hält Brücke und Schranke nicht zu, solange es noch nicht darauf steht */
       if (st.fw != null && st.s < sg.s0 + 1e-6) return;
       if (v.key === "schiff") {
@@ -2723,7 +2804,7 @@ function netzBlocks(W, states) {
           netz: 1,
           x: t.x,
           y: t.y,
-          zone: dynZone(W, t.x, t.y, t.arms.includes("N"), null, t.kind, TILE / 2 - 8)
+          zone: t.wabe ? wabenZone(t, t.arms[0], STREETS[t.kind].w / 2, TILE / 2 - 8) : dynZone(W, t.x, t.y, t.arms.includes("N"), null, t.kind, TILE / 2 - 8)
         });
         return;
       }
@@ -2736,7 +2817,15 @@ function netzBlocks(W, states) {
   });
   return out;
 }
+/* Fläche in einer Wabe: Streifen entlang der Richtung d, halbe Breite hw, halbe Länge hl */
+function wabenZone(t, d, hw, hl) {
+  const [cx, cy] = center(t),
+    [ax, ay] = UV[d],
+    P = (l, q) => [cx + ax * l - ay * q, cy + ay * l + ax * q];
+  return { cx, cy, ax, ay, poly: [P(-hl, -hw), P(hl, -hw), P(hl, hw), P(-hl, hw)] };
+}
 function crossingZone(tl) {
+  if (tl.wabe) return wabenZone(tl, tl.rail[0], tl.piste ? 56 : 30, TILE / 2 - 2);
   const cx = tl.x * TILE + TILE / 2,
     cy = tl.y * TILE + TILE / 2,
     ns = tl.rail === "NS",
@@ -3299,11 +3388,11 @@ function rightOfWay(W, a, b, tile) {
   if (sgB && !sgA) return wait(b, a, sgB === "stop" ? "Stopp-Tafel." : "Kein Vortritt.");
   const da = moveDir(ea),
     db = moveDir(eb);
-  if (RIGHTOF[da] === eb) return wait(a, b, `${B.person} kam von rechts (Rechtsvortritt).`);
-  if (RIGHTOF[db] === ea) return wait(b, a, `${A.person} kam von rechts (Rechtsvortritt).`);
+  if (vonRechts(da, eb)) return wait(a, b, `${B.person} kam von rechts (Rechtsvortritt).`);
+  if (vonRechts(db, ea)) return wait(b, a, `${A.person} kam von rechts (Rechtsvortritt).`);
   if (OPP[ea] === eb) {
-    const la = sa.exit === LEFTOF[da],
-      lb = sb.exit === LEFTOF[db];
+    const la = nachLinks(da, sa.exit),
+      lb = nachLinks(db, sb.exit);
     if (la && !lb) return wait(a, b, "Wer links abbiegt, lässt den Gegenverkehr zuerst.");
     if (lb && !la) return wait(b, a, "Wer links abbiegt, lässt den Gegenverkehr zuerst.");
   }
@@ -3391,14 +3480,15 @@ const NPC_OK = ["velo", "töff", "auto", "lastwagen", "bus", "pizza", "neunplät
 function edgeExits(W) {
   const out = [];
   for (let y = 0; y < W.rows; y++)
-    for (let x = 0; x < W.cols; x++) {
-      const t = W.tiles[x + "," + y];
+    for (let c = 0; c < W.cols; c++) {
+      const x = W.wabe ? c - Math.floor(y / 2) + WABEN_X : c,
+        t = W.tiles[x + "," + y];
       if (!t || t.type !== "strasse" || t.tunnel) continue;
       if (
         (t.arms || []).some(
           d =>
             !W.tiles[x + DIR[d][0] + "," + (y + DIR[d][1])] &&
-            (x + DIR[d][0] < 0 || y + DIR[d][1] < 0 || x + DIR[d][0] >= W.cols || y + DIR[d][1] >= W.rows)
+            draussen(W, x + DIR[d][0], y + DIR[d][1])
         )
       )
         out.push([x, y]);
@@ -3421,7 +3511,8 @@ const npcHash = (...a) => {
 };
 function buildTraffic(W) {
   W.traffic = [];
-  const inMap = (x, y) => x >= 0 && y >= 0 && x <= W.cols * TILE && y <= W.rows * TILE;
+  const [bM, hM] = kartenMass(W),
+    inMap = (x, y) => x >= 0 && y >= 0 && x <= bM && y <= hM;
   const ptOf = p => (typeof p === "string" ? W.places[p] : { name: p[0] + "," + p[1], x: p[0], y: p[1] });
   (W.trafficRaw || []).forEach(r => {
     if (r.zufall) return buildRandomTraffic(W, r, inMap);
@@ -3621,10 +3712,10 @@ function npcYield(W, S, N, i) {
       if (tile.kreisel) return null;
       if (isNpc && st.wait >= 3) return null;
       const osg = tile.signs ? tile.signs[sg.entry] : null;
-      if (tile.regel === "frei") return isNpc ? (RIGHTOF[md] === sg.entry ? "Vortritt" : null) : "Vortritt";
+      if (tile.regel === "frei") return isNpc ? (vonRechts(md, sg.entry) ? "Vortritt" : null) : "Vortritt";
       if (sign && !osg) return "Vortritt";
       if (!sign && osg) return null;
-      return RIGHTOF[md] === sg.entry ? "Vortritt" : null;
+      return vonRechts(md, sg.entry) ? "Vortritt" : null;
     };
     for (let p = 0; p < W.vehicles.length; p++) {
       const r = check(W.vehicles[p], S[p], false);
@@ -3893,6 +3984,15 @@ export {
   VT,
   DIR,
   OPP,
+  UV,
+  WABE_R,
+  seiten,
+  draussen,
+  kartenMass,
+  center,
+  edgeMid,
+  bogen,
+  segPoint,
   RIGHTOF,
   LEFTOF,
   parseWorld,

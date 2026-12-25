@@ -6,7 +6,8 @@ import { BODENKARTE } from "./bodenkarte.js";
 import { ALLE_WELTEN } from "./alle-welten.js";
 /* Bern – Interlaken – Brig nach der echten Karte (tools/realewelt/level.py) */
 import { REALE_WELT } from "./reale-welt.js";
-const LEVELS = [...STADT, ...BODENKARTE, ...ALLE_WELTEN, ...REALE_WELT];
+import { REAL2 } from "./reale-welt-waben.js";
+const LEVELS = [...STADT, ...BODENKARTE, ...ALLE_WELTEN, ...REALE_WELT, REAL2];
 const CUSTOM_TEMPLATE = `name: Meine Welt
 start: 7:30
 karte: 6 4`;

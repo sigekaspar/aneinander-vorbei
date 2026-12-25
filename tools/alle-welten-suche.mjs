@@ -5,7 +5,8 @@
 import * as E from "../src/engine/welt.js";
 import { ALLE_WELTEN } from "../src/levels/alle-welten.js";
 import { REALE_WELT } from "../src/levels/reale-welt.js";
-const txt0 = process.env.LEVEL === "real" ? REALE_WELT[+(process.env.LV || 0)] : ALLE_WELTEN[+(process.env.LV || 1)];
+import { REAL2 } from "../src/levels/reale-welt-waben.js";
+const txt0 = process.env.LEVEL === "real" ? [...REALE_WELT, REAL2][+(process.env.LV || 0)] : ALLE_WELTEN[+(process.env.LV || 1)];
 /* NUR=Regex: nur diese Fahrzeuge (zum Prüfen einzelner Teile einer grossen Karte) */
 const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fracht:") && (!l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l))).join("\n") : txt0;
 const txt = process.env.FREI ? txt1.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt1;
@@ -14,7 +15,7 @@ let rnd = +(process.env.SEED || 7); const rand = () => (rnd = (rnd * 16807) % 21
 const N = L.vehicles.length, MAXR = +(process.env.MAXR || 90), MAXD = +(process.env.MAXD || 14);
 let best = null, fails = {};
 /* Rollen Stellwerk, Kontrollschiff, Tower: stellen, was das wartende Fahrzeug mit dem höchsten Vorrang braucht */
-const OPP = { N: "S", S: "N", E: "W", W: "E" };
+const OPP = E.OPP;
 function anlagen(st, akt) {
   const fest = new Set(), druck = (rolle, key) => { if (fest.has(key)) return; fest.add(key); const n = E.tueAnlage(L, st, rolle, key); if (n) st = n; };
   for (const i of akt) {
@@ -53,6 +54,8 @@ for (let run = 0; run < runs; run++) {
     const sp = L.vehicles.map(() => 0), lp = sp.map(() => 0);
     for (const i of prio) {
       if (r < delay[i] || st[i].gone || (st[i].arrived && L.vehicles[i].offS == null)) continue;
+      /* wer am Gate steht, wartet dort auf die Freigabe (sonst versperrt er dem Landenden das Vorfeld) */
+      if (process.env.GATE && L.vehicles[i].key === "flugzeug" && st[i].s < 1 && !st[i].frei) continue;
       const all = E.allowed(L, L.vehicles[i], st[i], true).list;
       let al = all.filter(s => s >= 0).sort((a, b) => b - a);
       if (idle[i] >= 3 && rand() < 0.5) al = all.filter(s => s < 0).concat(al);

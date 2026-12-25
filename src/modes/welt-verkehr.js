@@ -15,8 +15,7 @@ export function makeVerkehrBild(X) {
   function npcSide(v) {
     if (v.s0 >= 0) return "ab " + v.dir.split(" → ")[0];
     const p = X.sample(v.route, -5),
-      W2 = X.Wd.cols * X.TILE,
-      H2 = X.Wd.rows * X.TILE;
+      [W2, H2] = X.E.kartenMass(X.Wd);
     return p.x <= 2 ? "von links" : p.x >= W2 - 2 ? "von rechts" : p.y <= 2 ? "von oben" : p.y >= H2 - 2 ? "von unten" : "";
   }
   function drawNpc(now, seed) {
@@ -123,8 +122,8 @@ export function makeVerkehrBild(X) {
         .map(o => `${o.v.label} ${o.v.from <= c ? (o.st.on ? "wartet" : "sobald Platz") : X.fmtTime(o.v.from)}`);
       const w = Math.max(...lines.map(t => t.length)) * 4.6 + 12,
         h = lines.length * 11 + 5,
-        x = Math.max(3, Math.min(X.Wd.cols * X.TILE - w - 3, g.q.x - w / 2)),
-        y = Math.max(3, Math.min(X.Wd.rows * X.TILE - h - 3, g.q.y - h / 2));
+        x = Math.max(3, Math.min(X.E.kartenMass(X.Wd)[0] - w - 3, g.q.x - w / 2)),
+        y = Math.max(3, Math.min(X.E.kartenMass(X.Wd)[1] - h - 3, g.q.y - h / 2));
       X.el(
         "rect",
         { x, y, width: w, height: h, rx: 4, fill: "#f1f1f1", stroke: ink, "stroke-width": 0.7, "stroke-dasharray": "3 2" },

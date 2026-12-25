@@ -2498,11 +2498,12 @@ export function start(root, OPTS) {
       el("circle", { cx: B.cx, cy: B.cy, r: 4.5 * px, fill: pcol(v.pi), stroke: "#fff", "stroke-width": 1.5 * px }, gUeber);
     });
     (Wd.gebiete || []).forEach(q => {
+      const m = Wd.wabe ? E.center({ x: q.x, y: q.y, wabe: true }) : [q.x * T, q.y * T];
       el(
         "text",
         {
-          x: q.x * T,
-          y: q.y * T,
+          x: m[0],
+          y: m[1],
           "text-anchor": "middle",
           class: "hand",
           "font-size": 14 * px,

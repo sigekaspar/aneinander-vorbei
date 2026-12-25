@@ -635,12 +635,13 @@ export function andreas(g, x, y) {
   );
 }
 export function crossingGeo(t) {
-  const c = [t.x * T + HT, t.y * T + HT],
+  const c = E.center(t),
     h = STREETS[t.kind].w / 2,
     ew = t.rail === "NS",
-    u = ew ? [1, 0] : [0, 1],
-    n = ew ? [0, 1] : [1, 0];
-  const a = t.piste ? 60 : 38; /* Piste: Schranken weiter weg, die Flügel sind breit */
+    u = t.wabe ? E.UV[t.arms[1]] : ew ? [1, 0] : [0, 1],
+    n = t.wabe ? [-u[1], u[0]] : ew ? [0, 1] : [1, 0];
+  /* Wabe: das Gleis kreuzt schräg, die Schranken stehen darum weiter weg */
+  const a = t.piste ? 60 : t.wabe ? 38 + (h + 5) * 0.58 : 38; /* Piste: Schranken weiter weg, die Flügel sind breit */
   const posts = [
     { p: [c[0] - u[0] * a + n[0] * (h + 5), c[1] - u[1] * a + n[1] * (h + 5)], dir: [-n[0], -n[1]], out: [-u[0], -u[1]] },
     { p: [c[0] + u[0] * a - n[0] * (h + 5), c[1] + u[1] * a - n[1] * (h + 5)], dir: [n[0], n[1]], out: [u[0], u[1]] }

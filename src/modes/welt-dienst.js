@@ -27,7 +27,7 @@ export function makeDienst(X) {
       if (jm && b.parentNode !== jm) jm.appendChild(b);
     }
     const can = X.NET.canDienst(),
-      has = X.G.hasDienst();
+      has = X.G.hasDienst() && !(X.Wd && X.Wd.wabe); /* Waben: noch kein Verkehrsdienst */
     b.hidden = !has || !can;
     if (!has || !can) dienstOn = false;
     b.textContent = "👮 Verkehrsdienst" + (dienstOn ? ": an" : "");

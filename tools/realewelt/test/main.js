@@ -1,3 +1,4 @@
+/* global __RW__ */
 /* Testdatei «Reale Welt»: öffnet direkt das Level, lädt nichts nach und öffnet sich nie neu */
 import "../../../src/style.css";
 import "../../../src/bau.css";
@@ -7,7 +8,7 @@ Welt.start(document.getElementById("app"), { verkehr: true, alle: true });
 /* Die Levelwahl entsteht erst, wenn die Schrift geladen ist */
 const warte = setInterval(() => {
   const s = document.getElementById("lvsel"),
-    o = s && [...s.options].find(q => q.textContent.includes("Bern"));
+    o = s && [...s.options].find(q => q.textContent.startsWith(__RW__ + " · Bern"));
   if (!o) return;
   clearInterval(warte);
   s.value = o.value;

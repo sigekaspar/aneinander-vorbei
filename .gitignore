@@ -31,4 +31,4 @@ tools/bahnwelt/out/
 tools/bahnwelt/svg/
 druck/karten-welten.json
 tools/schiffwelt/out
-dist-realewelt/
+dist-realewelt*/

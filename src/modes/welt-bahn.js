@@ -303,13 +303,12 @@ export function bahnSicht(X) {
       SS = X.S || [];
     if (!V.some(v => v.netz)) return;
     const tiles = Object.values(X.Wd.tiles);
-    const kante = (t, d) => [t.x * T + HT + DIR[d][0] * HT, t.y * T + HT + DIR[d][1] * HT];
+    const kante = E.edgeMid;
     tiles.forEach(t => {
       if (t.type === "gleis" && t.weiche) {
         const anl = (SS.find(q => q && q.anl) || {}).anl || { wl: {} },
           bogen = (anl.wl[t.weiche] || "gerade") === "abzweig",
-          cx = t.x * T + HT,
-          cy = t.y * T + HT;
+          [cx, cy] = E.center(t);
         {
           /* gestellte Lage: der befahrbare Strang leuchtet */
           const a = kante(t, t.spitze),
@@ -317,8 +316,9 @@ export function bahnSicht(X) {
             d = bogen ? `M${a[0]} ${a[1]} Q${cx} ${cy} ${b[0]} ${b[1]}` : `M${a[0]} ${a[1]} L${b[0]} ${b[1]}`;
           el("path", { d, fill: "none", stroke: "#e8b400", "stroke-width": 7, opacity: 0.55, "stroke-linecap": "round" }, g);
         }
-        const lx = cx + (t.spitze === "N" || t.spitze === "S" ? -34 : 0),
-          ly = cy + (t.spitze === "N" || t.spitze === "S" ? 0 : -30);
+        /* Schild auf der Seite, wo der Bogen nicht liegt */
+        const lx = cx + (t.wabe ? -E.UV[t.ast][0] * 42 : t.spitze === "N" || t.spitze === "S" ? -34 : 0),
+          ly = cy + (t.wabe ? -E.UV[t.ast][1] * 42 : t.spitze === "N" || t.spitze === "S" ? 0 : -30);
         el("rect", { x: lx - 15, y: ly - 9, width: 30, height: 18, rx: 4, fill: "#e8b400", stroke: C.ink, "stroke-width": 1 }, g);
         el(
           "text",
@@ -379,8 +379,9 @@ export function bahnSicht(X) {
         const j = V.findIndex((v, q) => v.key === "flugzeug" && SS[q] && SS[q].frei);
         if (j >= 0 && t === tiles.find(u => u.type === "gleis" && u.station && u.piste)) {
           const ns = t.arms.includes("N"),
-            x = t.x * T + (ns ? 18 : 30),
-            y = t.y * T + (ns ? HT - 40 : T - 34);
+            m = E.center(t),
+            x = m[0] + (ns ? 18 : 30) - HT,
+            y = m[1] + (ns ? -40 : HT - 34);
           el("circle", { cx: x, cy: y - 8, r: 4, fill: "#2fb35a", stroke: C.ink, "stroke-width": 0.6 }, g);
           el("text", { x: x + 12, y: y + 16, class: "hand", "font-size": 8, fill: pcol(V[j].pi) }, g).textContent = "frei: " + V[j].person;
         }
