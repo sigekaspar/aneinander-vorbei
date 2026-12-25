@@ -1,95 +1,117 @@
-/* Levels für «Engstellen» suchen: Zufällige Fahrzeuge auf derselben Karte, alle Abmachungen durchspielen, die beste merken.
-   node tools/engstellen.mjs <Anzahl Fahrzeuge> [Versuche] [Startzahl]   gibt gute Zusammenstellungen mit Fristen aus */
-import * as E from "../src/engine/welt.js";
+/* Levels für «Engstellen» suchen: zufällige Fahrzeuge auf der Karte, alle Strecken am Start und alle Abmachungen durchspielen.
+   node tools/engstellen.mjs <Arten, z. B. Auto,Velo,Lastwagen> [Sekunden] [Startzahl] */
 import * as G from "../src/engine/engstelle.js";
-import { KARTE } from "../src/levels/engstellen.js";
+import { level } from "../src/levels/engstellen.js";
 
-const [anz = 4, versuche = 200, start = 1] = process.argv.slice(2).map(Number);
-let a = start * 7919 + 13;
-const R = () => (a = (a * 48271) % 2147483647) / 2147483647,
-  aus = L => L[Math.floor(R() * L.length)];
-/* Alle Abmachungen durchspielen (Tiefensuche) */
-export function loese(K, max = 3000) {
-  const alle = [];
+/* Kleinste verlorene Zeit über alle Strecken am Start und alle Abmachungen (ohne Umplanen unterwegs). Schranke: der Umweg allein. */
+export function loese(K, max = 20000) {
+  const wahlen = K.wege.reduce((a, w) => a.flatMap(x => w.map((q, k) => [...x, k])), [[]]),
+    umweg = x => x.reduce((a, k, i) => a + K.wege[i][k].zeit - K.frei[i], 0);
+  wahlen.sort((a, b) => umweg(a) - umweg(b));
   let best = null,
     n = 0;
-  const tiefe = (Z, pfad) => {
-    if (n > max || pfad.length > 25) return;
-    const r = G.bisFrage(K, Z);
-    if (!r.frage) {
-      n++;
-      const w = r.fehler ? 99 : G.wartezeit(K, Z);
-      alle.push([w, Z.staus, r.fehler]);
-      if (!r.fehler && (!best || w < best.w)) best = { w, pfad, an: Z.fz.map(f => f.an), staus: Z.staus, fragen: pfad.length };
-      return;
-    }
-    r.frage.wahl.forEach((w, k) => {
-      const Y = G.kopie(Z);
-      G.abmachen(K, Y, w, r.frage.art);
-      tiefe(Y, [...pfad, k]);
-    });
+  for (const x of wahlen) {
+    if (best && umweg(x) >= best.w) break;
+    const tiefe = (Z, pfad) => {
+      if (n > max || pfad.length > 14) return;
+      const r = G.bisFrage(K, Z);
+      if (!r.frage) {
+        n++;
+        const w = G.verloren(K, Z);
+        if (!r.fehler && (!best || w < best.w)) best = { w, start: x, pfad, an: Z.fz.map(f => f.an), staus: Z.staus };
+        return;
+      }
+      if (
+        best &&
+        G.verloren(K, { fz: Z.fz.map((f, i) => ({ ...f, an: f.an ?? Z.t + G.punkte(K.wege[i][f.v], f.s).length - 1 })) }) >= best.w
+      )
+        return;
+      r.frage.wahl.forEach((w, k) => {
+        const Y = G.kopie(Z);
+        G.abmachen(K, Y, w, r.frage.art);
+        tiefe(Y, [...pfad, k]);
+      });
+    };
+    tiefe(G.neu(K, x), []);
+  }
+  return { best, n };
+}
+/* Wahllos spielen: Mittel der verlorenen Zeit, wenn alle mit start losfahren (null = auch zufällig) */
+export function wahllos(K, start, N = 60) {
+  let a = 7;
+  const z = m => (a = (a * 48271) % 2147483647) % m,
+    werte = [];
+  for (let k = 0; k < N; k++) {
+    const r = G.spielen(K, f => z(f.wahl.length), G.neu(K, start || K.wege.map(w => z(w.length))));
+    werte.push({ w: r.fehler ? 60 : G.verloren(K, r.Z), stau: r.Z.staus, fehler: r.fehler, fragen: r.fragen });
+  }
+  const m = f => werte.reduce((s, q) => s + f(q), 0) / N;
+  return {
+    w: m(q => q.w),
+    stau: m(q => (q.stau ? 1 : 0)),
+    fehler: m(q => (q.fehler ? 1 : 0)),
+    fragen: m(q => q.fragen),
+    min: Math.min(...werte.map(q => q.w))
   };
-  tiefe(G.neu(K), []);
-  return { best, alle, n };
 }
 if (process.argv[1].endsWith("engstellen.mjs")) {
-  const ORTE = { l: ["Bäckerei", "Schulhaus"], o: ["Kirche"], r: ["Werft", "Gärtnerei"], u: ["Post"], m: ["Spital", "Mühle"] },
-    ART = ["Auto", "Lastwagen", "Velo", "Auto", "Lastwagen", "Kleinbus"],
-    treffer = [];
-  for (let v = 0; v < versuche; v++) {
-    const fz = [],
-      belegt = new Set();
-    for (let g = 0; fz.length < anz && g < 60; g++) {
-      const hin = fz.length % 2 === 0,
-        z = hin ? "loru m".replace(" ", "") : "muorl".replace("uor", "uro"),
-        i = Math.floor(R() * 3),
-        j = Math.min(4, i + 2 + Math.floor(R() * 3)),
-        von = aus(ORTE[z[i]]),
-        nach = aus(ORTE[z[j]]);
-      if (belegt.has(von)) continue;
-      belegt.add(von);
-      fz.push([aus(ART), von, nach]);
-    }
-    if (fz.length < anz) continue;
-    const text = KARTE + fz.map(([t, x, y], k) => `fahrzeug: ${t} | P${k} | ${x} → ${y} | 9:00 | x`).join("\n"),
-      W = E.parseWorld(text);
-    if (W.errors.length) continue;
-    const K = G.vorbereiten(W);
-    let ueber = false;
-    for (let i = 0; i < K.n; i++) for (let j = 0; j < i; j++) if (K.beruehrt(i, K.beginn(i), j, K.beginn(j))) ueber = true;
-    if (ueber) continue;
-    const r = loese(K, 600);
-    if (!r.best) continue;
-    const w = r.alle
-        .filter(q => !q[2])
-        .map(q => q[0])
-        .sort((x, y) => x - y),
-      gut = w.filter(x => x <= r.best.w + 1).length / w.length;
+  const arten = (process.argv[2] || "Auto,Velo,Lastwagen").split(","),
+    sek = +(process.argv[3] || 30);
+  let a = +(process.argv[4] || 1) * 7919 + 13;
+  const R = m => Math.floor(((a = (a * 48271) % 2147483647) / 2147483647) * m),
+    orte = ["Schulhaus", "Mühle", "Spital", "Hof", "Post", "Kirche", "Werft", "Bäckerei", "Gärtnerei", "Bahnhof"],
+    links = 4,
+    treffer = [],
+    ende = Date.now() + sek * 1000;
+  let vers = 0;
+  while (Date.now() < ende) {
+    vers++;
+    const von = new Set(),
+      fz = arten.map((art, i) => {
+        const hin = i % 2 === 0,
+          p = () => (hin ? orte[R(links)] : orte[links + R(6)]),
+          q = () => (hin ? orte[links + R(6)] : orte[R(links)]);
+        let s = p();
+        for (let g = 0; von.has(s) && g < 20; g++) s = p();
+        von.add(s);
+        return [art, "P" + i, s, q()];
+      });
+    if (von.size < arten.length) continue;
+    const K = G.vorbereiten(level(fz));
+    if (K.W.errors.length) continue;
+    const kurz = wahllos(
+      K,
+      K.wege.map(() => 0),
+      16
+    );
+    if (kurz.w < 4 || kurz.fragen < 1) continue;
+    const schnell = wahllos(
+      K,
+      K.wege.map((w, i) => w.findIndex(q => q.zeit === K.frei[i])),
+      16
+    );
+    const r = loese(K, 3000);
+    if (!r.best || r.best.staus) continue;
+    const anders = r.best.start.filter((k, i) => k).length;
     treffer.push({
       fz,
-      best: r.best,
-      median: w[w.length >> 1],
-      gut,
-      n: r.n,
-      fehler: r.alle.filter(q => q[2]).length,
-      stau: r.alle.filter(q => q[1]).length / r.alle.length
+      r,
+      kurz,
+      schnell,
+      note:
+        Math.min(12, (kurz.w + schnell.w) / 2 - r.best.w) +
+        Math.min(4, r.best.pfad.length) * 4 +
+        Math.min(2, anders) * 3 -
+        Math.max(0, r.best.w - 8) -
+        (kurz.fehler + schnell.fehler) * 12
     });
   }
-  /* gut: ohne Stau lösbar, mehrere echte Fragen, wenige gute Wege, aber keine Sackgassen */
-  const note = t =>
-    (t.best.staus ? -50 : 0) -
-    t.fehler * 3 +
-    Math.min(5, t.best.fragen) * 8 -
-    t.gut * 60 +
-    Math.min(20, t.median - t.best.w) -
-    Math.max(0, t.best.w - 12) * 2 +
-    new Set(t.best.pfad).size * 5;
-  treffer.sort((x, y) => note(y) - note(x));
-  treffer
-    .slice(0, 4)
-    .forEach(t =>
-      console.log(
-        `beste ${t.best.w} Min. (${t.best.fragen} Fragen, ${t.best.staus} Stau) · Mitte ${t.median} · gut ${(t.gut * 100).toFixed(0)} % von ${t.n} · Stau ${(t.stau * 100).toFixed(0)} % · Fehler ${t.fehler}\n   ${t.fz.map((f, k) => f.join(" ") + " an " + t.best.an[k]).join(" | ")}  pfad ${t.best.pfad}`
-      )
+  treffer.sort((x, y) => y.note - x.note);
+  console.log(vers, "Versuche");
+  treffer.slice(0, 5).forEach(t => {
+    const f = q => `${q.w.toFixed(0)} (min ${q.min}, Stau ${(q.stau * 100).toFixed(0)} %, Fehler ${(q.fehler * 100).toFixed(0)} %)`;
+    console.log(
+      `beste ${t.r.best.w} · Start ${t.r.best.start} · Pfad ${t.r.best.pfad} · an ${t.r.best.an} · alle kürzester Weg: ${f(t.kurz)} · alle schnellster: ${f(t.schnell)}\n   ${t.fz.map(q => q.join(" ")).join(" | ")}`
     );
+  });
 }

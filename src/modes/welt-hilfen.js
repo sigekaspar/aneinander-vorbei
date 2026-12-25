@@ -403,7 +403,7 @@ export function armPoint(t, d, inward, lateralSide, lat) {
   return [m[0] - DIR[d][0] * inward + s[0] * lat, m[1] - DIR[d][1] * inward + s[1] * lat];
 }
 export function limit2(t) {
-  const v = STREETS[t.kind].v;
+  const v = t.vmax || STREETS[t.kind].v;
   return axisOf(t) && !STREETS[t.kind].bridge ? v : Math.min(v, 30);
 }
 export const TYPN = { pizza: "Töff", taxi: "Taxi", paket: "Lastwagen" };

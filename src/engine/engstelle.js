@@ -1,332 +1,477 @@
-/* Regeln für «Engstellen» (Test, 25.12.2026): Aneinander vorbei als Knobelspiel.
-   Alle fahren von selbst so schnell wie erlaubt. Die Uhr hält, bevor sich zwei in einer Engstelle treffen; die Spielenden machen ab,
-   wer wo wartet. Ob die Abmachung gut war, zeigt sich erst beim Fahren: Stehen zwei Nase an Nase, muss jemand rückwärts zurück.
+/* Regeln für «Engstellen» (Test, 25.12.2026): Aneinander vorbei mit Tempo, Distanz und freier Streckenwahl.
+   Alles geht auf ganze Minuten und ganze Felder auf, damit es auf dem Boden genau gleich gespielt werden kann:
+   - 1 Feld = 3 cm. Tempo 30 = 3 Felder pro Minute, Tempo 80 = 8 Felder pro Minute.
+   - In einer Minute fährt jedes Fahrzeug den längsten Tempostab, der ganz auf Strasse liegt, wo dieses Tempo erlaubt ist
+     (dieselbe Regel wie in der Kachelwelt: es gilt die langsamste Strasse, auf die die Front in dieser Minute kommt).
+   - Rückwärts höchstens rv Felder pro Minute.
+   Jedes Fahrzeug hat mehrere Strecken (Varianten). Bis zur Verzweigung sind sie gleich, darum bleibt die Position s beim Wechsel gleich.
    Ohne Bedienung und ohne Zeichnung, damit test/ und tools/ dieselben Regeln brauchen.
 
-   Zustand Z (nur Daten): t = Minuten seit dem Start, fz[i] = { s, an (Ankunft in Minuten oder null), warte (Platz s oder null), auf (Fahrzeug, auf das
-   gewartet wird), zurueck (Ziel beim Rückwärtsfahren oder null) }, klar = abgemachte Paare «i-j», staus = wie oft Nase an Nase. */
+   Zustand Z (nur Daten): t = Minuten, fz[i] = { v (Strecke), s, an (Ankunft oder null), warte (Feld oder null), auf (Fahrzeug, auf das gewartet wird),
+   halt (von Hand angehalten), zurueck (Feld oder null), dann (Strecke nach dem Zurückfahren) }, staus = wie oft Nase an Nase. */
 import * as E from "./welt.js";
 
-export const DT = 0.1; /* Minuten pro Rechenschritt */
-const RUND = s => Math.round(s * 10) / 10,
-  MAXZEIT = 120;
+export const MAXZEIT = 90;
+const TEILE = 10; /* Zwischenschritte pro Minute für Berührungen */
 
-export function vorbereiten(W) {
-  const n = W.vehicles.length,
-    koerper = W.vehicles.map(() => new Map()),
-    beruehrt = new Map(),
-    plaetze = new Map();
-  const K = {
-    W,
-    n,
-    /* Körper von i, wenn die Front bei s steht */
-    koerper(i, s) {
-      s = RUND(s);
-      let b = koerper[i].get(s);
-      if (!b) koerper[i].set(s, (b = E.bodyAt(W.vehicles[i], s, 0)));
-      return b;
-    },
-    beruehrt(i, si, j, sj) {
-      if (i > j) return K.beruehrt(j, sj, i, si);
-      const key = ((i * n + j) * 2000 + Math.round(si * 10) + 100) * 2000 + Math.round(sj * 10) + 100;
-      let r = beruehrt.get(key);
-      if (r === undefined) {
-        const a = K.koerper(i, si),
-          b = K.koerper(j, sj);
-        /* 170 = halber Lastwagen + halber Lastwagen + Reserve: weiter weg kann nichts berühren */
-        r = Math.hypot(a.cx - b.cx, a.cy - b.cy) < 170 && E.touch(a, b);
-        beruehrt.set(key, r);
-      }
-      return r;
-    },
-    ziel: i => W.vehicles[i].goal,
-    beginn: i => W.vehicles[i].s0 || 0,
-    tempo(i, s) {
-      const v = W.vehicles[i];
-      return Math.max(1, Math.min(v.t.max, Math.floor(E.sample(v.route, s + 0.02).v / 10)));
-    },
-    /* Fahren i und j einander entgegen? (Richtung dort, wo sie sich am nächsten kommen) */
-    entgegen: (i, j) => K.weg(i).dir !== K.weg(j).dir,
-    weg(i) {
-      return wege[i];
-    },
-    /* Plätze, wo i stehen kann und j auf seinem ganzen Weg vorbeikommt. Pro zusammenhängendem freien Stück der vorderste Punkt. */
-    plaetze(i, j) {
-      const key = i * n + j;
-      let r = plaetze.get(key);
-      if (r) return r;
-      r = [];
-      let auf = null;
-      for (let s = K.beginn(i); s <= K.ziel(i) + 1e-6; s = RUND(s + 0.2)) {
-        let frei = true;
-        for (let q = K.beginn(j); q <= K.ziel(j) + 1e-6 && frei; q = RUND(q + 0.2)) if (K.beruehrt(i, s, j, q)) frei = false;
-        if (frei) auf = auf ? { von: auf.von, s } : { von: s, s };
-        else if (auf) {
-          r.push(auf);
-          auf = null;
-        }
-      }
-      if (auf) r.push(auf);
-      plaetze.set(key, r);
-      return r;
-    }
-  };
-  /* Lage auf der gemeinsamen Strasse in mm: Kette der Kacheln, von beiden Enden her gleich gezählt */
-  const kette = kettenLage(W);
-  const wege = W.vehicles.map((v, i) => {
-    const a = kette(K.koerper(i, K.beginn(i)).f),
-      b = kette(K.koerper(i, K.ziel(i)).f);
-    return { dir: Math.sign(b - a), a, b };
+/* ---------- Karte, Fahrzeuge, Strecken ---------- */
+export function vorbereiten(L) {
+  const W = E.parseWorld(L.karte);
+  Object.entries(L.tempo || {}).forEach(([k, v]) => (W.tiles[k].vmax = v));
+  W.vehicles = L.fahrzeuge.map(([art, person, von, nach, frist, text], i) => {
+    const F = L.arten[art],
+      t = { ...E.VT[F.key], ...F, n: art };
+    return {
+      t,
+      key: F.key,
+      id: i,
+      pi: i,
+      label: art,
+      person,
+      from: von,
+      to: nach,
+      via: [von, nach],
+      stops: [],
+      W: t.W,
+      L: t.L,
+      deadline: frist ? E.parseTime(frist) : 0,
+      intent: text || ""
+    };
   });
-  K.lage = (i, s) => kette(K.koerper(i, s).f);
-  K.frei = W.vehicles.map((v, i) => alleinZeit(K, i));
+  const K = { W, L, n: W.vehicles.length, namen: L.namen || {} };
+  K.wege = W.vehicles.map(v => strecken(K, v));
+  W.vehicles.forEach((v, i) => {
+    /* für die Zeichnung (Zielfahne) */
+    if (K.wege[i].length) Object.assign(v, { route: K.wege[i][0].v.route, goal: K.wege[i][0].ziel });
+    else W.errors.push(`${v.person}: kein Weg von ${v.from} nach ${v.to}`);
+  });
+  const paare = new Map();
+  /* Berührung zweier Fahrzeuge an festen Stellen: 0 = frei, 1 = berührt in gleicher Richtung, 2 = berührt entgegen oder quer */
+  K.beruehrt = (i, a, si, j, b, sj) => {
+    if (i > j) return K.beruehrt(j, b, sj, i, a, si);
+    const kp = ((i * 8 + a) * 8 + j) * 8 + b;
+    let m = paare.get(kp);
+    if (!m) paare.set(kp, (m = new Map()));
+    const k = (Math.round(si * 10) + 200) * 4096 + Math.round(sj * 10) + 200;
+    let r = m.get(k);
+    if (r === undefined) {
+      const A = K.koerper(i, a, si),
+        B = K.koerper(j, b, sj);
+      r = !E.touch(A, B) ? 0 : A.ax * B.ax + A.ay * B.ay > 0.7 ? 1 : 2;
+      m.set(k, r);
+    }
+    return r;
+  };
+  const kv = new Map();
+  K.koerper = (i, a, s) => {
+    const k = (i * 8 + a) * 4096 + Math.round(s * 10) + 200;
+    let b = kv.get(k);
+    if (!b) kv.set(k, (b = E.bodyAt(K.wege[i][a].v, s, 0)));
+    return b;
+  };
+  /* Kreuzt der Rest des Weges von i (ab si) noch den Rest des Weges von j (ab sj)? Gleiche Richtung zählt nicht. */
+  const kon = new Map();
+  K.konflikt = (i, a, si, j, b, sj) => {
+    const k = [i, a, j, b].join();
+    let T = kon.get(k);
+    const n = K.wege[i][a].ziel + 1,
+      m = K.wege[j][b].ziel + 1;
+    if (!T) {
+      T = new Uint8Array((n + 1) * (m + 1));
+      for (let x = n - 1; x >= 0; x--)
+        for (let y = m - 1; y >= 0; y--)
+          T[x * (m + 1) + y] =
+            T[(x + 1) * (m + 1) + y] ||
+            T[x * (m + 1) + y + 1] ||
+            ([0, 0.2, 0.4, 0.6, 0.8].some(u => K.beruehrt(i, a, x + u, j, b, y) === 2 || K.beruehrt(i, a, x, j, b, y + u) === 2) ? 1 : 0);
+      kon.set(k, T);
+    }
+    return !!T[Math.max(0, si) * (m + 1) + Math.max(0, sj)];
+  };
+  /* Plätze, wo i stehen kann, während j (ab sj) ganz vorbeifährt: vorderstes Feld jedes freien Stücks */
+  const pl = new Map();
+  K.plaetze = (i, a, j, b, sj) => {
+    const k = [i, a, j, b, sj].join();
+    let r = pl.get(k);
+    if (r) return r;
+    r = [];
+    const n = K.wege[i][a].ziel,
+      m = K.wege[j][b].ziel;
+    let vor = false;
+    for (let x = 0; x <= n; x++) {
+      let frei = true;
+      for (let y = sj * 5; y <= m * 5 && frei; y++) if (K.beruehrt(i, a, x, j, b, y / 5)) frei = false;
+      if (frei) vor ? (r[r.length - 1] = x) : r.push(x);
+      vor = frei;
+    }
+    pl.set(k, r);
+    return r;
+  };
+  K.frei = K.wege.map(w => Math.min(...w.map(q => q.zeit)));
   return K;
 }
-/* Die Strasse ist eine Kette von Kacheln ohne Abzweigung. Liefert für einen Punkt seine Lage entlang der Kette */
-function kettenLage(W) {
-  const T = E.TILE,
-    st = Object.values(W.tiles).filter(t => t.type === "strasse"),
-    nb = t => t.arms.map(d => E.tileAt(W, t.x + E.DIR[d][0], t.y + E.DIR[d][1])).filter(q => q && q.type === "strasse"),
-    los = st.filter(t => nb(t).length === 1).sort((a, b) => a.y - b.y || a.x - b.x)[0],
-    folge = [los];
-  for (let t = los; t;) {
-    t = nb(t).find(q => !folge.includes(q));
-    if (t) folge.push(t);
-  }
-  const mitte = folge.map(t => [t.x * T + T / 2, t.y * T + T / 2]);
-  return p => {
-    let best = 0,
-      d = Infinity;
-    for (let k = 0; k + 1 < mitte.length; k++) {
-      const [ax, ay] = mitte[k],
-        [bx, by] = mitte[k + 1],
-        u0 = ((p.x - ax) * (bx - ax) + (p.y - ay) * (by - ay)) / (T * T),
-        u = Math.max(k ? 0 : -1, Math.min(k + 2 < mitte.length ? 1 : 2, u0)),
-        q = Math.hypot(p.x - ax - u * (bx - ax), p.y - ay - u * (by - ay));
-      if (q < d) {
-        d = q;
-        best = (k + u) * T;
-      }
+/* Alle sinnvollen Strecken: ohne Kachel zweimal, höchstens VIEL, die schnellsten (für dieses Fahrzeug). Zuerst die kürzeste. */
+function strecken(K, v, viel = 4) {
+  const W = K.W,
+    P = W.places[v.from],
+    Q = W.places[v.to];
+  if (!P || !Q) return [];
+  const A = E.roadTile(W, P.x, P.y),
+    Z = E.roadTile(W, Q.x, Q.y),
+    funde = [];
+  const geh = (t, entry, segs, da) => {
+    if (segs.length > 26) return;
+    if (t === Z) {
+      funde.push([...segs, { tile: t, entry, exit: null, mark: Q, goal: true }]);
+      return;
     }
-    return best;
+    t.arms.forEach(d => {
+      if (d === entry) return;
+      const n = E.roadTile(W, t.x + E.DIR[d][0], t.y + E.DIR[d][1]);
+      if (!n || !n.arms.includes(E.OPP[d]) || da.has(n)) return;
+      if (entry && !E.fitsTile(t, entry, d, v)) return;
+      geh(n, E.OPP[d], [...segs, { tile: t, entry, exit: d }], new Set([...da, n]));
+    });
   };
+  geh(A, null, [], new Set([A]));
+  const wege = funde
+    .map(segs => {
+      const g = segs[segs.length - 1],
+        ext = E.exitPath(W, g.tile, g.entry, v);
+      if (ext && ext[0].exit !== g.entry) {
+        g.exit = ext[0].exit;
+        segs.push(...ext.slice(1));
+        segs[segs.length - 1].off = true;
+        if (ext.length === 1) g.off = true;
+      }
+      const r = E.geometry(W, segs, [P, Q]);
+      const w = { v: { ...v, route: r, goal: r.goalS }, segs: r.segs, ziel: r.goalS };
+      w.zeit = punkte(w, 0).length - 1;
+      w.name = wegName(K, w);
+      return w;
+    })
+    .sort((a, b) => a.zeit - b.zeit || a.ziel - b.ziel);
+  const nah = wege.filter(w => w.zeit <= wege[0].zeit * 1.8 + 2).slice(0, viel);
+  /* pro Name nur eine Strecke (die schnellere) */
+  return nah.filter((w, k) => nah.findIndex(q => q.name === w.name) === k).sort((a, b) => a.ziel - b.ziel || a.zeit - b.zeit);
 }
-function alleinZeit(K, i) {
-  let s = K.beginn(i),
-    t = 0;
-  while (s < K.ziel(i) - 1e-6 && t < MAXZEIT) {
-    s = RUND(s + K.tempo(i, s) * DT);
-    t = RUND(t + DT);
+function wegName(K, w) {
+  const out = [];
+  w.segs.some(sg => {
+    const n = K.namen[sg.tile.x + "," + sg.tile.y];
+    if (n && !out.includes(n)) out.push(n);
+    return sg.goal;
+  });
+  return out.join(", ") || "geradeaus";
+}
+/* ---------- Tempo ---------- */
+/* So viele Felder fährt die Front in dieser Minute höchstens: der längste Tempostab, der überall erlaubt ist */
+export function stab(w, s) {
+  for (let k = w.v.t.max; k > 1; k--) {
+    let ok = true;
+    for (let j = 1; j <= k && ok; j++) if (E.sample(w.v.route, s + j - 0.02).v < k * 10) ok = false;
+    if (ok) return k;
   }
-  return t;
+  return 1;
 }
-export const neu = K => ({
+/* Front nach jeder ganzen Minute, wenn niemand im Weg steht: [s, s1, s2, …, Ziel] */
+export function punkte(w, s, bis = w.ziel) {
+  const out = [s];
+  while (s < bis && out.length < 200) out.push((s = Math.min(bis, s + stab(w, s))));
+  return out;
+}
+/* ---------- Ablauf ---------- */
+export const neu = (K, wahl) => ({
   t: 0,
-  fz: K.W.vehicles.map((v, i) => ({ s: K.beginn(i), an: null, warte: null, auf: null, zurueck: null })),
-  klar: {},
+  fz: K.W.vehicles.map((v, i) => ({
+    v: wahl ? wahl[i] : 0,
+    s: 0,
+    an: null,
+    warte: null,
+    auf: null,
+    halt: false,
+    zurueck: null,
+    dann: null
+  })),
+  gefragt: {},
   staus: 0
 });
-const kopie = Z => ({ t: Z.t, fz: Z.fz.map(q => ({ ...q })), klar: { ...Z.klar }, staus: Z.staus });
-const paar = (i, j) => (i < j ? i + "-" + j : j + "-" + i);
-/* Sind i und j ganz aneinander vorbei? Entgegenkommend: jeder ist mit dem Heck am Heck des anderen vorbei */
-function vorbei(K, Z, i, j) {
-  if (Z.fz[i].an != null || Z.fz[j].an != null) return true;
-  const w = K.weg(i),
-    li = K.lage(i, Z.fz[i].s) - w.dir * K.W.vehicles[i].L,
-    lj = K.lage(j, Z.fz[j].s) + w.dir * K.W.vehicles[j].L;
-  return (li - lj) * w.dir > 0;
-}
-/* Ein Schritt (0,1 Minuten). Liefert { stau: [i, j] | null, bewegt } und ändert Z */
-export function schritt(K, Z) {
+export const kopie = Z => ({ t: Z.t, fz: Z.fz.map(q => ({ ...q })), gefragt: { ...Z.gefragt }, staus: Z.staus });
+export const fertig = Z => Z.fz.every(f => f.an != null);
+/* i wartet auf j: ist j vorbei? */
+const vorbei = (K, Z, i, j) => {
+  const f = Z.fz[i],
+    g = Z.fz[j];
+  return g.an != null || (g.zurueck == null && !K.konflikt(i, f.v, f.s, j, g.v, g.s));
+};
+/* Eine Minute. Ändert Z. Liefert { von: [s vorher], stau: [i, j] | null, bewegt } */
+export function minute(K, Z) {
   const n = K.n,
-    fz = Z.fz;
-  let bewegt = false;
-  const steht = {}; /* wer wird von wem gehalten */
-  const hindernis = (i, s) => {
-    for (let j = 0; j < n; j++)
-      if (j !== i && fz[j].an == null && K.beruehrt(i, s, j, fz[j].s) && !K.beruehrt(i, fz[i].s, j, fz[j].s)) return j;
-    return -1;
-  };
-  /* rückwärts: wer dahinter steht, muss mit zurück */
-  const schieben = (i, s, tiefe) => {
-    if (s < K.beginn(i) - 1e-6 || tiefe > n) return false;
-    for (let guard = 0; guard < n; guard++) {
-      const j = hindernis(i, s);
-      if (j < 0) break;
-      if (K.entgegen(i, j) || !schieben(j, RUND(fz[j].s - DT), tiefe + 1)) return false;
-    }
-    if (hindernis(i, s) >= 0) return false;
-    fz[i].s = s;
-    return true;
-  };
-  for (let i = 0; i < n; i++) {
-    const f = fz[i];
-    if (f.an != null || f.zurueck == null) continue;
-    if (f.s <= f.zurueck + 1e-6) {
-      f.zurueck = null;
-      continue;
-    }
-    if (schieben(i, Math.max(f.zurueck, RUND(f.s - DT)), 0)) bewegt = true; /* rückwärts: 10 km/h */
-  }
-  for (let i = 0; i < n; i++) {
-    const f = fz[i];
-    if (f.an != null || f.zurueck != null) continue;
+    fz = Z.fz,
+    von = fz.map(f => f.s),
+    voll = [];
+  const d = fz.map((f, i) => {
+    voll[i] = 0;
+    if (f.an != null) return 0;
+    const w = K.wege[i][f.v];
+    if (f.zurueck != null) return -Math.min(w.v.t.rv, f.s - f.zurueck);
+    if (f.halt) return 0;
     if (f.auf != null && vorbei(K, Z, i, f.auf)) f.warte = f.auf = null;
-    let ziel = RUND(f.s + K.tempo(i, f.s) * DT);
-    if (f.warte != null) ziel = Math.min(ziel, Math.max(f.warte, f.s));
-    ziel = Math.min(ziel, K.ziel(i));
-    let j = -1;
-    /* in kleinen Schritten bis dicht heran */
-    for (let s = RUND(f.s + 0.1); s <= ziel + 1e-6; s = RUND(s + 0.1)) {
-      j = hindernis(i, s);
-      if (j >= 0) break;
-      f.s = s;
+    voll[i] = Math.min(stab(w, f.s), w.ziel - f.s);
+    return f.warte != null ? Math.min(voll[i], Math.max(0, f.warte - f.s)) : voll[i];
+  });
+  const gegner = new Map(); /* wer wurde von wem (entgegen oder quer) gebremst */
+  for (let runde = 0; runde < 200; runde++) {
+    let treffer = null;
+    for (let u = 1; u <= TEILE && !treffer; u++)
+      for (let i = 0; i < n && !treffer; i++)
+        for (let j = i + 1; j < n; j++) {
+          if (fz[i].an != null || fz[j].an != null || (!d[i] && !d[j])) continue;
+          const r = K.beruehrt(i, fz[i].v, von[i] + (d[i] * u) / TEILE, j, fz[j].v, von[j] + (d[j] * u) / TEILE);
+          if (r && !K.beruehrt(i, fz[i].v, von[i], j, fz[j].v, von[j])) {
+            treffer = [i, j, r];
+            break;
+          }
+        }
+    if (!treffer) break;
+    const [i, j, r] = treffer;
+    /* rückwärts: wer dahinter steht, fährt mit zurück */
+    const schub = (a, b) => d[a] < 0 && d[b] > d[a] && r === 1 && hinter(K, Z, b, a) && von[b] + d[a] >= 0;
+    if (schub(i, j)) d[j] = d[i];
+    else if (schub(j, i)) d[i] = d[j];
+    else {
+      let wer;
+      if (r === 1) wer = hinter(K, Z, i, j) ? i : j;
+      else {
+        /* entgegen: beide bis dicht heran; quer: Rechtsvortritt */
+        wer = r === 2 && querVon(K, Z, i, j) ? (vonRechts(K, Z, i, j) ? i : j) : Math.abs(d[i]) >= Math.abs(d[j]) ? i : j;
+        /* wer rückwärts Platz macht, wird nicht gebremst */
+        if (d[i] < 0 && d[j] > 0) wer = j;
+        else if (d[j] < 0 && d[i] > 0) wer = i;
+        gegner.set(i, j);
+        gegner.set(j, i);
+      }
+      if (!d[wer]) wer = wer === i ? j : i;
+      d[wer] -= Math.sign(d[wer]);
+    }
+  }
+  let bewegt = false;
+  fz.forEach((f, i) => {
+    if (f.an != null) return;
+    if (d[i]) bewegt = true;
+    f.s = von[i] + d[i];
+    if (f.zurueck != null && f.s <= f.zurueck) {
+      f.zurueck = null;
+      if (f.dann != null) f.v = f.dann;
+      f.dann = null;
       bewegt = true;
     }
-    if (j >= 0) steht[i] = j;
-    if (f.s >= K.ziel(i) - 1e-6) f.an = RUND(Z.t + DT);
-  }
-  Z.t = RUND(Z.t + DT);
-  /* Nase an Nase: der eine wird vom Entgegenkommenden gehalten, und der andere kommt auch nicht weg */
+    if (f.zurueck == null && f.s >= K.wege[i][f.v].ziel) f.an = Z.t + 1;
+  });
+  Z.t++;
   let stau = null;
-  for (const a of Object.keys(steht)) {
-    const i = +a,
-      j = steht[i];
-    if (!K.entgegen(i, j) || fz[j].zurueck != null || vorbei(K, Z, i, j)) continue;
-    if (steht[j] === i || fz[j].warte != null || steht[j] != null) {
-      stau = [i, j];
-      break;
-    }
-  }
-  return { stau, bewegt };
+  for (const [i, j] of gegner)
+    if (!stau && voll[i] && !d[i] && !d[j] && fz[i].warte == null && !fz[i].halt && fz[j].zurueck == null) stau = i < j ? [i, j] : [j, i];
+  return { von, stau, bewegt, d };
 }
-export const fertig = Z => Z.fz.every(f => f.an != null);
-/* Nächste unvermeidliche Begegnung ohne Abmachung, wenn jetzt alle einfach weiterfahren: { i, j, in: Minuten bis zur letzten Gelegenheit } */
+const lage = (K, Z, i, j) => {
+  const a = K.koerper(i, Z.fz[i].v, Z.fz[i].s),
+    b = K.koerper(j, Z.fz[j].v, Z.fz[j].s);
+  return { a, b, dx: b.cx - a.cx, dy: b.cy - a.cy };
+};
+/* i fährt hinter j */
+const hinter = (K, Z, i, j) => {
+  const { a, b, dx, dy } = lage(K, Z, i, j);
+  return dx * (a.ax + b.ax) + dy * (a.ay + b.ay) > 0;
+};
+const querVon = (K, Z, i, j) => {
+  const { a, b } = lage(K, Z, i, j);
+  return Math.abs(a.ax * b.ax + a.ay * b.ay) < 0.7;
+};
+/* j kommt für i von rechts */
+const vonRechts = (K, Z, i, j) => {
+  const { a, dx, dy } = lage(K, Z, i, j);
+  return -a.ay * dx + a.ax * dy > 0;
+};
+/* Was passiert, wenn alle wie abgemacht weiterfahren? Liefert { stau, spur: [Zustände pro Minute] } oder { fertig } oder { fest } */
 export function voraus(K, Z0) {
   const Z = kopie(Z0),
-    spur = [Z.fz.map(f => f.s)];
-  for (let k = 0; k < MAXZEIT / DT && !fertig(Z); k++) {
-    const r = schritt(K, Z);
-    spur.push(Z.fz.map(f => f.s));
-    if (r.stau) {
-      const [i, j] = r.stau;
-      const letzte = (a, b) => {
-        for (let m = spur.length - 1; m >= 0; m--)
-          if (K.plaetze(a, b).some(p => spur[m][a] >= p.von - 1e-6 && spur[m][a] <= p.s + 1e-6)) return m;
-        return -1;
-      };
-      const a = letzte(i, j),
-        b = letzte(j, i);
-      return { i, j, schritte: Math.min(a < 0 ? 1e9 : a, b < 0 ? 1e9 : b), bis: spur.length };
-    }
-    if (!r.bewegt) return { fest: true, schritte: k, bis: k };
+    spur = [kopie(Z)];
+  while (!fertig(Z) && Z.t < MAXZEIT) {
+    const r = minute(K, Z);
+    if (r.stau) return { stau: r.stau, spur };
+    if (!r.bewegt) return { fest: true, spur };
+    spur.push(kopie(Z));
   }
-  return null;
+  return { fertig: fertig(Z), spur };
 }
-/* Wo könnte i auf j warten? Plätze vor i, aber nicht mehr dort, wo j gerade selbst warten könnte (dann ist i ja schon durch) */
+/* Wo kann i auf j warten, sodass die zwei (ohne die anderen) aneinander vorbeikommen? */
 export function moeglich(K, Z, i, j) {
   const f = Z.fz[i],
-    g = Z.fz[j],
-    d = K.weg(i).dir,
-    zone = K.plaetze(j, i).find(p => g.s >= p.von - 1e-6 && g.s <= p.s + 1e-6),
-    grenze = K.lage(j, zone ? zone.s : g.s) * d;
-  return K.plaetze(i, j)
-    .filter(p => p.s >= f.s - 1e-6 && K.lage(i, p.s) * d < grenze - 1)
-    .map(p => ({ wer: i, auf: j, s: p.s }));
+    g = Z.fz[j];
+  if (f.zurueck != null || g.zurueck != null) return [];
+  return (
+    K.plaetze(i, f.v, j, g.v, g.s)
+      .filter(s => s >= f.s)
+      .map(s => ({ wer: i, auf: j, s }))
+      /* hinter der Engstelle zu warten nützt nichts */
+      .filter(w => K.konflikt(i, f.v, w.s, j, g.v, g.s) && zuZweit(K, Z, w))
+      /* zwei Plätze auf derselben Kachel sind keine echte Wahl: nur der vordere */
+      .filter((w, k, L) => !L.some(q => q.s > w.s && q.s <= w.s + 5))
+  );
 }
-/* Rückwärts zum letzten Platz, wo j vorbeikommt */
+const zwei = new Map();
+function zuZweit(K, Z0, w) {
+  const f = Z0.fz[w.wer],
+    g = Z0.fz[w.auf],
+    k = [w.wer, w.auf, w.s, f.v, f.s, g.v, g.s, w.zurueck ? 1 : 0].join();
+  let m = zwei.get(K);
+  if (!m) {
+    zwei.clear();
+    zwei.set(K, (m = new Map()));
+  }
+  if (m.has(k)) return m.get(k);
+  const Z = kopie(Z0);
+  Z.fz.forEach((q, i) => {
+    if (i !== w.wer && i !== w.auf) q.an = 0;
+    else Object.assign(q, { warte: null, auf: null, halt: false, zurueck: null, dann: null });
+  });
+  abmachen(K, Z, w);
+  /* braucht es den Halt überhaupt noch, kommt i dort an, bevor j es blockiert? */
+  const ok = !!voraus(K, Z).fertig;
+  m.set(k, ok);
+  return ok;
+}
+/* Rückwärts bis dorthin, wo j vorbeikommt */
 export function zurueckPlatz(K, Z, i, j) {
-  const p = K.plaetze(i, j).filter(q => q.von <= Z.fz[i].s + 1e-6);
-  if (!p.length) return null;
-  const q = p[p.length - 1];
-  return Math.min(q.s, Z.fz[i].s);
+  const f = Z.fz[i],
+    g = Z.fz[j],
+    p = K.plaetze(i, f.v, j, g.v, g.s);
+  let s = null;
+  for (let x = f.s; x >= 0 && s == null; x--) if (p.some((q, k) => x <= q && x >= anfang(K, i, f.v, j, g.v, g.s, p, k))) s = x;
+  return s;
 }
-/* Was steht jetzt an? null = weiterfahren. { art: "treffen"|"stau"|"fest", i, j, wahl: [{wer, auf, s, zurueck?, minuten?}] } */
+function anfang(K, i, a, j, b, sj, p, k) {
+  let x = p[k];
+  const m = K.wege[j][b].ziel,
+    frei = s => {
+      for (let y = sj * 5; y <= m * 5; y++) if (K.beruehrt(i, a, s, j, b, y / 5)) return false;
+      return true;
+    };
+  while (x > 0 && frei(x - 1)) x--;
+  return x;
+}
+const paar = (Z, i, j) => [i, j, Z.fz[i].v, Z.fz[j].v].join();
+/* Was steht jetzt an? null = weiterfahren. { art: "treffen" | "muss" | "stau" | "fest", i, j, wahl: [{wer, auf, s, zurueck?, minuten?}] } */
 export function frage(K, Z, stau) {
   if (stau) {
-    const [i, j] = stau;
-    const wahl = [
-      [i, j],
-      [j, i]
-    ]
-      .map(([a, b]) => {
-        const s = zurueckPlatz(K, Z, a, b);
-        if (s == null) return null;
-        const w = { wer: a, auf: b, s, zurueck: true, minuten: Math.round((Z.fz[a].s - s) * 10) / 10 };
-        return zurueckGeht(K, Z, w) ? w : null;
-      })
-      .filter(Boolean);
+    const [i, j] = stau,
+      wahl = [
+        [i, j],
+        [j, i]
+      ]
+        .map(([a, b]) => {
+          const s = Z.fz[a].halt && Z.fz[b].halt ? null : zurueckPlatz(K, Z, a, b);
+          if (s == null || s >= Z.fz[a].s) return null;
+          const w = { wer: a, auf: b, s, zurueck: true, minuten: Math.ceil((Z.fz[a].s - s) / K.W.vehicles[a].t.rv) };
+          return zurueckGeht(K, Z, w) ? w : null;
+        })
+        .filter(Boolean);
     return { art: "stau", i, j, wahl };
   }
   const v = voraus(K, Z);
-  if (!v) return null;
-  if (v.fest) {
-    if (v.schritte > 0) return null;
-    const wahl = Z.fz.map((f, i) => (f.an == null && f.auf != null ? { wer: i, auf: f.auf, los: true } : null)).filter(Boolean);
-    return { art: "fest", i: null, j: null, wahl };
+  if (v.fest && v.spur.length === 1) return { art: "fest", i: null, j: null, wahl: [] };
+  if (!v.stau) return null;
+  const [i, j] = v.stau,
+    key = paar(Z, i, j);
+  if (Z.gefragt[key] != null && Z.gefragt[key] >= Z.t - 1) return null;
+  const jetzt = [moeglich(K, Z, i, j), moeglich(K, Z, j, i)];
+  /* letzte Gelegenheit: Können beide auch noch eine Minute später warten? Dann noch nicht fragen */
+  const N = v.spur[1];
+  if (N) {
+    const geht = Q => [moeglich(K, Q, i, j), moeglich(K, Q, j, i)].filter(q => q.length).length;
+    if (geht(N) >= jetzt.filter(q => q.length).length) return null;
   }
-  if (Z.klar[paar(v.i, v.j)] || v.schritte > 1) return null;
-  const wahl = [...moeglich(K, Z, v.i, v.j), ...moeglich(K, Z, v.j, v.i)];
+  const wahl = jetzt.flat();
   if (!wahl.length) return null;
-  /* nur noch ein Ausweg (der andere steckt schon in der Engstelle): keine Frage, das Spiel sagt nur, wer warten muss */
-  return { art: wahl.length > 1 ? "treffen" : "muss", i: v.i, j: v.j, wahl };
+  return { art: wahl.length > 1 ? "treffen" : "muss", i, j, wahl };
 }
-/* Kann a wirklich so weit zurück? (Dahinter muss für alle Platz sein) */
 function zurueckGeht(K, Z0, w) {
   const Z = kopie(Z0);
   Z.fz[w.wer].zurueck = w.s;
-  for (let k = 0; k < 400; k++) {
+  Z.fz[w.auf].halt = true;
+  for (let k = 0; k < 60; k++) {
     if (Z.fz[w.wer].zurueck == null) return true;
-    if (!schritt(K, Z).bewegt && Z.fz[w.wer].zurueck != null) return false;
+    if (!minute(K, Z).bewegt) return false;
   }
   return false;
 }
-/* Abmachung gilt */
 export function abmachen(K, Z, w, art) {
   const f = Z.fz[w.wer],
     g = Z.fz[w.auf];
-  if (w.los) {
-    /* alle warten aufeinander: dieses Fahrzeug fährt, das andere bleibt */
-    f.warte = f.auf = null;
-    return;
-  }
-  f.warte = w.s;
-  f.auf = w.auf;
+  Object.assign(f, { warte: w.s, auf: w.auf, halt: false, dann: null, zurueck: w.zurueck ? w.s : null });
   /* wer durchfährt, wartet nicht mehr auf dieses Fahrzeug */
   if (g.auf === w.wer) g.warte = g.auf = null;
-  if (w.zurueck) {
-    f.zurueck = w.s;
-    g.zurueck = null;
-  }
-  Z.klar[paar(w.wer, w.auf)] = true;
+  if (w.zurueck) Object.assign(g, { zurueck: null, dann: null, halt: false });
+  Z.gefragt[paar(Z, Math.min(w.wer, w.auf), Math.max(w.wer, w.auf))] = Z.t;
   if (art === "stau") Z.staus++;
 }
-/* Wartezeit = Ankunft minus Fahrzeit ohne die anderen */
-export const wartezeit = (K, Z) => Math.round(Z.fz.reduce((a, f, i) => a + Math.max(0, (f.an ?? Z.t) - K.frei[i]), 0));
-export const puenktlich = (K, Z, i) => Z.fz[i].an != null && K.W.start + Z.fz[i].an <= K.W.vehicles[i].deadline + 1e-6;
-/* Bis zur nächsten echten Frage fahren (für Tests und Suche). Liefert { frage } oder { fertig } oder { fehler } */
+/* ---------- Strecke wechseln ---------- */
+/* Bis zu welchem Feld sind die Strecken a und b von i gleich? −1 = schon der Start geht in eine andere Richtung */
+export function gemeinsam(K, i, a, b) {
+  const A = K.wege[i][a].segs,
+    B = K.wege[i][b].segs;
+  if (A[0].exit !== B[0].exit) return -1;
+  let k = 1;
+  while (k < A.length && k < B.length && A[k].tile === B[k].tile && A[k].exit === B[k].exit && !A[k].goal) k++;
+  return A[k].s0;
+}
+/* Andere Strecken von hier aus: [{ v, zurueck: null | Feld, minuten }]. Vor dem Start ist jede möglich. */
+export function auswege(K, Z, i) {
+  const f = Z.fz[i];
+  if (f.an != null) return [];
+  const jetzt = f.dann ?? f.v;
+  return K.wege[i]
+    .map((w, b) => {
+      if (Z.t === 0) return { v: b, zurueck: null, minuten: 0, an: b === jetzt };
+      if (b === f.v) return { v: b, zurueck: null, minuten: 0, an: b === jetzt };
+      const g = gemeinsam(K, i, f.v, b);
+      if (g < 0) return null;
+      return g >= f.s
+        ? { v: b, zurueck: null, minuten: 0, an: b === jetzt }
+        : { v: b, zurueck: g, minuten: Math.ceil((f.s - g) / w.v.t.rv), an: b === jetzt };
+    })
+    .filter(Boolean);
+}
+export function wechseln(K, Z, i, o) {
+  const f = Z.fz[i];
+  Object.assign(f, { warte: null, auf: null, halt: false, zurueck: null, dann: null });
+  if (o.zurueck == null) f.v = o.v;
+  else Object.assign(f, { zurueck: o.zurueck, dann: o.v });
+  /* wer auf dieses Fahrzeug wartet, wartet weiter, bis es vorbei ist oder anders fährt (Regel «vorbei») */
+}
+/* ---------- Auswertung ---------- */
+/* Verlorene Zeit = Ankunft minus schnellste Fahrzeit ohne die anderen */
+export const verloren = (K, Z) => Z.fz.reduce((a, f, i) => a + Math.max(0, (f.an ?? Z.t) - K.frei[i]), 0);
+export const puenktlich = (K, Z, i) => Z.fz[i].an != null && K.W.start + Z.fz[i].an <= K.W.vehicles[i].deadline;
+/* Bis zur nächsten echten Frage fahren (für Tests und Suche) */
 export function bisFrage(K, Z) {
-  for (let k = 0; k < 3000; k++) {
+  while (Z.t < MAXZEIT) {
     if (fertig(Z)) return { fertig: true };
-    if (Z.t > MAXZEIT) return { fehler: "zu lang" };
     const q = frage(K, Z, null);
+    if (q && q.art === "fest") return { fehler: "alle warten" };
     if (q && q.art === "muss") {
       abmachen(K, Z, q.wahl[0], q.art);
       continue;
     }
-    if (q) return q.wahl.length ? { frage: q } : { fehler: "keine Wahl" };
-    /* bis kurz vor die nächste Begegnung ändert sich an der Vorhersage nichts */
-    const v = voraus(K, Z),
-      n = v && !v.fest && !Z.klar[paar(v.i, v.j)] ? Math.max(1, v.schritte - 1) : v ? (v.fest ? v.schritte : v.bis) : 3000;
-    for (let m = 0; m < n && !fertig(Z); m++) {
-      const r = schritt(K, Z);
-      if (r.stau) {
-        const f = frage(K, Z, r.stau);
-        return f.wahl.length ? { frage: f } : { fehler: "Stau ohne Ausweg" };
-      }
+    if (q) return { frage: q };
+    const r = minute(K, Z);
+    if (r.stau) {
+      const f = frage(K, Z, r.stau);
+      return f.wahl.length ? { frage: f } : { fehler: "Stau ohne Ausweg" };
     }
   }
-  return { fehler: "endlos" };
+  return { fehler: "zu lang" };
 }
 export function spielen(K, waehle, Z = neu(K)) {
   for (let n = 0; ; n++) {
@@ -335,4 +480,3 @@ export function spielen(K, waehle, Z = neu(K)) {
     abmachen(K, Z, r.frage.wahl[waehle(r.frage, Z, n)], r.frage.art);
   }
 }
-export { kopie };

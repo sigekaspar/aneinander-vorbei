@@ -316,6 +316,20 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
     vanTop(g, l, w, col);
     [-1, 1].forEach(s => line(g, -l * 0.8, s * w * 0.55, l * 0.45, s * w * 0.55, { sw: 0.9 }));
     [-l * 0.5, -l * 0.05].forEach(x => line(g, x, -w * 0.55, x, w * 0.55, { sw: 0.6 }));
+  } else if (key === "traktor") {
+    /* grosse Räder hinten, kleine vorne, schmale Haube, Kabine */
+    [-1, 1].forEach(q => {
+      el("rect", { x: -l, y: q < 0 ? -w : w - 7, width: 23, height: 7, rx: 2.5, fill: "#3a3a3a", stroke: INK, "stroke-width": 0.8 }, g);
+      el(
+        "rect",
+        { x: l - 15, y: q < 0 ? -w + 1 : w - 6, width: 12, height: 5, rx: 2, fill: "#3a3a3a", stroke: INK, "stroke-width": 0.7 },
+        g
+      );
+    });
+    body(g, "M" + (-l + 3) + " " + -w * 0.42 + " H" + l + " V" + w * 0.42 + " H" + (-l + 3) + " Z", col);
+    line(g, l * 0.35, -w * 0.42, l * 0.35, w * 0.42, { sw: 0.8 });
+    el("rect", { x: -l + 5, y: -w * 0.58, width: 20, height: w * 1.16, rx: 2, fill: "#ffffff", stroke: INK, "stroke-width": 1 }, g);
+    el("rect", { x: -l + 21, y: -w * 0.5, width: 3.5, height: w, rx: 1, fill: C.glass, stroke: INK, "stroke-width": 0.6 }, g);
   } else if (key === "lastwagen") truckTop(g, l, w, col);
   else if (key === "bus") busTop(g, l, w, col, o.axles === 3 ? { axles: [l * 0.64, -l * 0.44, -l * 0.72] } : {});
   else if (key === "gelenkbus") {

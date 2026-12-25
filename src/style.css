@@ -403,8 +403,17 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 .enkarte{border:1.5px solid var(--ink);border-left:9px solid var(--pc);border-radius:10px;padding:6px 10px;background:#fff;display:grid;font-size:15px}
 .enkarte span{color:var(--muted)}.enkarte span b{color:var(--ink)}.enkarte em{font-style:normal;font-weight:700;min-height:1.3em}
 .enkarte.gut{background:#eef7f0}.enkarte.gut em{color:var(--ok)}.enkarte.spaet{background:#fdeaf0}.enkarte.spaet em{color:var(--alert)}
+button.enkarte{text-align:left;font-family:var(--body);cursor:pointer;color:var(--ink);align-content:start}.enkarte.an{box-shadow:0 0 0 3px var(--pc)}.enkarte .enweg{font-size:13px}
+.enregel{padding:8px 16px;margin-bottom:24px}.enregel summary{cursor:pointer;font-weight:700}.enregel p{max-width:70ch}
+.enfrage.start .enseite,.enfrage.halt .enseite{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin:6px 0}.enfrage .enseite>p{grid-column:1/-1}
 @media (max-width:640px){
-  .enmap svg{width:760px;max-height:none}
+  .enmap svg{width:900px;max-height:none}.enmap{max-height:44vh;overflow:auto}
+  .enflaeche>.mapbox{position:sticky;top:0;z-index:5;background:#fff}
   .enfrage h2{font-size:22px}.enfrage p{font-size:15.5px}.enzwei{gap:8px}
   .enopt{font-size:15px;padding:6px 8px;gap:7px}.enfz{grid-template-columns:1fr 1fr}.enkarte{font-size:13.5px}
+}
+@media (min-width:1100px){
+  .enflaeche{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(360px,1fr);gap:0 14px;align-items:start}
+  .enflaeche .enfz{grid-column:1;margin-bottom:12px}.enflaeche .enfrage{margin-top:0;grid-column:2;grid-row:1/3}
+  .enflaeche .enmap svg{max-height:66vh}.enflaeche .enzwei{grid-template-columns:1fr}
 }

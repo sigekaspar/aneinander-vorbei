@@ -1970,7 +1970,7 @@ function geometry(W, segs, stops, rail) {
 }
 function limit(t) {
   if (t.kreisel) return KREISEL.V;
-  const v = STREETS[t.kind].v;
+  const v = t.vmax || STREETS[t.kind].v; /* vmax: Landstrasse 80 (Engstellen) */
   return t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !STREETS[t.kind].bridge ? v : Math.min(v, 30);
 }
 /* halbe Breiten links und rechts der Fahrtrichtung */
@@ -3767,6 +3767,11 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
 }
 export {
   frachtOrt,
+  geometry,
+  exitPath,
+  fitsTile,
+  roadTile,
+  limit,
   viaKachel,
   haltLinien,
   haltHat,

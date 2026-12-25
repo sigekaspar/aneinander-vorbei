@@ -362,7 +362,7 @@ export function makeKarte(S_) {
       const b = S_.freeBands(t)[side];
       if (!b || b[3] < 14 || b[2] < 14) return;
       S_.placedBands.add(t.x + "," + t.y + "," + side);
-      const name = S_.STREETS[t.kind].n,
+      const name = t.vmax ? "Landstrasse" : S_.STREETS[t.kind].n,
         w = name.length * 4.6 + 8;
       if (ax === "EW") {
         const x = t.x * S_.T + 10,
