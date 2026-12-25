@@ -381,3 +381,64 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 .fretappe.ok{opacity:.55}
 .fretappe.jetzt{background:var(--pc);color:#fff;font-weight:700}
 .fretappe.jetzt small{color:#fff}
+
+/* «Im Fluss» (Test in Hafenbach, 25.12.2026) */
+.flussbox{display:grid;gap:6px;padding:8px 12px}
+.flussbox[hidden]{display:none}
+.flreihe{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.flkopf,.flwerk,.flbau,.flev{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.flwerk{gap:6px}.flwerk .small{padding:4px 9px;font-size:14.5px}
+.flanl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.flanl .small{padding:3px 10px;font-size:14.5px}.flanl .on{background:#e2f2e6}.flanl:empty{display:none}
+#flhalt{background:#fdeaf0;border-radius:10px;padding:6px 10px}
+.flanl[hidden],.flbau[hidden],.flev[hidden]{display:none}
+.flgo{font:700 20px var(--body);min-height:46px;padding:0 20px;border-radius:12px;border:2px solid var(--ink);background:var(--ok);color:#fff;cursor:pointer}
+.flgo.halt,.dock #go.halt,#goMap.halt{background:#cf2059!important;color:#fff!important;border-color:#8d1240!important}
+.fltempo{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.flserie b,.flsteine b,.flfertig b{font-size:20px}
+.flserie small{color:var(--muted)}
+.flev{background:#fff4c9;border:2px solid #b98a00;border-radius:10px;padding:8px 12px}
+.flev b{font-size:18px}
+.flbrett{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;align-items:stretch}
+.flbrett .flt{writing-mode:vertical-rl;transform:rotate(180deg);font-size:19px;font-weight:400;text-align:center;flex:none}
+.flj{flex:0 0 232px;border:1.6px solid var(--ink);border-radius:10px;padding:6px 9px;display:flex;flex-direction:column;gap:3px;background:#fff}
+.flj.weg{background:#f4f8f4;border-style:dashed}
+.fljk{display:flex;gap:6px;align-items:center}.fljk b{flex:1;min-width:0}.fli{font-size:22px}
+.flb{font-size:13px;white-space:nowrap}.flb.late{color:var(--alert);font-weight:700}
+.flk{display:grid;gap:2px;font-size:13.5px}.fle{color:var(--muted)}.fle.jetzt{color:var(--ink);font-weight:700}.fle.ok{color:var(--ok)}
+.flw{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
+.flnimm{border-left:7px solid var(--pc)!important}
+.flwer{border-left:7px solid var(--pc);padding-left:7px;font-weight:700}
+.flwerk .on,.flbau .on{background:#e2f2e6}
+.flhint{color:var(--muted);font-size:15px}
+.flkarte{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(20,20,20,.45);padding:14px}
+.flkblatt{width:min(430px,100%);max-height:94vh;overflow:auto;background:#fff;border:3px solid var(--ink);border-radius:20px;padding:20px 24px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.flkicon{font-size:84px;line-height:1.1;display:block}
+.flkblatt h2{font-size:36px;margin:4px 0;font-weight:400}
+.flkblatt p{font-size:18px;margin:8px 0}.flkblatt .flkziel{background:#eef7f0;border-radius:10px;padding:8px 10px;font-size:16px}
+.flkblatt .go{font-size:19px;min-height:48px;margin-top:8px}
+.flpop.chatbox{position:fixed;left:50%;transform:translateX(-50%);top:70px;width:min(400px,calc(100vw - 16px));max-height:calc(100vh - 90px);overflow:auto;z-index:80}
+.mkopf{display:flex;gap:10px;align-items:center;justify-content:space-between}.mkopf b{font-size:22px;font-weight:400}
+.mtaste{width:100%;min-height:92px;font:700 21px var(--body);border-radius:16px;border:2.5px solid var(--ink);background:#ffe9a6;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.mtaste small{display:block;font-weight:400;font-size:14px}.mtaste.an{background:#ffc400}
+.mtext{min-height:30px;margin:8px 0;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}.mtext b{font-size:26px;letter-spacing:3px}
+.mtafel{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:2px 8px;font-size:17px}
+body.funkstille .chatbtn{display:none}
+body.imfluss #trafficBtn{display:none}
+/* Grossbild: nur Ereignis und Auftragsbrett, niedrig */
+body.grossbild .flreihe,body.grossbild #flanl:empty,body.grossbild .flbrett .flt,body.grossbild .fle:not(.jetzt),body.grossbild .flbau{display:none}
+body.grossbild .flussbox{padding:4px 8px;margin-bottom:4px}
+body.grossbild .flj{padding:3px 8px}
+.flmehr{display:none}
+@media (max-width:640px){
+  .flussbox{padding:6px 8px;gap:4px}
+  .flreihe{gap:4px 8px}.flkopf{gap:4px 9px;flex:1}
+  .flgo,.flbrett .flt,.flussbox .lang,.flserie small{display:none} /* Halt! steht gross in der Leiste unten */
+  .fltempo > span{display:none}.fltempo{gap:4px}.fltempo .small{padding:2px 8px;min-height:36px}
+  .flmehr{display:inline-flex;min-height:36px;padding:2px 12px}
+  .flwerk{display:none;width:100%}.flussbox.mehr .flwerk{display:flex}
+  .fle:not(.jetzt){display:none}
+  .flj{flex-basis:200px;padding:4px 8px}.flbrett{gap:7px;padding-bottom:4px}
+  .flev{padding:4px 8px;font-size:15px}
+  #flanl{flex-wrap:nowrap;overflow-x:auto}#flanl .small{white-space:nowrap;flex:none}
+}
+.flj.weg .fle:not(.jetzt){display:none}

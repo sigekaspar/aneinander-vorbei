@@ -354,7 +354,10 @@ export function createNet(G) {
     const ids = roleIds();
     box.innerHTML = ids.length
       ? ids
-          .map(id => `<span class="tag ${N.ready[id] ? "rdy" : ""}">${esc(nameOf(id))} ${N.ready[id] ? "✓ bereit" : "… plant"}</span>`)
+          .map(
+            id =>
+              `<span class="tag ${N.ready[id] ? "rdy" : ""}">${esc(nameOf(id))} ${G.hinweis && G.hinweis() ? "" : N.ready[id] ? "✓ bereit" : "… plant"}</span>`
+          )
           .join(" ")
       : `<span class="meta">${players().length ? "Noch niemand zugeteilt" : "Warte auf Geräte"}</span>`;
   }
@@ -405,10 +408,11 @@ export function createNet(G) {
             : mine
               ? N.ready[N.id]
                 ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."
-                : "Stell dein Tempo ein und drück auf „Bereit?“."
+                : (G.hinweis && G.hinweis()) || "Stell dein Tempo ein und drück auf „Bereit?“."
               : "Warte, bis die Spielleitung dir ein Fahrzeug zuteilt.";
     }
     document.body.classList.toggle("running", N.started);
+    if (G.knoepfe) G.knoepfe();
     if (N.mode === "host") {
       renderReady();
       [g, gm].forEach(b => {
@@ -447,6 +451,16 @@ export function createNet(G) {
     /* Weiche stellen, Schleuse, Tower (Alles zusammen): nur wer die Rolle hat, die Spielleitung führt es aus */
     if (msg.type === "anlage") {
       if (N.mode === "host" && N.started && N.rollen[msg.rolle] === msg.from && G.anlage && !G.busy()) G.anlage(msg.rolle, msg.key);
+      return;
+    }
+    /* «Im Fluss» (src/modes/welt-fluss.js): alles, was Mitspielende tun, führt die Spielleitung aus */
+    if (msg.type === "fluss") {
+      if (N.mode === "host" && N.started && G.fluss)
+        G.fluss(msg.a, {
+          wer: nameOf(msg.from),
+          fz: i => N.assign[i] === msg.from,
+          rolle: k => N.rollen[k] === msg.from
+        });
       return;
     }
     if (msg.type === "take") {
@@ -488,7 +502,11 @@ export function createNet(G) {
         if (G.busy()) N.pending = msg;
         else applyState(msg);
       }
-      if (msg.type === "move" && !G.busy()) G.runMove(msg.sp, msg.lp, true);
+      if (msg.type === "move") {
+        if (!G.busy()) G.runMove(msg.sp, msg.lp, true);
+        /* «Im Fluss» folgt eine Runde gleich auf die nächste: die nächste merken, bis diese fertig gezeichnet ist */ else
+          N.pendingMove = msg;
+      }
     }
   }
   function applyState(m) {
@@ -760,6 +778,11 @@ export function createNet(G) {
         N.pending = null;
         applyState(m);
       }
+      if (N.mode === "player" && N.pendingMove) {
+        const m = N.pendingMove;
+        N.pendingMove = null;
+        if (G.fluss && !G.busy()) G.runMove(m.sp, m.lp, true);
+      }
       if (N.mode === "host") {
         N.ready = {};
         G.update();
@@ -773,6 +796,18 @@ export function createNet(G) {
     },
     route(i, d) {
       if (N.mode !== "solo" && N.es) send({ type: "route", i, d });
+    },
+    fluss(a) {
+      if (N.mode !== "player") return false;
+      if (N.started) send({ type: "fluss", a });
+      return true;
+    },
+    /* Spielleitung: nächste Runde bei allen starten («Im Fluss», ohne «Bereit») */
+    zug(sp, lp) {
+      if (N.mode === "host") send({ type: "move", sp, lp });
+    },
+    get gestartet() {
+      return N.mode === "solo" || N.started;
     },
     /* true: an die Spielleitung geschickt (Mitspielende); false: hier selbst ausführen */
     anlage(rolle, key) {

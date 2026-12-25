@@ -489,7 +489,8 @@ function route() {
     Welt.start(root, options);
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
-    Welt.start(root, { ...options, alle: true });
+    /* #alle/fluss oder ?test=fluss: direkt in den Test «Hafenbach im Fluss» */
+    Welt.start(root, { ...options, alle: true, fluss: hf === "fluss" || new URLSearchParams(location.search).get("test") === "fluss" });
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });

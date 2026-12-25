@@ -1,4 +1,5 @@
 /* Spielmotor «Kachelwelt» (aus Version 2 und 4, unverändert) */
+import { netzortLesen, sendungLesen } from "./fluss-text.js";
 const TILE = 150,
   GAP = 2,
   STEP = 0.05;
@@ -215,6 +216,19 @@ function parseWorld0(txt) {
     else if (key === "geschichte") W.story = val;
     else if (key === "ende") W.outro = val;
     else if (key === "hinweis") W.hint = val;
+    /* «Im Fluss» (src/engine/fluss.js): Uhr läuft von selbst, Auftragsbrett, Überraschungskarten */ else if (key === "fluss") W.fluss = val.toLowerCase() === "ja";
+    else if (key === "netzort") {
+      const o = netzortLesen(val);
+      if (!o) err(i, "netzort: Hafen | schiff | N 13 3 | S 13 2 (oder «rand S 17 8»)");
+      else (W.netzorte = W.netzorte || []).push(o);
+    } else if (key === "sendung") {
+      const o = sendungLesen(val);
+      if (!o) err(i, "sendung: 🍌 | Bananen | schiff: Meer → Hafen, lastwagen: Hafen → Bäckerei | Text");
+      else (W.sendungen = W.sendungen || []).push(o);
+    } else if (key === "anfang") {
+      const q = val.split("|").map(s => s.trim());
+      (W.anfang = W.anfang || {})[q[0]] = q[1];
+    }
     /* Auftrag (Spielmodus Aufträge): auftrag: pizza | 7:40 | Pizzeria → Sternwarte | 8:20 | Text */
     else if (key === "auftrag") {
       const q = val.split("|").map(s => s.trim()),
@@ -2632,7 +2646,7 @@ function netzBlocks(W, states) {
   const out = [];
   W.vehicles.forEach((v, i) => {
     const st = states[i];
-    if (!v.netz || !st || st.gone) return;
+    if (!v.netz || !st || st.gone || st.lot) return;
     const tail = st.s - v.L / 30;
     netzSegs(v, t => t.type === "strasse").forEach(sg => {
       const t = sg.tile;
@@ -2768,6 +2782,8 @@ function ticksOf(states, sp, W, r) {
   return Math.max(T, 1);
 }
 function posAt(W, states, sp, t, r) {
+  /* «Fahren lassen»: gleichmässig über die ganze Runde, damit die Runden ohne Ruck ineinander übergehen */
+  if (W.gleich) return states.map((s, i) => (s.gone ? s.s : s.s + sp[i] * t));
   const T = ticksOf(states, sp, W, r);
   return states.map((s, i) => (s.gone ? s.s : s.s + Math.sign(sp[i]) * Math.min(Math.abs(sp[i]), t * T)));
 }
@@ -3765,7 +3781,10 @@ function solveN(W, maxR = 40, budget = 4e4, opt) {
   W._npcT = 0;
   return null;
 }
+const legTile = (W, P) => roadTile(W, P.x, P.y);
 export {
+  netzRoute,
+  legTile,
   frachtOrt,
   viaKachel,
   haltLinien,

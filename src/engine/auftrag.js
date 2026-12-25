@@ -516,7 +516,7 @@ export function auftragLogik(E) {
     v.stops = [];
     return true;
   }
-  return { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over, wegAus };
+  return { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over, wegAus, retarget };
 }
 export const { jobsOf, endOf, newJobs, prepare, offen, frei, assign, afterRound, score, over } = auftragLogik(WE);
 export { fmtTime };

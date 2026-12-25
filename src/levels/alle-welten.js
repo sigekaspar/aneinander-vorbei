@@ -2096,4 +2096,63 @@ const KARTE4 = [
   "fracht: Reisende Frau Globus | Lokführerin Heidi → Chauffeur Beat → Kapitän Sepp → Gerda → Pilotin Sina → Frau Huber → Kapitänin Lina | Will ins Strandbad von Hafenbach: mit Bergbahn, Postauto, Fähre, Kleinbus, Flugzeug, Bus und Schiff."
 ].join("\n");
 
-export const ALLE_WELTEN = [KARTE, KARTE2, KARTE3, KARTE4];
+/* Test «Im Fluss» (25.12.2026): dieselbe Karte wie Hafenbach, aber die Uhr läuft von selbst, Aufträge kommen laufend,
+   Überraschungskarten, Morsen und eine Stadt, die wächst. Regeln: src/engine/fluss.js */
+const KARTE_FLUSS = KARTE.split("\n")
+  .filter(l => !/^(name|stufe|geschichte|ende|fahrzeug):/.test(l))
+  .concat([
+    "name: Test: Hafenbach im Fluss",
+    "stufe: mittel",
+    "fluss: ja",
+    "geschichte: In Hafenbach ist immer etwas los. Nehmt am Auftragsbrett einen Auftrag, stellt das Tempo ein und lasst alles fahren: Die Uhr läuft von selbst. Mit «Halt!» könnt ihr jederzeit stoppen und euch absprechen. Manchmal deckt ihr eine Überraschungskarte auf. Für fertige Aufträge bekommt ihr Bausteine und baut eure Stadt weiter.",
+    "netzort: Norden | zug | rand N 2 0",
+    "netzort: Westen | zug | rand S 0 7",
+    "netzort: Bahnhof Hafenbach | zug | N 2 4, 3 4 | S 2 3, 3 3",
+    "netzort: Oberdorf | schiff | rand N 13 0",
+    "netzort: Meer | schiff | rand S 17 8",
+    "netzort: Hafen | schiff | N 13 3 | S 13 2",
+    "netzort: Genf | flugzeug | rand W 0 9",
+    "netzort: Wien | flugzeug | rand E 17 9",
+    "netzort: Flughafen | flugzeug | W 12 9 | E 14 9",
+    "anfang: Lokführerin Mia | Bahnhof Hafenbach",
+    "anfang: Lokführer Noah | Westen",
+    "anfang: Kapitän Kuno | Hafen",
+    "anfang: Kapitänin Ida | Meer",
+    "anfang: Pilotin Lea | Flughafen",
+    "anfang: Pilot Ben | Wien",
+    "fahrzeug: Zug S1 | Lokführerin Mia | 2 0 → 2 4",
+    "fahrzeug: Zug S2 | Lokführer Noah | 0 7 → 3 3",
+    "fahrzeug: Schiff Möwe | Kapitän Kuno | 13 0 → 13 3",
+    "fahrzeug: Schiff Seestern | Kapitänin Ida | 17 8 → 13 2",
+    "fahrzeug: Flugzeug A320 | Pilotin Lea | 0 9 → 12 9",
+    "fahrzeug: Flugzeug Propeller | Pilot Ben | 17 9 → 14 9",
+    "fahrzeug: Lastwagen | Sara | Post → Bauernhof",
+    "fahrzeug: Lastwagen | Beat | Garage → Fischmarkt",
+    "fahrzeug: Auto | Frau Weber | Hotel Seeblick → Flughafen",
+    "fahrzeug: Velo | Tim | Schulhaus → Strandbad",
+    "sendung: 🍌 | Bananen | schiff: Meer → Hafen, lastwagen: Hafen → Bäckerei | Für den grossen Bananenkuchen.",
+    "sendung: 📦 | Container | schiff: Meer → Hafen, lastwagen: Hafen → Bahnhof Hafenbach, zug: Bahnhof Hafenbach → Norden | Reist vom Meer in die Berge.",
+    "sendung: 🧀 | Käse | lastwagen: Bauernhof → Flughafen, flugzeug: Flughafen → Wien | In Wien warten alle auf den Käse.",
+    "sendung: 🧳 | Frau Globus | flugzeug: Genf → Flughafen, auto: Flughafen → Hotel Seeblick | Sie hat fünf Koffer und einen Papagei.",
+    "sendung: 🎻 | Orchester | zug: Westen → Bahnhof Hafenbach, auto: Bahnhof Hafenbach → Kirche | Das Konzert beginnt bald.",
+    "sendung: ✉️ | Eilbrief | velo: Post → Schulhaus | Der Lehrer wartet schon.",
+    "sendung: 🥐 | Gipfeli | velo: Bäckerei → Bahnhof Hafenbach, zug: Bahnhof Hafenbach → Westen | Frisch und warm.",
+    "sendung: 🐟 | Fische | schiff: Oberdorf → Hafen, lastwagen: Hafen → Fischmarkt | Schnell, bevor die Katze kommt!",
+    "sendung: 🩺 | Ärztin | flugzeug: Wien → Flughafen, auto: Flughafen → Spital | Sie wird im Spital gebraucht.",
+    "sendung: 🪵 | Holz | zug: Norden → Bahnhof Hafenbach, lastwagen: Bahnhof Hafenbach → Hafen, schiff: Hafen → Meer | Für ein Baumhaus auf einer Insel.",
+    "sendung: ⚙️ | Schiffsschraube | zug: Westen → Bahnhof Hafenbach, lastwagen: Bahnhof Hafenbach → Werft | Die alte ist verbogen.",
+    "sendung: 🍦 | Glace | velo: Bäckerei → Strandbad | Bevor sie schmilzt!",
+    "sendung: 🏖️ | Badegäste | zug: Norden → Bahnhof Hafenbach, auto: Bahnhof Hafenbach → Strandbad | Mit Schwimmring und Luftmatratze.",
+    "sendung: 🥔 | Kartoffeln | lastwagen: Bauernhof → Hafen, schiff: Hafen → Oberdorf | Im Oberdorf gibt es Rösti.",
+    /* Erst wenn die Gruppe diese Orte gebaut hat */
+    "sendung: 🐧 | Pinguine | schiff: Meer → Hafen, lastwagen: Hafen → Zoo | Bitte kühl halten!",
+    "sendung: 🐒 | Affe Bobo | flugzeug: Genf → Flughafen, auto: Flughafen → Zoo | Er will vorne sitzen.",
+    "sendung: 🎞️ | Filmstar | flugzeug: Wien → Flughafen, auto: Flughafen → Kino | Kommt zur Premiere.",
+    "sendung: 🍿 | Popcorn | velo: Bäckerei → Kino | Der Film fängt gleich an.",
+    "sendung: 🦴 | Dinosaurierknochen | zug: Norden → Bahnhof Hafenbach, lastwagen: Bahnhof Hafenbach → Museum | Vorsicht, sehr alt!",
+    "sendung: 🎪 | Zirkuszelt | zug: Westen → Bahnhof Hafenbach, lastwagen: Bahnhof Hafenbach → Zirkus | Heute Abend ist Vorstellung.",
+    "sendung: 🤡 | Clown Pippo | auto: Hotel Seeblick → Zirkus | Er sucht noch seine Nase."
+  ])
+  .join("\n");
+
+export const ALLE_WELTEN = [KARTE, KARTE2, KARTE3, KARTE4, KARTE_FLUSS];

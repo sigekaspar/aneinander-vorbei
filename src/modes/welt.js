@@ -123,6 +123,7 @@ import { makePlan, pruneTrees, makePlatz } from "./platzplan.js";
 import { lookImage, lookOf, ortLookOf } from "../draw/look.js";
 import { showPruefen } from "../pruefen-ui.js";
 import { bahnSicht as bahnSichtFn } from "./welt-bahn.js";
+import { fluss as flussFn } from "./welt-fluss.js";
 import { auftraege as auftraegeFn } from "./welt-auftraege.js";
 const {
   trainRun,
@@ -211,7 +212,8 @@ export function start(root, OPTS) {
     kind: AUF ? "auftrag" : "welt",
     vehicles: () => (Wd ? Wd.vehicles : []),
     color: i => pcol(Wd.vehicles[i].pi),
-    sig: () => lvl + "|" + curText + "|" + trafficOn + (trafficWenig ? "w" : ""),
+    /* «Im Fluss»: Die Stadt wächst, die Zuteilung der Fahrzeuge bleibt */
+    sig: () => lvl + "|" + (FLU.an() ? FLU.basis() : curText) + "|" + trafficOn + (trafficWenig ? "w" : ""),
     snapshot: () => ({
       name: Wd.name,
       lvl,
@@ -229,7 +231,8 @@ export function start(root, OPTS) {
       finished,
       arrivedAt,
       warned,
-      ...(AUF && JB ? { au: auftraege.auNet() } : {})
+      ...(AUF && JB ? { au: auftraege.auNet() } : {}),
+      ...FLU.snap()
     }),
     apply(m, o = {}) {
       if (!m) return;
@@ -242,6 +245,7 @@ export function start(root, OPTS) {
         verkehrStufe(Wd, stufe());
         lvl = m.lvl;
         curText = m.text;
+        FLU.start(true);
         $("lvname").textContent = Wd.name;
         $("story").textContent = Wd.story || "";
         $("story").hidden = !Wd.story;
@@ -267,6 +271,7 @@ export function start(root, OPTS) {
       arrivedAt = m.arrivedAt || Wd.vehicles.map(() => null);
       warned = !!m.warned;
       history = [];
+      FLU.setzen(m.fluss);
       if (keep && o.keepMine)
         plan.forEach((_, i) => {
           if (o.keepMine(i)) {
@@ -303,7 +308,15 @@ export function start(root, OPTS) {
     say: (t, k) => say(t, k),
     update: () => update(),
     loadDefault: () => {
-      loadLevel(0);
+      /* #alle/fluss: direkt in den Test «Hafenbach im Fluss» */
+      loadLevel(
+        OPTS.fluss
+          ? Math.max(
+              0,
+              LV.findIndex(t => /^fluss:\s*ja/im.test(t))
+            )
+          : 0
+      );
       GETEILT.def = true;
       if (GETEILT.fn) GETEILT.fn();
     },
@@ -348,7 +361,14 @@ export function start(root, OPTS) {
     }
   };
   const NET = createNet(G);
-  G.chat = (i, t) => CHAT.sayFrom(i, t);
+  G.chat = (i, t) => {
+    if (FLU.stumm() && !FLU.funkAn(i, t)) return;
+    if (!FLU.stumm() && FLU.an()) FLU.funkAn(i, t);
+    CHAT.sayFrom(i, t);
+  };
+  G.fluss = (a, von) => FLU.ausfuehren(a, von);
+  G.knoepfe = () => FLU.knoepfe();
+  G.hinweis = () => FLU.hinweis();
   /* Wegwahl: an der nächsten Kreuzung einen anderen Weg nehmen */
   const RTC = {};
   function routeAlts(i) {
@@ -381,6 +401,9 @@ export function start(root, OPTS) {
     if (!anim) update();
   });
   const sendChat = (i, t) => {
+    if (FLU.an()) {
+      if (!FLU.funkAn(i, t) && FLU.stumm()) return say("Funkstille! Jetzt geht nur Morsen: 📡", "warn");
+    }
     CHAT.sayFrom(i, t);
     NET.chat(i, t);
   };
@@ -783,10 +806,11 @@ export function start(root, OPTS) {
   const levelText = i => (AUF ? AU.filterText(getText(i), auSel) : getText(i));
   function loadLevel(i, keep) {
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
-    const P = parseWorld(levelText(i));
+    const flText = FLU.text(levelText(i)); /* «Im Fluss»: Hafenbach mit der eigenen Stadt */
+    const P = parseWorld(flText);
     showErrors(P.errors);
     lvl = i;
-    curText = getText(i);
+    curText = P.fluss ? flText : getText(i);
     if (!keep) $("lvtext").value = getText(i);
     if ($("lvsel")) $("lvsel").value = String(i);
     baukasten.syncBuilder(P, keep);
@@ -818,6 +842,7 @@ export function start(root, OPTS) {
       AU.prepare(Wd, JB);
       S = S.map((q, k) => (Wd.vehicles[k].job == null ? { ...q, arrived: true } : q));
     }
+    FLU.start();
     $("lvname").textContent = Wd.name;
     $("story").textContent = Wd.story || "";
     $("story").hidden = !Wd.story;
@@ -828,7 +853,7 @@ export function start(root, OPTS) {
     else fitZoom();
     say("");
     update();
-    if (MEINE && !keep && !AUF) MEINE.offer();
+    if (MEINE && !keep && !AUF && !FLU.an()) MEINE.offer();
     return true;
   }
 
@@ -1227,6 +1252,15 @@ export function start(root, OPTS) {
     for (let k = 1; k <= Math.abs(steps) * 2; k++) if (!bodyAt(v, S[i].s + (Math.sign(steps) * k) / 2, ov).ok) return false;
     return true;
   }
+  const verschiebe = (B, x, y) => {
+    const pt = p => ({ ...p, x: p.x + x, y: p.y + y }),
+      po = P => P.map(q => [q[0] + x, q[1] + y]);
+    const teil = q => Object.assign(q, { cx: q.cx + x, cy: q.cy + y, f: pt(q.f), r: pt(q.r), poly: po(q.poly) });
+    const parts = B.parts || [];
+    parts.forEach(q => teil(q));
+    teil(B);
+    B.polys = parts.map(q => q.poly);
+  };
   let lastClosed = 0;
   function render(now) {
     const seed = reduce ? 7 : 1 + (Math.floor(now / 170) % 40),
@@ -1240,7 +1274,7 @@ export function start(root, OPTS) {
     labPlatz.clear();
     if (!finished)
       Wd.vehicles.forEach((v, i) => {
-        if (S[i].gone) return;
+        if (S[i].gone || (FLU.an() && S[i].arrived)) return;
         const end = S[i].arrived ? (v.offS != null ? v.offS : ss[i]) : v.goal,
           pts = [];
         for (let s = ss[i]; s <= end + 0.01; s += 0.25) {
@@ -1263,7 +1297,7 @@ export function start(root, OPTS) {
           );
       });
     Wd.vehicles.forEach((v, i) => {
-      if (S[i].gone || anim || finished) return;
+      if (S[i].gone || anim || finished || (FLU.an() && (S[i].arrived || FLU.imFluss()))) return;
       const sp = plan[i],
         ov = planOv(i);
       const B0 = bodyAt(v, S[i].s, S[i].ln || 0);
@@ -1414,7 +1448,7 @@ export function start(root, OPTS) {
           vehicleTop(g, v.key, v.L, v.W, pcol(v.pi), { line: v.line });
         }
       }
-      if (inLot) {
+      if (inLot && !FLU.an()) {
         const q = bahnSicht.parkSlot(i),
           r = hits[i];
         if (q && !finished) {
@@ -1430,6 +1464,9 @@ export function start(root, OPTS) {
         hits[i].style.display = "none";
         return;
       }
+      /* «Im Fluss»: wer frei ist, steht am Strassenrand */
+      const [randX, randY] = FLU.rand(i, B);
+      if (randX || randY) verschiebe(B, randX, randY);
       const LK = lookOf(Wd, v),
         g = LK
           ? lookImage(
@@ -1450,7 +1487,7 @@ export function start(root, OPTS) {
         if (bb) speech(gFx, B.cx, B.cy, v.W, bb.text, `var(${pvar(v.pi)})`);
       }
       const r = hits[i];
-      if (S[i].gone || (S[i].arrived && v.offS == null) || finished || (hvR && hvR.has(i))) {
+      if (S[i].gone || (S[i].arrived && v.offS == null && !FLU.an()) || finished || (hvR && hvR.has(i))) {
         r.style.display = "none";
         return;
       }
@@ -1461,6 +1498,8 @@ export function start(root, OPTS) {
       r.setAttribute("points", hull.map(p => p.map(n => n.toFixed(1)).join(",")).join(" "));
     });
     drawNpc(now, seed);
+    FLU.zeichne(gFx, ss, now);
+    FLU.kamera(now, ss);
     const ts = bahnSicht.trainPos(now);
     bahnSicht.drawBarriers(ts, now);
     bahnSicht.drawTrains(ts, seed);
@@ -1520,7 +1559,7 @@ export function start(root, OPTS) {
         ).textContent = f.t;
       }
     });
-    if (anim && anim.sp && !reduce) {
+    if (anim && anim.sp && !reduce && !FLU.imFluss()) {
       const p = Math.min(1, (now - anim.t0) / anim.dur),
         k = Math.max(1, Math.ceil(p * anim.tEnd * anim.T - 1e-9));
       el(
@@ -1543,7 +1582,8 @@ export function start(root, OPTS) {
   function loop(now) {
     requestAnimationFrame(loop);
     if (!Wd) return;
-    let need = dirty || !!anim || fx.length > 0;
+    if (!finished) FLU.takt(now);
+    let need = dirty || !!anim || fx.length > 0 || FLU.lebt();
     if (!reduce && now - lastBoil > 170) {
       lastBoil = now;
       need = true;
@@ -1567,7 +1607,16 @@ export function start(root, OPTS) {
     return p.matrixTransform(svg.getScreenCTM().inverse());
   }
   function startDrag(e, i) {
-    if (anim || finished || S[i].gone || (S[i].arrived && Wd.vehicles[i].offS == null) || !canCtl(i)) return;
+    if (FLU.baut()) return;
+    if (
+      (anim && !FLU.imFluss()) ||
+      (FLU.an() && S[i].arrived) ||
+      finished ||
+      S[i].gone ||
+      (S[i].arrived && Wd.vehicles[i].offS == null) ||
+      !canCtl(i)
+    )
+      return;
     e.preventDefault();
     drag = { i };
     e.target.setPointerCapture(e.pointerId);
@@ -1595,6 +1644,7 @@ export function start(root, OPTS) {
         best = sp;
       }
     });
+    if (FLU.wunsch(i, best)) return;
     if (plan[i] !== best) {
       plan[i] = best;
       update();
@@ -1690,7 +1740,7 @@ export function start(root, OPTS) {
         box = $("anl" + i);
       if (!box) return;
       const darf = NET.canRolle(r.key),
-        busy = !!anim || finished || !darf;
+        busy = (!!anim && !FLU.imFluss()) || finished || !darf;
       $("card" + i).classList.toggle("mine", darf);
       $("card" + i).classList.toggle("other", !darf);
       const ks = E.anlagenKnoepfe(Wd, S, r.key);
@@ -1712,6 +1762,7 @@ export function start(root, OPTS) {
         b.disabled = busy || !q.ok;
         if (q.why) b.title = q.why;
         b.onclick = () => {
+          if (FLU.an()) return FLU.tun({ t: "anl", rolle: r.key, key: q.key });
           if (anim || finished) return;
           if (NET.anlage(r.key, q.key)) {
             b.disabled = true;
@@ -1737,7 +1788,7 @@ export function start(root, OPTS) {
       const c = h("div", { class: "card sk", id: "card" + i });
       c.style.setProperty("--pc", `var(${pvar(v.pi)})`);
       c.innerHTML = `<div class="chead"><span class="chip"></span><div class="cname"><b class="who" title="${esc(v.intent || "")}">${esc(v.person)}</b><span class="what">${esc(v.label)}</span></div><span class="mini" id="mini${i}"></span><button type="button" class="wobtn small" id="wo${i}" title="Wo ist ${esc(v.person)}? Auf der Karte zeigen">📍 Wo?</button><button type="button" class="chatbtn small" id="chat${i}" aria-label="Sprechblase schicken">💬</button></div>
-      ${AUF ? `<p class="aufgabe" id="auf${i}"></p>` : ""}<p class="route"><span>${esc(v.from && v.to ? v.from + " → " + v.to : v.from ? "ab " + v.from : v.to ? "nach " + v.to : "fährt durch")}${v.stops.length > 1 ? ` · ${v.stops.length} Halte` : ""}</span><span class="due" id="due${i}"></span></p>
+      ${AUF || FLU.an() ? `<p class="aufgabe" id="auf${i}"></p>` : ""}<p class="route"><span>${esc(v.from && v.to ? v.from + " → " + v.to : v.from ? "ab " + v.from : v.to ? "nach " + v.to : "fährt durch")}${v.stops.length > 1 ? ` · ${v.stops.length} Halte` : ""}</span><span class="due" id="due${i}"></span></p>
       <div class="srow"><div class="speed"><button class="pm" id="minus${i}" aria-label="langsamer">−</button>
         <div class="sv"><b id="kmh${i}">0</b><span>km/h</span><div class="pips" id="pips${i}"></div></div>
         <button class="pm" id="plus${i}" aria-label="schneller">+</button></div>
@@ -1749,6 +1800,7 @@ export function start(root, OPTS) {
       $("chat" + i).onclick = e => CHAT.chatBox(e.currentTarget, t => sendChat(i, t));
       $("wo" + i).onclick = () => zeigeFahrzeug(i);
       const step = d => {
+        if (FLU.schritt(i, d)) return;
         const list = allowed(Wd, v, S[i], warned).list;
         let k = list.indexOf(plan[i]);
         if (k < 0) k = 0;
@@ -1766,6 +1818,7 @@ export function start(root, OPTS) {
         }
       };
       $("ov" + i).onclick = () => {
+        if (FLU.ueberholen(i)) return;
         const cur = S[i].ln || 0;
         planLn[i] = cur === 1 ? (planLn[i] === 1 ? 0 : 1) : planLn[i] === 1 ? cur : 1;
         if (planLn[i] !== cur) fwd();
@@ -1815,7 +1868,7 @@ export function start(root, OPTS) {
       {
         const rb = $("rt" + i);
         if (rb) {
-          const al2 = AUF ? [] : routeAlts(i);
+          const al2 = AUF || FLU.an() ? [] : routeAlts(i);
           rb.hidden = !al2.length;
           rb.disabled = busy;
           if (al2.length) rb.title = `An der Kreuzung ${E.kachelName(al2[0].at.x, al2[0].at.y)} anders abbiegen`;
@@ -1917,6 +1970,8 @@ export function start(root, OPTS) {
       }
     });
     rollenUi();
+    FLU.kartenUi();
+    FLU.zeige();
     frachtUi();
     bahnSicht.renderFahrplan();
     if (AUF) auftraege.renderJobs();
@@ -1928,6 +1983,7 @@ export function start(root, OPTS) {
     $("kies").textContent = warned ? "Kies ist gewarnt" : "Achtung, Kies!";
     dienstUi();
     netUpdate();
+    FLU.knoepfe();
     const gm = $("goMap");
     if (gm) {
       gm.disabled = $("go").disabled;
@@ -1955,6 +2011,7 @@ export function start(root, OPTS) {
 
   /* ---------- Zug ---------- */
   function go() {
+    if (FLU.go()) return;
     if (anim || finished) return;
     if (NET.go()) return;
     runMove(plan.slice(), planLn.slice());
@@ -1964,7 +2021,7 @@ export function start(root, OPTS) {
     const sp = sp0.slice(),
       lp = (lp0 || sp.map(() => 0)).slice(),
       res = simulate(Wd, S, sp, 10, round, lp, { N: NST, sp: NP.sp });
-    if (sp.some((s, i) => s > 0 && !S[i].gone) || NP.T > 0) brum();
+    if (!FLU.imFluss() && (sp.some((s, i) => s > 0 && !S[i].gone) || NP.T > 0)) brum();
     const T_ = ticksOf(S, sp, Wd, round);
     anim = {
       sp,
@@ -1974,7 +2031,7 @@ export function start(root, OPTS) {
       T: T_,
       tEnd: res.t,
       t0: performance.now(),
-      dur: reduce ? 0 : Math.max(250, T_ * 330 * res.t),
+      dur: FLU.imFluss() ? FLU.dauer() : reduce ? 0 : Math.max(250, T_ * 330 * res.t),
       done: t => (res.fail ? failed(res, t, sp, lp) : success(sp, res, t, lp))
     };
     /* parkt jemand in dieser Runde ein, soll man es sehen können: mindestens 1,4 s */
@@ -2073,8 +2130,10 @@ export function start(root, OPTS) {
       plan: plan.slice(),
       planLn: planLn.slice(),
       arrivedAt: arrivedAt.slice(),
-      ...(AUF ? auftraege.auSnap() : {})
+      ...(AUF ? auftraege.auSnap() : {}),
+      ...(FLU.an() && !FLU.imFluss() ? FLU.snap() : {})
     });
+    if (FLU.an() && history.length > 40) history.shift(); /* endloses Spiel */
     if (errMarks.length && !errMarks[0].tile) setErr([]);
     const nm = AUF ? null : nearMiss(S, sp, lp, res);
     if (nm) {
@@ -2099,6 +2158,11 @@ export function start(root, OPTS) {
             `${VT[b.need].n} hat ${b.art === "brand" ? "den Brand gelöscht" : b.art === "unfall" ? "beim Unfall geholfen" : "die Sperrung geräumt"}. Die Strasse ist wieder frei.`
           );
       });
+    }
+    if (FLU.an()) {
+      if (NET.mode !== "player") FLU.nach(msgs.join(" "));
+      update();
+      return;
     }
     if (AUF) {
       auftraege.auAfter(before, now, msgs);
@@ -2180,6 +2244,88 @@ export function start(root, OPTS) {
     }
     update();
   }
+  /* ---------- «Im Fluss» (Test in Hafenbach): src/modes/welt-fluss.js ---------- */
+  const FLU = flussFn({
+    get NET() {
+      return NET;
+    },
+    get Wd() {
+      return Wd;
+    },
+    get S() {
+      return S;
+    },
+    set S(q) {
+      S = q;
+    },
+    get plan() {
+      return plan;
+    },
+    set plan(q) {
+      plan = q;
+    },
+    get round() {
+      return round;
+    },
+    get anim() {
+      return anim;
+    },
+    get fx() {
+      return fx;
+    },
+    get text() {
+      return curText;
+    },
+    get zoom() {
+      return zoom;
+    },
+    get VB() {
+      return VB;
+    },
+    update: () => update(),
+    dirty: () => (dirty = true),
+    say: (t, k) => say(t, k),
+    ding,
+    fanfare,
+    honk,
+    svgPt: e => svgPt(e),
+    sendChat,
+    anlage: (r, k) => tueAnlageHier(r, k),
+    fahre: (sp, lp) => runMove(sp, lp),
+    haltWeg: () => setErr([]),
+    haltZeigen(ids) {
+      honk();
+      const jetzt = performance.now();
+      const Bs = ids.map(i => bodyAt(Wd.vehicles[i], S[i].s, S[i].ln || 0));
+      if (Bs.length)
+        fx.push({
+          type: "hup",
+          x: Bs.reduce((a, b) => a + b.cx, 0) / Bs.length,
+          y: Bs.reduce((a, b) => a + b.cy, 0) / Bs.length - 30,
+          t0: jetzt,
+          life: 1600
+        });
+    },
+    /* gewähltes Fahrzeug in der Steuerleiste unten */
+    gewaehlt() {
+      const b = document.querySelector('#dchips .dchip[aria-pressed="true"]');
+      return b && Wd.vehicles[+b.dataset.i] ? +b.dataset.i : 0; /* Rollenkarten (Tower …) haben keine Position */
+    },
+    waehle(i) {
+      const b = document.querySelector(`#dchips .dchip[data-i="${i}"]`);
+      if (b) b.click();
+    },
+    /* Die Stadt ist gewachsen: neue Karte mit denselben Fahrzeugen */
+    neueWelt(W, t) {
+      Wd = W;
+      curText = t;
+      verkehrStufe(Wd, stufe());
+      refreshNpc();
+    },
+    karteNeu() {
+      buildMap();
+    }
+  });
   /* ---------- Aufträge (Einzelspiel) ---------- */
   const auftraege = auftraegeFn({
     /* Schluss bei Aufträgen: Meldung merken, damit die Wiederholung danach wieder dahin zurückkehrt */
@@ -2412,6 +2558,7 @@ export function start(root, OPTS) {
     bahnSicht.holdPos = bahnSicht.holdTr = null;
     const hh = history.pop();
     if (AUF && hh.VR) auftraege.auRestore(hh);
+    if (hh.fluss) FLU.setzen(hh.fluss);
     S = hh.S;
     NST = hh.N || NST;
     round = hh.round;
@@ -2664,6 +2811,7 @@ export function start(root, OPTS) {
     if (e.key === "Escape" && !$("menu").hidden) setMenu(false);
   });
   /* ---------- Start ---------- */
+  FLU.einrichten();
   $("go").onclick = go;
   if ($("goMap")) $("goMap").onclick = go;
   $("undo").onclick = undo;
