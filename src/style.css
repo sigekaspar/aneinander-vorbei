@@ -381,3 +381,30 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 .fretappe.ok{opacity:.55}
 .fretappe.jetzt{background:var(--pc);color:#fff;font-weight:700}
 .fretappe.jetzt small{color:#fff}
+
+/* «Engstellen» (Test, 25.12.2026) */
+.enlv{display:flex;gap:6px}.enlv .on{background:var(--ink);color:#fff}
+.enst{color:#d99a00}.enlv .on .enst{color:#ffd23a}.enst.gross{font-size:34px;letter-spacing:2px;vertical-align:-3px}
+.enmap{overflow-x:auto;padding:0}.enmap svg{display:block;width:100%;height:auto;max-height:56vh}
+.enplatz{cursor:pointer}
+.enfrage{padding:12px 16px;margin-top:8px}
+.enfrage h2{margin:0 0 4px;font-size:27px;font-weight:400}.enfrage p{margin:4px 0;font-size:17px}
+.enfrage .go{font-size:20px;min-height:48px;padding:0 24px;margin-top:8px}
+.enfrage.stau{border-color:var(--alert)}.enfrage.stau h2{color:var(--alert)}
+.enfrage.fahrt{display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between;align-items:center}
+.enzwei{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px}
+.enseite{display:grid;gap:6px;align-content:start}.enseite small,.enopt small{color:var(--muted);font-size:14px}
+.enopt{display:flex;align-items:center;gap:10px;text-align:left;font:17px var(--body);padding:7px 12px;min-height:46px;border:2px solid var(--pc);border-radius:12px;background:#fff;color:var(--ink);cursor:pointer}
+.enopt small{display:block}.enopt[aria-pressed=true]{background:var(--ink);color:#fff}.enopt[aria-pressed=true] small{color:#ddd}
+.ennr{flex:none;width:28px;height:28px;border-radius:50%;border:3px solid var(--pc);display:grid;place-items:center;font-weight:700;background:#fff;color:var(--ink)}
+.enchip{display:inline-block;width:15px;height:15px;border-radius:50%;background:var(--pc);border:1.5px solid var(--ink);margin-right:6px;vertical-align:-2px}
+.enname{font-size:18px}.enklein{color:var(--muted);font-size:14px!important}
+.enfz{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:8px 0 20px}
+.enkarte{border:1.5px solid var(--ink);border-left:9px solid var(--pc);border-radius:10px;padding:6px 10px;background:#fff;display:grid;font-size:15px}
+.enkarte span{color:var(--muted)}.enkarte span b{color:var(--ink)}.enkarte em{font-style:normal;font-weight:700;min-height:1.3em}
+.enkarte.gut{background:#eef7f0}.enkarte.gut em{color:var(--ok)}.enkarte.spaet{background:#fdeaf0}.enkarte.spaet em{color:var(--alert)}
+@media (max-width:640px){
+  .enmap svg{width:760px;max-height:none}
+  .enfrage h2{font-size:22px}.enfrage p{font-size:15.5px}.enzwei{gap:8px}
+  .enopt{font-size:15px;padding:6px 8px;gap:7px}.enfz{grid-template-columns:1fr 1fr}.enkarte{font-size:13.5px}
+}

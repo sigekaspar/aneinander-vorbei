@@ -11,6 +11,7 @@ import * as Bahn from "./modes/bahn.js";
 import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
+import * as Engstelle from "./modes/engstelle.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -490,6 +491,10 @@ function route() {
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
     Welt.start(root, { ...options, alle: true });
+  } else if (r === "engstellen") {
+    /* Test (25.12.2026), nur mit der Adresse #engstellen erreichbar */
+    document.title = "Aneinander vorbei · Engstellen";
+    Engstelle.start(root);
   } else if (r === "waben" || r === "waben-bauen") {
     document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
     Waben.start(root, { bauen: r === "waben-bauen" });
