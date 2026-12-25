@@ -1,0 +1,21 @@
+/* Leute zu Fuss in der Kachelwelt (Test) */
+.wfpad{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border-bottom:1.5px dashed #bbb;padding-bottom:5px;margin-bottom:2px}
+.wfpad[hidden]{display:none}
+.wfleute{display:flex;gap:6px;flex:1 1 auto}
+.wfp{display:grid;text-align:left;border:2px solid var(--pc);border-left-width:8px;border-radius:10px;padding:2px 9px;min-height:0;line-height:1.2;font-size:13px}
+.wfp b{font-size:15px}.wfp span{color:var(--muted);white-space:nowrap}.wfp .spaet{color:var(--alert)}.wfp i{font-style:normal;letter-spacing:1px;min-height:1.2em}
+.wfp[aria-pressed=true]{background:#fff6da;box-shadow:0 0 0 2px var(--ink)}.wfp.da{opacity:.65}
+.wftasten{display:flex;gap:5px;touch-action:none}.wftasten button{min-width:44px;padding:0;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
+.wfnote{flex:1 1 100%;margin:0;font-size:15px;line-height:1.3;min-height:1.3em}.wfnote.warn{color:#9a5a00}.wfnote.bad{color:var(--alert);font-weight:700}
+/* nur dieser Test: keine Startseite, kein Cockpit (dort sieht man die Leute zu Fuss noch nicht) */
+.nurtest .back,.nurtest #levels,.nurtest #bauslot,.nurtest #ckmode,.nurtest .viewsw,.nurtest #melden,.nurtest #dienstBtn,.nurtest #trafficBtn{display:none!important}
+@media (max-width:640px){
+  .wfleute{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1 1 100%;gap:4px}
+  .wfp{padding:2px 3px 2px 5px;border-left-width:5px;font-size:11px}.wfp b{font-size:13px;white-space:nowrap;overflow:hidden}.wfp span{white-space:normal}.wfp i{letter-spacing:0;font-size:9px}
+  .wftasten{flex:1 1 100%}.wftasten button{flex:1;min-height:44px}.wfnote{font-size:13.5px}
+}
+@media (max-width:600px){
+  .nurtest:not(.grossbild) .mapwrap{height:max(230px,calc(100dvh - 420px));overflow:auto}
+  .nurtest .dock .wobtn,.nurtest .dock .dchip svg{display:none}
+}
+@media (min-width:900px){.nurtest #map{margin:auto}}

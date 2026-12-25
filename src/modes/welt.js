@@ -3,6 +3,8 @@
 import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
+import { makeFuss } from "./welt-fuss.js";
+import { SEEBACH_ZU_FUSS } from "../levels/seebach-zu-fuss.js";
 import { makeKarte } from "./welt-karte.js";
 import { makeStrassenBild } from "./welt-strassen.js";
 import { makeFehler } from "./welt-fehler.js";
@@ -182,6 +184,7 @@ export function start(root, OPTS) {
     root,
     (BAUEN ? "Gemeinsam bauen · " : "") + (ALLE ? "Alles zusammen · Kachel" : "Strasse · Kachel" + (AUF ? " · Aufträge" : ""))
   );
+  let FU = null; /* Leute zu Fuss (Test): src/modes/welt-fuss.js */
   document.getElementById("mapwrap").innerHTML =
     '<svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Gezeichnete Kachelwelt"></svg>';
   document
@@ -229,6 +232,7 @@ export function start(root, OPTS) {
       finished,
       arrivedAt,
       warned,
+      ...fuss().stand(),
       ...(AUF && JB ? { au: auftraege.auNet() } : {})
     }),
     apply(m, o = {}) {
@@ -267,6 +271,7 @@ export function start(root, OPTS) {
       arrivedAt = m.arrivedAt || Wd.vehicles.map(() => null);
       warned = !!m.warned;
       history = [];
+      if (m.F) fuss().setze(m);
       if (keep && o.keepMine)
         plan.forEach((_, i) => {
           if (o.keepMine(i)) {
@@ -437,9 +442,11 @@ export function start(root, OPTS) {
   /* nur die 5 gewählten Levels (src/levels/auswahl.js), neu nummeriert */
   const LV = AUF
     ? [AU.AUFTRAG_TEXT]
-    : ALLE
-      ? textWahl(LEVELS, "alle")
-      : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
+    : OPTS.fuss
+      ? [SEEBACH_ZU_FUSS]
+      : ALLE
+        ? textWahl(LEVELS, "alle")
+        : textWahl(LERN_WELT.concat(LEVELS), "welt").map((t, k) => t.replace(/^name: Seebach \d+:/m, `name: Seebach ${k + 1}:`));
   const NB = LV.length,
     getText = i => (i < NB ? LV[i] : customs[i - NB]),
     setText = (i, t) => {
@@ -781,6 +788,33 @@ export function start(root, OPTS) {
     if (q && Array.isArray(q.typen) && q.typen.length) auSel = q;
   } catch (e) {}
   const levelText = i => (AUF ? AU.filterText(getText(i), auSel) : getText(i));
+  /* Leute zu Fuss: erst anlegen, wenn die Karte da ist */
+  const fuss = () =>
+    FU ||
+    (FU = makeFuss({
+      get Wd() {
+        return Wd;
+      },
+      get S() {
+        return S;
+      },
+      get anim() {
+        return anim;
+      },
+      get finished() {
+        return finished;
+      },
+      get round() {
+        return round;
+      },
+      get svg() {
+        return svg;
+      },
+      set dirty(q) {
+        dirty = q;
+      },
+      go: () => go()
+    }));
   function loadLevel(i, keep) {
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = parseWorld(levelText(i));
@@ -813,6 +847,7 @@ export function start(root, OPTS) {
     anim = null;
     fx = [];
     arrivedAt = Wd.vehicles.map(() => null);
+    fuss().lade();
     if (AUF) {
       JB = AU.newJobs(Wd, auftraege.auUntil(), auSel);
       AU.prepare(Wd, JB);
@@ -900,6 +935,7 @@ export function start(root, OPTS) {
     PLAN_R = null;
   const inOrt = (x, y) => platz.near(x, y, 12, ["ort"]);
   let { buildMap } = makeKarte({
+    fussEbenen: g => fuss().ebenen(g),
     get AUF() {
       return AUF;
     },
@@ -1461,6 +1497,7 @@ export function start(root, OPTS) {
       r.setAttribute("points", hull.map(p => p.map(n => n.toFixed(1)).join(",")).join(" "));
     });
     drawNpc(now, seed);
+    fuss().render(now);
     const ts = bahnSicht.trainPos(now);
     bahnSicht.drawBarriers(ts, now);
     bahnSicht.drawTrains(ts, seed);
@@ -1916,6 +1953,7 @@ export function start(root, OPTS) {
         }
       }
     });
+    fuss().zeige(true);
     rollenUi();
     frachtUi();
     bahnSicht.renderFahrplan();
@@ -1961,6 +1999,7 @@ export function start(root, OPTS) {
   }
   function runMove(sp0, lp0) {
     audio();
+    Wd.fussSperren = fuss().sperren();
     const sp = sp0.slice(),
       lp = (lp0 || sp.map(() => 0)).slice(),
       res = simulate(Wd, S, sp, 10, round, lp, { N: NST, sp: NP.sp });
@@ -1977,6 +2016,7 @@ export function start(root, OPTS) {
       dur: reduce ? 0 : Math.max(250, T_ * 330 * res.t),
       done: t => (res.fail ? failed(res, t, sp, lp) : success(sp, res, t, lp))
     };
+    if (!reduce && fuss().geht()) anim.dur = Math.max(anim.dur, 1500 * res.t);
     /* parkt jemand in dieser Runde ein, soll man es sehen können: mindestens 1,4 s */
     if (!reduce && !res.fail) {
       const pe = posAt(Wd, S, sp, res.t, round);
@@ -2019,6 +2059,8 @@ export function start(root, OPTS) {
       txt = `${V[ids[0]].person}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!`;
     } else if (res.fail.type === "block" && res.fail.block.art === "schranke") {
       txt = `Die Schranke ist zu! ${res.fail.block.wer === "flugzeug" ? "Ein Flugzeug kommt auf die Piste" : "Ein Zug kommt"}. ${V[ids[0]].person} muss davor warten.`;
+    } else if (res.fail.type === "block" && res.fail.block.art === "zebra") {
+      txt = `Halt! Auf dem Zebrastreifen geht ${fuss().werAuf(res.fail.block.zebra)}. ${V[ids[0]].person} muss davor warten. Oder die Person zu Fuss wartet, bis die Strasse frei ist.`;
     } else if (res.fail.type === "block") {
       const b = res.fail.block;
       txt = `${V[ids[0]].person}: Hier ist gesperrt (${b.art === "unfall" ? "Unfall" : "Baustelle"}) bis ${fmtTime(b.to)}. Warten oder auf der anderen Spur vorbei.`;
@@ -2073,6 +2115,7 @@ export function start(root, OPTS) {
       plan: plan.slice(),
       planLn: planLn.slice(),
       arrivedAt: arrivedAt.slice(),
+      ...fuss().stand(),
       ...(AUF ? auftraege.auSnap() : {})
     });
     if (errMarks.length && !errMarks[0].tile) setErr([]);
@@ -2090,7 +2133,8 @@ export function start(root, OPTS) {
     refreshNpc();
     planLn = S.map(s => s.ln || 0);
     warned = false;
-    const msgs = [];
+    Wd.fussSperren = null;
+    const msgs = fuss().weiter(Wd.start + round);
     {
       const m1 = clearedMask(S);
       Wd.blocks.forEach(b => {
@@ -2134,18 +2178,20 @@ export function start(root, OPTS) {
         tick();
       }
     });
-    if (S.every(s => s.arrived)) {
+    if (S.every(s => s.arrived) && fuss().fertig()) {
       finished = true;
       setTimeout(fanfare, 380);
       if (MEINE) MEINE.forget(curText);
       const withD = Wd.vehicles.filter(v => v.deadline != null),
-        met = withD.filter(v => arrivedAt[v.id] <= v.deadline).length,
-        stars = withD.length ? Math.round((met / withD.length) * 3) : 3;
-      SPUR.ende({ sterne: stars, max: 3, extra: { mitWunsch: withD.length, puenktlich: met } });
-      const head = withD.length
-        ? met === withD.length
+        zuFuss = fuss().puenktlich(),
+        alleN = withD.length + zuFuss.length,
+        met = withD.filter(v => arrivedAt[v.id] <= v.deadline).length + zuFuss.filter(Boolean).length,
+        stars = alleN ? Math.round((met / alleN) * 3) : 3;
+      SPUR.ende({ sterne: stars, max: 3, extra: { mitWunsch: alleN, puenktlich: met } });
+      const head = alleN
+        ? met === alleN
           ? "Alle Pläne haben geklappt."
-          : `${met} von ${withD.length} Plänen haben geklappt.`
+          : `${met} von ${alleN} Plänen haben geklappt.`
         : "Alle sind angekommen.";
       const nxt = lvl < NB - 1 ? [["Nächste Welt", () => loadLevel(lvl + 1)]] : [];
       /* Schluss: Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026) */
@@ -2156,12 +2202,13 @@ export function start(root, OPTS) {
             E,
             txt: curText,
             verkehr: stufe(),
-            fz: Wd.vehicles.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })),
-            fmt: fmtTime
+            fz: Wd.vehicles.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })).concat(fuss().ankunft()),
+            fmt: fmtTime,
+            wort: fuss().an() ? "Wer" : "Fahrzeug"
           });
       endMsg = () => {
         say(
-          `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${head} ${met === withD.length && Wd.outro ? Wd.outro : ""}`,
+          `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  ${head} ${met === alleN && Wd.outro ? Wd.outro : ""}`,
           "good",
           nxt.concat(
             [["Nochmals spielen", () => loadLevel(lvl)]],
@@ -2321,7 +2368,8 @@ export function start(root, OPTS) {
     }
   });
   /* Wiederholung (gemeinsam mit «Eine Strasse», src/wiederholung.js). Bei Aufträgen kommen die Wege der Fahrzeuge mit. */
-  const rpSet = f => {
+  const rpSet = (f, von) => {
+    fuss().setze(f, von);
     if (AUF && f.VR) auftraege.auRestore(f);
     S = f.S;
     NST = f.N || NST;
@@ -2336,7 +2384,7 @@ export function start(root, OPTS) {
   RP = createReplay({
     history: () => history,
     busy: () => !!anim,
-    snapshot: () => ({ S, N: NST, round, plan, planLn, arrivedAt, ...(AUF ? auftraege.auSnap() : {}) }),
+    snapshot: () => ({ S, N: NST, round, plan, planLn, arrivedAt, ...fuss().stand(), ...(AUF ? auftraege.auSnap() : {}) }),
     apply: f => {
       rpSet(f);
       fx = [];
@@ -2345,7 +2393,7 @@ export function start(root, OPTS) {
       const R0 = Wd.vehicles.map(v => v.route),
         from0 = S.map(s => s.s),
         nFrom = NST.map(q => q.s);
-      rpSet(f);
+      rpSet(f, true);
       const from = from0.map((s, i) => (Wd.vehicles[i].route === R0[i] ? s : S[i].s)); /* neuer Auftrag, neuer Weg: dort nicht gleiten */
       anim = {
         from,
@@ -2421,6 +2469,7 @@ export function start(root, OPTS) {
     holdOv = null;
     arrivedAt = hh.arrivedAt;
     finished = false;
+    fuss().setze(hh);
     fx = [];
     refreshNpc();
     if (AUF && hh.VR) {

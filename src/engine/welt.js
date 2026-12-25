@@ -2,6 +2,7 @@
 const TILE = 150,
   GAP = 2,
   STEP = 0.05;
+import * as FUSS from "./welt-fuss.js";
 const STREETS = {
   hauptstrasse: { n: "Hauptstrasse", w: 70, v: 60, c: 1 },
   dorfstrasse: { n: "Dorfstrasse", w: 65, v: 50, c: 1 },
@@ -571,6 +572,10 @@ function parseWorld0(txt) {
         W: t.W,
         L: t.L
       });
+    } else if (key === "trottoir" || key === "zebra" || key === "eng" || key === "zufuss") {
+      /* Leute zu Fuss (Test, Dez. 2026): src/engine/welt-fuss.js */
+      const f = FUSS.lies(W, key, val, parseTime);
+      if (f) err(i, f);
     } else if (key === "fracht") {
       /* «fracht: Container Blau | Fritz → Sepp → Leo | Text»: wird von Fahrzeug zu Fahrzeug weitergegeben (Personen der Fahrzeuge).
          Wer später in der Kette ist, wartet am Start, bis der Vorgänger angekommen ist. Auch Reisende: «fracht: Reisende Frau Meier | …» */
@@ -2784,7 +2789,7 @@ function activeBlocks(W, r, states) {
     m = clearedMask(states);
   return (W.blocks || [])
     .filter(b => b.zone && b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id)))
-    .concat(dynBlocks(W, c), states ? netzBlocks(W, states) : []);
+    .concat(dynBlocks(W, c), states ? netzBlocks(W, states) : [], W.fussSperren || []);
 }
 /* Hindernisse im Takt: Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff (Klappbrücke offen, wenn es 1 Kachel davor, darunter oder danach ist) */
 function dynZone(W, x, y, ns, half, kind, len = 16) {
