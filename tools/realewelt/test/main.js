@@ -13,6 +13,12 @@ const warte = setInterval(() => {
   clearInterval(warte);
   s.value = o.value;
   s.dispatchEvent(new Event("change"));
+  /* Waben: gleich in 3D öffnen (Draufsicht mit einem Tipp) */
+  if (__RW__ === "2")
+    setTimeout(() => {
+      document.querySelector('#sicht3d [data-s="1"]').click();
+      document.querySelector(".welt3d").scrollIntoView({ block: "start" });
+    }, 200);
 }, 60);
 document.querySelector("h1").textContent = "Reale Welt";
 document.title = "Reale Welt: Bern – Interlaken – Brig (Test)";

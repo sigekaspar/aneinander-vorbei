@@ -62,7 +62,7 @@ export function makeCockpitAnschluss(X) {
       return r;
     };
   }
-  X.CKo = X.createCockpit({
+  const anschluss = {
     minutes: () => X.Wd.start + X.round,
     ready: () => !!(X.Wd && X.S && X.plan && X.VB && X.$("card0")),
     key: () => CK_BUILD + "|" + X.lvl + "|" + (X.trafficOn ? 1 : 0),
@@ -321,8 +321,9 @@ export function makeCockpitAnschluss(X) {
         B = X.bodyAt(v, X.S[i].s + X.plan[i], X.planOv(i));
       return { polys: (B.polys || [B.poly]).map(P => P.map(p => [+p[0].toFixed(1), +p[1].toFixed(1)])), bad: !X.pathOk(i, X.plan[i]) };
     }
-  });
+  };
+  X.CKo = X.createCockpit(anschluss);
   if (X.VIEWQ) X.CKo.setView(X.VIEWQ[0], X.VIEWQ[1]);
 
-  return {};
+  return anschluss; /* auch für die 3D-Ansicht der Realen Welt (welt-3d.js) */
 }

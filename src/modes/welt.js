@@ -9,6 +9,7 @@ import { makeFehler } from "./welt-fehler.js";
 import { makeDienst } from "./welt-dienst.js";
 import { makeVerkehrBild } from "./welt-verkehr.js";
 import { makeCockpitAnschluss } from "./welt-cockpit.js";
+import { makeWelt3d } from "./welt-3d.js";
 import * as E from "../engine/welt.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
 import { verkehrStufe, naechste, knopfText, merke } from "../verkehr-stufe.js";
@@ -201,6 +202,7 @@ export function start(root, OPTS) {
     '<details class="box bau" id="ed">\n      <summary class="hand">Baukasten: Welt bauen</summary>\n      <div id="edlocked"><p class="hintline">Die eingebauten Welten bleiben, wie sie sind. Beginne eine neue, leere Welt oder kopiere diese.</p>\n        <div class="palette"><button type="button" onclick="document.getElementById(\'newLvl\').click()">+ Neue leere Welt</button><button type="button" id="copyLvl">Diese Welt als Vorlage kopieren</button></div></div>\n      <div id="edbox" data-step="1">\n        <div class="bausteps" id="bSteps" role="tablist"></div>\n        <div class="bauhead"><button type="button" id="undoB">↶ Rückgängig</button><button type="button" id="redoB">↷ Wiederholen</button><span class="sp"></span><button type="button" id="newLvl">+ Neue leere Welt</button><button type="button" id="randWorld">⚄ Zufallswelt</button><button type="button" id="delLvl">Welt löschen</button></div>\n        <section data-st="1">\n          <p class="hintline">Stufe 1: Auf der Karte malen, wo Strassen sind und wo Landschaft. Eine Kachel antippen: Form, Strassenart und Besonderes einstellen. Die Form der Strassen entsteht von selbst.</p>\n          <div class="frow"><span class="lab">Grösse</span><span class="step"><button type="button" id="bColsM" aria-label="schmaler">−</button><b id="bCols"></b><button type="button" id="bColsP" aria-label="breiter">+</button></span> breit\n            <span class="step"><button type="button" id="bRowsM" aria-label="weniger hoch">−</button><b id="bRows"></b><button type="button" id="bRowsP" aria-label="höher">+</button></span> hoch</div>\n        </section>\n        <section data-st="2"><p class="hintline">Stufe 1: Auf der Karte eine Kachel antippen. Hier stellst du Form, Strassenart und Besonderes ein. Mit «Strassenart malen» färbst du viele Kacheln auf einmal.</p></section>\n        <section data-st="3"><p class="hintline">Stufe 2: Orte an die Strassen setzen (auf der Karte), dann Fahrzeuge dazunehmen und sagen, wer von wo nach wo fährt und bis wann. Fahrzeuge auf der Karte antippen zum Ändern, ziehen zum Verschieben.</p></section>\n        <section data-st="4"><p class="hintline">Stufe 3 (freiwillig): Kreuzung antippen für Vortritt und Stopp-Tafeln. Wer sie weglässt, fährt mit Rechtsvortritt und den Tafeln, die das Spiel selbst setzt. Unten: Züge, Sperrungen und die Geschichte.</p></section>\n        <div class="insp" id="bInsp" data-st="2 3 4"></div>\n        <section data-st="3">\n          <h3>Orte und Haltestellen</h3>\n          <div class="rows" id="bPlaces"></div>\n          <h3>Fahrzeuge</h3>\n          <div class="palette" id="bVehPal"></div>\n          <div class="vlist" id="bVehs"></div>\n          <div id="bJobsBox" hidden><h3>Aufträge</h3><p class="meta">Jeder Auftrag führt von einem Ort zu einem anderen. Pizza fährt der Töff, Fahrgäste das Taxi, Pakete der Lastwagen. Aufträge ab der Startzeit hat das Fahrzeug schon am Anfang.</p><div class="palette"><button type="button" id="addJob">+ Auftrag</button> <label class="meta">Feierabend <select id="bFeier"></select></label></div><div class="vlist" id="bJobs"></div></div>\n          <h3>Linien (Bus, Tram)</h3>\n          <div class="palette"><button type="button" id="addLine">+ Linie</button></div>\n          <div class="vlist" id="bLines"></div>\n        </section>\n        <section data-st="4">\n          <div class="vlist" id="bTimes" hidden></div>\n          <h3>Züge</h3>\n          <p class="hintline">Ein Zug braucht ein Gleis von Kartenrand zu Kartenrand (Stufe 1).</p>\n          <div class="palette"><button type="button" id="addTrain">+ Zug</button></div>\n          <div class="vlist" id="bTrains"></div>\n          <h3>Automatischer Verkehr</h3>\n          <p class="hintline">Graue Fahrzeuge, die von selbst fahren: von Ort zu Ort, zufällig von Rand zu Rand oder im Kreis über Stationen.</p>\n          <div class="palette"><button type="button" id="addVk">+ Verkehr</button></div>\n          <div class="vlist" id="bVk"></div>\n          <h3>Geschichte</h3>\n          <div class="flevel">\n            <div class="frow"><label for="bName">Name</label><input id="bName"></div>\n            <div class="frow"><label for="bStart">Startzeit</label><select id="bStart"></select></div>\n            <div class="frow wide"><label for="bStory">Geschichte</label><textarea id="bStory" rows="3"></textarea></div>\n            <div class="frow wide"><label for="bOutro">Wenn alle Pläne klappen</label><textarea id="bOutro" rows="2"></textarea></div>\n          </div>\n          <details style="margin-top:14px;padding:0;background:none">\n            <summary style="font-size:18px">Für Profis: als Text bearbeiten oder weitergeben</summary>\n            <textarea id="lvtext" spellcheck="false" aria-label="Welt als Text"></textarea>\n            <div class="edrow"><button id="edtry">Text übernehmen</button><button id="edcopy">Text kopieren</button><span id="edstate" role="status"></span></div>\n          </details>\n        </section>\n      </div>\n      <ul id="ederr" hidden></ul>\n    </details>';
   let curText = "";
   MELDE.text = () => curText;
+  let D3 = null; /* 3D-Ansicht der Realen Welt */
   let CKo = null,
     VIEWQ = null,
     BAU = null,
@@ -827,6 +829,7 @@ export function start(root, OPTS) {
     /* Karten mit Ebenen (Tunnel, Brücken) und sehr grosse Karten: nur Draufsicht, Cockpit und 3D kennen sie noch nicht */
     document.body.classList.toggle("nurdrauf", mitEbenen());
     if (mitEbenen() && CKo) CKo.setView("draufsicht");
+    if (D3) D3.neu();
     buildCards();
     if (typeof drawDrivers === "function") drawDrivers();
     if (keep) setZoom(zoom);
@@ -1580,7 +1583,8 @@ export function start(root, OPTS) {
       need = true;
       if (!anim) netAfterAnim();
     }
-    if (need) render(now);
+    if (D3 && D3.an()) D3.bild(now, !!anim || fx.length > 0);
+    else if (need) render(now);
   }
 
   /* ---------- Ziehen ---------- */
@@ -2525,7 +2529,10 @@ export function start(root, OPTS) {
     w.scrollLeft = (x - VB.x) * zoom - w.clientWidth / 2;
     w.scrollTop = (y - VB.y) * zoom - w.clientHeight / 2;
     if (w.clientHeight > window.innerHeight)
-      window.scrollTo({ top: window.scrollY + w.getBoundingClientRect().top + (y - VB.y) * zoom - window.innerHeight * 0.4, behavior: "auto" });
+      window.scrollTo({
+        top: window.scrollY + w.getBoundingClientRect().top + (y - VB.y) * zoom - window.innerHeight * 0.4,
+        behavior: "auto"
+      });
   }
   function fitZoom() {
     if (grosseKarte() && ganzZoom() < 0.2) return setZoom(ganzZoom()); /* sehr grosse Karte: zuerst die Übersicht */
@@ -3180,7 +3187,7 @@ export function start(root, OPTS) {
   });
 
   /* Cockpit überall, auch in «Alles zusammen» (seit 18.12.2026 mit Führerstand, Schiffsbrücke und Flugzeug-Cockpit) */
-  makeCockpitAnschluss({
+  const ckAnschluss = makeCockpitAnschluss({
     get drawPlace() {
       return drawPlace;
     },
@@ -3401,6 +3408,8 @@ export function start(root, OPTS) {
       return VIEWQ;
     }
   });
+  D3 = makeWelt3d({ A: ckAnschluss, welt: () => Wd, zeichne: () => (dirty = true) });
+  D3.neu();
   /* ---------- Schritt 4: Welten-Editor auf der Karte, Zeichnungen, gemeinsam bauen ---------- */
   {
     const _fp = baukasten.fromParsed;

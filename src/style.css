@@ -385,3 +385,16 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 /* Übersicht grosser Karten: Knopf schwebt über der Steuerleiste, die Karte ist länger als der Bildschirm */
 .uebersicht{position:fixed;right:12px;bottom:calc(var(--dockh,112px) + 12px);z-index:20;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .nurdrauf #viewsw{display:none!important}
+/* 3D-Ansicht der Realen Welt: liegt anstelle der Karte */
+.welt3d{position:relative;height:calc(100dvh - var(--dockh,112px) - 70px);min-height:320px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:#dcecf5}
+.welt3d[hidden]{display:none}
+.welt3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.w3knoepfe{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.w3knoepfe button,.w3stufe{min-height:38px;padding:3px 10px;font-family:var(--hand);font-size:16px;background:#fff}
+.w3knoepfe button[aria-pressed=true]{background:var(--ink);color:#fff}
+.w3stufe{position:absolute;right:8px;bottom:8px}
+.w3text{position:absolute;left:8px;top:54px;margin:0;padding:3px 10px;border-radius:8px;background:rgba(255,255,255,.88);font-family:var(--hand);font-size:17px}
+.w3text[hidden]{display:none}
+.w3quelle{position:absolute;left:8px;bottom:4px;margin:0;max-width:60%;font-size:9px;line-height:1.2;color:#555}
+.mit3d #mapwrap,.mit3d #uebersicht,.mit3d #zoomIn,.mit3d #zoomOut,.mit3d #gridBtn,.mit3d #paper{display:none!important}
+.grossbild .welt3d{height:calc(100dvh - var(--gb-rest,190px))}

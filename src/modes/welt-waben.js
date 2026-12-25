@@ -2,7 +2,7 @@
    Tunnel, Brücken, Luftwege und Orte. Gleiche Farben und Striche wie die Kachelkarte. Alles Gleichartige wird zu EINER Linie
    zusammengefasst: so bleibt auch eine Karte mit über 4000 Waben auf dem Handy flüssig.
    S_: Brücke zum Spielzustand wie in welt-karte.js. */
-import { EBENEN, UV, OPP, WABE_R, bogen, center, draussen, edgeMid, kartenMass, railArms, seiten, waterArms } from "../engine/welt.js";
+import { DIR, EBENEN, UV, OPP, WABE_R, bogen, center, draussen, edgeMid, kartenMass, railArms, seiten, waterArms } from "../engine/welt.js";
 import { ROAD as ROADC } from "../draw/pen.js";
 import { andreas, crossingGeo, GAUGE, PISTE_B } from "./welt-hilfen.js";
 import { makeLandschaft } from "./welt-landschaft.js";
@@ -50,8 +50,47 @@ function sammler(S_, g) {
     }
   };
 }
+/* Runde Seeufer: ein Ring aus Punkten pro See (auch für die 3D-Ansicht) */
+export function seeUmriss(Wd) {
+  /* Umriss aller Seewaben: Kanten zum Land aneinanderhängen, die Mitten der Kanten verbinden und abrunden */
+  const next = new Map(),
+    key = p => Math.round(p[0]) + "," + Math.round(p[1]);
+  Object.values(Wd.tiles)
+    .filter(t => t.see)
+    .forEach(t => {
+      const E = wabenEcken(center(t));
+      /* Kante k → k+1 liegt an der Seite A B C D F G */
+      seiten(Wd).forEach((d, k) => {
+        const n = Wd.tiles[t.x + DIR[d][0] + "," + (t.y + DIR[d][1])];
+        if (!n || !n.see) next.set(key(E[k]), [E[k], E[(k + 1) % 6]]);
+      });
+    });
+  const ringe = [];
+  while (next.size) {
+    const start = next.keys().next().value,
+      P = [];
+    let k = start;
+    while (next.has(k)) {
+      const [a, b] = next.get(k);
+      next.delete(k);
+      P.push(a);
+      k = key(b);
+    }
+    ringe.push(P);
+  }
+  const rund = P =>
+    P.flatMap((p, i) => {
+      const q = P[(i + 1) % P.length];
+      return [
+        [p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25],
+        [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]
+      ];
+    });
+  const mitte = P => P.map((p, i) => [(p[0] + P[(i + 1) % P.length][0]) / 2, (p[1] + P[(i + 1) % P.length][1]) / 2]);
+  return ringe.map(P => rund(rund(rund(mitte(P)))));
+}
 export function makeWaben(S_) {
-  const { el, C, T, Wd, OPP: OP, DIR, STREETS } = S_,
+  const { el, C, T, Wd, OPP: OP, STREETS } = S_,
     alle = eb => (eb ? Object.values((Wd.ebenen || {})[eb] || {}) : Object.values(Wd.tiles)),
     nb = (t, d) => S_.tileAt(Wd, t.x + DIR[d][0], t.y + DIR[d][1]),
     B = S_.MASSE.WASSER,
@@ -88,42 +127,7 @@ export function makeWaben(S_) {
   };
   /* ---------- Wasser ---------- */
   function see(g) {
-    /* Umriss aller Seewaben: Kanten zum Land aneinanderhängen, die Mitten der Kanten verbinden und abrunden */
-    const next = new Map(),
-      key = p => Math.round(p[0]) + "," + Math.round(p[1]);
-    alle("")
-      .filter(t => t.see)
-      .forEach(t => {
-        const E = wabenEcken(center(t));
-        /* Kante k → k+1 liegt an der Seite A B C D F G */
-        seiten(Wd).forEach((d, k) => {
-          const n = nb(t, d);
-          if (!n || !n.see) next.set(key(E[k]), [E[k], E[(k + 1) % 6]]);
-        });
-      });
-    const ringe = [];
-    while (next.size) {
-      const start = next.keys().next().value,
-        P = [];
-      let k = start;
-      while (next.has(k)) {
-        const [a, b] = next.get(k);
-        next.delete(k);
-        P.push(a);
-        k = key(b);
-      }
-      ringe.push(P);
-    }
-    const rund = P =>
-      P.flatMap((p, i) => {
-        const q = P[(i + 1) % P.length];
-        return [
-          [p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25],
-          [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]
-        ];
-      });
-    const mitte = P => P.map((p, i) => [(p[0] + P[(i + 1) % P.length][0]) / 2, (p[1] + P[(i + 1) % P.length][1]) / 2]),
-      d = ringe.map(P => poly(rund(rund(rund(mitte(P)))))).join("");
+    const d = seeUmriss(Wd).map(poly).join("");
     if (!d) return;
     el("path", { d, fill: C.water, stroke: "#efe3bd", "stroke-width": 20, "stroke-linejoin": "round" }, g);
     el("path", { d, fill: C.water, stroke: C.pencil, "stroke-width": 1, "stroke-linejoin": "round" }, g);
@@ -146,7 +150,9 @@ export function makeWaben(S_) {
           muend = [a, b].filter(d => (nb(t, d) || {}).type === "wasser" && !(!nb(t, d).see && waterArms(nb(t, d)).includes(OP[d])));
         S.add("1", pfad(t, a, b), { stroke: C.pencil, "stroke-width": B + 1.6 });
         S.add("2", pfad(t, a, b, 0, muend.length ? 30 : 0.8), { stroke: C.water, "stroke-width": B });
-        [-0.27, 0.1, 0.3].forEach(o => S.add("3", pfad(t, a, b, o * B), { stroke: "#fff", "stroke-width": 1.6, "stroke-dasharray": "12 34", opacity: 0.75 }));
+        [-0.27, 0.1, 0.3].forEach(o =>
+          S.add("3", pfad(t, a, b, o * B), { stroke: "#fff", "stroke-width": 1.6, "stroke-dasharray": "12 34", opacity: 0.75 })
+        );
       });
     S.fertig();
   }
@@ -255,7 +261,11 @@ export function makeWaben(S_) {
         gr = grad(b),
         P = el("g", { transform: `translate(${pt(c)}) rotate(${f1(gr)})` }, g);
       el("rect", { x: -T / 2, y: s > 0 ? 22 : -46, width: T, height: 24, fill: C.paper, stroke: C.pencil, "stroke-width": 0.8 }, P);
-      el("line", { x1: -T / 2, x2: T / 2, y1: s * 24.5, y2: s * 24.5, stroke: C.yellow, "stroke-width": 1.8, "stroke-dasharray": "4 3" }, P);
+      el(
+        "line",
+        { x1: -T / 2, x2: T / 2, y1: s * 24.5, y2: s * 24.5, stroke: C.yellow, "stroke-width": 1.8, "stroke-dasharray": "4 3" },
+        P
+      );
       /* auf der mittleren Wabe des Bahnhofs */
       const vor = nb(t, a),
         gleicher = n => !!n && n.type === "gleis" && n.station === t.station;
@@ -292,13 +302,25 @@ export function makeWaben(S_) {
       });
       el("path", { d: pfad(t, a, b), fill: "none", stroke: "#a9a9a9", "stroke-width": PISTE_B }, g);
       [-1, 1].forEach(s => el("path", { d: pfad(t, a, b, s * (PISTE_B / 2 - 4)), fill: "none", stroke: "#fff", "stroke-width": 2.2 }, g));
-      el("path", { d: pfad(t, a, b, 0, 0), fill: "none", stroke: "#fff", "stroke-width": 3, "stroke-dasharray": "18 19.5", "stroke-dashoffset": -10 }, g);
+      el(
+        "path",
+        {
+          d: pfad(t, a, b, 0, 0),
+          fill: "none",
+          stroke: "#fff",
+          "stroke-width": 3,
+          "stroke-dasharray": "18 19.5",
+          "stroke-dashoffset": -10
+        },
+        g
+      );
     });
     L.filter(t => !t.piste).forEach(t => {
       const c = center(t);
       t.arms.forEach(d => {
         const n = nb(t, d);
-        if (n && (n.fk || n.piste) && (n.arms || []).includes(OP[d])) el("path", { d: pfad(t, d, null), fill: "none", stroke: C.yellow, "stroke-width": 2.2 }, g);
+        if (n && (n.fk || n.piste) && (n.arms || []).includes(OP[d]))
+          el("path", { d: pfad(t, d, null), fill: "none", stroke: C.yellow, "stroke-width": 2.2 }, g);
       });
       if (t.fk !== "gate") return;
       const G = el("g", { transform: `translate(${pt(c)}) rotate(${f1(grad(t.arms[0]))})` }, g);
