@@ -102,7 +102,7 @@ export function makeEbenen(S_) {
         const bogen = `M${ex + sx * R} ${ey} Q${ex} ${ey} ${ex} ${ey + sy * R}`,
           innen = `M${ex + sx * R} ${ey} Q${ex + sx * 10} ${ey + sy * 10} ${ex} ${ey + sy * R}`;
         S_.el("path", { d: `${innen} L${ex} ${ey} Z`, fill: SAND, class: "noblock" }, gW);
-        S_.el("path", { d: `${bogen} L${ex} ${ey} Z`, fill: C.paper, class: "noblock" }, gW);
+        S_.el("path", { d: `${bogen} L${ex} ${ey} Z`, fill: S_.Wd.haeuser ? "#eff8e6" : C.paper, class: "noblock" }, gW);
         S_.el("path", { d: innen, fill: "none", stroke: C.pencil, "stroke-width": 0.9 }, gW);
       }
       /* Bucht: Land zwischen zwei Seekacheln bekommt eine runde Innenecke */
@@ -125,9 +125,7 @@ export function makeEbenen(S_) {
   const weg = (t, a, b) => {
     const p = kante(t, a),
       q = b ? kante(t, b) : [t.x * T + HT, t.y * T + HT];
-    return b && OPP[a] !== b
-      ? `M${p[0]} ${p[1]} Q${t.x * T + HT} ${t.y * T + HT} ${q[0]} ${q[1]}`
-      : `M${p[0]} ${p[1]} L${q[0]} ${q[1]}`;
+    return b && OPP[a] !== b ? `M${p[0]} ${p[1]} Q${t.x * T + HT} ${t.y * T + HT} ${q[0]} ${q[1]}` : `M${p[0]} ${p[1]} L${q[0]} ${q[1]}`;
   };
   const wege = t => {
     const A = armeVon(t);

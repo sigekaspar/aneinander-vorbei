@@ -5,8 +5,9 @@
 import * as E from "../src/engine/welt.js";
 import { ALLE_WELTEN } from "../src/levels/alle-welten.js";
 import { REALE_WELT } from "../src/levels/reale-welt.js";
+import { REAL3 } from "../src/levels/reale-welt-thun.js";
 import { REAL2 } from "../src/levels/reale-welt-waben.js";
-const txt0 = process.env.LEVEL === "real" ? [...REALE_WELT, REAL2][+(process.env.LV || 0)] : ALLE_WELTEN[+(process.env.LV || 1)];
+const txt0 = process.env.LEVEL === "real" ? [...REALE_WELT, REAL2, REAL3][+(process.env.LV || 0)] : ALLE_WELTEN[+(process.env.LV || 1)];
 /* NUR=Regex: nur diese Fahrzeuge (zum Prüfen einzelner Teile einer grossen Karte) */
 const txt1 = process.env.NUR ? txt0.split("\n").filter(l => !l.startsWith("fracht:") && (!l.startsWith("fahrzeug:") || new RegExp(process.env.NUR).test(l))).join("\n") : txt0;
 const txt = process.env.FREI ? txt1.replace(/^(fahrzeug:[^|]*\|[^|]*\|[^|]*\|)\s*\d+:\d+\s*\|/gm, "$1 |") : txt1;

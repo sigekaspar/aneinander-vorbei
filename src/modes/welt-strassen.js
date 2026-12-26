@@ -1,5 +1,6 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). X: Brücke zum Spielzustand. */
 import { zweiOf, KREISEL } from "../engine/welt.js";
+import { KIES } from "./welt-waben.js";
 export function makeStrassenBild(X) {
   /* Kreisel: Ring um eine Insel mit gepflastertem Rand, Arme bis an den Kachelrand, Wartelinie bei jeder Einfahrt */
   function drawKreisel(gF, gL, t, x0, y0) {
@@ -121,6 +122,9 @@ export function makeStrassenBild(X) {
       k = X.STREETS[t.kind],
       h = k.w / 2,
       ax = X.axisOf(t),
+      /* Stadtplan: Kieswege in eigener Farbe statt mit einzelnen Steinchen */
+      plan = !!X.Wd.haeuser,
+      FARBE = plan && t.kind === "kiesweg" ? KIES : X.ROADC,
       L = [],
       F = [];
     const pts = a => a.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
@@ -150,9 +154,9 @@ export function makeStrassenBild(X) {
           B.push([x0 + X.HT + hw + (t.bay === "E" ? bay : 0) + (t.bus === "E" ? bs : 0), y0 + u]);
         }
       }
-      X.el("polygon", { points: pts(A.concat(B.slice().reverse())), fill: X.ROADC, class: "road", "data-t": t.x + "," + t.y }, gF);
+      X.el("polygon", { points: pts(A.concat(B.slice().reverse())), fill: FARBE, class: "road", "data-t": t.x + "," + t.y }, gF);
       [A, B].forEach(P => X.el("polyline", { points: pts(P), fill: "none", stroke: X.C.pencil, "stroke-width": 2 }, gL));
-      if (t.kind === "kiesweg") {
+      if (t.kind === "kiesweg" && !plan) {
         for (let q = 0; q < 46; q++) {
           const u = X.hash(t.x, t.y, q) * X.T,
             o = (X.hash(t.y, q, t.x) - 0.5) * 2 * (h - 2);
@@ -399,7 +403,7 @@ export function makeStrassenBild(X) {
         "path",
         {
           d: `M${P(r2, a0)} A${r2} ${r2} 0 0 ${sw} ${P(r2, a0 + da)} L${P(r1, a0 + da)} A${r1} ${r1} 0 0 ${1 - sw} ${P(r1, a0)} Z`,
-          fill: X.ROADC,
+          fill: FARBE,
           class: "road",
           "data-t": t.x + "," + t.y
         },
@@ -435,7 +439,7 @@ export function makeStrassenBild(X) {
       hy = Math.max(...["W", "E"].filter(d => t.arms.includes(d)).map(ah), 0) || h;
     X.el(
       "rect",
-      { x: x0 + X.HT - hx, y: y0 + X.HT - hy, width: 2 * hx, height: 2 * hy, fill: X.ROADC, class: "road", "data-t": t.x + "," + t.y },
+      { x: x0 + X.HT - hx, y: y0 + X.HT - hy, width: 2 * hx, height: 2 * hy, fill: FARBE, class: "road", "data-t": t.x + "," + t.y },
       gF
     );
     const line = (a, b, c, d) =>
@@ -456,7 +460,7 @@ export function makeStrassenBild(X) {
               y: Math.min(yb, ye),
               width: 2 * a,
               height: X.HT - hy,
-              fill: X.ROADC,
+              fill: FARBE,
               class: "road",
               "data-t": t.x + "," + t.y
             },
@@ -480,7 +484,7 @@ export function makeStrassenBild(X) {
               y: y0 + X.HT - a,
               width: X.HT - hx,
               height: 2 * a,
-              fill: X.ROADC,
+              fill: FARBE,
               class: "road",
               "data-t": t.x + "," + t.y
             },
@@ -515,8 +519,8 @@ export function makeStrassenBild(X) {
         Ri = Math.max(6, 38 - h),
         aa = Math.atan2(X.DIR[d][1], X.DIR[d][0]),
         dl = Math.asin(Math.min(0.99, h / Ro));
-      X.el("circle", { cx, cy, r: Ro, fill: X.ROADC, class: "road", "data-t": t.x + "," + t.y }, gF);
-      X.el("circle", { cx, cy, r: Ro - 1, fill: X.ROADC }, gL);
+      X.el("circle", { cx, cy, r: Ro, fill: FARBE, class: "road", "data-t": t.x + "," + t.y }, gF);
+      X.el("circle", { cx, cy, r: Ro - 1, fill: FARBE }, gL);
       const P = an => [cx + Math.cos(an) * Ro, cy + Math.sin(an) * Ro].map(n => n.toFixed(1)).join(" ");
       X.el("path", { d: `M${P(aa + dl)} A${Ro} ${Ro} 0 1 1 ${P(aa - dl)}`, fill: "none", stroke: X.C.pencil, "stroke-width": 2 }, gL);
       const m1 = [cx + Math.cos(aa) * Ro * Math.cos(dl) - Math.sin(aa) * h, cy + Math.sin(aa) * Ro * Math.cos(dl) + Math.cos(aa) * h],
@@ -536,6 +540,7 @@ export function makeStrassenBild(X) {
         )
       );
       X.el("circle", { cx, cy, r: Ri, fill: X.C.lawn, stroke: X.C.pencil, "stroke-width": 2 }, gL);
+      if (plan) return;
       X.tree(gL, cx, cy, 1, 0.55);
       X.el(
         "text",

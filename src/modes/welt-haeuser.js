@@ -1,0 +1,173 @@
+/* Stadtplan (Reale Welt 3): Häuser nach echter Dichte in den Vierteln der Kacheln und Strassennamen auf der Strasse.
+   Alle Häuser gleicher Farbe sind zusammen ein Pfad, damit auch 10 000 Häuser flüssig bleiben. S_: wie in welt-karte.js */
+const DACH = [
+    ["#d9826c", "#c86f5a"],
+    ["#c99a78", "#b88866"],
+    ["#cf7a62", "#bb6650"]
+  ],
+  GROSSBAU = ["#d6d0c4", "#c9cdd2"];
+export function makeHaeuser(S_) {
+  const { T, HT } = S_,
+    hat = (t, d) => (t.arms || []).includes(d) || (typeof t.axis === "string" && t.axis.includes(d));
+  /* halbe Breite dessen, was durch die Kachel führt, in Richtung d (0 = nichts) */
+  function halb(t, d) {
+    if (!hat(t, d) && !(t.rail || "").includes(d)) return 0;
+    if (t.type === "wasser") return S_.MASSE.WASSER / 2 + 4;
+    if (t.type !== "strasse" || (t.rail || "").includes(d)) return 30;
+    return S_.STREETS[S_.armKind(t, d)].w / 2 + 3;
+  }
+  /* freie Fläche im Viertel (i, j) als [x0, y0, Breite, Höhe] innerhalb der Kachel, oder null */
+  function platz(t, oben, i, j) {
+    if (t.see || t.fk || t.piste || t.kreisel) return null;
+    const A = [t, ...oben],
+      dx = i ? "E" : "W",
+      dy = j ? "S" : "N",
+      q = d => Math.max(...A.map(a => halb(a, d)));
+    let h = q(dx) /* Arm nach links/rechts schneidet unten bzw. oben ab */,
+      v = q(dy);
+    /* der gegenüberliegende Arm und die Mitte brauchen auch Platz */
+    if (!h) h = Math.max(q(i ? "W" : "E"), v) && Math.min(HT - 26, Math.max(q(i ? "W" : "E"), 0));
+    if (!v) v = Math.max(q(j ? "N" : "S"), h) && Math.min(HT - 26, Math.max(q(j ? "N" : "S"), 0));
+    if (t.type === "strasse" && t.arms.length === 1) h = v = Math.max(h, v, 42);
+    if (t.station) h = v = Math.max(h, v, 52);
+    const w = HT - v - 5,
+      k = HT - h - 5;
+    if (Math.min(w, k) < 15) return null;
+    /* Innenseite einer Kurve: nur die äusserste Ecke bleibt frei */
+    const innen = A.some(a => (a.arms || a.axis || "").length === 2 && hat(a, dx) && hat(a, dy)),
+      f = innen ? 0.62 : 1;
+    return [i ? T - 3 - w * f : 3, j ? T - 3 - k * f : 3, w * f, k * f];
+  }
+  const belegt = {}; /* Kachel → Viertel mit Haus (dort keine Bäume) */
+  return {
+    belegt: (t, i, j) => ((belegt[t.x + "," + t.y] || 0) >> (i + 2 * j)) & 1,
+    haeuser(g) {
+      const P = {},
+        add = (k, d) => (P[k] = P[k] || []).push(d),
+        r = z => z.toFixed(1),
+        kasten = (x, y, w, h) => `M${r(x)} ${r(y)}h${r(w)}v${r(h)}h${r(-w)}z`;
+      Object.entries(S_.Wd.haeuser || {}).forEach(([key, v]) => {
+        const t = S_.Wd.tiles[key];
+        if (!t) return;
+        const oben = ["unten", "oben"].map(e => S_.Wd.ebenen[e][key]).filter(Boolean);
+        for (let n = 0; n < 4; n++) {
+          const art = (v >> (2 * n)) & 3,
+            i = n & 1,
+            j = n >> 1,
+            p = art && platz(t, oben, i, j);
+          if (!p) continue;
+          const [x0, y0, w, h] = [t.x * T + p[0], t.y * T + p[1], p[2], p[3]];
+          if ([0, 0.5, 1].some(a => [0, 0.5, 1].some(b => S_.inOrt(x0 + a * w, y0 + b * h)))) continue;
+          belegt[key] = (belegt[key] || 0) | (1 << n);
+          const z = S_.hash(t.x, t.y, n + 31);
+          if (art === 3) {
+            const m = 0.06 + z * 0.08;
+            add(GROSSBAU[z < 0.5 ? 0 : 1], kasten(x0 + w * m, y0 + h * m, w * (1 - 2 * m), h * (1 - 2 * m)));
+            continue;
+          }
+          /* ein Haus oder zwei nebeneinander, First längs */
+          const zwei = art === 2 && Math.max(w, h) > 30,
+            quer = w >= h;
+          for (let k = 0; k < (zwei ? 2 : 1); k++) {
+            const bw = Math.min(26, (quer && zwei ? w / 2 : w) - 5),
+              bh = Math.min(26, (!quer && zwei ? h / 2 : h) - 5),
+              /* zur Strasse hin gerückt */
+              cx = zwei && quer ? x0 + (w * (k + 0.5)) / 2 : i ? x0 + bw / 2 + 2 : x0 + w - bw / 2 - 2,
+              cy = zwei && !quer ? y0 + (h * (k + 0.5)) / 2 : j ? y0 + bh / 2 + 2 : y0 + h - bh / 2 - 2,
+              [hell, dunkel] = DACH[Math.floor(S_.hash(t.y, t.x, n + k * 5) * 3)],
+              laengs = S_.hash(t.x, k, n) < 0.5,
+              hh = laengs ? bh * 0.78 : bh,
+              ww = laengs ? bw : bw * 0.78;
+            add(hell, laengs ? kasten(cx - ww / 2, cy - hh / 2, ww, hh / 2) : kasten(cx - ww / 2, cy - hh / 2, ww / 2, hh));
+            add(dunkel, laengs ? kasten(cx - ww / 2, cy, ww, hh / 2) : kasten(cx, cy - hh / 2, ww / 2, hh));
+          }
+        }
+      });
+      Object.entries(P).forEach(([fill, d]) => S_.el("path", { d: d.join(""), fill, stroke: S_.C.pencil, "stroke-width": 0.8 }, g));
+    },
+    namen(g) {
+      (S_.Wd.strassennamen || []).forEach(q => {
+        const x = q.x * T,
+          y = q.y * T;
+        S_.el(
+          "text",
+          {
+            x,
+            y: y + 4.5,
+            "text-anchor": "middle",
+            class: "hand",
+            "font-size": 14,
+            fill: "#5d5a55",
+            stroke: S_.C.road || "#ececec",
+            "stroke-width": 4,
+            "stroke-linejoin": "round",
+            "paint-order": "stroke",
+            ...(q.ns ? { transform: `rotate(-90 ${x} ${y})` } : {})
+          },
+          g
+        ).textContent = q.name;
+      });
+    }
+  };
+}
+
+/* Viele gleich aussehende Striche und Flächen einer Schicht zu wenigen Pfaden zusammenfassen (pro Gebiet von 12 × 12 Kacheln einer je Aussehen):
+   ein ganzer Stadtplan hat sonst über 60 000 Einzelteile. Beschriftungen, Bilder und verschobene Gruppen bleiben, wie sie sind. */
+const STIL = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "opacity"];
+export function verschmelze(g, T) {
+  const cell = 12 * T,
+    gruppen = new Map(),
+    n = (e, a) => +(e.getAttribute(a) || 0),
+    bogen = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z`;
+  const form = e => {
+    switch (e.tagName) {
+      case "path":
+        return e.getAttribute("d");
+      case "line":
+        return `M${n(e, "x1")} ${n(e, "y1")}L${n(e, "x2")} ${n(e, "y2")}`;
+      case "polyline":
+      case "polygon": {
+        const P = e.getAttribute("points").trim().split(/\s+/);
+        if (e.tagName === "polyline") return "M" + P.join("L");
+        /* alle Flächen gleich herum: sonst heben sie sich dort auf, wo sie sich überdecken */
+        const q = P.map(z => z.split(",").map(Number)),
+          a = q.reduce((sum, z, k) => sum + z[0] * q[(k + 1) % q.length][1] - q[(k + 1) % q.length][0] * z[1], 0);
+        return "M" + (a < 0 ? P.reverse() : P).join("L") + "z";
+      }
+      case "rect":
+        return n(e, "rx") ? null : `M${n(e, "x")} ${n(e, "y")}h${n(e, "width")}v${n(e, "height")}h${-n(e, "width")}z`;
+      case "circle":
+        return bogen(n(e, "cx"), n(e, "cy"), n(e, "r"));
+      default:
+        return null;
+    }
+  };
+  [...g.children].forEach(e => {
+    if (e.id || e.getAttribute("transform") || e.getAttribute("style") || /url\(/.test(e.getAttribute("fill") || "")) return;
+    const d = form(e),
+      o = d && /M\s*(-?[\d.]+)[\s,]+(-?[\d.]+)/.exec(d);
+    if (!o) return;
+    const k = [
+        e.getAttribute("class") || "",
+        ...STIL.map(a => e.getAttribute(a) || ""),
+        Math.floor(o[1] / cell),
+        Math.floor(o[2] / cell)
+      ].join("|"),
+      q = gruppen.get(k);
+    if (q) {
+      q.d.push(d);
+      e.remove();
+    } else gruppen.set(k, { e, d: [d] });
+  });
+  gruppen.forEach(({ e, d }) => {
+    if (d.length < 2) return;
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    ["class", ...STIL].forEach(a => e.hasAttribute(a) && p.setAttribute(a, e.getAttribute(a)));
+    p.setAttribute("d", d.join(""));
+    /* Wasserflächen zuunterst, sonst decken sie das Ufer der Nachbarkacheln zu */
+    if (p.getAttribute("class") === "blk") {
+      e.remove();
+      g.prepend(p);
+    } else e.replaceWith(p);
+  });
+}

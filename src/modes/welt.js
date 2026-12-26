@@ -847,6 +847,9 @@ export function start(root, OPTS) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
   const { drawRoad } = makeStrassenBild({
+    get Wd() {
+      return Wd;
+    },
     get T() {
       return T;
     },

@@ -288,7 +288,18 @@ function parseWorld0(txt) {
       if (!q) return err(i, "gebiet: Name x y");
       (W.gebiete = W.gebiete || []).push({ name: q[1], x: +q[2], y: +q[3] });
     }
-    else if (key === "hinweis") W.hint = val;
+    /* strassenname: Name x y EW|NS → kleine Schrift auf der Strasse (Mitte in Kacheln) */
+    else if (key === "strassenname") {
+      const q = val.match(/^(.*\S)\s+([\d.]+)\s+([\d.]+)\s+(EW|NS)$/);
+      if (!q) return err(i, "strassenname: Name x y EW oder NS");
+      (W.strassennamen = W.strassennamen || []).push({ name: q[1], x: +q[2], y: +q[3], ns: q[4] === "NS" });
+    }
+    /* haeuser: y 00a3… → zwei Hex-Zeichen pro Kachel: je 2 Bit für die Viertel oben links, oben rechts, unten links, unten rechts
+       (0 kein Haus, 1 eines, 2 mehrere, 3 grosses Gebäude) */
+    else if (key === "haeuser") {
+      if (!(+p[0] >= 0) || !/^([0-9a-f]{2})*$/i.test(p[1] || "")) return err(i, "haeuser: Zeile und zwei Hex-Zeichen pro Kachel");
+      (p[1].match(/../g) || []).forEach((h, x) => h !== "00" && ((W.haeuser = W.haeuser || {})[x + "," + +p[0]] = parseInt(h, 16)));
+    } else if (key === "hinweis") W.hint = val;
     /* Auftrag (Spielmodus Aufträge): auftrag: pizza | 7:40 | Pizzeria → Sternwarte | 8:20 | Text */
     else if (key === "auftrag") {
       const q = val.split("|").map(s => s.trim()),
@@ -325,9 +336,9 @@ function parseWorld0(txt) {
       else W.start = t;
     } else if (key === "karte") {
       /* bis 48 × 36 Kacheln (grosse Karte «Alles zusammen»; vorher 20 × 14, Hafenstadt 22 × 15 wurde abgeschnitten) */
-      /* seit der Realen Welt (Bern–Brig) bis 48 × 72 */
-      W.cols = Math.max(1, Math.min(48, +p[0] || 6));
-      W.rows = Math.max(1, Math.min(W.wabe ? 90 : 72, +p[1] || 4));
+      /* seit der Realen Welt (Bern–Brig) bis 48 × 72, Stadtplan Thun bis 60 × 100 */
+      W.cols = Math.max(1, Math.min(60, +p[0] || 6));
+      W.rows = Math.max(1, Math.min(100, +p[1] || 4));
     } else if (key === "form") {
       /* «form: wabe» (vor «karte:»): sechseckige Kacheln, Seiten A B C D F G */
       W.wabe = /^wabe/i.test(val.trim());

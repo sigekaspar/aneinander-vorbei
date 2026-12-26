@@ -1,6 +1,7 @@
 /* ausgelagert aus welt.js (Aufräumen 21.11.2026). S_: Brücke zum Spielzustand. */
 import { haltHat, haltLinien } from "../engine/welt.js";
 import { makeEbenen } from "./welt-ebenen.js";
+import { makeHaeuser, verschmelze } from "./welt-haeuser.js";
 import { makeLandschaft, GROSS } from "./welt-landschaft.js";
 import { makeWaben } from "./welt-waben.js";
 export function makeKarte(S_) {
@@ -31,6 +32,9 @@ export function makeKarte(S_) {
     S_.el("path", { d: "M5 0H0V5", fill: "none", stroke: S_.C.grid, "stroke-width": 0.3 }, pat);
     S_.el("rect", { x: S_.VB.x, y: S_.VB.y, width: S_.VB.w, height: S_.VB.h, fill: S_.C.paper }, S_.svg);
     S_.el("rect", { x: S_.VB.x, y: S_.VB.y, width: S_.VB.w, height: S_.VB.h, fill: "url(#karo)", opacity: S_.karo ? 1 : 0 }, S_.svg);
+    /* Stadtplan (mit Häusern): grüner Boden, weniger Beschriftung, Teile zusammengefasst */
+    const stadtplan = !!S_.Wd.haeuser;
+    if (stadtplan) S_.el("rect", { x: 0, y: 0, width: KB, height: KH, fill: "#eff8e6" }, S_.svg);
     const gW = S_.el("g", {}, S_.svg),
       gD = S_.el("g", {}, S_.svg),
       gF = S_.el("g", {}, S_.svg),
@@ -59,6 +63,24 @@ export function makeKarte(S_) {
     all.forEach(t => {
       if (t.see) EB.see(gW, t);
       else if (t.type === "wasser") S_.water(gW, t.x * S_.T, t.y * S_.T, t.axis, S_.MASSE.WASSER);
+      /* Mündung oder Verzweigung: dritter Arm vom Rand bis in den Fluss */
+      if (t.zufluss && stadtplan) {
+        const [dx, dy] = S_.DIR[t.zufluss],
+          mx = t.x * S_.T + S_.HT,
+          my = t.y * S_.T + S_.HT,
+          b = S_.MASSE.WASSER / 2,
+          P = (u, v) => [mx + dx * u - dy * v, my + dy * u + dx * v].join(" ");
+        S_.el(
+          "path",
+          { d: `M${P(S_.HT + 1, -b)}L${P(b - 6, -b)}L${P(b - 6, b)}L${P(S_.HT + 1, b)}z`, fill: S_.C.water, class: "noblock" },
+          gW
+        );
+        S_.el(
+          "path",
+          { d: `M${P(S_.HT, -b)}L${P(b, -b)}M${P(S_.HT, b)}L${P(b, b)}`, fill: "none", stroke: S_.C.pencil, "stroke-width": 0.5 },
+          gW
+        );
+      }
       if (t.type === "strasse" && S_.STREETS[t.kind].bridge) {
         const ax = S_.axisOf(t);
         S_.water(gW, t.x * S_.T, t.y * S_.T, ax === "EW" ? "NS" : "EW", 80);
@@ -93,7 +115,11 @@ export function makeKarte(S_) {
             b = P(S_.HT, sd * h2),
             c = P(S_.HT, sd * (h1 + 1.5)),
             a2 = P(S_.HT - L, sd * (h1 + 1.5));
-          S_.el("polygon", { points: [a2, a, b, c].map(q => q.map(z => z.toFixed(1)).join(",")).join(" "), fill: S_.C.paper }, S_.gLot);
+          S_.el(
+            "polygon",
+            { points: [a2, a, b, c].map(q => q.map(z => z.toFixed(1)).join(",")).join(" "), fill: stadtplan ? "#eff8e6" : S_.C.paper },
+            S_.gLot
+          );
           S_.el(
             "line",
             { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: S_.C.pencil, "stroke-width": 1.6, "stroke-linecap": "round" },
@@ -106,10 +132,16 @@ export function makeKarte(S_) {
     all.forEach(t => {
       if (t.type === "wasser" && t.station) EB.hafen(gS, t);
     });
-    gF.querySelectorAll(".road").forEach(r =>
+    const infos = stadtplan ? [gF] : gF.querySelectorAll(".road");
+    infos.forEach(r =>
       r.addEventListener("click", e => {
-        const t = S_.tileAt(S_.Wd, ...r.dataset.t.split(",").map(Number));
-        if (!t) return;
+        let xy = r.dataset.t && r.dataset.t.split(",").map(Number);
+        if (!xy) {
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(S_.svg.getScreenCTM().inverse());
+          xy = [Math.floor(p.x / S_.T), Math.floor(p.y / S_.T)];
+        }
+        const t = S_.tileAt(S_.Wd, ...xy);
+        if (!t || !S_.STREET_INFO[t.kind]) return;
         S_.say(
           S_.STREET_INFO[t.kind] +
             (t.arms.length >= 3
@@ -361,9 +393,9 @@ export function makeKarte(S_) {
           "absprechen";
       }
     });
-    // Wegweiser mit Namen
+    // Wegweiser mit Namen (im Stadtplan stehen die echten Strassennamen)
     all.forEach(t => {
-      if (t.type !== "strasse") return;
+      if (t.type !== "strasse" || stadtplan) return;
       const ax = S_.axisOf(t);
       if (!ax || (S_.STREETS[t.kind].bridge && false)) return;
       const pd = ax === "EW" ? "W" : "N",
@@ -429,7 +461,12 @@ export function makeKarte(S_) {
     const offRail = (t, x, y) =>
       !t.rail || (t.rail === "NS" ? Math.abs(x - (t.x * S_.T + S_.HT)) > 38 : Math.abs(y - (t.y * S_.T + S_.HT)) > 38);
     const leicht = all.length > GROSS ? makeLandschaft(S_, gD) : null;
+    const haus = S_.Wd.haeuser ? makeHaeuser(S_) : null;
+    if (haus) haus.haeuser(S_.el("g", { class: "noblock" }, gL));
+    if (S_.Wd.strassennamen) (haus || makeHaeuser(S_)).namen(S_.el("g", { "pointer-events": "none", class: "noblock" }, gS));
     all.forEach(t0 => {
+      /* Stadtplan: zwischen den Häusern und an den Strassen keine einzelnen Bäume */
+      if (haus && (t0.type === "strasse" || t0.type === "gleis" || S_.Wd.haeuser[t0.x + "," + t0.y])) return;
       if (leicht && leicht.setze(t0)) return;
       /* Flugabschnitt (Luft): darunter liegt Landschaft oder Stadt */
       const t = t0.fk === "luft" ? { x: t0.x, y: t0.y, type: ["stadt", "wald", "park"].includes(t0.unten) ? t0.unten : "wiese" } : t0;
@@ -551,6 +588,7 @@ export function makeKarte(S_) {
       S_.LAST_PRUNED = -1;
       S_.PLAN_R = null;
     }
+    if (stadtplan) [gW, gF, gL, S_.gLot].forEach(g => verschmelze(g, S_.T));
     // Ziele
     S_.Wd.vehicles.forEach(v => {
       const c = S_.pcol(v.pi),
