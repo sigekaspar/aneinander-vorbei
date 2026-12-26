@@ -16,6 +16,8 @@ import { el, txt } from "../draw/pen.js";
 import { schiffOben } from "../draw/fahrzeuge-form.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
+import * as CHAT from "../chat.js";
+import { makeMotorCockpit, taktDauer } from "./motor-cockpit.js";
 import { openBau } from "./netzbau.js";
 import * as NB from "../engine/netzbau.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
@@ -57,6 +59,7 @@ export function start(root, OPTS = {}) {
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
     crashAt = null,
     lastEv = [],
+    CK = null /* 3D-Welt */,
     pend = [];
   let best = {};
   try {
@@ -134,10 +137,48 @@ export function start(root, OPTS = {}) {
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
     loadDefault: () => load(AW.erster),
-    onView() {},
+    onView(v, rolle) {
+      if (CK) CK.setView(v, rolle);
+    },
+    chat: (i, t) => CHAT.sayFrom(i, t),
     hasZentrale: () => false
   };
   const NET = createNet(G);
+  /* 3D-Welt (src/welt3d.js) */
+  CK = makeMotorCockpit({
+    art: "schiff",
+    E: K,
+    NET,
+    col,
+    fz: () => L.schiffe,
+    plan: i => (K.isKS(N, i) || selbst[i] ? plan[i] : null),
+    tue: ([a, i, x, y]) => {
+      if (a === "A") act(+i, x, y);
+      if (a === "B") brueckeTipp(i);
+      if (a === "Z") setZiel(+i, +x);
+    },
+    get L() {
+      return L;
+    },
+    get N() {
+      return N;
+    },
+    get g() {
+      return g;
+    },
+    get anim() {
+      return anim;
+    },
+    get finished() {
+      return finished;
+    },
+    get ev() {
+      return lastEv;
+    },
+    get lvl() {
+      return lvl;
+    }
+  });
   const MEINE = "av5-kanal-meine";
   let eigen = null; /* Daten des eigenen Netzes, das gerade läuft */
   const meine = () => {
@@ -220,6 +261,7 @@ export function start(root, OPTS = {}) {
     $("story").textContent = L.story || "";
     buildMap();
     buildCards();
+    CK.onBuild();
     fit();
     if (!quiet) say(L.story);
     showBtns();
@@ -1270,6 +1312,7 @@ export function start(root, OPTS = {}) {
     $("go").disabled = !!anim || finished || !!demo;
     $("undo").disabled = !!anim || !hist.length || NET.mode === "player";
     NET.update();
+    if (CK) CK.onUpdate();
   }
 
   /* ---------- Runde ---------- */
@@ -1297,14 +1340,15 @@ export function start(root, OPTS = {}) {
       });
       if (moved) frames.push(cur.map(c => c.slice()));
     }
-    anim = { k: 0 };
+    const takt = taktDauer(CK, frames.length, demo ? 90 : 120);
+    anim = { k: 0, vor: before, sp, t0: performance.now(), dur: Math.max(1, frames.length) * takt };
     update();
     drawShips(g.S.map(s => s.cells));
     const tick = () => {
       if (anim.k < frames.length) {
         drawShips(frames[anim.k]);
         anim.k++;
-        anim.t = setTimeout(tick, demo ? 90 : 120);
+        anim.t = setTimeout(tick, takt);
         return;
       }
       anim = null;

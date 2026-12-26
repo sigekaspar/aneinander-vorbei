@@ -1,6 +1,7 @@
 /* Update-Prüfung: Gibt es im öffentlichen Download-Repo eine neuere Version?
    Dann erscheint auf der Startseite ein Hinweis mit dem passenden Download (Windows, Mac, Linux, Android oder Spieldatei). */
 /* global __AV_VERSION__ */
+import { wo } from "./adresse.js";
 export const VERSION = typeof __AV_VERSION__ !== "undefined" ? __AV_VERSION__ : "lokal";
 export const REPO = "sigekaspar/aneinander-vorbei-download";
 const FILES = {
@@ -28,7 +29,7 @@ export function newer(relName, mine) {
   return !!m && /^\d+$/.test(String(mine)) && +m[1] > +mine ? +m[1] : 0;
 }
 export function checkUpdate(box) {
-  if (!box || VERSION === "lokal" || !/^https?:|^file:/.test(location.protocol)) return;
+  if (!box || VERSION === "lokal" || !/^https?:|^file:/.test(wo.protocol)) return;
   let seen = null;
   try {
     seen = localStorage.getItem("av-update-weg");

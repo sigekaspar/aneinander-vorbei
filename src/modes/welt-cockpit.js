@@ -64,6 +64,9 @@ export function makeCockpitAnschluss(X) {
   }
   const anschluss = {
     nurDrauf: () => !!X.Wd && Object.values(X.Wd.ebenen || {}).some(e => Object.keys(e || {}).length),
+    /* 3D-Welt (src/welt3d.js): Art der Welt und Zugang zum Spielzustand */
+    art3d: "kachel",
+    quelle3d: () => X,
     minutes: () => X.Wd.start + X.round,
     /* Karten mit Ebenen haben kein Cockpit: dort auch keine 3D-Welt im Hintergrund bauen (kostete auf dem Handy über die Hälfte der Ladezeit) */
     ready: () => !!(X.Wd && !anschluss.nurDrauf() && X.S && X.plan && X.VB && X.$("card0")),

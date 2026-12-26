@@ -398,3 +398,5 @@ body.v-ck #dock:not([hidden]){display:flex!important}
 .w3quelle{position:absolute;left:8px;bottom:4px;margin:0;max-width:60%;font-size:9px;line-height:1.2;color:#555}
 .mit3d #mapwrap,.mit3d #uebersicht,.mit3d #zoomIn,.mit3d #zoomOut,.mit3d #gridBtn,.mit3d #paper{display:none!important}
 .grossbild .welt3d{height:calc(100dvh - var(--gb-rest,190px))}
+/* fünf Verkehrsmittel in einer Reihe */
+@media (min-width:641px){.vmblock .wahlseg{display:flex;flex-wrap:nowrap}.vmblock .wahlseg button{padding-left:11px;padding-right:11px;white-space:nowrap;flex:1 0 auto}}

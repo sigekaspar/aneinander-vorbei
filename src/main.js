@@ -4,6 +4,7 @@ import { startIcons } from "./icons.js";
 import { startVerwaltung } from "./verwaltung.js";
 import "./style.css";
 import "./bau.css";
+import "./welt-fuss.css";
 import * as Strasse from "./modes/strasse.js";
 import * as Welt from "./modes/welt.js";
 import * as Waben from "./modes/waben.js";
@@ -11,9 +12,12 @@ import * as Bahn from "./modes/bahn.js";
 import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
+import * as Landschaft from "./landschaft/spiel.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
+import { hash, geheZu } from "./adresse.js";
+import { huelle } from "./handy-huelle.js";
 
 const root = document.getElementById("app");
 const store = {
@@ -149,14 +153,18 @@ const VERKEHR = [
   ["strasse", "Strasse", "🚗"],
   ["schiene", "Schiene", "🚆"],
   ["wasser", "Wasser", "🚢"],
-  ["luft", "Luft", "✈️"]
+  ["luft", "Luft", "✈️"],
+  ["fuss", "Zu Fuss", "🚶"]
 ];
 /* «Alles zusammen» (Wunsch 16.12.2026): alle vier Welten auf einer Karte, eigener breiter Knopf unter den Verkehrsmitteln.
    Gibt es vorerst nur als Kachel (Strassen-Kachelwelt mit Zug, Schiff und Flugzeug). */
 const ALLE = ["alle", "Alles zusammen", "🌍"];
 /* Welten mit eigener Form-Wahl im Spiel: Form → die 5 Levels dieser Form (src/levels/auswahl.js) */
-const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug" };
+const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug", fuss: "fuss" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
+/* Bauen (einzeln) geschieht für alle Formen und Verkehrsmittel im Landschaftsbauer (src/landschaft, Wunsch 26.12.2026).
+   Im bisherigen Baukasten bleiben: gemeinsam bauen, Hinüber, Aufträge und bereits gespeicherte eigene Karten. */
+const landschaftUrl = (form, welt, server) => (server ? `/landschaft/allein?form=${form}&welt=${welt}` : `#landschaft/${form}/${welt}`);
 /* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» */
 const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
 /* Gemeinsam bauen (Mehrspieler + Bauen) */
@@ -189,7 +197,11 @@ function wahl(el, multi, server, extra) {
   const formName = () => FORMEN.find(f => f[0] === form)[1];
   /* Was ist gewählt? → Spielart k, Name und Form für die Welten */
   const wahlNow = () => {
-    if (vm === "alle") return { k: "alle", name: `Alles zusammen · Kachel${form === "kachel" ? "" : " (gibt es erst als Kachel)"}` };
+    if (vm === "alle")
+      return {
+        k: "alle",
+        name: `Alles zusammen · ${was === "bauen" && wie === "einzel" ? formName() : "Kachel" + (form === "kachel" ? "" : " (gibt es erst als Kachel)")}`
+      };
     const vmName = VERKEHR.find(v => v[0] === vm)[1];
     if (vm !== "strasse") return { k: WELT[vm], name: `${vmName} · ${formName()}`, f: WFORM[form] };
     const [z, zn] = zusatzVon(form),
@@ -201,11 +213,12 @@ function wahl(el, multi, server, extra) {
   };
   const ziel = ({ k, f }) => {
     if (wie === "einzel") {
+      if (was === "bauen" && !["hinueber", "auftrag", "waben-auftrag"].includes(k)) return landschaftUrl(WFORM[form], vm, server);
       const r = was === "bauen" ? k + "-bauen" : k;
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
       return `#${r}${f ? "/" + f : ""}`;
     }
-    if (multi !== "leitung" || (k === "alle" && was === "bauen")) return null;
+    if (multi !== "leitung" || (["alle", "fuss"].includes(k) && was === "bauen")) return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
     return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
   };
@@ -391,6 +404,9 @@ const SPIEL = {
   waben: ["Strasse · Wabe", "/waben", "mitspielen"],
   wabena: ["Strasse · Wabe · Aufträge", "/waben-auftrag", "mitspielen"],
   auftrag: ["Strasse · Kachel · Aufträge", "/auftrag", "mitspielen"],
+  fussn: ["Zu Fuss · Normal", "/fuss?form=strecke", "mitspielen"],
+  fussk: ["Zu Fuss · Kachel", "/fuss?form=kachel", "mitspielen"],
+  fussw: ["Zu Fuss · Wabe", "/fuss?form=waben", "mitspielen"],
   bahn: ["Schiene", "/bahn", "mitspielen"],
   kanal: ["Wasser", "/kanal", "mitspielen"],
   flug: ["Luft", "/flug", "mitspielen"],
@@ -444,7 +460,27 @@ function hub() {
       : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Es erscheint hier von selbst.</p>`;
   };
   el.onDraw = show;
-  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html">Spiel als Datei</a>`);
+  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html" data-spieldatei>Spiel als Datei</a>`);
+  /* mit Hülle speichern, damit die Datei auch auf dem Android-Handy läuft. Klappt das nicht, lädt der Link die Datei ohne Hülle */
+  document.querySelector(".hub").addEventListener("click", async e => {
+    const a = e.target.closest("[data-spieldatei]");
+    if (!a || a.dataset.roh) return;
+    e.preventDefault();
+    try {
+      const r = await fetch("/", { cache: "no-store" });
+      if (!r.ok) throw Error("HTTP " + r.status);
+      const u = URL.createObjectURL(new Blob([huelle(await r.text())], { type: "text/html" })),
+        d = document.createElement("a");
+      d.href = u;
+      d.download = a.download;
+      d.click();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (x) {
+      a.dataset.roh = "1";
+      a.click();
+      delete a.dataset.roh;
+    }
+  });
   const poll = () =>
     fetch(`/laufend?id=${encodeURIComponent(id)}&name=${encodeURIComponent(store.get("net-name", ""))}`, { cache: "no-store" })
       .then(r => r.json())
@@ -463,13 +499,21 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(strasse|hinueber|welt|alle|alle-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(landschaft|strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
-  const [hr, hf] = location.hash.slice(1).split("/");
+  const [hr, hf] = hash().slice(1).split("/");
   const r = m ? m[1] : hr;
   const form = ["strecke", "kachel", "waben"].find(f => f === (new URLSearchParams(location.search).get("form") || hf));
-  if (r === "strasse") {
+  if (r === "landschaft") {
+    document.title = "Aneinander vorbei · Bauen";
+    const q = new URLSearchParams(location.search);
+    Landschaft.start(root, {
+      form,
+      welt: q.get("welt") || hash().split("/")[2],
+      heim: () => (m ? location.assign("/") : geheZu(""))
+    });
+  } else if (r === "strasse") {
     document.title = "Aneinander vorbei · Strasse · Normal";
     Strasse.start(root);
   } else if (r === "hinueber") {
@@ -487,6 +531,11 @@ function route() {
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Strasse · Kachel";
     Welt.start(root, options);
+  } else if (r === "fuss" || r === "fuss-bauen") {
+    const f = form || "kachel";
+    document.title = "Aneinander vorbei · Zu Fuss";
+    if (f === "waben") Waben.start(root, { fuss: true, fussBauen: r === "fuss-bauen" });
+    else Welt.start(root, { ...options, fuss: f, fussBauen: r === "fuss-bauen" });
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
     Welt.start(root, { ...options, alle: true });
@@ -538,6 +587,35 @@ function route() {
   } else startPage();
   window.scrollTo(0, 0);
 }
+/* «✎ Bauen» in einem laufenden Einzelspiel öffnet den Landschaftsbauer. Eine eigene Karte (✎ im Levelmenü) geht weiterhin im bisherigen Baukasten auf. */
+document.addEventListener(
+  "click",
+  e => {
+    if (!e.target.closest || !e.target.closest("#bauBtn")) return;
+    const pfad = location.pathname.match(/\/(strasse|welt|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
+      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : hash().slice(1).split("/"),
+      welt = {
+        strasse: "strasse",
+        welt: "strasse",
+        waben: "strasse",
+        alle: "alle",
+        fuss: "fuss",
+        bahn: "schiene",
+        kanal: "wasser",
+        flug: "luft"
+      }[k],
+      form = { strasse: "strecke", waben: "waben" }[k] || hf || "kachel",
+      wahl = document.getElementById("lvsel"),
+      eigene = wahl && wahl.selectedOptions[0] && wahl.selectedOptions[0].textContent.startsWith("✎");
+    if (!welt || eigene || (pfad && !pfad[2])) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const url = landschaftUrl(form, welt, !!pfad);
+    if (pfad) location.assign(url);
+    else geheZu(url.slice(url.indexOf("#") + 1));
+  },
+  true
+);
 addEventListener("hashchange", () => location.reload());
 route();
 vollbildMerken();

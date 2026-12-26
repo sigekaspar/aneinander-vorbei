@@ -6,6 +6,7 @@
    Im Mehrspiel zeichnet nur die Spielleitung (das Gerät, das rechnet) auf. */
 import { SAMMLUNG_URL, SAMMLUNG_KEY } from "./sammlung.js";
 import { VERSION } from "./update.js";
+import { wo } from "./adresse.js";
 
 const LS_AUS = "av-spur-aus",
   LS_Q = "av-spuren",
@@ -29,7 +30,7 @@ const put = (k, v) => {
 };
 let OFF = false;
 try {
-  OFF = /[?&](offline|nospur)\b/.test(location.search) || location.protocol === "about:" || (navigator.webdriver && !/[?&]spur\b/.test(location.search));
+  OFF = /[?&](offline|nospur)\b/.test(wo.search) || wo.protocol === "about:" || (navigator.webdriver && !/[?&]spur\b/.test(wo.search));
 } catch (e) {
   /* */
 }

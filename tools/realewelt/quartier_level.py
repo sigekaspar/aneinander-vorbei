@@ -114,7 +114,7 @@ def level():
       'ende: Frau Globus fährt auf den See hinaus und Tim ist beim Thunerhof. Alle sind aneinander vorbeigekommen!', f'karte: {COLS} {ROWS}', 'massstab: 25'] \
       + [f'gebiet: {n} {(e - E0) / T:.1f} {(N0 - k) / T:.1f}' for n, e, k in GEBIET] + [f'kachel: {x} {y} {Z.get((x, y)) or rest(x, y)}' for y in range(ROWS) for x in range(COLS)] \
       + [f'{e}: {E_(p)} {t}' for p, (e, t) in sorted(UEBER.items())] + [f'haeuser: {y} {z}' for y, z in enumerate(N['haus'])] + [f"fussweg: {x} {y} {''.join(d for d in 'NESW' if d in a)}{' velo' if v else ''}" for (x, y), (a, v) in FUSS.items()] \
-      + [f'zebra: {x} {y}' for x, y in N['zebra'] if (x, y) not in leute] + [f'fussgänger: {x} {y} 7:{31 + 3 * i % 8} schritte=3 pause=6' for i, (x, y) in enumerate(leute)] \
+      + [f'streifen: {x} {y}' for x, y in N['zebra'] if (x, y) not in leute] + [f'fussgänger: {x} {y} 7:{31 + 3 * i % 8} schritte=3 pause=6' for i, (x, y) in enumerate(leute)] \
       + [f"ampel: {x} {y} {'7:33' if NETZ[x, y][1] == 'EW' else '7:30'} rot=3 grün=3" for x, y in N['ampel']] + namen({'wege': WEGE}, voll, 14) + [f'ort: {n} {x} {y} {s}' for n, (x, y, s) in O.items()] \
       + [f"haltestelle: {n.replace('Berntorplatz- Bicke-Shutle', 'Berntorplatz')} {nr[n]} {x} {y}" for n, x, y in N['halt']] + [f"linie: {l} | {', '.join(H)}" for l, H in LINIEN.items()] + fz + FRACHT + VERKEHR
 if __name__ == '__main__':

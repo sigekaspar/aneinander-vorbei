@@ -1,0 +1,27 @@
+/* Fussgängerwelt (Test) */
+body.fuss #app{gap:8px;max-width:1120px}
+.fuwelt{display:grid;grid-template-columns:minmax(0,calc((100dvh - 90px)*.8)) minmax(300px,380px);gap:12px;align-items:start;justify-content:center}
+.fukarte{padding:0;overflow:hidden;width:min(100%,calc((100dvh - 90px)*.8));margin:0 auto}
+.fukarte svg{display:block;aspect-ratio:4/5;width:100%;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+.fuseite{display:grid;gap:8px}
+.futext{padding:9px 14px;min-height:96px}.futext h2{margin:0;font:400 23px/1.15 var(--hand)}.futext p{margin:3px 0 0;font-size:16px;line-height:1.35}
+.futext.fest{border-color:var(--alert)}.futext.fest h2{color:var(--alert)}
+.fuknopf{display:flex;gap:8px;flex-wrap:wrap}.fuknopf .go{flex:1;font-size:24px;min-height:50px;padding:2px 14px}
+.fupad{display:grid;grid-template-columns:repeat(3,72px);gap:6px;justify-content:center;touch-action:none}
+.fupad button{font-size:24px;line-height:1;min-height:54px;padding:2px;user-select:none;-webkit-user-select:none;touch-action:none}.fupad small{display:block;font-size:12px;margin-top:2px}
+.fupad button:active{background:var(--ink);color:#fff}.fugruen{color:#2c8549}
+.fuleute{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.fukind{display:grid;text-align:left;border:2px solid var(--ink);border-left:10px solid var(--pc);border-radius:10px;padding:4px 8px;font-size:14px;line-height:1.3;min-height:74px;align-content:start}
+.fukind b{font-size:16px}.fukind span{color:var(--muted)}.fukind em{font-style:normal;font-weight:700}
+.fukind[aria-pressed=true]{background:#fff6da;box-shadow:0 0 0 3px var(--pc)}
+.fukind.gut em{color:var(--ok)}.fukind.spaet em{color:var(--alert)}
+.fust{color:#d99a00;font-size:30px;letter-spacing:2px}
+@media (max-width:760px){
+  body.fuss #app{padding:6px 8px 24px;gap:6px}
+  body.fuss .bar h1{font-size:26px}body.fuss .clockbox{padding:1px 8px}
+  .fuwelt{grid-template-columns:minmax(0,1fr);gap:6px}.fuseite{gap:6px}
+  .fukarte{width:min(100%,calc(56dvh*.8))}
+  .fuleute{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.fukind .fubreit{display:none}
+  .futext{min-height:0;padding:6px 10px}.futext h2{font-size:20px}.futext p{font-size:14.5px}
+  .fukind{min-height:0;font-size:12.5px;line-height:1.2;padding:4px 3px 4px 5px;border-left-width:6px}.fukind b{font-size:14.5px}.fupad{grid-template-columns:repeat(3,minmax(0,1fr))}.fupad button{min-height:50px}.fuknopf .go{font-size:21px;min-height:46px}
+}

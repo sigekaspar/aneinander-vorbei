@@ -1,12 +1,13 @@
 /* Schnelle grosse Karten (Rückmeldung 26.12.2026: Laden, Zoomen und Schieben dauern auf dem Handy zu lange).
    Alles, was sich nie bewegt (Boden, Strassen, Häuser, Schilder), wird im Hintergrund als Bildkacheln gezeichnet
    (kartenbild-arbeiter.js) und liegt unter der SVG-Karte. Die SVG behält nur Fahrzeuge, Ampeln und Tippflächen.
-   Zuunterst liegt immer ein Bild der ganzen Karte, darüber kommen scharfe Kacheln für den sichtbaren Ausschnitt.
+   Zuunterst liegt immer ein Bild der ganzen Karte, darüber eine einzige scharfe Leinwand für den sichtbaren Ausschnitt
+   (nicht eine pro Kachel: so viele Leinwände stellt nicht jedes Handy vollständig dar, Rückmeldung 26.12.2026).
    Geht der Arbeiter nicht, bleibt die gewohnte SVG-Zeichnung stehen. */
 import Arbeiter from "./kartenbild-arbeiter.js?worker&inline";
 const KANTE = 512 /* Bildpunkte pro Kachel */,
   GANZ = 2200 /* Bildpunkte der ganzen Karte, längere Seite */,
-  HOECHSTENS = 70 /* so viele Kacheln bleiben im Speicher */,
+  HOECHSTENS = 48 /* so viele Kacheln bleiben im Speicher */,
   ERBT = [
     "fill",
     "stroke",
@@ -142,40 +143,57 @@ export function makeKartenbild(huelle, svg) {
   let arbeiter = null,
     VB = null,
     zoom = 1,
-    feld = null,
+    feld = null /* Bild der ganzen Karte, liegt immer da */,
+    scharf = null /* eine einzige Leinwand über dem sichtbaren Ausschnitt mit etwas Rand */,
+    stift = null,
+    ort = null /* welcher Ausschnitt auf der scharfen Leinwand liegt: {x, y, w, h, k, st} in Karteneinheiten ab VB */,
     kacheln = new Map(),
     unterwegs = 0,
     lauf = 0,
     geplant = 0,
     ganzDa = false,
+    ruhend = [],
     kaputt = false;
-  const weg = c => {
-    c.width = c.height = 0; /* gibt den Speicher sofort frei */
-    c.remove();
-  };
+  const DPR = () => Math.min(2.25, window.devicePixelRatio || 1),
+    zu = k => k.b && k.b.close(),
+    /* die gewohnte Zeichnung wieder einsetzen */
+    svgZurueck = () => {
+      const vor = [...svg.children].find(e => e.tagName !== "defs" && !ruhend.includes(e));
+      ruhend.forEach(e => {
+        e.style.display = "";
+        if (e.parentNode !== svg) svg.insertBefore(e, vor || null);
+      });
+      ruhend = [];
+    };
   function aus() {
     lauf++;
     if (arbeiter) arbeiter.terminate();
     arbeiter = null;
-    kacheln.forEach(k => k.c && weg(k.c));
+    kacheln.forEach(zu);
     kacheln = new Map();
-    if (feld) feld.remove();
-    feld = null;
+    [feld, scharf].forEach(c => {
+      if (!c) return;
+      c.width = c.height = 0; /* gibt den Speicher sofort frei */
+      c.remove();
+    });
+    feld = scharf = stift = ort = null;
     ganzDa = false;
+    ruhend = [];
     unterwegs = 0;
     svg.style.position = "";
   }
-  function leinwand(bild, x, y, w, h, z) {
+  const leinwand = z => {
     const c = document.createElement("canvas");
-    c.width = bild.width;
-    c.height = bild.height;
-    c.style.cssText = `position:absolute;left:${x - VB.x}px;top:${y - VB.y}px;width:${w}px;height:${h}px;z-index:${z}`;
-    c.getContext("bitmaprenderer").transferFromImageBitmap(bild);
-    feld.append(c);
+    c.className = "kartenbild";
+    c.setAttribute("aria-hidden", "true");
+    c.style.cssText = `position:absolute;pointer-events:none;z-index:0;margin:0`;
+    if (z) c.style.visibility = "hidden";
+    huelle.insertBefore(c, svg);
     return c;
-  }
+  };
   /* Schärfestufe: halbe Zweierschritte, damit kleine Zoomschritte dieselben Kacheln weiterbrauchen */
-  const stufeVon = () => Math.ceil(2 * Math.log2(zoom * Math.min(3, window.devicePixelRatio || 1)) - 0.05);
+  const stufeVon = () => Math.ceil(2 * Math.log2(zoom * DPR()) - 0.05);
+  /* sichtbarer Ausschnitt in Karteneinheiten ab VB */
   function sicht() {
     const r = svg.getBoundingClientRect(),
       w = huelle.getBoundingClientRect(),
@@ -183,7 +201,47 @@ export function makeKartenbild(huelle, svg) {
       x1 = Math.min(window.innerWidth, w.right) - r.left,
       y0 = Math.max(0, w.top) - r.top,
       y1 = Math.min(window.innerHeight, w.bottom) - r.top;
-    return [x0 / zoom, Math.max(0, y0 / zoom), Math.min(VB.w, x1 / zoom), Math.min(VB.h, y1 / zoom)];
+    return [Math.max(0, x0 / zoom), Math.max(0, y0 / zoom), Math.min(VB.w, x1 / zoom), Math.min(VB.h, y1 / zoom)];
+  }
+  const setz = q => stift.drawImage(q.b, (q.x - ort.x) * ort.k, (q.y - ort.y) * ort.k, q.w * ort.k, q.w * ort.k);
+  function legeHin(x0, y0, x1, y1, st) {
+    const k = zoom * DPR(),
+      rx = (x1 - x0) * 0.2,
+      ry = (y1 - y0) * 0.35,
+      x = Math.max(0, x0 - rx),
+      y = Math.max(0, y0 - ry),
+      w = Math.min(VB.w, x1 + rx) - x,
+      h = Math.min(VB.h, y1 + ry) - y,
+      pw = Math.ceil(w * k),
+      ph = Math.ceil(h * k);
+    ort = { x, y, w, h, k, st };
+    if (scharf.width !== pw || scharf.height !== ph) {
+      scharf.width = pw;
+      scharf.height = ph;
+    }
+    stift.setTransform(1, 0, 0, 1, 0, 0);
+    /* zuerst das Bild der ganzen Karte vergrössert, dann was schon scharf da ist */
+    const g = feld.width / VB.w;
+    stift.drawImage(feld, x * g, y * g, w * g, h * g, 0, 0, w * k, h * k);
+    [...kacheln.values()]
+      .filter(q => q.b && q.x < x + w && q.x + q.w > x && q.y < y + h && q.y + q.w > y)
+      .sort((a, b) => (a.st === st) - (b.st === st) || a.st - b.st)
+      .forEach(setz);
+    lageScharf();
+    scharf.style.visibility = "";
+  }
+  function lageScharf() {
+    if (feld) {
+      feld.style.width = VB.w * zoom + "px";
+      feld.style.height = VB.h * zoom + "px";
+    }
+    if (scharf && ort)
+      Object.assign(scharf.style, {
+        marginLeft: ort.x * zoom + "px",
+        marginTop: ort.y * zoom + "px",
+        width: (scharf.width / ort.k) * zoom + "px",
+        height: (scharf.height / ort.k) * zoom + "px"
+      });
   }
   function schau() {
     cancelAnimationFrame(geplant);
@@ -196,43 +254,50 @@ export function makeKartenbild(huelle, svg) {
     if (x1 <= x0 || y1 <= y0) return;
     if (k <= (GANZ / Math.max(VB.w, VB.h)) * 1.05) {
       /* weit draussen genügt das Bild der ganzen Karte */
-      kacheln.forEach((q, n) => q.c && (weg(q.c), kacheln.delete(n)));
+      scharf.style.visibility = "hidden";
+      ort = null;
       return;
     }
+    /* neu auslegen, wenn der Zoom anders ist oder der Rand bald zu Ende geht */
+    const rx = (x1 - x0) * 0.06,
+      ry = (y1 - y0) * 0.1;
+    if (
+      !ort ||
+      Math.abs(ort.k - zoom * DPR()) > 1e-6 ||
+      ort.x > Math.max(0, x0 - rx) + 0.01 ||
+      ort.y > Math.max(0, y0 - ry) + 0.01 ||
+      ort.x + ort.w < Math.min(VB.w, x1 + rx) - 0.01 ||
+      ort.y + ort.h < Math.min(VB.h, y1 + ry) - 0.01
+    )
+      legeHin(x0, y0, x1, y1, st);
     const mx = (x0 + x1) / 2,
       my = (y0 + y1) / 2,
       jetzt = performance.now(),
-      sichtbar = [],
-      rand = [];
-    for (let j = Math.max(0, Math.floor(y0 / m) - 1); j * m < Math.min(VB.h, y1 + m); j++)
-      for (let i = Math.max(0, Math.floor(x0 / m) - 1); i * m < Math.min(VB.w, x1 + m); i++) {
+      offen = [];
+    for (let j = Math.floor(ort.y / m); j * m < ort.y + ort.h; j++)
+      for (let i = Math.floor(ort.x / m); i * m < ort.x + ort.w; i++) {
         const n = st + "|" + i + "|" + j,
-          q = kacheln.get(n),
-          innen = i * m < x1 && (i + 1) * m > x0 && j * m < y1 && (j + 1) * m > y0;
-        if (q) {
-          q.t = jetzt;
-          if (q.c) continue;
-          if (innen) sichtbar.fehlt = true;
-          continue;
+          q = kacheln.get(n);
+        if (q) q.t = jetzt;
+        else {
+          const innen = i * m < x1 && (i + 1) * m > x0 && j * m < y1 && (j + 1) * m > y0;
+          offen.push({ n, i, j, d: Math.hypot((i + 0.5) * m - mx, (j + 0.5) * m - my) + (innen ? 0 : 1e6) });
         }
-        (innen ? sichtbar : rand).push({ n, i, j, d: Math.hypot((i + 0.5) * m - mx, (j + 0.5) * m - my) });
       }
-    /* höchstens vier Aufträge gleichzeitig: beim schnellen Schieben entsteht so kein Rückstau */
-    const offen = [...sichtbar.sort((a, b) => a.d - b.d), ...rand.sort((a, b) => a.d - b.d)];
-    while (unterwegs < 4 && offen.length) {
+    /* höchstens drei Aufträge gleichzeitig: beim schnellen Schieben entsteht so kein Rückstau */
+    offen.sort((a, b) => a.d - b.d);
+    while (unterwegs < 3 && offen.length) {
       const q = offen.shift();
-      kacheln.set(q.n, { st, x: q.i * m, y: q.j * m, w: m, t: jetzt, c: null });
+      kacheln.set(q.n, { st, x: q.i * m, y: q.j * m, w: m, t: jetzt, b: null });
       unterwegs++;
       arbeiter.postMessage({ art: "bild", nr: q.n, x: q.i * m + VB.x, y: q.j * m + VB.y, w: m, h: m, px: KANTE, py: KANTE });
     }
-    /* Kacheln anderer Schärfe erst weg, wenn der Ausschnitt vollständig scharf ist */
-    if (!sichtbar.length && !sichtbar.fehlt) kacheln.forEach((q, n) => q.c && q.st !== st && (weg(q.c), kacheln.delete(n)));
     if (kacheln.size > HOECHSTENS)
       [...kacheln]
-        .filter(([, q]) => q.c)
+        .filter(([, q]) => q.b && q.t !== jetzt)
         .sort((a, b) => a[1].t - b[1].t)
         .slice(0, kacheln.size - HOECHSTENS)
-        .forEach(([n, q]) => (weg(q.c), kacheln.delete(n)));
+        .forEach(([n, q]) => (zu(q), kacheln.delete(n)));
   }
   const plane = () => {
     if (!geplant && arbeiter) geplant = requestAnimationFrame(schau);
@@ -240,6 +305,12 @@ export function makeKartenbild(huelle, svg) {
   huelle.addEventListener("scroll", plane, { passive: true });
   addEventListener("scroll", plane, { passive: true });
   addEventListener("resize", plane);
+  /* Handys nehmen einer Seite im Hintergrund manchmal die Bilder weg: beim Zurückkommen neu auslegen */
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !arbeiter) return;
+    ort = null;
+    plane();
+  });
 
   return {
     geht: () => !kaputt && kannEs(),
@@ -253,39 +324,48 @@ export function makeKartenbild(huelle, svg) {
         zurueck = () => {
           if (meins !== lauf) return;
           kaputt = true;
-          schichten.forEach(e => (e.style.display = ""));
+          svgZurueck();
           aus();
         };
       try {
         arbeiter = new Arbeiter();
+        feld = leinwand();
+        scharf = leinwand(1);
+        stift = scharf.getContext("2d", { alpha: false });
+        if (!stift) throw new Error("keine Leinwand");
       } catch (e) {
+        aus();
         kaputt = true;
         return false;
       }
+      ruhend = schichten;
       arbeiter.onerror = zurueck;
-      const frist = setTimeout(() => !ganzDa && zurueck(), 15000);
+      const frist = setTimeout(() => !ganzDa && zurueck(), 12000);
       schichten.forEach(e => (e.style.display = "none"));
       if (getComputedStyle(huelle).position === "static") huelle.style.position = "relative";
       svg.style.position = "relative";
       svg.style.zIndex = 1;
-      feld = document.createElement("div");
-      feld.className = "kartenbild";
-      feld.setAttribute("aria-hidden", "true");
-      feld.style.cssText = `position:absolute;overflow:hidden;transform-origin:0 0;pointer-events:none;z-index:0;background:#eff8e6;width:${VB.w}px;height:${VB.h}px;left:${svg.offsetLeft}px;top:${svg.offsetTop}px`;
-      huelle.prepend(feld);
       this.zoom(zoom);
-      arbeiter.onmessage = e => {
-        if (meins !== lauf) return e.data.bild.close();
-        if (e.data.nr === "ganz") {
+      arbeiter.onmessage = ({ data }) => {
+        if (meins !== lauf) return data.bild && data.bild.close();
+        if (data.nr === "ganz") {
+          if (!data.bild) return zurueck();
           clearTimeout(frist);
-          leinwand(e.data.bild, VB.x, VB.y, VB.w, VB.h, 0);
+          feld.width = data.bild.width;
+          feld.height = data.bild.height;
+          feld.getContext("2d", { alpha: false }).drawImage(data.bild, 0, 0);
+          data.bild.close();
           ganzDa = true;
-          schichten.forEach(q => q.remove());
+          lageScharf();
+          ruhend.forEach(q => q.remove());
         } else {
           unterwegs--;
-          const q = kacheln.get(e.data.nr);
-          if (q) q.c = leinwand(e.data.bild, q.x + VB.x, q.y + VB.y, q.w, q.w, 20 + q.st);
-          else e.data.bild.close();
+          const q = kacheln.get(data.nr);
+          if (!q) data.bild && data.bild.close();
+          else {
+            q.b = data.bild;
+            if (q.b && ort && ort.st === q.st) setz(q);
+          }
         }
         schau(); /* gleich weiter, ohne auf das nächste Bild zu warten */
       };
@@ -328,7 +408,7 @@ export function makeKartenbild(huelle, svg) {
     },
     zoom(z) {
       zoom = z;
-      if (feld) feld.style.transform = `scale(${z})`;
+      lageScharf();
       plane();
     }
   };

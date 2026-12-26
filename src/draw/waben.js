@@ -225,7 +225,9 @@ export function mapData(L) {
     const t = L.tiles[p.x + "," + p.y],
       c = center(t);
     if (p.kind === "halt") return { name: p.name, kind: "halt", line: p.line, x: r1(c[0]), y: r1(c[1]) };
-    return { name: p.name, kind: "ort", x: r1(c[0] + UV[p.side][0] * 52), y: r1(c[1] + UV[p.side][1] * 52) };
+    /* mit Trottoir stehen die Häuser dahinter, in der Nachbarwabe */
+    const weit = L.fuss ? 94 : 52;
+    return { name: p.name, kind: "ort", x: r1(c[0] + UV[p.side][0] * weit), y: r1(c[1] + UV[p.side][1] * weit + (L.fuss ? 8 : 0)) };
   });
   return { roads, felder, circles, tiles, places, rails, marks };
 }
@@ -361,6 +363,8 @@ function zeichneWelt0(s, L, o = {}) {
     }
   });
   T.forEach(t => deko(s, t, E.center(t)));
+  /* Trottoirs (Welt «Zu Fuss») liegen unter den Strassen */
+  if (o.fuss) o.fuss(s, "trottoir");
   // 3 Strassen: zuerst alles dick in Tinte, dann hell darüber = eine gemeinsame Umrisslinie
   const R = m.roads.slice(),
     C = m.circles.filter(k => k.kind !== "insel");
@@ -510,6 +514,7 @@ function zeichneWelt0(s, L, o = {}) {
     else if (k.kind === "tunnel") ln(s, k.p[0][0], k.p[0][1], k.p[1][0], k.p[1][1], { sw: 4, stroke: "#3a3a3a" });
     else if (k.kind === "zebra") el("polygon", { points: pts(k.poly), fill: "#fff", stroke: INK, "stroke-width": 0.6 }, s);
   });
+  if (o.fuss) o.fuss(s, "zebra");
   // Brückengeländer
   T.forEach(t => {
     if (t.type !== "strasse" || t.kind !== "brücke") return;

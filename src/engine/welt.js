@@ -2,6 +2,7 @@
 const TILE = 150,
   GAP = 2,
   STEP = 0.05;
+import * as FUSS from "./welt-fuss.js";
 const STREETS = {
   hauptstrasse: { n: "Hauptstrasse", w: 70, v: 60, c: 1 },
   dorfstrasse: { n: "Dorfstrasse", w: 65, v: 50, c: 1 },
@@ -296,8 +297,8 @@ function parseWorld0(txt) {
     }
     /* massstab: 25 → Meter pro Kachel (Quartierplan: Häuser in echter Grösse) */
     else if (key === "massstab") W.massstab = +val || null;
-    /* zebra: x y → gemalter Zebrastreifen auf einer geraden Strasse (mit Leuten darauf: fussgänger) */
-    else if (key === "zebra") (W.zebras = W.zebras || []).push([+p[0], +p[1]]);
+    /* streifen: x y → gemalter Zebrastreifen auf einer geraden Strasse (mit Leuten darauf: fussgänger) */
+    else if (key === "streifen") (W.zebras = W.zebras || []).push([+p[0], +p[1]]);
     /* fussweg: x y NES [velo] → Weg neben den Strassen, nur gezeichnet */
     else if (key === "fussweg") (W.wege = W.wege || {})[+p[0] + "," + +p[1]] = { arms: (p[2] || "").replace(NICHT, "").split(""), velo: p[3] === "velo" };
     /* haeuser: y 00a3… → zwei Hex-Zeichen pro Kachel: je 2 Bit für die Viertel oben links, oben rechts, unten links, unten rechts
@@ -345,6 +346,7 @@ function parseWorld0(txt) {
       /* seit der Realen Welt (Bern–Brig) bis 48 × 72, Stadtplan Thun bis 60 × 100 */
       W.cols = Math.max(1, Math.min(60, +p[0] || 6));
       W.rows = Math.max(1, Math.min(100, +p[1] || 4));
+      W.offen = p[2] === "offen"; /* eigene Karten «Zu Fuss»: Eine Strasse, die auf ein leeres Feld zeigt, führt aus der Karte hinaus */
     } else if (key === "form") {
       /* «form: wabe» (vor «karte:»): sechseckige Kacheln, Seiten A B C D F G */
       W.wabe = /^wabe/i.test(val.trim());
@@ -689,9 +691,14 @@ function parseWorld0(txt) {
         via: route,
         deadline: q[3] ? parseTime(q[3]) : null,
         intent: q[4] || "",
+        ...(/^ab\s/.test(q[5] || "") ? { ab: parseTime(q[5]) } : {}) /* «| ab 7:36»: kommt erst dann auf die Karte */,
         W: t.W,
         L: t.L
       });
+    } else if (FUSS.ZEILEN.includes(key)) {
+      /* Leute zu Fuss (Test, Dez. 2026): src/engine/welt-fuss.js */
+      const f = FUSS.lies(W, key, val, parseTime);
+      if (f) err(i, f);
     } else if (key === "fracht") {
       /* «fracht: Container Blau | Fritz → Sepp → Leo | Text»: wird von Fahrzeug zu Fahrzeug weitergegeben (Personen der Fahrzeuge).
          Wer später in der Kette ist, wartet am Start, bis der Vorgänger angekommen ist. Auch Reisende: «fracht: Reisende Frau Meier | …» */
@@ -1004,7 +1011,9 @@ function parseWorld0(txt) {
   (W._fern || []).forEach(f => {
     const t = (f.eb ? W.ebenen[f.eb] : W.tiles)[f.x + "," + f.y];
     if (!t || t.type !== "gleis" || t.piste || t.weiche || t.station || t.bridge || (t.fk && t.fk !== "luft"))
-      return W.errors.push(`Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`);
+      return W.errors.push(
+        `Kachel ${kachelName(f.x, f.y)}: Eine Fernkachel ist ein einfaches Gleis oder ein Stück Luft (ohne Weiche, Bahnhof, Brücke).`
+      );
     t.fern = true;
     t.km = f.km;
   });
@@ -1068,8 +1077,9 @@ function parseWorld0(txt) {
       if (v.lotStart) v.lotTile = lotKeyOf(W, nb);
     }
     v.route = r;
+    /* mit Leuten zu Fuss: wer mehrere Orte anfährt (Post, Lieferung), hält bei jedem wie der Pizzakurier */
     v.stops =
-      v.key === "pizza"
+      v.key === "pizza" || (W.fuss && !v.line && wps.length > 2)
         ? r.marks
             .slice(0, -1)
             .filter(m => m.kind !== "halt" && m.kind !== "via")
@@ -1086,12 +1096,12 @@ function parseWorld0(txt) {
     const V = W.vehicles;
     /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
     V.forEach((v, i) => {
-      if (v.lotStart) return;
+      if (v.lotStart || v.ab) return;
       for (let k = 0; k <= 8; k++) {
         const s = k * 0.5;
         if (s > Math.max(0, (v.goal || 0) - 1) && k) break;
         const p = bodyAt(v, s);
-        if (V.slice(0, i).every(w => w.lotStart || !touch(p, bodyAt(w, w.s0 || 0)))) {
+        if (V.slice(0, i).every(w => w.lotStart || w.ab || !touch(p, bodyAt(w, w.s0 || 0)))) {
           v.s0 = s;
           break;
         }
@@ -1101,7 +1111,7 @@ function parseWorld0(txt) {
       const p = bodyAt(v, v.s0 || 0);
       if (!p.ok) W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
       for (let j = i + 1; j < V.length; j++)
-        if (!v.lotStart && !V[j].lotStart && touch(p, bodyAt(V[j], V[j].s0 || 0)))
+        if (!v.lotStart && !V[j].lotStart && !v.ab && !V[j].ab && touch(p, bodyAt(V[j], V[j].s0 || 0)))
           W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);
     });
   }
@@ -1442,7 +1452,7 @@ function fitsTile(t, e, x, veh) {
   return partsOf(veh).every(L => L < LONG || curveFit(L, veh.W, w / 2, bogen(t, e, x).R).fits);
 }
 function exitPath(W, a, entry, veh) {
-  const outside = (x, y) => draussen(W, x, y);
+  const outside = (x, y) => draussen(W, x, y) || (W.offen && !W.tiles[x + "," + y]);
   const key = (t, e) => t.x + "," + t.y + "," + e,
     prev = {},
     q = [[a, entry]];
@@ -2514,7 +2524,15 @@ function newStates(W) {
     W,
     anlagenStart(
       W,
-      W.vehicles.map(v => ({ s: v.s0 || 0, arrived: false, gone: false, stopIdx: 0, ln: 0, ...(v.lotStart ? { lot: true } : {}) }))
+      W.vehicles.map(v => ({
+        s: v.s0 || 0,
+        arrived: false,
+        gone: false,
+        stopIdx: 0,
+        ln: 0,
+        ...(v.lotStart || v.ab > W.start ? { lot: true } : {}),
+        ...(v.ab > W.start ? { noch: v.ab - W.start } : {})
+      }))
     )
   );
 }
@@ -2707,8 +2725,7 @@ function anlagenNachRunde(W, states) {
   const out = states.map((st, i) => {
     const v = W.vehicles[i];
     /* Freigabe zurück, wenn das Flugzeug am Ziel ist oder die Piste ganz verlassen hat (dann darf das nächste) */
-    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVorG(W, v, st, st.frei)))
-      return { ...st, frei: false };
+    if (v.key === "flugzeug" && st.frei && (st.arrived || st.gone || !pisteVorG(W, v, st, st.frei))) return { ...st, frei: false };
     return st;
   });
   return anlSetzen(W, out, { wl: a.wl, lv, chg });
@@ -2718,7 +2735,8 @@ function anlagenRollen(W) {
   const T = Object.values(W.tiles),
     out = [];
   if (T.some(t => t.weiche)) out.push({ key: "stellwerk", name: "Stellwerk", icon: "🚦", was: "stellt die Weichen" });
-  if (W.vehicles.some(v => v.netz && v.key === "flugzeug")) out.push({ key: "tower", name: "Tower", icon: "🗼", was: "gibt den Flugzeugen die Piste frei" });
+  if (W.vehicles.some(v => v.netz && v.key === "flugzeug"))
+    out.push({ key: "tower", name: "Tower", icon: "🗼", was: "gibt den Flugzeugen die Piste frei" });
   if (T.some(t => t.schleuse)) out.push({ key: "kontrollschiff", name: "Kontrollschiff", icon: "⛴", was: "bedient die Schleusen" });
   return out;
 }
@@ -2747,7 +2765,13 @@ function anlagenKnoepfe(W, states, rolle) {
       if (v.key !== "flugzeug" || !v.netz || st.arrived || st.gone || !pisteVor(v, st)) return;
       const h = freiHalter(W, states, i);
       if (st.frei) {
-        out.push({ key: "frei:" + i, text: `🗼 ${v.person}: Piste frei ✓`, an: true, ok: false, why: "Hat die Freigabe, bis es die Piste verlassen hat." });
+        out.push({
+          key: "frei:" + i,
+          text: `🗼 ${v.person}: Piste frei ✓`,
+          an: true,
+          ok: false,
+          why: "Hat die Freigabe, bis es die Piste verlassen hat."
+        });
         return;
       }
       out.push({
@@ -2900,6 +2924,7 @@ function fernStrecke(v, s) {
 }
 function allowed(W, v, st, warned) {
   if (st.gone || (st.arrived && v.offS == null)) return { min: 0, max: 0, list: [0], why: null };
+  if (st.noch > 0) return { min: 0, max: 0, list: [0], why: "ab", back: 0 };
   /* wartet am Start auf Fracht oder Reisende vom Vorgänger */
   if (st.fw != null && !st.arrived) return { min: 0, max: 0, list: [0], why: "fracht", back: 0 };
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
@@ -2989,7 +3014,7 @@ function activeBlocks(W, r, states) {
     m = clearedMask(states);
   return (W.blocks || [])
     .filter(b => b.zone && b.from <= c && (b.to == null || c < b.to) && !(m & (1 << b.id)))
-    .concat(dynBlocks(W, c), states ? netzBlocks(W, states) : []);
+    .concat(dynBlocks(W, c), states ? netzBlocks(W, states) : [], W.fussSperren || []);
 }
 /* Hindernisse im Takt: Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff (Klappbrücke offen, wenn es 1 Kachel davor, darunter oder danach ist) */
 function dynZone(W, x, y, ns, half, kind, len = 16) {
@@ -3371,7 +3396,8 @@ function luftAbschnitte(v, s) {
   G.forEach((q, k) => {
     const a = q.s0 != null ? q.s0 : G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 - 5 : null,
       b = G[k + 1] && G[k + 1].s0 != null ? G[k + 1].s0 : a + 5;
-    if (a != null && q.tile && q.tile.fk === "luft" && a < s - 1e-6 && b > r + 1e-6) out.push(q.tile.abschnitt || kachelName(q.tile.x, q.tile.y));
+    if (a != null && q.tile && q.tile.fk === "luft" && a < s - 1e-6 && b > r + 1e-6)
+      out.push(q.tile.abschnitt || kachelName(q.tile.x, q.tile.y));
   });
   return out;
 }
@@ -3384,6 +3410,7 @@ function applyMove(W, states, sp, s1, lp, r) {
     const v = W.vehicles[i];
     if (st.gone) return { ...st };
     let n;
+    if (st.noch > 0) return { ...st, noch: st.noch - 1 };
     if (st.arrived) {
       n = { ...st, s: s1[i], ln: laneTarget(states, sp, lp, i, W) };
       if (v.offS != null && n.s >= v.offS - 1e-6) n.gone = true;
@@ -3530,7 +3557,7 @@ function edgeExits(W) {
         (t.arms || []).some(
           d =>
             !W.tiles[x + DIR[d][0] + "," + (y + DIR[d][1])] &&
-            draussen(W, x + DIR[d][0], y + DIR[d][1])
+            (W.offen || draussen(W, x + DIR[d][0], y + DIR[d][1]))
         )
       )
         out.push([x, y]);

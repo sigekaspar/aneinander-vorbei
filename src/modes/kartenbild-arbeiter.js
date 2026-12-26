@@ -82,7 +82,7 @@ function grenzen(o) {
 }
 function zeichne({ x, y, w, h, px, py }) {
   const f = new OffscreenCanvas(px, py),
-    g = f.getContext("2d"),
+    g = f.getContext("2d", { willReadFrequently: true }) /* rechnet ohne Grafikspeicher, davon haben Handys wenig */,
     kx = px / w,
     ky = py / h;
   liste.forEach(o => {
@@ -135,7 +135,12 @@ self.onmessage = e => {
     return;
   }
   bereit.then(() => {
-    const bild = zeichne(q);
-    self.postMessage({ nr: q.nr, bild }, [bild]);
+    let bild = null;
+    try {
+      bild = zeichne(q);
+    } catch (e) {
+      /* null: Die Seite zeigt an dieser Stelle das Bild der ganzen Karte */
+    }
+    self.postMessage({ nr: q.nr, bild }, bild ? [bild] : []);
   });
 };

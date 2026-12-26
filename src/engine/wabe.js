@@ -1,6 +1,7 @@
 /* Spielmotor «Wabenwelt»: der Kachelwelt-Motor mit Waben (Sechsecken) statt Quadraten.
    Erzeugt aus dem Kachelwelt-Motor mit patch.py/patch2.py (Wabenwelt-Testlauf 18.11.2026), 61 Einzeltests bestanden.
    Eigene Datei, damit die Kachelwelt unverändert bleibt. Masse: Wabe 150 mm von Kante zu Kante, Kanten O NO NW W SW SO, Koordinaten axial (q r). */
+import * as FUSS from "./welt-fuss.js";
 const TILE=150, GAP=2, STEP=0.05;
 const STREETS={
   hauptstrasse:{n:"Hauptstrasse",w:70,v:60,c:1},
@@ -109,13 +110,14 @@ function parseWorld(txt){
     else if(key==="haltestelle"){const x=+p[p.length-2],y=+p[p.length-1],line=p[p.length-3],name=p.slice(0,p.length-3).join(" ");
       if(!(x>=0&&y>=0)||!name){err(i,"haltestelle: Name Linie x y");return;}W.places[name]={name,x,y,line,kind:"halt"};}
     else if(key==="linie"){const q=val.split("|").map(s=>s.trim());W.lines[q[0]]=(q[1]||"").split(",").map(s=>s.trim()).filter(Boolean);}
+    else if(FUSS.ZEILEN.includes(key)){const f=FUSS.lies(W,key,val,parseTime);if(f)err(i,f);}
     else if(key==="fahrzeug"){
       const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0,t=VT[k];
       if(!t){err(i,`Fahrzeug „${words[0]}“ gibt es nicht`);return;}
       if(t.rail){err(i,"Züge bitte mit „zug: Name | Abfahrt | x y → x y“ eintragen");return;}
       const route=(q[2]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean);
       W.vehicles.push({t,key:k,line:words[1]||null,label:t.n+(words[1]?" "+words[1]:""),person:q[1]||"Person",from:route[0],to:route[route.length-1]||route[0],via:route,
-        deadline:q[3]?parseTime(q[3]):null,intent:q[4]||"",W:t.W,L:t.L});}
+        deadline:q[3]?parseTime(q[3]):null,intent:q[4]||"",...(/^ab\s/.test(q[5]||"")?{ab:parseTime(q[5])}:{}),W:t.W,L:t.L});}
     else if(key==="verkehr"){const q=val.split("|").map(s=>s.trim()),words=(q[0]||"").split(/\s+/),k0=(words[0]||"").toLowerCase(),k=VALIAS[k0]||k0;
       if(!VT[k]||!NPC_OK.includes(k)){err(i,`Verkehr: „${words[0]}“ geht nicht. Möglich: Velo, Töff, Auto, Neunplätzer, Kleinbus, Lastwagen, Bus, Pizzakurier`);return;}
       const pts=(q[1]||"").split(/→|->/).map(s=>s.trim()).filter(Boolean).map(s=>{const m2=s.match(/^(\d+)\s+(\d+)$/);return m2?[+m2[1],+m2[2]]:s;});
@@ -168,13 +170,13 @@ function parseWorld(txt){
     if(r.error){W.errors.push(`${v.person}: ${r.error}`);return;}
     {const P=W.places[wps[wps.length-1]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.park=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);}
     {const P=W.places[wps[0]],nb=P&&P.kind==="ort"&&W.tiles[(P.x+DIR[P.side][0])+","+(P.y+DIR[P.side][1])];v.lotStart=!!(nb&&nb.type==="parkplatz"&&!v.t.fixed&&!v.line);if(v.lotStart)v.lotTile=nb.x+","+nb.y;}
-    v.route=r;v.stops=v.key==="pizza"?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
+    v.route=r;v.stops=v.key==="pizza"||(W.fuss&&!v.line&&wps.length>2)?r.marks.slice(0,-1).filter(m=>m.kind!=="halt").map(m=>({name:m.name,s0:m.s0+2,s1:m.s0+3,tile:m.tile,deliver:1})):r.stops;v.s0=0;v.goal=r.goalS;v.offS=r.edgeS!=null?r.edgeS+v.L/30+.5:null;});
   W.persons=persons;buildTraffic(W);
   if(!W.errors.length){const V=W.vehicles;
     /* nie übereinander: wer am Start auf einem anderen stünde, beginnt ein paar Felder weiter vorne auf seinem Weg */
-    V.forEach((v,i)=>{if(v.lotStart)return;for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>w.lotStart||!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
+    V.forEach((v,i)=>{if(v.lotStart||v.ab)return;for(let k=0;k<=8;k++){const s=k*.5;if(s>Math.max(0,(v.goal||0)-1)&&k)break;const p=bodyAt(v,s);if(V.slice(0,i).every(w=>w.lotStart||w.ab||!touch(p,bodyAt(w,w.s0||0)))){v.s0=s;break;}}});
     V.forEach((v,i)=>{const p=bodyAt(v,v.s0||0);if(!p.ok)W.errors.push(`${v.person}: ${v.label} ist am Start zu breit für die Strasse.`);
-    for(let j=i+1;j<V.length;j++)if(!v.lotStart&&!V[j].lotStart&&touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
+    for(let j=i+1;j<V.length;j++)if(!v.lotStart&&!V[j].lotStart&&!v.ab&&!V[j].ab&&touch(p,bodyAt(V[j],V[j].s0||0)))W.errors.push(`${v.person} und ${V[j].person} stehen am Start aufeinander.`);});}
   return W;}
 /* Querstrasse: bei Einmündung/Kreuzung die Arme quer zur Hauptachse (W–E, sonst N–S) */
 function armKind(t,d){return(t.ak&&t.ak[d])||(t.kind==="kreisel"?"quartierstrasse":t.kind);}
@@ -443,9 +445,10 @@ function touch1(A,B){
   return true;}
 
 /* ---------- Runden ---------- */
-function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0,...(v.lotStart?{lot:true}:{})}));}
+function newStates(W){return W.vehicles.map(v=>({s:v.s0||0,arrived:false,gone:false,stopIdx:0,ln:0,...(v.lotStart||v.ab>W.start?{lot:true}:{}),...(v.ab>W.start?{noch:v.ab-W.start}:{})}));}
 function allowed(W,v,st,warned){
   if(st.gone||(st.arrived&&v.offS==null))return{min:0,max:0,list:[0],why:null};
+  if(st.noch>0)return{min:0,max:0,list:[0],why:"ab",back:0};
   /* Es gilt die langsamste Strasse, auf die die Front in dieser Runde kommt. */
   let max=v.t.max,why=null;
   for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){const p=sample(v.route,st.s+j-.02);if(p.v<k*10){ok=false;break;}}
@@ -464,7 +467,7 @@ function ticksOf(states,sp,W,r){let T=W&&W._npcT||0;states.forEach((s,i)=>{if(!s
 function posAt(W,states,sp,t,r){const T=ticksOf(states,sp,W,r);return states.map((s,i)=>s.gone?s.s:s.s+Math.sign(sp[i])*Math.min(Math.abs(sp[i]),t*T));}
 /* Sperrungen, die in Runde r (Uhr start+r bis start+r+1) gelten */
 function clearedMask(states){let m=0;(states||[]).forEach(s=>{m|=(s.clr||0);});return m;}
-function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id))).concat(dynBlocks(W,c));}
+function activeBlocks(W,r,states){const c=W.start+r,m=clearedMask(states);return(W.blocks||[]).filter(b=>b.zone&&b.from<=c&&(b.to==null||c<b.to)&&!(m&(1<<b.id))).concat(dynBlocks(W,c),W.fussSperren||[]);}
 /* Hindernisse im Takt: Fussgänger auf dem Zebrastreifen, Felsbrocken, Schiff (Klappbrücke offen, wenn es 1 Kachel davor, darunter oder danach ist) */
 function dynZone(W,x,y,ns,half,kind,len=16){const t=tileAt(W,x,y),h=STREETS[kind].w/2;return rectZone(t,-len,len,half==="R"?0:-h,half==="L"?0:h);}
 function dynState(W,c){const out=[];(W.dyn||[]).forEach((d,k)=>{
@@ -521,6 +524,7 @@ function simulate1(W,states,sp,N,r,lp,npc,lt){
   return{fail:null,t:1,s1,lt};}
 function applyMove(W,states,sp,s1,lp,r){const BL=(W.blocks||[]).filter(b=>b.need&&b.zone),mask=clearedMask(states);
   return states.map((st,i)=>{const v=W.vehicles[i];if(st.gone)return{...st};let n;
+  if(st.noch>0)return{...st,noch:st.noch-1};
   if(st.arrived){n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(v.offS!=null&&n.s>=v.offS-1e-6)n.gone=true;}
   else{n={...st,s:s1[i],ln:laneTarget(states,sp,lp,i,W)};if(n.lot&&sp[i]>0)delete n.lot;
     const stop=v.stops[st.stopIdx];if(stop&&sp[i]===0&&st.s>=stop.s0-1e-6&&st.s<=stop.s1+1e-6)n.stopIdx++;
