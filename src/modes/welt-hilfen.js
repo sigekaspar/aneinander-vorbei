@@ -492,19 +492,31 @@ export function drawFlug(gB, gR, t) {
     if (t.abschnitt)
       el(
         "text",
-        { x: c[0] + (t.arms.includes("N") ? 20 : 0), y: c[1] + (t.arms.includes("N") ? 4 : -16), class: "hand", "font-size": 14, "font-weight": 700, fill: "#2f6fb0" },
+        {
+          x: c[0] + (t.arms.includes("N") ? 20 : 0),
+          y: c[1] + (t.arms.includes("N") ? 4 : -16),
+          class: "hand",
+          "font-size": 14,
+          "font-weight": 700,
+          fill: "#2f6fb0"
+        },
         gR
       ).textContent = "✈ " + t.abschnitt;
     return;
   }
-  if (t.fk === "vorfeld" || t.fk === "gate") el("rect", { x: x0 + 2, y: y0 + 2, width: T - 4, height: T - 4, fill: BETON, opacity: 0.55 }, gB);
+  if (t.fk === "vorfeld" || t.fk === "gate")
+    el("rect", { x: x0 + 2, y: y0 + 2, width: T - 4, height: T - 4, fill: BETON, opacity: 0.55 }, gB);
   else el("rect", { x: c[0] - ROLL_B / 2, y: c[1] - ROLL_B / 2, width: ROLL_B, height: ROLL_B, fill: BETON, opacity: 0.8 }, gB);
   const arms = t.arms;
   arms.forEach(d => rollArm(gB, gR, t, d, t.fk === "rollweg" ? ROLL_B / 2 - 1 : 0));
   /* Rollweg-Kurve: gelbe Mittellinie als Bogen */
   if (t.fk === "rollweg" && arms.length === 2 && OPP[arms[0]] !== arms[1]) {
     const [a, b] = arms.map(edge);
-    el("path", { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, fill: "none", stroke: BETON, "stroke-width": ROLL_B, opacity: 0.8 }, gB);
+    el(
+      "path",
+      { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, fill: "none", stroke: BETON, "stroke-width": ROLL_B, opacity: 0.8 },
+      gB
+    );
   }
   if (t.fk === "gate") {
     /* Standplatz: gelbes T, Terminal auf der Seite gegenüber der Zufahrt */
@@ -517,12 +529,22 @@ export function drawFlug(gB, gR, t) {
     el("line", { x1: c[0], y1: c[1], x2: s[0], y2: s[1], stroke: C.yellow, "stroke-width": 2.2 }, gR);
     el(
       "line",
-      { x1: s[0] - (ns ? 16 : 0), y1: s[1] - (ns ? 0 : 16), x2: s[0] + (ns ? 16 : 0), y2: s[1] + (ns ? 0 : 16), stroke: C.yellow, "stroke-width": 3 },
+      {
+        x1: s[0] - (ns ? 16 : 0),
+        y1: s[1] - (ns ? 0 : 16),
+        x2: s[0] + (ns ? 16 : 0),
+        y2: s[1] + (ns ? 0 : 16),
+        stroke: C.yellow,
+        "stroke-width": 3
+      },
       gR
     );
     const m = [tw[0] + tw[2] / 2, tw[1] + tw[3] / 2];
-    el("text", { x: m[0], y: m[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: "#222" }, gR).textContent =
-      "Gate " + (t.station === "Gate" ? "" : t.station);
+    el(
+      "text",
+      { x: m[0], y: m[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: "#222" },
+      gR
+    ).textContent = "Gate " + (t.station === "Gate" ? "" : t.station);
   }
 }
 /* Fernkachel: Landschaft aus der Ferne, gestrichelter Rand und die Länge in km */
@@ -534,15 +556,32 @@ export function fernBild(gB, gR, t) {
   el("rect", { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: luft ? "#dbe9f7" : "#e3efd3", opacity: 0.75 }, gB);
   el(
     "rect",
-    { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: "none", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1.6, "stroke-dasharray": "8 6" },
+    {
+      x: x0 + 3,
+      y: y0 + 3,
+      width: T - 6,
+      height: T - 6,
+      rx: 10,
+      fill: "none",
+      stroke: luft ? "#2f6fb0" : "#5c7a3a",
+      "stroke-width": 1.6,
+      "stroke-dasharray": "8 6"
+    },
     gR
   );
   const tx = ns ? x0 + HT + 34 : x0 + HT,
     ty = ns ? y0 + HT : y0 + HT + 44,
     g = el("g", { transform: ns ? `rotate(-90 ${tx} ${ty})` : "" }, gR);
-  el("rect", { x: tx - 44, y: ty - 11, width: 88, height: 20, rx: 10, fill: "#fff", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1 }, g);
-  el("text", { x: tx, y: ty + 4, "text-anchor": "middle", class: "hand", "font-size": 12, "font-weight": 700, fill: luft ? "#2f6fb0" : "#3f5a22" }, g).textContent =
-    `${luft ? "✈" : "🚆"} ${t.km ? t.km + " km" : "Fernstrecke"}`;
+  el(
+    "rect",
+    { x: tx - 44, y: ty - 11, width: 88, height: 20, rx: 10, fill: "#fff", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1 },
+    g
+  );
+  el(
+    "text",
+    { x: tx, y: ty + 4, "text-anchor": "middle", class: "hand", "font-size": 12, "font-weight": 700, fill: luft ? "#2f6fb0" : "#3f5a22" },
+    g
+  ).textContent = `${luft ? "✈" : "🚆"} ${t.km ? t.km + " km" : "Fernstrecke"}`;
 }
 export function drawTrack(gB, gR, t, onRoad) {
   if (t.fk) return drawFlug(gB, gR, t);

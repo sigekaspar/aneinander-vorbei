@@ -76,7 +76,7 @@ for name, e, n in ORTE:
     s = max(S, key=lambda d: (q[0] - p[0]) * DIR[d][0] + (q[1] - p[1]) * DIR[d][1]); O[name] = (*p, s); voll.add(p)
     if math.dist(p, q) > 4: print('weit weg', name, round(math.dist(p, q) * T, 2), 'km')
 # Strassennamen: auf geraden Stücken, bei langen Strassen mehrmals
-def namen():
+def namen(N, voll, weit=9):
     out, besetzt, je = [], set(), collections.defaultdict(list)
     for n, r, K in N['wege']:
         if not n or r > 8 or r < 1: continue
@@ -91,7 +91,7 @@ def namen():
             if l * 150 < len(n) * 8 + 30 or l < 2 and da: continue
             m = ((K[0][0] + K[-1][0] + 1) / 2, (K[0][1] + K[-1][1] + 1) / 2)
             br = max(2, math.ceil(len(n) * 8 / 150)); mi = K[max(0, (len(K) - br) // 2):][:br + 1]
-            if any(k in besetzt or k in voll for k in mi) or any(math.dist(m, q) < 9 for q in da): continue
+            if any(k in besetzt or k in voll for k in mi) or any(math.dist(m, q) < weit for q in da): continue
             besetzt |= set(mi); da.append(m); out.append(f"strassenname: {n} {m[0]:g} {m[1]:g} {'EW' if d[0] else 'NS'}")
     return out
 def rest(x, y):
@@ -137,7 +137,7 @@ def level():
       'ende: Frau Globus ist auf dem See, Tim ist im Stadion. Alle sind aneinander vorbeigekommen!', f'karte: {COLS} {ROWS}'] \
       + [f'gebiet: {n} {(e - E0) / T:.1f} {(N0 - k) / T:.1f}' for n, e, k in GEBIET] + [f'kachel: {x} {y} {Z.get((x, y)) or rest(x, y)}' for y in range(ROWS) for x in range(COLS)] \
       + [f'{e}: {E_(p)} {t}' for p, (e, t) in sorted(UEBER.items())] + [f'luft: {E_(p)} Fern Luft NS abschnitt=Allmend' for p in LUFT] \
-      + [f'haeuser: {y} {z}' for y, z in enumerate(N['haus'])] + namen() + [f'ort: {n} {x} {y} {s}' for n, (x, y, s) in O.items()] + fz + FRACHT + VERKEHR
+      + [f'haeuser: {y} {z}' for y, z in enumerate(N['haus'])] + namen(N, voll) + [f'ort: {n} {x} {y} {s}' for n, (x, y, s) in O.items()] + fz + FRACHT + VERKEHR
 if __name__ == '__main__':
     L = level(); out = os.path.join(D, '../../src/levels/reale-welt-thun.js')
     open(out, 'w').write('/* Erzeugt mit python3 tools/realewelt/stadt_level.py – nicht von Hand ändern.\n   Strassen, Gleise, Gewässer und Häuser nach OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL, über Overture Maps 2026-12-16). */\nexport const REAL3 = [\n'

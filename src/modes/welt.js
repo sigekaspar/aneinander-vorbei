@@ -2059,6 +2059,8 @@ export function start(root, OPTS) {
       txt = `${V[ids[0]].person}: Die Klappbrücke ist offen, das Schiff fährt durch. Warten!`;
     } else if (res.fail.type === "block" && res.fail.block.art === "schranke") {
       txt = `Die Schranke ist zu! ${res.fail.block.wer === "flugzeug" ? "Ein Flugzeug kommt auf die Piste" : "Ein Zug kommt"}. ${V[ids[0]].person} muss davor warten.`;
+    } else if (res.fail.type === "block" && res.fail.block.art === "ampel") {
+      txt = `${V[ids[0]].person}: Die Ampel ist rot. Vor der Haltelinie warten, bis sie grün wird.`;
     } else if (res.fail.type === "block") {
       const b = res.fail.block;
       txt = `${V[ids[0]].person}: Hier ist gesperrt (${b.art === "unfall" ? "Unfall" : "Baustelle"}) bis ${fmtTime(b.to)}. Warten oder auf der anderen Spur vorbei.`;

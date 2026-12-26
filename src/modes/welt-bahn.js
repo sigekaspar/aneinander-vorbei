@@ -6,7 +6,7 @@ import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
-import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
+import { ampel, zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import { drawStadt } from "../draw/stadt.js";
 import { pop as BPOP, closePop as BPOPX } from "../baunet.js";
@@ -927,11 +927,18 @@ export function bahnSicht(X) {
         ff = from === "S" || from === "E" ? 1 - f : f;
       return ns ? { x: cx - h + 2 * h * ff, y: cy, cx, cy, h } : { x: cx, y: cy - h + 2 * h * ff, cx, cy, h };
     };
-    (X.Wd.dyn || []).forEach(d => {
+    const farbe = X.Wd.haeuser ? "#e9b321" : undefined; /* Stadtplan: gelb wie in echt */
+    const rot = new Set(
+      E.dynState(X.Wd, c)
+        .filter(o => o.art === "ampel")
+        .map(o => o.k)
+    );
+    (X.Wd.dyn || []).forEach((d, k) => {
+      if (d.art === "ampel") ampel(X.gBlk, d.x * T + HT, d.y * T + HT, ST[d.kind].w / 2, d.ns, rot.has(k));
       if (d.art !== "fuss") return;
       const g0 = geo(d.x, d.y, d.ns, d.from, 0);
-      if (d.ns) zebra(X.gBlk, g0.cx - g0.h + 1, g0.cy - 16, g0.cx + g0.h - 1, g0.cy + 16, true);
-      else zebra(X.gBlk, g0.cx - 16, g0.cy - g0.h + 1, g0.cx + 16, g0.cy + g0.h - 1, false);
+      if (d.ns) zebra(X.gBlk, g0.cx - g0.h + 1, g0.cy - 16, g0.cx + g0.h - 1, g0.cy + 16, true, farbe);
+      else zebra(X.gBlk, g0.cx - 16, g0.cy - g0.h + 1, g0.cx + 16, g0.cy + g0.h - 1, false, farbe);
     });
     E.dynSoon(X.Wd, c, 3).forEach(d => {
       const z = d.zone;

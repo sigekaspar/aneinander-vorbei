@@ -8,9 +8,11 @@ const DACH = [
   GROSSBAU = ["#d6d0c4", "#c9cdd2"];
 export function makeHaeuser(S_) {
   const { T, HT } = S_,
+    MAX = S_.Wd.massstab && S_.Wd.massstab < 40 ? 56 : 26 /* grösste Seite eines Hauses */,
     hat = (t, d) => (t.arms || []).includes(d) || (typeof t.axis === "string" && t.axis.includes(d));
   /* halbe Breite dessen, was durch die Kachel führt, in Richtung d (0 = nichts) */
   function halb(t, d) {
+    if (((S_.Wd.wege || {})[t.x + "," + t.y] || { arms: [] }).arms.includes(d) && !hat(t, d)) return 12;
     if (!hat(t, d) && !(t.rail || "").includes(d)) return 0;
     if (t.type === "wasser") return S_.MASSE.WASSER / 2 + 4;
     if (t.type !== "strasse" || (t.rail || "").includes(d)) return 30;
@@ -38,11 +40,63 @@ export function makeHaeuser(S_) {
       f = innen ? 0.62 : 1;
     return [i ? T - 3 - w * f : 3, j ? T - 3 - k * f : 3, w * f, k * f];
   }
+  /* Grosse Gebäude: benachbarte Viertel wachsen zu einem Haus zusammen, der Umriss läuft nur aussen herum */
+  function grosse(g, M) {
+    const farbe = new Map(),
+      nb = (k, dx, dy) => {
+        const [x, y] = k.split(",").map(Number);
+        return x + dx + "," + (y + dy);
+      },
+      /* Seiten: Nachbar, Index der Kante im Kasten, Rand des Viertels dort */
+      S = [
+        [-1, 0, 0, x => x],
+        [0, -1, 1, (x, y) => y],
+        [1, 0, 2, x => x + 1],
+        [0, 1, 3, (x, y) => y + 1]
+      ],
+      rand = (k, s) => s[3](...k.split(",").map(Number)) * HT,
+      zusammen = (k, s) => {
+        const n = nb(k, s[0], s[1]),
+          b = M.get(n);
+        return !!b && Math.abs(M.get(k)[s[2]] - rand(k, s)) < 7 && Math.abs(b[(s[2] + 2) % 4] - rand(k, s)) < 7;
+      };
+    const flaechen = ["", ""];
+    let rahmen = "";
+    M.forEach((q, k0) => {
+      if (farbe.has(k0)) return;
+      const c = S_.hash(...k0.split(",").map(Number), 5) < 0.6 ? 0 : 1,
+        O = [k0];
+      farbe.set(k0, c);
+      while (O.length) {
+        const k = O.pop();
+        S.forEach(s => {
+          const n = nb(k, s[0], s[1]);
+          if (zusammen(k, s) && !farbe.has(n)) {
+            farbe.set(n, c);
+            O.push(n);
+          }
+        });
+      }
+    });
+    M.forEach((q, k) => {
+      const zu = S.map(s => zusammen(k, s)),
+        [a, b, c, d] = S.map((s, i) => (zu[i] ? rand(k, s) : q[i]).toFixed(1));
+      flaechen[farbe.get(k)] += `M${a} ${b}H${c}V${d}H${a}z`;
+      rahmen +=
+        (zu[0] ? "" : `M${a} ${b}V${d}`) +
+        (zu[1] ? "" : `M${a} ${b}H${c}`) +
+        (zu[2] ? "" : `M${c} ${b}V${d}`) +
+        (zu[3] ? "" : `M${a} ${d}H${c}`);
+    });
+    flaechen.forEach((d, i) => d && S_.el("path", { d, fill: GROSSBAU[i] }, g));
+    if (rahmen) S_.el("path", { d: rahmen, fill: "none", stroke: S_.C.pencil, "stroke-width": 0.9 }, g);
+  }
   const belegt = {}; /* Kachel → Viertel mit Haus (dort keine Bäume) */
   return {
     belegt: (t, i, j) => ((belegt[t.x + "," + t.y] || 0) >> (i + 2 * j)) & 1,
     haeuser(g) {
       const P = {},
+        gross = new Map() /* Viertel «gx,gy» → freie Fläche eines grossen Gebäudes */,
         add = (k, d) => (P[k] = P[k] || []).push(d),
         r = z => z.toFixed(1),
         kasten = (x, y, w, h) => `M${r(x)} ${r(y)}h${r(w)}v${r(h)}h${r(-w)}z`;
@@ -61,16 +115,15 @@ export function makeHaeuser(S_) {
           belegt[key] = (belegt[key] || 0) | (1 << n);
           const z = S_.hash(t.x, t.y, n + 31);
           if (art === 3) {
-            const m = 0.06 + z * 0.08;
-            add(GROSSBAU[z < 0.5 ? 0 : 1], kasten(x0 + w * m, y0 + h * m, w * (1 - 2 * m), h * (1 - 2 * m)));
+            gross.set(2 * t.x + i + "," + (2 * t.y + j), [x0, y0, x0 + w, y0 + h]);
             continue;
           }
           /* ein Haus oder zwei nebeneinander, First längs */
           const zwei = art === 2 && Math.max(w, h) > 30,
             quer = w >= h;
           for (let k = 0; k < (zwei ? 2 : 1); k++) {
-            const bw = Math.min(26, (quer && zwei ? w / 2 : w) - 5),
-              bh = Math.min(26, (!quer && zwei ? h / 2 : h) - 5),
+            const bw = Math.min(MAX, (quer && zwei ? w / 2 : w) - 5),
+              bh = Math.min(MAX, (!quer && zwei ? h / 2 : h) - 5),
               /* zur Strasse hin gerückt */
               cx = zwei && quer ? x0 + (w * (k + 0.5)) / 2 : i ? x0 + bw / 2 + 2 : x0 + w - bw / 2 - 2,
               cy = zwei && !quer ? y0 + (h * (k + 0.5)) / 2 : j ? y0 + bh / 2 + 2 : y0 + h - bh / 2 - 2,
@@ -83,6 +136,7 @@ export function makeHaeuser(S_) {
           }
         }
       });
+      grosse(g, gross);
       Object.entries(P).forEach(([fill, d]) => S_.el("path", { d: d.join(""), fill, stroke: S_.C.pencil, "stroke-width": 0.8 }, g));
     },
     namen(g) {

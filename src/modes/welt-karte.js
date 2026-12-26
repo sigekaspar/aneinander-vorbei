@@ -3,6 +3,7 @@ import { haltHat, haltLinien } from "../engine/welt.js";
 import { makeEbenen } from "./welt-ebenen.js";
 import { makeHaeuser, verschmelze } from "./welt-haeuser.js";
 import { makeLandschaft, GROSS } from "./welt-landschaft.js";
+import { makeMarkierungen } from "./welt-markierungen.js";
 import { makeWaben } from "./welt-waben.js";
 export function makeKarte(S_) {
   function buildMap() {
@@ -37,6 +38,7 @@ export function makeKarte(S_) {
     if (stadtplan) S_.el("rect", { x: 0, y: 0, width: KB, height: KH, fill: "#eff8e6" }, S_.svg);
     const gW = S_.el("g", {}, S_.svg),
       gD = S_.el("g", {}, S_.svg),
+      gWeg = S_.el("g", { class: "noblock" }, S_.svg),
       gF = S_.el("g", {}, S_.svg),
       gL = S_.el("g", {}, S_.svg);
     S_.gLot = S_.el("g", {}, S_.svg);
@@ -128,6 +130,11 @@ export function makeKarte(S_) {
         });
       });
     });
+    if (stadtplan) {
+      const M = makeMarkierungen(S_);
+      M.wege(gWeg);
+      M.strassen(gL);
+    }
     if (!WB) S_.bahnSicht.drawRailStatic(gF, gL, gS);
     all.forEach(t => {
       if (t.type === "wasser" && t.station) EB.hafen(gS, t);
@@ -161,6 +168,7 @@ export function makeKarte(S_) {
           ny0 = p.y + S_.DIR[p.side][1],
           pp = S_.Wd.tiles[nx0 + "," + ny0];
         if (pp && pp.type === "parkplatz") {
+          if (p.auto && stadtplan) return;
           const X = nx0 * S_.T + S_.HT,
             Y = ny0 * S_.T + S_.HT - S_.HT + 16;
           S_.el(
@@ -304,6 +312,8 @@ export function makeKarte(S_) {
           })
         );
         if (!sides.size) sides.add(S_.axisOf(t) === "NS" ? "E" : "S");
+        /* Stadtplan: Haltestelle in beide Richtungen, ausser in einer Einbahn */
+        if (stadtplan && !t.einbahn) [...sides].forEach(sd => sides.add(S_.OPP[sd]));
         const h = S_.STREETS[t.kind].w / 2;
         sides.forEach(sd => {
           const ax = S_.axisOf(t),

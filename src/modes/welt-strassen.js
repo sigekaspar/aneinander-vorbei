@@ -240,6 +240,7 @@ export function makeStrassenBild(X) {
           [(-sg * (h * 2)) / 3, { E: "W", W: "E", N: "S", S: "N" }[zd]]
         ];
         dirs.forEach(([o, d]) => {
+          if (t.pfeile) return;
           const cx = ax === "EW" ? x0 + X.HT : x0 + X.HT + o,
             cy = ax === "EW" ? y0 + X.HT + o : y0 + X.HT,
             [dx, dy] = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] }[d];

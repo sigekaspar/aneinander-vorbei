@@ -8,7 +8,7 @@ Welt.start(document.getElementById("app"), { verkehr: true, alle: true });
 /* Die Levelwahl entsteht erst, wenn die Schrift geladen ist */
 const warte = setInterval(() => {
   const s = document.getElementById("lvsel"),
-    o = s && [...s.options].find(q => q.textContent.startsWith(__RW__ + (__RW__ === "3" ? " · Thun" : " · Bern")));
+    o = s && [...s.options].find(q => q.textContent.startsWith(__RW__ + (+__RW__ > 2 ? " · Thun" : " · Bern")));
   if (!o) return;
   clearInterval(warte);
   s.value = o.value;
@@ -21,5 +21,5 @@ const warte = setInterval(() => {
     }, 200);
 }, 60);
 document.querySelector("h1").textContent = "Reale Welt";
-document.title = "Reale Welt: " + (__RW__ === "3" ? "Thun und Steffisburg" : "Bern – Interlaken – Brig") + " (Test)";
+document.title = "Reale Welt: " + ({ 3: "Thun und Steffisburg", 4: "Thun Altstadt und Bahnhof" }[__RW__] || "Bern – Interlaken – Brig") + " (Test)";
 window.scrollTo(0, 0);

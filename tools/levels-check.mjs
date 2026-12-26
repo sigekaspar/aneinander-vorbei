@@ -29,7 +29,8 @@ const BEWIESEN = { "Seebach 6: Steinschlag": 1, "Seebach 7: Der dunkle Tunnel": 
   /* 17.12.2026: LV=3 SEED=9 MAXR=130 MAXD=30 node tools/alle-welten-suche.mjs 30 → alle 26 vor der Frist (mit Container und Frau Globus) */ "Alle Welten 4: Weltreise": 1,
   /* 25.12.2026: LEVEL=real SEED=22 MAXR=170 MAXD=20 node tools/alle-welten-suche.mjs 40 → alle 22 vor der Frist */ "Reale Welt 1: Bern – Interlaken – Brig": 1,
   /* 25.12.2026: LEVEL=real LV=1 GATE=1 SEED=31 MAXR=170 MAXD=16 node tools/alle-welten-suche.mjs 40 → alle 22 vor der Frist */ "Reale Welt 2: Bern – Interlaken – Brig in Waben": 1,
-  /* 26.12.2026: LEVEL=real LV=2 GATE=1 SEED=57 MAXR=170 MAXD=8 node tools/alle-welten-suche.mjs 9 → alle 18 vor der Frist */ "Reale Welt 3: Thun und Steffisburg": 1 };
+  /* 26.12.2026: LEVEL=real LV=2 GATE=1 SEED=57 MAXR=170 MAXD=8 node tools/alle-welten-suche.mjs 9 → alle 18 vor der Frist */ "Reale Welt 3: Thun und Steffisburg": 1,
+  /* 26.12.2026: LEVEL=real LV=3 SEED=31 MAXR=160 MAXD=8 node tools/alle-welten-suche.mjs 6 → alle 18 vor der Frist */ "Reale Welt 4: Thun Altstadt und Bahnhof": 1 };
 let cache = {}; try { cache = JSON.parse(fs.readFileSync(new URL("./fristen-check.json", import.meta.url))); } catch (e) { /* kein Zwischenstand */ }
 const NPCV = 2; /* Verkehr mit Wegwahl: Zwischenstand gilt nur, wenn mit dieser Version gerechnet */
 const SEK = +(process.env.SEK || 8), bad = [], warn = []; let ok = 0;

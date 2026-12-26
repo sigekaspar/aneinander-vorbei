@@ -1,7 +1,7 @@
 /* Hindernisse im Takt zeichnen (Filzstift-Stil): Zebrastreifen, Fussgänger, Felsbrocken, Schiff, offene Klappbrücke */
 import { el, txt, INK, C } from "./pen.js";
 /* Zebrastreifen quer über die Strasse: Rechteck x0..x1 (entlang), y0..y1 (quer); ns: Strasse läuft senkrecht */
-export function zebra(g, x0, y0, x1, y1, ns) {
+export function zebra(g, x0, y0, x1, y1, ns, farbe = "#fff") {
   const n = 7;
   for (let k = 0; k < n; k++) {
     const f0 = k / n,
@@ -14,7 +14,7 @@ export function zebra(g, x0, y0, x1, y1, ns) {
           y: y0,
           width: (x1 - x0) * (f1 - f0),
           height: y1 - y0,
-          fill: "#fff",
+          fill: farbe,
           stroke: "#9a9a9a",
           "stroke-width": 0.6
         },
@@ -28,7 +28,7 @@ export function zebra(g, x0, y0, x1, y1, ns) {
           y: y0 + (y1 - y0) * f0,
           width: x1 - x0,
           height: (y1 - y0) * (f1 - f0),
-          fill: "#fff",
+          fill: farbe,
           stroke: "#9a9a9a",
           "stroke-width": 0.6
         },
@@ -115,7 +115,25 @@ export function warnMark(g, x, y, label, red) {
   txt(g, x, y + 4, "!", { size: 10, fill: red ? "#fff" : INK });
   if (label) txt(g, x, y + 18, label, { size: 10, fill: red ? "#cf2059" : "#b3560e", halo: 2.6, bold: !!red });
 }
-export const DYN_NAME = { fuss: "der Fussgänger", fels: "ein Felsbrocken", brücke: "das Schiff (Klappbrücke offen)", schiff: "das Schiff" };
+/* Ampel für beide Richtungen: Haltelinien, rechts davon je ein Kasten mit rotem oder grünem Licht. h: halbe Strassenbreite */
+export function ampel(g, cx, cy, h, ns, rot) {
+  const a = el("g", { transform: `translate(${cx} ${cy})${ns ? "" : " rotate(90)"}` }, g);
+  [0, 180].forEach(w => {
+    const b = el("g", { transform: `rotate(${w})` }, a);
+    el("path", { d: `M2 20H${h - 2}`, stroke: rot ? "#d33" : "#fff", "stroke-width": 4 }, b);
+    el("rect", { x: h + 4, y: 14, width: 11, height: 21, rx: 3, fill: "#3a3a3a", stroke: INK, "stroke-width": 0.8 }, b);
+    el("circle", { cx: h + 9.5, cy: 19.5, r: 3.6, fill: rot ? "#f0453a" : "#6b3a37" }, b);
+    el("circle", { cx: h + 9.5, cy: 29.5, r: 3.6, fill: rot ? "#2f5a3b" : "#3fd06b" }, b);
+  });
+  return a;
+}
+export const DYN_NAME = {
+  ampel: "Rot an der Ampel",
+  fuss: "der Fussgänger",
+  fels: "ein Felsbrocken",
+  brücke: "das Schiff (Klappbrücke offen)",
+  schiff: "das Schiff"
+};
 
 /* Sprechblase über einem Fahrzeug (Draufsicht): x, y = Mitte des Fahrzeugs, w = Fahrzeugbreite */
 export function speech(g, x, y, w, text, col) {

@@ -58,7 +58,7 @@ export function makeLandschaft(S_, g) {
     hoch = (x, y) => ["berg", "wald"].includes((S_.tileAt(S_.Wd, x, y) || {}).type),
     gB = S_.el("g", { class: "noblock" }, g),
     gI = S_.el("g", { class: "noblock" }, g),
-    waben = {} /* Bodenart → Umrisse aller Waben (eine Fläche pro Art) */;
+    waben = {}; /* Bodenart → Umrisse aller Waben (eine Fläche pro Art) */
   return {
     /* Waben: Boden als wenige grosse Flächen; «rest» sind die Waben ohne Landschaft (Strasse, Gleis …) */
     fertig(rest) {
@@ -81,11 +81,7 @@ export function makeLandschaft(S_, g) {
         m = center(t),
         s = (frei ? 1.35 + S_.hash(t.y, t.x, 5) * 0.5 : 1) * (1 + 2 * RAND),
         ab = k => (frei ? (S_.hash(t.x, t.y, k) - 0.5) * 60 : 0),
-        im = S_.el(
-          "image",
-          { x: m[0] - (s * T) / 2 + ab(8), y: m[1] - (s * T) / 2 + ab(9), width: s * T, height: s * T },
-          gI
-        );
+        im = S_.el("image", { x: m[0] - (s * T) / 2 + ab(8), y: m[1] - (s * T) / 2 + ab(9), width: s * T, height: s * T }, gI);
       if (t.wabe) {
         const e = [0, 1, 2, 3, 4, 5].map(k => [Math.sin((k * Math.PI) / 3), -Math.cos((k * Math.PI) / 3)]);
         (waben[BODEN[t.type]] = waben[BODEN[t.type]] || []).push(

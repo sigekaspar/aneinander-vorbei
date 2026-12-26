@@ -294,6 +294,12 @@ function parseWorld0(txt) {
       if (!q) return err(i, "strassenname: Name x y EW oder NS");
       (W.strassennamen = W.strassennamen || []).push({ name: q[1], x: +q[2], y: +q[3], ns: q[4] === "NS" });
     }
+    /* massstab: 25 → Meter pro Kachel (Quartierplan: Häuser in echter Grösse) */
+    else if (key === "massstab") W.massstab = +val || null;
+    /* zebra: x y → gemalter Zebrastreifen auf einer geraden Strasse (mit Leuten darauf: fussgänger) */
+    else if (key === "zebra") (W.zebras = W.zebras || []).push([+p[0], +p[1]]);
+    /* fussweg: x y NES [velo] → Weg neben den Strassen, nur gezeichnet */
+    else if (key === "fussweg") (W.wege = W.wege || {})[+p[0] + "," + +p[1]] = { arms: (p[2] || "").replace(NICHT, "").split(""), velo: p[3] === "velo" };
     /* haeuser: y 00a3… → zwei Hex-Zeichen pro Kachel: je 2 Bit für die Viertel oben links, oben rechts, unten links, unten rechts
        (0 kein Haus, 1 eines, 2 mehrere, 3 grosses Gebäude) */
     else if (key === "haeuser") {
@@ -536,6 +542,15 @@ function parseWorld0(txt) {
         else if (a === "vortritt") {
           t.prio = v.replace(NICHT, "").split("");
         } else if (a === "regel") t.regel = (b || "").toLowerCase() === "frei" ? "frei" : "rechts";
+        /* Quartierplan (Reale Welt 4): tempo=30, einbahn=N (nur in diese Richtung hinaus), velostreifen=EW (gemalt, an diesen Seiten),
+           pfeile=L,G (Abbiegespuren einer dreispurigen Strasse: linke, rechte Spur) */
+        else if (a === "tempo") t.tempo = +b || null;
+        else if (a === "einbahn") {
+          const d = v.replace(NICHT, "")[0];
+          if (t.arms.length === 2 && t.arms.includes(d)) t.einbahn = d;
+          else err(i, "einbahn=… braucht eine Kachel mit zwei Armen und einen davon als Ausfahrt");
+        } else if (a === "velostreifen") t.velostreifen = v.replace(NICHT, "").split("");
+        else if (a === "pfeile") t.pfeile = v.split(",").concat("G").slice(0, 2);
         else if (a === "ausweichstelle") t.bay = v.replace(NICHT, "")[0] || "S";
         else if (a === "insel") t.insel = true;
         else if (a === "tunnel") t.tunnel = true;
@@ -772,6 +787,15 @@ function parseWorld0(txt) {
             ? { art, x: nums[0], y: nums[1], t0, every: Math.max(5, +kv.alle || 12), von: (kv.von || "").toUpperCase()[0] || null }
             : { art, a: [nums[0], nums[1]], b: [nums[2], nums[3]], t0, p: Math.max(1, +kv.pause || 5) }
       );
+    } else if (key === "ampel") {
+      /* ampel: x y 7:30 rot=3 grün=3 → ab dieser Zeit abwechselnd rot und grün für beide Richtungen einer geraden Strasse */
+      const kv = Object.fromEntries(p.slice(3).map(q => q.toLowerCase().replace("ü", "ue").split("="))),
+        t0 = parseTime(p[2] || "");
+      if (!(+p[0] >= 0 && +p[1] >= 0) || t0 == null) {
+        err(i, "ampel: x y 7:30 rot=3 grün=3");
+        return;
+      }
+      W.dynRaw.push({ art: "ampel", x: +p[0], y: +p[1], t0, n: Math.max(1, +kv.rot || 3), p: Math.max(1, +kv.gruen || 3) });
     } else if (key === "sperrung") {
       const x = +p[0],
         y = +p[1],
@@ -896,7 +920,7 @@ function parseWorld0(txt) {
     const t = tileAt(W, d.x != null ? d.x : d.a[0], d.y != null ? d.y : d.a[1]);
     if (d.art !== "schiff") {
       if (!t || t.type !== "strasse" || t.arms.length !== 2 || OPP[t.arms[0]] !== t.arms[1]) {
-        W.errors.push(`${d.art === "fuss" ? "Fussgänger" : "Felsbrocken"} ${d.x},${d.y}: braucht eine gerade Strasse.`);
+        W.errors.push(`${{ fuss: "Fussgänger", ampel: "Ampel" }[d.art] || "Felsbrocken"} ${d.x},${d.y}: braucht eine gerade Strasse.`);
         return;
       }
       const ns = t.arms.includes("N"),
@@ -1114,9 +1138,13 @@ function lagen(W, x, y) {
   if (W.ebenen) EBENEN.forEach(e => W.ebenen[e][k] && out.push(W.ebenen[e][k]));
   return out;
 }
-/* Nachbarkachel in Richtung d, deren Strasse hierher zurückführt (auch über eine Brücke) */
+/* Nachbarkachel in Richtung d, deren Strasse hierher zurückführt (auch über eine Brücke). Einbahn: nur in Fahrtrichtung. */
+const verboten = (t, d) => !!t.einbahn && t.einbahn !== d;
 function roadNb(W, t, d) {
-  return lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).find(n => n.type === "strasse" && n.arms.includes(OPP[d])) || null;
+  if (verboten(t, d)) return null;
+  return (
+    lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).find(n => n.type === "strasse" && n.arms.includes(OPP[d]) && n.einbahn !== OPP[d]) || null
+  );
 }
 
 /* ---------- Wege durch die Kacheln ---------- */
@@ -1427,6 +1455,7 @@ function exitPath(W, a, entry, veh) {
       const nx = t.x + DIR[d][0],
         ny = t.y + DIR[d][1];
       if (outside(nx, ny)) {
+        if (verboten(t, d)) continue;
         const steps = [{ tile: t, entry: e, exit: d }];
         let cur = key(t, e);
         while (prev[cur]) {
@@ -2109,7 +2138,7 @@ function geometry(W, segs, stops, rail) {
 }
 function limit(t) {
   if (t.kreisel) return KREISEL.V;
-  const v = STREETS[t.kind].v;
+  const v = Math.min(STREETS[t.kind].v, t.tempo || 999);
   return t.arms.length === 2 && OPP[t.arms[0]] === t.arms[1] && !STREETS[t.kind].bridge ? v : Math.min(v, 30);
 }
 /* halbe Breiten links und rechts der Fahrtrichtung */
@@ -2999,7 +3028,9 @@ function dynZone(W, x, y, ns, half, kind, len = 16) {
 function dynState(W, c) {
   const out = [];
   (W.dyn || []).forEach((d, k) => {
-    if (d.art === "fuss") {
+    if (d.art === "ampel") {
+      if (c >= d.t0 && (c - d.t0) % (d.n + d.p) < d.n) out.push({ k, art: "ampel", x: d.x, y: d.y, ns: d.ns, from: d.from, block: "" });
+    } else if (d.art === "fuss") {
       if (c < d.t0) return;
       const n = d.n,
         C = 2 * (n + d.p),

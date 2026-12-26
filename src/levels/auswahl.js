@@ -17,7 +17,16 @@ export const AUSWAHL = {
     "Bodenkarte: Die Busstadt"
   ],
   /* Alles zusammen · Kachel: alle Welten auf einer Karte – Strasse, Zug, Schiff, Flugzeug (16.12.2026) */
-  alle: ["Alle Welten 1: Hafenbach", "Alle Welten 2: Hafenstadt", "Alle Welten 3: Seeflug", "Alle Welten 4: Weltreise", "Reale Welt 1: Bern – Interlaken – Brig", "Reale Welt 2: Bern – Interlaken – Brig in Waben", "Reale Welt 3: Thun und Steffisburg"],
+  alle: [
+    "Alle Welten 1: Hafenbach",
+    "Alle Welten 2: Hafenstadt",
+    "Alle Welten 3: Seeflug",
+    "Alle Welten 4: Weltreise",
+    "Reale Welt 1: Bern – Interlaken – Brig",
+    "Reale Welt 2: Bern – Interlaken – Brig in Waben",
+    "Reale Welt 3: Thun und Steffisburg",
+    "Reale Welt 4: Thun Altstadt und Bahnhof"
+  ],
   /* Strasse · Wabe */
   waben: ["Der kleine Kreisel", "Die Sackgasse", "Die Autostrasse", "Zwei Kreisel", "Am Fluss"],
   /* Schiene: je Form 5 (Doppelspur gehört zur Form, auf der sie liegt) */
