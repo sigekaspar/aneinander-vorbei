@@ -8,7 +8,6 @@ import { LERN_STRASSE } from "../levels/lernpfad.js";
 import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
 import { $, h, esc, fmt, shell, say as uiSay, levelSelect, miniVehicle, playerCard, honk, ding, brum, sound, pcol } from "../ui.js";
 import { createNet } from "../net.js";
-import { createCockpit } from "../cockpit.js";
 import { attachStrasseBau, drawPics } from "../strassebau.js";
 import { meine } from "../meine.js";
 import { sammlung, autor, ohneKennung } from "../sammlung.js";

@@ -32,10 +32,6 @@ def run():
                     else: pg.select_option("#lvsel", v); pg.wait_for_timeout(700)
                     pl = pg.evaluate("window.__avA && window.__avA.platz ? window.__avA.platz() : null")
                     hs = None
-                    if pg.is_visible('#viewsw button[data-v="cockpit"]'):
-                        pg.click('#viewsw button[data-v="cockpit"]'); pg.wait_for_timeout(1600)
-                        hs = pg.evaluate("window.__avHouses ? window.__avHouses() : null")
-                        pg.click('#viewsw button[data-v="karte"]') if pg.is_visible('#viewsw button[data-v="karte"]') else None; pg.wait_for_timeout(300)
                     hb = [h for h in (hs or []) if h["on"] >= 2]
                     err = (pl is None) or pl["left"] != 0 or bool(hb)
                     bad += err

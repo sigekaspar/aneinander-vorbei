@@ -1,6 +1,5 @@
 // Spielregeln: Landschaft bauen, Vorschläge pro Feld. Ohne Bildschirm, damit prüfbar.
 import { ARTEN, NETZE, WELTEN, SONDER, ORTE, netz, istNetz, netze, laeufe, kreuzen } from "./teile.js";
-export const istLinie = istNetz; // harte Kanten
 export const DIRS = {
   6: [
     [1, 0],

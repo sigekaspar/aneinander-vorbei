@@ -47,7 +47,7 @@
           const sg = (t.signs || {})[e], art = (sg === "kein" ? "gib" : sg) || (t.prio && t.prio.length ? (t.prio.includes(e) ? "haupt" : "gib") : ""), m = rand(t, e);
           if (art) { const l = hyp(c[0] - m[0], c[1] - m[1]), u = [(c[0] - m[0]) / l, (c[1] - m[1]) / l], h = M.STREETS[M.armKind(t, e)].w / 2 + 1.1 / F, [x, z] = o(c[0] - u[0] * l * 0.62 - u[1] * h, c[1] - u[1] * l * 0.62 + u[0] * h); P.dinge.push({ a: "schild", art, x, z, w: Math.atan2(u[1], u[0]), h: h * F }); }
           /* am Kartenrand läuft die Strasse noch ein Stück weiter */
-          if (!nb(t, e)) { const [x, z] = o(...m), g = M.DIR[e], k = M.armKind(t, e), h = SW(k) / 2, l = e === "S" ? 15 : 26; P.baender.push({ art: "strasse", kind: k, mitte: M.STREETS[k].c, ende: 1, p: fein([[x, z, h, h], [x + g[0] * l, z + g[1] * l, h, h]]) }); if (e === "S") P.flaechen.push({ art: "strasse", kind: k, x, z: z + l, r: h + 1.2 }); }
+          if (!nb(t, e)) { const [x, z] = o(...m), g = M.DIR[e], k = M.armKind(t, e), h = SW(k) / 2, l = e === "S" ? 15 : 26; P.baender.push({ art: "strasse", kind: k, mitte: M.STREETS[k].c, ende: 1, p: fein([[x, z, h, h], [x + g[0] * l, z + g[1] * l, h, h]]) }); }
         });
         if (t.rail && !t.piste) gleis(t, ...(t.rail === "NS" ? ["N", "S"] : ["W", "E"]));
         if (t.rail) P.dinge.push({ a: "schranke", x: X, z: Z, w: t.rail === "NS" ? PI / 2 : 0, breit: 1, weit: t.piste ? 4.6 : 0, key: ks(t), strasse: SW(kind) / 2, sw: winkel(t.arms[1] || t.arms[0]) });
@@ -58,7 +58,7 @@
         else gleis(t, t.arms[0], t.arms[1]);
         if (t.bridge) { P.dinge.push({ a: "bahnbruecke", x: X, z: Z, w: winkel(t.arms[0]), l: HW + 1.1, h: BH }); t.arms.includes("N") ? fluss(t, "W", "E") : fluss(t, "N", "S"); const ns = t.arms.includes("N") ? 1 : 0; [-1, 1].forEach(s => { const p = []; for (let u = HW + 0.6; u <= 19.2; u += 1.05) p.push([X + (1 - ns) * s * u, Z + ns * s * u, P.rampe(c[0] + ((1 - ns) * s * u) / F, c[1] + (ns * s * u) / F)]); P.dinge.push({ a: "damm", x: X + (1 - ns) * s * 10, z: Z + ns * s * 10, p }); }); }
         (t.arms || []).forEach(e => { const n = nb(t, e); if (n && ((n.arms || []).includes(M.OPP[e]) || n.rail)) return; const [x, z] = o(...rand(t, e)), g = M.DIR[e], w = winkel(e); if (n) return P.dinge.push({ a: "prellbock", x: x - g[0] * 0.6, z: z - g[1] * 0.6, w });
-          const p = []; for (let s = 0; s < 17; s++) p.push([x + g[0] * s, z + g[1] * s, 1.6, 1.6]); P.baender.push({ art: "gleis", breit: 1, p, ende: 1, grenze: 5 }); P.dinge.push({ a: "tunnel", strasse: 1, h: 4.6, b: 4.6, q: p.filter((_, j) => j > 1 && j % 2).map(q => [q[0], q[1], w]) }); });
+          const p = []; for (let s = 0; s < 17; s++) p.push([x + g[0] * s, z + g[1] * s, 1.6, 1.6]); P.baender.push({ art: "gleis", breit: 1, p, ende: 1, grenze: 5 }); });
       }
       if (t.fk === "luft") P.baender.push({ art: "luft", p: bogen(t, t.arms[0], t.arms[1], 8).map(q => [...o(q[0], q[1]), 0.2, 0.2]) });
       if (t.fk === "rollweg") P.baender.push({ art: "rollweg", p: bogen(t, t.arms[0], t.arms[1]).map(q => [...o(q[0], q[1]), 2.2, 2.2]) });

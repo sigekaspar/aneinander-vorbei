@@ -5,9 +5,9 @@
      art3d: "kachel"          → AV.EINBAU.kachel in src/welt3d/lib/einbau.js baut daraus die Welt
      quelle3d: () => X        → Zugang zum Spielzustand (Motor E, Welt Wd, Stände S, plan, curPos, …)
      schluessel3d: () => Text → ändert er sich, wird die 3D-Welt neu gebaut (nur nötig ohne Kachelwelt Wd)
-   Ohne diese Felder oder ohne WebGL 2 kommt wie bisher das Cockpit aus cockpit.js. */
+     nurDrauf: () => ja/nein  → Karten, die es in 3D nicht gibt, bleiben bei der Draufsicht (freiwillig)
+   Ohne diese Felder oder ohne WebGL 2 bleibt es bei der Draufsicht. */
 import * as CHAT from "./chat.js";
-import { createCockpit as altesCockpit } from "./cockpit.js";
 import { esc, honk } from "./ui.js";
 import rahmenText from "virtual:welt3d-rahmen";
 
@@ -82,13 +82,12 @@ const kannWebgl2 = () => {
 };
 
 export function createCockpit(A) {
-  /* Spielarten ohne früheres Cockpit (nur3d) bleiben ohne WebGL 2 bei der Draufsicht */
-  const frueher = () => {
-    if (!A.nur3d) return altesCockpit(A);
+  /* Läuft die 3D-Welt hier nicht (kein WebGL 2), bleibt es bei der Draufsicht */
+  const nurDraufsicht = () => {
     document.body.classList.remove("v-ck", "v-top");
     return { setView() {}, view: () => "draufsicht", onBuild() {}, onUpdate() {} };
   };
-  if (!A.quelle3d || !A.art3d || !kannWebgl2()) return frueher();
+  if (!A.quelle3d || !A.art3d || !kannWebgl2()) return nurDraufsicht();
   window.__avA = A;
   const $ = id => document.getElementById(id),
     style = document.createElement("style"),
@@ -144,7 +143,7 @@ export function createCockpit(A) {
       zeit: merke.get("3d-zeit", "11"),
       regen: merke.get("3d-wetter", "0")
     };
-  let alt = null /* früheres Cockpit, falls die 3D-Welt hier nicht läuft */,
+  let alt = null /* nur Draufsicht, falls die 3D-Welt hier nicht läuft */,
     sicht = gueltig(merke.get("sicht", "draufsicht")),
     fest = null,
     reihum = merke.get("ck-turn", "0") === "1",
@@ -165,7 +164,7 @@ export function createCockpit(A) {
     };
   let bau = amBauen(),
     bauSicht = "draufsicht";
-  const jetzt = () => fest || (bau ? bauSicht : sicht),
+  const jetzt = () => (A.nurDrauf && A.nurDrauf() ? "draufsicht" : fest) || (bau ? bauSicht : sicht),
     offen = () => jetzt() !== "draufsicht",
     wahl = () => {
       const c = document.querySelector("#dchips .dchip[aria-pressed=true]");
@@ -213,7 +212,7 @@ export function createCockpit(A) {
       setTimeout(zurueck, 0);
     }
   });
-  /* Klappt der Aufbau nicht, übernimmt das frühere Cockpit */
+  /* Klappt der Aufbau nicht, bleibt die Draufsicht */
   function zurueck() {
     if (alt) return;
     abbauen();
@@ -221,7 +220,7 @@ export function createCockpit(A) {
     sw.remove();
     lock.remove();
     style.remove();
-    alt = frueher();
+    alt = nurDraufsicht();
     if (fest) alt.setView(fest, "player");
     alt.onBuild();
   }

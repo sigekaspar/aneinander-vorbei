@@ -1,12 +1,11 @@
 /* Strasse · Wabe in 3D: Anschluss an die 3D-Welt (src/welt3d.js). X: Brücke zum Spielzustand von waben.js.
-   Die Wabenwelt hatte früher kein Cockpit; ohne WebGL 2 bleibt es darum bei der Draufsicht (nur3d). */
+   Die Wabenwelt hatte früher kein Cockpit; ohne WebGL 2 bleibt es darum bei der Draufsicht. */
 import { createCockpit } from "../welt3d.js";
 import * as CHAT from "../chat.js";
 
 export function makeWabenCockpit(X) {
   const V = () => X.Wd.vehicles;
   return createCockpit({
-    nur3d: true,
     art3d: "waben",
     quelle3d: () => X,
     schluessel3d() {

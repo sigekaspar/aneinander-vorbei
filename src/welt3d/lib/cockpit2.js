@@ -52,7 +52,7 @@
     b.bei(0.336, 1.062, 0, 0, 0, -0.8, 1, () => { b.zyl("matt", "#2f373f", [0.03, 0, 0], [0.002, 0, 0], 0.036, 0.043, 32); zifferblatt(b, uhr(0, 40), 0, 0, 0, 0.041); });
     b.bei(0.408, 1.075, 0, 0, 0, -0.62, 1, () => { b.kiste("matt", "#20262c", 0.004, 0.044, 0, 0.012, 0.084, 0.142, 0.007); b.bild(karteT(), -0.0032, 0.044, 0, 0.128, 0.072, -H, LEUCHT); b.beide(s => b.kiste("matt", "#e8503c", 0.002, 0.044, s * 0.0735, 0.02, 0.03, 0.007, 0.003)); });
   };
-  AV.veloSitz = f => AV.lenkerSitz(f, { augen: [-0.3, 1.55, 0], tief: 0.36, griff: [0.266, 1.0345, 0.293], neig: 0.3, gier: 0.55, haut: HAUT, jacke: "#f2b632", band: "#c8503c", sch: [-0.2, 1.33, 0.21], ell: [-0.05, 1.08, 0.36], sp: [0.335, 1.2, 0.345], dreh: 0.4, b: 0.135, h: 0.098, stiel: [[0.292, 1.036, 0.25], [0.315, 1.1, 0.31], [0.345, 1.19, 0.345]], hoch: [0, 0.02, 0.21], hinten: -1.3, tacho: { p: [0.336, 1.062, 0], neig: -0.8, vor: [-0.006, 0, 0], l: 0.032, max: 40 } });
+  AV.veloSitz = f => AV.lenkerSitz(f, { augen: [-0.3, 1.55, 0], tief: 0.36, griff: [0.266, 1.0345, 0.293], neig: 0.3, gier: 0.55, haut: HAUT, jacke: "#f2b632", band: "#c8503c", sch: [-0.42, 1.34, 0.2], ell: [-0.07, 1.07, 0.35], sp: [0.335, 1.2, 0.345], dreh: 0.4, b: 0.135, h: 0.098, stiel: [[0.292, 1.036, 0.25], [0.315, 1.1, 0.31], [0.345, 1.19, 0.345]], hoch: [0, 0.02, 0.21], hinten: -1.3, tacho: { p: [0.336, 1.062, 0], neig: -0.8, vor: [-0.006, 0, 0], l: 0.032, max: 40 } });
 
   /* ================= Töff ================= */
   AV.lenkerMoto = (b, col) => {
@@ -78,7 +78,7 @@
     });
     b.rohr("matt", mische(col, "#ffffff", 0.1), [[0.53, 1.0, -0.16], [0.56, 1.03, -0.08], [0.565, 1.035, 0], [0.56, 1.03, 0.08], [0.53, 1.0, 0.16]], 0.006, 24, 6);
   };
-  AV.motoSitz = (f, jacke) => AV.lenkerSitz(f, { augen: [-0.25, 1.56, 0], tief: 0.33, griff: [0.305, 1.036, 0.368], neig: 0.28, gier: 0.39, haut: "#4a4038", jacke: mische(jacke || "#23262b", "#5b7088", 0.45), sch: [-0.16, 1.34, 0.23], ell: [-0.02, 1.1, 0.46], sp: [0.4, 1.262, 0.4], dreh: 0.42, b: 0.178, h: 0.108, stiel: [[0.352, 1.045, 0.262], [0.385, 1.14, 0.32], [0.412, 1.25, 0.395]], hoch: [0, 0.02, 0.255], hinten: -1.5, tacho: { p: [0.462, 1.052, 0], neig: -0.68, vor: [-0.0085, 0, -0.074], l: 0.05, max: 160 } });
+  AV.motoSitz = (f, jacke) => AV.lenkerSitz(f, { augen: [-0.25, 1.56, 0], tief: 0.33, griff: [0.305, 1.036, 0.368], neig: 0.28, gier: 0.39, haut: "#4a4038", jacke: mische(jacke || "#23262b", "#5b7088", 0.45), sch: [-0.38, 1.35, 0.22], ell: [-0.04, 1.09, 0.45], sp: [0.4, 1.262, 0.4], dreh: 0.42, b: 0.178, h: 0.108, stiel: [[0.352, 1.045, 0.262], [0.385, 1.14, 0.32], [0.412, 1.25, 0.395]], hoch: [0, 0.02, 0.255], hinten: -1.5, tacho: { p: [0.462, 1.052, 0], neig: -0.68, vor: [-0.0085, 0, -0.074], l: 0.05, max: 160 } });
 
   /* ================= Räume: gemeinsame Hülle für Lok, Schiff, Flugzeug ================= */
   const wand = (b, c, xa, xb, ya, yb, z, d = 0.06) => b.kiste("matt", c, (xa + xb) / 2, (ya + yb) / 2, z, xb - xa, yb - ya, d, 0.008);
@@ -221,7 +221,7 @@
         const g = o.g; g.updateWorldMatrix(true, false); v.setFromMatrixPosition(g.matrixWorld); q.setFromRotationMatrix(g.matrixWorld); e.setFromQuaternion(q, "YZX");
         if (dt > 0 && !o.neu) { const vv = v.distanceTo(o.p) / dt, k = Math.min(1, dt * 4); if (vv < 60) { const n = m.v + (vv - m.v) * k; m.a += ((n - m.v) / dt - m.a) * k; m.v = n; } let d = e.y - o.y; d -= Math.round(d / (2 * PI)) * 2 * PI; m.dreh += (d / dt - m.dreh) * k; m.rollT += ((e.x - o.r) / dt - m.rollT) * k; m.nickT += ((e.z - o.n) / dt - m.nickT) * k; }
         else if (o.neu) { m.v = m.a = m.dreh = m.rollT = m.nickT = 0; o.neu = false; o.p = new T.Vector3(); } if (dt > 0 || !o.y) { o.p.copy(v); o.y = e.y; o.r = e.x; o.n = e.z; } m.kurs = e.y; m.roll = e.x; m.nick = e.z; m.hoehe = v.y; const mi = 7 * 60 + 38 + Math.floor(zeit / 60); m.uhr = Math.floor(mi / 60) % 24 + ":" + String(mi % 60).padStart(2, "0"); da.tick(dt, m);
-        const hoch = innerWidth < innerHeight, sp = da.spiegel, sq = hoch ? sp.hoch : sp.p; sp.gr.position.set(...sq); w.set(...da.augen); g.localToWorld(w); cam.position.copy(w); w.set(da.augen[0] + Math.cos(blick), da.augen[1] - da.tief, da.augen[2] + Math.sin(-blick)); g.localToWorld(w); cam.up.set(0, 1, 0).applyQuaternion(q); cam.fov = hoch ? 80 : 66; cam.near = 0.2; cam.lookAt(w); cam.up.set(0, 1, 0); cam.updateProjectionMatrix(); return v;
+        const hoch = innerWidth < innerHeight, sp = da.spiegel, sq = hoch ? sp.hoch : sp.p; sp.gr.position.set(...sq); w.set(...da.augen); g.localToWorld(w); cam.position.copy(w); w.set(da.augen[0] + Math.cos(blick), da.augen[1] - da.tief, da.augen[2] + Math.sin(-blick)); g.localToWorld(w); cam.up.set(0, 1, 0).applyQuaternion(q); cam.fov = hoch ? 80 : 66; cam.lookAt(w); w.setFromMatrixScale(g.matrixWorld); cam.near = klemm(0.2 * Math.min(w.x, w.y, w.z), 0.06, 0.2); cam.up.set(0, 1, 0); cam.updateProjectionMatrix(); return v;
       },
       male() { if (takt++ % (schoen ? 2 : 3) && takt > 4) return; const s = da.spiegel; v.set(...s.von); o.g.localToWorld(v); sc.position.copy(v); v.set(...s.nach); o.g.localToWorld(v); sc.lookAt(v); sc.fov = s.fov; sc.aspect = s.b / s.h; sc.updateProjectionMatrix(); AV.sparen.kamera(sc, rt.height / 2); da.g.visible = false; R.setRenderTarget(rt); R.render(Sz, sc); R.setRenderTarget(null); da.g.visible = true; }
     };

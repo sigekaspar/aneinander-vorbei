@@ -13,7 +13,7 @@
   };
   AV.platz = function (name) {
     if (!AV.PLAETZE[name]) name = "bahnhof";
-    const Q = new URLSearchParams(AVADR.suche), PL = AV.PLAETZE[name], QU = AV.QU, schoen = QU.q > 1; AV.rand = PL.rand || 94; AV.nord = PL.nord || 46; AV.steil = PL.steil || 0; AV.zStreif = PL.zStreif || 0;
+    const Q = new URLSearchParams(AVADR.suche), PL = AV.PLAETZE[name], QU = AV.QU, schoen = QU.q > 1; AV.rand = PL.rand || 94; AV.nord = PL.nord || 46; AV.steil = PL.steil || 0; AV.kuppe = PL.kuppe; AV.ruecken = PL.ruecken; AV.zStreif = PL.zStreif || 0;
     const R = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: Q.has("test") }), dichte = Math.min(devicePixelRatio, QU.dichte);
     R.setPixelRatio(dichte); R.toneMapping = T.NoToneMapping; document.getElementById("bild").appendChild(R.domElement); document.title = "Aneinander vorbei – " + PL.name;
     const S = new T.Scene(), wet = AV.wetter(R, S), Z0 = wet.Z, tusche = AV.tusche(R), schatten = AV.schatten(R, S), see = AV.wasser();
@@ -50,7 +50,7 @@
       if (O.flug) return O.flug(cam, K, W, ziel, dt);
       if (sitzt) { sitz.setze(sitzt()); AV.M.glas.opacity = 0.05; const p = sitz.kamera(cam, lauf ? dt : 0, zeit); K.x = W.x = p.x; K.z = W.z = p.z; K.y = W.y = Math.max(0, p.y - 2); ziel.set(p.x, K.y, p.z); return; }
       const g = 1 - Math.exp(-dt * 5); if (folge) { const p = folge(); W.x = K.x = p[0]; W.z = K.z = p[2]; if (p[1] !== undefined) W.y = K.y = O.ansichten[ortJetzt][1].y + p[1]; } ["a", "h", "d", "x", "y", "z"].forEach(k => (K[k] += (W[k] - K[k]) * g));
-      ziel.set(K.x, K.y, K.z); const D = K.d * (innerWidth < innerHeight && K.d > 5 ? 1.45 : 1); cam.position.set(K.x + Math.sin(K.a) * Math.cos(K.h) * D, K.y + Math.sin(K.h) * D, K.z + Math.cos(K.a) * Math.cos(K.h) * D); cam.position.y = Math.max(cam.position.y, (O.boden ? O.boden(cam.position.x, cam.position.z) : AV.hoehe(cam.position.x, cam.position.z)) + 0.6, 0.1); cam.lookAt(ziel); cam.near = klemm(K.d * 0.03, 0.15, 1.5); cam.updateProjectionMatrix();
+      ziel.set(K.x, K.y, K.z); const D = K.d * (innerWidth < innerHeight && K.d > 5 ? 1.45 : 1); cam.position.set(K.x + Math.sin(K.a) * Math.cos(K.h) * D, K.y + Math.sin(K.h) * D, K.z + Math.cos(K.a) * Math.cos(K.h) * D); cam.position.y = Math.max(cam.position.y, (O.boden ? O.boden(cam.position.x, cam.position.z) : AV.hoehe(cam.position.x, cam.position.z)) + 0.6, AV.kuppe ? AV.kuppe(cam.position.x, cam.position.z) + 0.8 : 0, 0.1); cam.lookAt(ziel); cam.near = klemm(K.d * 0.03, 0.15, 1.5); cam.updateProjectionMatrix();
     };
     let uhr = 0, alt = performance.now(), n = 0, sek = alt, stufe = 1, gut = 0, warte = 3; const info = document.getElementById("info"), lampen = [];
     const zeichne = dt => {
