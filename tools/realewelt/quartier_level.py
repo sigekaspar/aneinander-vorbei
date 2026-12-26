@@ -109,7 +109,7 @@ for n, r, K in N['wege']:
 WAHR = ['Schloss Thun 34.4 14.1 schloss EW', 'Stadtkirche 39.5 18.5 kirche EW', 'Bahnhof Thun 34.5 37.5 bahnhof NS', 'Obere Schleuse 43.5 29.5 schleuse EW 3', 'Untere Schleuse 34.5 21.5 schleuse NS 3']
 def level():
     p = os.path.join(D, 'fristen-altstadt.json'); FR = json.load(open(p)) if os.path.exists(p) else {}; fz = []; start = set()
-    for l in FZ: q = l.split(' | '); q[3] = FR.get(q[1], ''); fz.append('fahrzeug: ' + ' | '.join(q))
+    for l in FZ: q = [z.strip() for z in l.split('|')]; q[3] = FR.get(q[1], ''); fz.append('fahrzeug: ' + ' | '.join(q))
     leute = []; AMP = {tuple(k) for k in N['ampel']}
     for z in sorted(map(tuple, N['zebra']), key=lambda z: (NETZ[z][2], z)):      # Leute auf einigen Übergängen der grossen Strassen
         if NETZ[z][2] <= 4 and all(math.dist(z, q) > 11 for q in leute) and z not in F['spur'] and len(leute) < 9: leute.append(z)

@@ -394,7 +394,7 @@ while True:
 print('nachträglich verbunden', n, 'Teile', [len(t) for t in teile()])
 # Kurze Stücke, für die zwischen ihren gesetzten Kreuzungen kein Platz war: Sie dürfen an einer Nachbarkachel anfangen und enden (nur Quartier).
 # Nichts Bestehendes verschiebt sich; gebaut wird nur, wenn das Stück nicht viel länger wird als in echt und höchstens eine andere Strasse kreuzt.
-ALSWEG = []      # was auch so nicht passt, wird ein Weg für Velos und Leute zu Fuss (liegt über den Kacheln, braucht keinen Platz)
+ALSWEG = []      # was auch so nicht passt, wird ein Weg für Velos und Leute zu Fuss, ausser es liegt unter dem verbreiterten Gleisfeld
 if FEIN:
     fehl = []
     for L, a, b, rang, name in sorted(REST, key=lambda r: (r[3], -r[0].length)):
@@ -410,7 +410,7 @@ if FEIN:
             c += 1.5 * (math.dist(mitte(q), L.coords[0]) + math.dist(mitte(w[-1][0]), L.coords[-1])) / T
             if gut is None or c < gut[0]: gut = (c, w)
         if gut: lege(gut[1], 'str', rang, name); gelegt += L.length; STAT['Nachtrag'] += 1; print('  Nachtrag', name, round(L.length, 2), 'km', [z[0] for z in gut[1]])
-        else: fehl.append((name, rang, round(L.length, 2), a, b)); ALSWEG.append(L)
+        else: fehl.append((name, rang, round(L.length, 2), a, b)); sum(NETZ.get(kach(L.interpolate(i / 20, normalized=True).coords[0])) == 'bahn' for i in range(21)) < 8 and ALSWEG.append(L)
 for S in teile()[1:]:
     for k, e in S:      # was gar nicht erreichbar ist, weglassen
         if e: OBEN.pop(k, None)
@@ -513,7 +513,7 @@ if FEIN:
             k = kach(g.interpolate(i / n, normalized=True).coords[0])
             if K and k != K[-1] and abs(k[0] - K[-1][0]) + abs(k[1] - K[-1][1]) == 2: K.append((k[0], K[-1][1]) if NETZ.get((k[0], K[-1][1])) != 'see' else (K[-1][0], k[1]))
             if not K or k != K[-1]: K.append(k)
-        if sum(k not in NETZ for k in K) < 1 or len(K) < 2 or r['class'] == 'service' and len(K) < 3: continue
+        if all(NETZ.get(k) in ('str', 'bahn') for k in K) or len(K) < 2 or r['class'] == 'service' and len(K) < 3: continue
         for a, b in zip(K, K[1:]):
             d = next(d for d in DIR if geh(a, d) == b)
             if innen(a) and innen(b) and not (NETZ.get(a) in ('str', 'bahn') and NETZ.get(b) in ('str', 'bahn')): FW[a].add(d); FW[b].add(OPP[d]); r['class'] == 'cycleway' and VW.update((a, b))
