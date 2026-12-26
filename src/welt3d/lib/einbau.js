@@ -50,7 +50,7 @@
   AV.EINBAU.kachel = () => {
     const X = B.quelle(), M = X.E, W0 = X.Wd, FE = B.A.fenster3d ? B.A.fenster3d(B.wahl()) : null; AV.quelle = FE ? { M, W: ausschnitt(W0, FE), voll: W0, fenster: FE, haeuser: B.A.haeuser3d() } : { M, W: W0 }; AV.WELTEN.einbau = { welt: "gesamt", art: "kachel", titel: W0.name || "" };
     const P = AV.weltplan("einbau"), A0 = AV.WART.gesamt(P, {}), da3 = s => !FE || s.some(p => p.x > P.x0 - 5 && p.x < P.x1 + 5 && p.z > P.z0 - 5 && p.z < P.z1 + 5), { bei, ort2, meter } = A0.werk, W = () => B.quelle().Wd, veh = i => W().vehicles[i], G = { P, V: A0.V, welt: "gesamt", text: "", runde: () => B.quelle().round };
-    G.farbe = A0.V.map((v, i) => B.farbe(i)); if (FE) { AV.uferWeit = 400; AV.loch = P.strH ? loch(P) : null; }
+    G.farbe = A0.V.map((v, i) => B.farbe(i)); if (FE) { AV.U.uStadt.value = 1; AV.uferWeit = 400; AV.loch = P.strH ? loch(P) : null; }
     /* graue Autos: nur jene, deren Weg durchs Fenster führt */
     const NQ = (W0.traffic || []).map((v, j) => j).filter(j => !FE || W0.traffic[j].route.S.some(q => q.x > FE.x0 * 150 && q.x < FE.x1 * 150 && q.y > FE.y0 * 150 && q.y < FE.y1 * 150)), npc = (X, fr, ns) => NQ.map(j => { if (!fr.npcs || !fr.npcs[j]) return null; const s = bei(X.Wd.traffic[j], ns[j], 0); return da3(s) ? s : null; });
     const teil = (v, p, k, n) => { const [x, z] = P.ort(p.cx, p.cy); return { x, z, w: p.ang, l: (p.len || p.Lp || v.L) * F, b: v.W * F, y: 0, t: n > 1 ? v.key + k : v.key }; };

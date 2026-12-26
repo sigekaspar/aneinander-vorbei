@@ -59,7 +59,7 @@
     uH: { value: strichTex() }, uR: { value: rauschTex() }, uPx: { value: 0.001 }, uZeit: { value: 0 },
     uAmb: { value: new T.Vector3(0.8, 0.82, 0.86) }, uDirF: { value: new T.Vector3(0.26, 0.23, 0.17) }, uDirekt: { value: 1 }, uSonne: { value: new T.Vector3(0.5, 0.62, 0.55).normalize() },
     uNacht: { value: 0 }, uNass: { value: 0 }, uDunst: { value: new T.Vector3(0.9, 0.95, 0.98) }, uNebel: { value: 1 / 900 }, uHimmel: { value: new T.Vector3(0.6, 0.8, 1) },
-    uLn: { value: 0 }, 
+    uLn: { value: 0 }, uStadt: { value: 0 } /* 1 = Stadtkarte: viele schmale Strassen, darum dunkler und Wege sandfarben */,
     nahWeg: { value: 0 }, uSchS: { value: null }, uSchD: { value: null }, uMS: { value: new T.Matrix4() }, uMD: { value: new T.Matrix4() },
     /* Lichtgitter: welche Lampe reicht in welches Feld (4 × 4 m)? So rechnet jeder Punkt nur mit den Lampen in seiner Nähe */
     uLm: { value: (() => { const t = new T.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32); t.needsUpdate = true; return t; })() }
@@ -71,7 +71,7 @@
 #define LICHTER ${L}
 layout(location = 1) out highp vec4 gInfo;
 uniform sampler2D uH, uR;
-uniform float uPx, uZeit, uDirekt, uNacht, uNass, uNebel, nahWeg;
+uniform float uPx, uZeit, uDirekt, uNacht, uNass, uNebel, nahWeg, uStadt;
 uniform vec3 uAmb, uDirF, uSonne, uDunst, uHimmel;
 uniform int uLn;
 uniform sampler2D uLm;
@@ -139,7 +139,7 @@ float ringe(vec2 p, float mass) {
   #elif defined(STOFF)
   { vec3 gf = pow(max(vColor.rgb, vec3(0.)), vec3(.4545)); float li = clamp(hell(af) / max(hell(gf), .01), 0., 1.), ho = max(gf.r, max(gf.g, gf.b)), sa = (ho - min(gf.r, min(gf.g, gf.b))) / max(ho, .001), h = hell(gf);
     #if STOFF == 1 /* Strasse und Trottoir */
-    af = vec3(h > .86 ? 1. : h > .79 ? .955 : .925) * mix(1., li, .6);
+    af = mix(vec3(h > .86 ? 1. : h > .79 ? .955 : .925), sa > .25 ? vec3(.90, .80, .62) : sa > .14 ? vec3(.86, .82, .75) : vec3(h > .86 ? .97 : h > .79 ? .83 : .77), uStadt) * mix(1., li, .6);
     #elif STOFF == 2 /* Wiese: weisses Papier mit einzelnen Grasbüscheln */
     af = gf.g >= ho - .001 && sa > .12 ? mix(vec3(.50, .70, .42), vec3(1.), smoothstep(.55, .97, li)) : mix(vec3(1.), gf, gf.b > gf.r ? 1. : .38);
     #elif STOFF == 3 /* Dach */
