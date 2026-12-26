@@ -983,8 +983,13 @@ export function bahnSicht(X) {
       }
     });
   }
+  let blkStand = null;
   function drawBlocks(now) {
     if (!X.gBlk) return;
+    /* Stadtkarten haben hunderte Teile: nur neu zeichnen, wenn eine neue Runde oder Lage da ist */
+    if (X.Wd.haeuser && blkStand && blkStand.g === X.gBlk && blkStand.S === X.S && blkStand.r === X.round && X.gBlk.childNodes.length)
+      return;
+    blkStand = { g: X.gBlk, S: X.S, r: X.round };
     X.gBlk.innerHTML = "";
     drawDynW();
     /* Klappbrücke offen, solange ein selbst gesteuertes Schiff darunter durchfährt */

@@ -64,7 +64,9 @@ export function makeCockpitAnschluss(X) {
   }
   const anschluss = {
     minutes: () => X.Wd.start + X.round,
-    ready: () => !!(X.Wd && X.S && X.plan && X.VB && X.$("card0")),
+    /* Karten mit Ebenen haben kein Cockpit: dort auch keine 3D-Welt im Hintergrund bauen (kostete auf dem Handy über die Hälfte der Ladezeit) */
+    ready: () =>
+      !!(X.Wd && !Object.values(X.Wd.ebenen || {}).some(e => Object.keys(e || {}).length) && X.S && X.plan && X.VB && X.$("card0")),
     key: () => CK_BUILD + "|" + X.lvl + "|" + (X.trafficOn ? 1 : 0),
     name: () => (X.Wd && X.Wd.name) || "",
     svg: () => X.svg,

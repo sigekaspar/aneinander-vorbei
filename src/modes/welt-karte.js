@@ -7,6 +7,7 @@ import { makeMarkierungen } from "./welt-markierungen.js";
 import { makeWaben } from "./welt-waben.js";
 export function makeKarte(S_) {
   function buildMap() {
+    S_.kartenbild.aus();
     S_.VCACHE.clear();
     S_.readColors();
     S_.seedN = 1;
@@ -34,7 +35,8 @@ export function makeKarte(S_) {
     S_.el("rect", { x: S_.VB.x, y: S_.VB.y, width: S_.VB.w, height: S_.VB.h, fill: S_.C.paper }, S_.svg);
     S_.el("rect", { x: S_.VB.x, y: S_.VB.y, width: S_.VB.w, height: S_.VB.h, fill: "url(#karo)", opacity: S_.karo ? 1 : 0 }, S_.svg);
     /* Stadtplan (mit Häusern): grüner Boden, weniger Beschriftung, Teile zusammengefasst */
-    const stadtplan = !!S_.Wd.haeuser;
+    const stadtplan = !!S_.Wd.haeuser,
+      schnell = stadtplan && S_.kartenbild.geht(); /* ruhende Schichten als Bilder im Hintergrund */
     if (stadtplan) S_.el("rect", { x: 0, y: 0, width: KB, height: KH, fill: "#eff8e6" }, S_.svg);
     const gW = S_.el("g", {}, S_.svg),
       gD = S_.el("g", {}, S_.svg),
@@ -139,13 +141,18 @@ export function makeKarte(S_) {
     all.forEach(t => {
       if (t.type === "wasser" && t.station) EB.hafen(gS, t);
     });
-    const infos = stadtplan ? [gF] : gF.querySelectorAll(".road");
+    /* Strasse antippen erklärt die Strasse; liegt die Karte als Bild im Hintergrund, fängt eine durchsichtige Fläche das Tippen auf */
+    const tipp = schnell && S_.el("rect", { x: 0, y: 0, width: KB, height: KH, fill: "transparent" });
+    const infos = schnell ? [tipp] : stadtplan ? [gF] : gF.querySelectorAll(".road");
     infos.forEach(r =>
       r.addEventListener("click", e => {
         let xy = r.dataset.t && r.dataset.t.split(",").map(Number);
         if (!xy) {
           const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(S_.svg.getScreenCTM().inverse());
           xy = [Math.floor(p.x / S_.T), Math.floor(p.y / S_.T)];
+          const s = S_.tileAt(S_.Wd, ...xy),
+            halb = s && S_.STREETS[s.kind] ? S_.STREETS[s.kind].w / 2 : 0;
+          if (Math.min(...[p.x - xy[0] * S_.T, p.y - xy[1] * S_.T].map(q => Math.abs(q - S_.HT))) > halb) return;
         }
         const t = S_.tileAt(S_.Wd, ...xy);
         if (!t || !S_.STREET_INFO[t.kind]) return;
@@ -590,7 +597,7 @@ export function makeKarte(S_) {
         }
     /* Platzplan: Bäume auf Strasse, Busspur, Ausweichstelle, Gleis, Wasser, Brücke, Haltestelle oder Ort fallen weg (Karte und Cockpit) */
     try {
-      if (WB) throw new Error("Waben: keine einzelnen Bäume");
+      if (WB || (schnell && !S_.CK_TR.some(t => t.g === gD))) throw new Error("keine einzelnen Bäume");
       S_.PLAN_R = S_.makePlan(S_.svg, [gW, gF, gL, S_.gLot], S_.T);
       const plan = S_.makePlan(S_.svg, [gW, gF, gL, S_.gLot, gS, gP], S_.T, S_.platz.rects());
       S_.LAST_PRUNED = S_.pruneTrees(plan, S_.CK_TR, gD);
@@ -598,7 +605,7 @@ export function makeKarte(S_) {
       S_.LAST_PRUNED = -1;
       S_.PLAN_R = null;
     }
-    if (stadtplan) [gW, gF, gL, S_.gLot].forEach(g => verschmelze(g, S_.T));
+    if (stadtplan) [gW, gF, gL, S_.gLot].forEach(g => verschmelze(g, S_.T, schnell ? 3 : 12));
     // Ziele
     S_.Wd.vehicles.forEach(v => {
       const c = S_.pcol(v.pi),
@@ -652,6 +659,8 @@ export function makeKarte(S_) {
     const gT = S_.el("g", { "pointer-events": "none" }, S_.svg); /* Tunnel: über der Landschaft */
     const clip = S_.el("clipPath", { id: "mapclip" }, defs);
     S_.el("rect", { x: 0, y: 0, width: KB, height: KH }, clip);
+    const ruhend = [...S_.svg.children].filter(e => e !== defs);
+    if (tipp) S_.svg.append(tipp);
     S_.gPlan = S_.el("g", {}, S_.svg);
     S_.gGhost = S_.el("g", {}, S_.svg);
     S_.gBlk = S_.el("g", {}, S_.svg);
@@ -699,6 +708,7 @@ export function makeKarte(S_) {
       r.addEventListener("pointerdown", e => S_.startDrag(e, i));
       return r;
     });
+    if (schnell) S_.kartenbild.neu(S_.VB, ruhend, leicht && leicht.da());
     S_.dirty = true;
   }
 

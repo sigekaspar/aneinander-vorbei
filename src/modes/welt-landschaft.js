@@ -58,8 +58,11 @@ export function makeLandschaft(S_, g) {
     hoch = (x, y) => ["berg", "wald"].includes((S_.tileAt(S_.Wd, x, y) || {}).type),
     gB = S_.el("g", { class: "noblock" }, g),
     gI = S_.el("g", { class: "noblock" }, g),
+    warten = new Set(),
     waben = {}; /* Bodenart → Umrisse aller Waben (eine Fläche pro Art) */
   return {
+    /* fertig, sobald alle Landschaftsbilder gesetzt sind */
+    da: () => Promise.all(warten),
     /* Waben: Boden als wenige grosse Flächen; «rest» sind die Waben ohne Landschaft (Strasse, Gleis …) */
     fertig(rest) {
       S_.el("path", { d: rest, fill: "#f6faf0" }, gB);
@@ -88,13 +91,14 @@ export function makeLandschaft(S_, g) {
           "M" + e.map(q => (m[0] + q[0] * (WABE_R + 0.4)).toFixed(1) + " " + (m[1] + q[1] * (WABE_R + 0.4)).toFixed(1)).join("L") + "Z"
         );
       } else S_.el("rect", { x: t.x * T - 0.3, y: t.y * T - 0.3, width: T + 0.6, height: T + 0.6, fill: BODEN[t.type] }, gB);
-      bild(t.type + v, T, s => {
+      const p = bild(t.type + v, T, s => {
         s.setAttribute("viewBox", `${(vx - RAND) * T} ${(vy - RAND) * T} ${(1 + 2 * RAND) * T} ${(1 + 2 * RAND) * T}`);
         if (t.type === "berg") S_.drawBerg(s, vx * T, vy * T);
         else baeume(s, vx, vy, t.type);
       })
         .then(u => im.setAttribute("href", u))
         .catch(() => {});
+      warten.add(p);
       return true;
     }
   };

@@ -8,6 +8,7 @@ import { makeStrassenBild } from "./welt-strassen.js";
 import { makeFehler } from "./welt-fehler.js";
 import { makeDienst } from "./welt-dienst.js";
 import { makeVerkehrBild } from "./welt-verkehr.js";
+import { makeKartenbild, zweiFinger } from "./welt-kartenbild.js";
 import { makeCockpitAnschluss } from "./welt-cockpit.js";
 import { makeWelt3d } from "./welt-3d.js";
 import * as E from "../engine/welt.js";
@@ -305,7 +306,7 @@ export function start(root, OPTS) {
     say: (t, k) => say(t, k),
     update: () => update(),
     loadDefault: () => {
-      loadLevel(0);
+      loadLevel(Math.max(0, OPTS && OPTS.erstes ? LV.findIndex(t => t.includes("name: " + OPTS.erstes)) : 0));
       GETEILT.def = true;
       if (GETEILT.fn) GETEILT.fn();
     },
@@ -910,7 +911,11 @@ export function start(root, OPTS) {
     LAST_PRUNED = 0,
     PLAN_R = null;
   const inOrt = (x, y) => platz.near(x, y, 12, ["ort"]);
+  const kartenbild = makeKartenbild($("mapwrap"), svg);
   let { buildMap } = makeKarte({
+    get kartenbild() {
+      return kartenbild;
+    },
     get AUF() {
       return AUF;
     },
@@ -1254,6 +1259,22 @@ export function start(root, OPTS) {
     return true;
   }
   let lastClosed = 0;
+  /* Linie der Strecke von a bis b. Die Punkte dazwischen (jedes Viertelfeld) werden pro Strecke nur einmal gerechnet */
+  const wegSpeicher = new WeakMap();
+  function wegPunkte(v, a, b) {
+    let M = wegSpeicher.get(v.route);
+    if (!M || M.v !== v) wegSpeicher.set(v.route, (M = { v, p: new Map() }));
+    const punkt = s => {
+        const q = lane(v, sample(v.route, s), 0);
+        return q.x.toFixed(1) + "," + q.y.toFixed(1);
+      },
+      aus = a <= b + 0.01 ? [punkt(a)] : [];
+    for (let k = Math.floor(a * 4) + 1; k / 4 <= b + 0.01; k++) {
+      if (!M.p.has(k)) M.p.set(k, punkt(k / 4));
+      aus.push(M.p.get(k));
+    }
+    return aus;
+  }
   function render(now) {
     const seed = reduce ? 7 : 1 + (Math.floor(now / 170) % 40),
       ss = curPos(now),
@@ -1269,11 +1290,7 @@ export function start(root, OPTS) {
       Wd.vehicles.forEach((v, i) => {
         if (S[i].gone) return;
         const end = S[i].arrived ? (v.offS != null ? v.offS : ss[i]) : v.goal,
-          pts = [];
-        for (let s = ss[i]; s <= end + 0.01; s += 0.25) {
-          const q = lane(v, sample(v.route, s), 0);
-          pts.push(q.x.toFixed(1) + "," + q.y.toFixed(1));
-        }
+          pts = wegPunkte(v, ss[i], end);
         if (pts.length > 1)
           el(
             "polyline",
@@ -1574,7 +1591,8 @@ export function start(root, OPTS) {
     requestAnimationFrame(loop);
     if (!Wd) return;
     let need = dirty || !!anim || fx.length > 0;
-    if (!reduce && now - lastBoil > 170) {
+    /* Stadtkarten: kein Zittern der Striche im Stillstand, sonst wird das Handy langsam */
+    if (!reduce && !Wd.haeuser && now - lastBoil > 170) {
       lastBoil = now;
       need = true;
     }
@@ -2479,6 +2497,7 @@ export function start(root, OPTS) {
     zoom = Math.max(grosseKarte() ? Math.min(0.45, ganzZoom()) : 0.45, Math.min(3, z));
     svg.setAttribute("width", VB.w * zoom);
     svg.setAttribute("height", VB.h * zoom);
+    kartenbild.zoom(zoom);
     drawUeber();
   }
   const mitEbenen = () => E.EBENEN.some(e => Object.keys((Wd.ebenen || {})[e] || {}).length);
@@ -2890,6 +2909,7 @@ export function start(root, OPTS) {
     );
     drawUeber();
   }
+  zweiFinger($("mapwrap"), svg, { gilt: () => !!Wd && !!Wd.haeuser && !drag, lies: () => zoom, setze: setZoom });
   $("zoomIn").onclick = () => zoomKeep($("zoomIn"), $("mapwrap"), () => setZoom(zoom * 1.2));
   $("zoomOut").onclick = () => zoomKeep($("zoomOut"), $("mapwrap"), () => setZoom(zoom / 1.2));
 

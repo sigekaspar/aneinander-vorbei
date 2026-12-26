@@ -165,11 +165,11 @@ export function makeHaeuser(S_) {
   };
 }
 
-/* Viele gleich aussehende Striche und Flächen einer Schicht zu wenigen Pfaden zusammenfassen (pro Gebiet von 12 × 12 Kacheln einer je Aussehen):
+/* Viele gleich aussehende Striche und Flächen einer Schicht zu wenigen Pfaden zusammenfassen (pro Gebiet von feld × feld Kacheln einer je Aussehen):
    ein ganzer Stadtplan hat sonst über 60 000 Einzelteile. Beschriftungen, Bilder und verschobene Gruppen bleiben, wie sie sind. */
 const STIL = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "opacity"];
-export function verschmelze(g, T) {
-  const cell = 12 * T,
+export function verschmelze(g, T, feld = 12) {
+  const cell = feld * T,
     gruppen = new Map(),
     n = (e, a) => +(e.getAttribute(a) || 0),
     bogen = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z`;
