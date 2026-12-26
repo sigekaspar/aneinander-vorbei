@@ -35,6 +35,7 @@ const TEILE = [
   "formen-daten",
   "formen",
   ":AV.WELTEN={};AV.WART={};AV.SCHAU={wasser:[0,[]],luft:[0,[]]};",
+  "tunnel",
   "weltplan",
   "weltspiel",
   "gesamtwelt",

@@ -291,7 +291,7 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
       ziel.set(K.x, K.y, K.z);
       cam.fov = 38;
       cam.position.set(K.x + Math.sin(K.a) * Math.cos(K.h) * K.d, K.y + Math.sin(K.h) * K.d, K.z + Math.cos(K.a) * Math.cos(K.h) * K.d);
-      cam.position.y = Math.max(cam.position.y, AV.hoehe(cam.position.x, cam.position.z) + 0.6, 0.4);
+      cam.position.y = Math.max(cam.position.y, AV.hoehe(cam.position.x, cam.position.z) + 0.6, AV.kuppe(cam.position.x, cam.position.z) + 0.8, 0.4);
       cam.near = klemm(K.d * 0.03, 0.15, 1.5);
       cam.lookAt(ziel);
       cam.updateProjectionMatrix();
