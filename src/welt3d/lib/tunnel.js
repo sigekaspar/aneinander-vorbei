@@ -1,0 +1,25 @@
+/* Tunnels am Kartenrand: Portal, Hügel darüber und Bergrücken dahinter. Gebraucht von weltplan.js, weltbau.js und «Zu Fuss» (fuss-szene.js).
+   Ein Tunnel d: x, z = Mitte des Portals, w = Richtung in den Berg, ow = halbe Öffnung, h = Höhe der Öffnung, pb = halbe Breite der Front,
+   hoch = Höhe der Front, l = Länge des Hügels, breit und mehr = so viel wird er nach hinten breiter und höher */
+(function () {
+  "use strict";
+  const { klemm, misch, weich, rausch } = AV, PI = Math.PI, H = PI / 2;
+  /* u Meter hinter dem Portal. Mesh, Wald und Kamera brauchen dieselbe Form */
+  const huegelForm = (d, u) => { const e = klemm(u / 3), zu = 1 - weich(d.l * 0.66, d.l, u); return { br: (d.pb * (0.98 + 0.3 * e) + d.breit * weich(0, 13, u)) * (0.55 + 0.45 * zu), y: (d.hoch * (1 + 0.42 * e) + d.mehr * weich(2, d.l * 0.5, u)) * zu, p: misch(3.2, 2, weich(0, 10, u)) }; };
+  AV.huegelForm = huegelForm;
+  AV.bergform = BT => {
+    const kuppe = (x, z) => { let y = -9; for (const d of BT) { const X = x - d.x, Z = z - d.z, C = Math.cos(d.w), S = Math.sin(d.w), u = X * C + Z * S; if (u < 0 || u > d.l) continue; const f = huegelForm(d, u), v = Math.abs(Z * C - X * S) / f.br; if (v < 1) y = Math.max(y, f.y * (1 - v ** f.p)); } return y; }; const RU = BT.filter(d => Math.sin(d.w) < 0.5); const ruecken = (x, z) => { let y = 0; for (const d of RU) { const X = x - d.x, Z = z - d.z, C = Math.cos(d.w), S = Math.sin(d.w), u = X * C + Z * S; if (u < 5 || u > 190) continue; const v = Math.abs(Z * C - X * S); if (v < 46) y = Math.max(y, 21 * weich(5, 52, u) * (1 - weich(90, 190, u)) * (1 - weich(4, 46, v))); } return y; }; const portalnah = (x, z) => BT.some(d => { const X = x - d.x, Z = z - d.z, C = Math.cos(d.w), S = Math.sin(d.w), u = X * C + Z * S; return u > -13 && u < 2 && Math.abs(Z * C - X * S) < d.pb + 2.2; });
+    return { kuppe, ruecken, portalnah };
+  };
+  /* Portal: Steinfront mit Bogen, r = Blickrichtung aus dem Berg heraus, w = halbe Öffnung, db = halbe Breite der Front */
+  const portal = AV.bergportal = (b, x, z, r, w, hh, hoch, db) => b.bei(x, 0, z, 0, -r + H, 0, 1, () => { const a0 = hh - w * 0.92, bo = R => Array.from({ length: 15 }, (_, i) => { const u = PI - (i / 14) * PI; return [Math.cos(u) * R, a0 + Math.sin(u) * R * 0.92]; }), sh = new THREE.Shape([[-db, -0.1], [-db * 0.96, hoch * 0.55], [-db * 0.6, hoch * 1.02], [db * 0.6, hoch * 1.02], [db * 0.96, hoch * 0.55], [db, -0.1], [w, -0.1], ...bo(w).reverse(), [-w, -0.1]].map(u => new THREE.Vector2(...u))), g = new THREE.ExtrudeGeometry(sh, { depth: 0.5, bevelEnabled: false }); g.translate(0, 0, -0.2); b.roh(g, "stein", "#b3a896"); bo(w + 0.2).forEach(([X, Y], i) => b.bei(X, Y, 0.34, 0, 0, PI / 2 - (i / 14) * PI, 1, () => b.kiste("stein", i % 2 ? "#d3c8b4" : "#c4b8a3", 0, 0, 0, w * 0.2, 0.34, 0.12, 0.02))); b.viereck("licht", "#15171a", [-w, -0.05, -2.2], [w, -0.05, -2.2], [w, hh, -2.2], [-w, hh, -2.2]); b.flaeche("stein", "#5f5a52", (u, k) => { const c = PI - k * PI; return [Math.cos(c) * w, a0 + Math.sin(c) * w * 0.92, -u * 2.2]; }, 1, 12); b.beide(k => b.viereck("stein", "#5f5a52", ...(k > 0 ? [[w, -0.05, 0], [w, -0.05, -2.2], [w, a0, -2.2], [w, a0, 0]] : [[-w, -0.05, -2.2], [-w, -0.05, 0], [-w, a0, 0], [-w, a0, -2.2]]))); });
+  /* Hügel, der in die Berge übergeht. Aussen reicht er unter den Boden, damit nirgends ein Spalt bleibt */
+  AV.bergtunnel = (O, b, liste) => {
+    const po = [], fa = [], uv = [], ix = [], F3 = new THREE.Color(), g1 = new THREE.Color("#74c46a"), g2 = new THREE.Color("#5cb562"), g3 = new THREE.Color("#a4d67c"), fels = new THREE.Color("#b3aca4"), k = 16, vs = [-1.04, ...Array.from({ length: k + 1 }, (_, j) => (2 * j) / k - 1), 1.04], m = vs.length;
+      liste.forEach(d => { const C = Math.cos(d.w), S = Math.sin(d.w), us = [0, 0.8, 1.7, 3, 4.6, 6.5, 9, 12, 15, 18.5, 22, 26, 30, 34, 37.5, 40].filter(u => u < d.l - 1).concat(d.l), n0 = po.length / 3;
+        us.forEach((u, i) => { const f = AV.huegelForm(d, u); vs.forEach((v, j) => { const a = Math.abs(v), q = v * f.br * (a > 1 ? 1.1 : 0.94 + 0.12 * rausch(u * 0.7 + d.x, v * 9)), y = a > 1 ? -2 : f.y * (1 - a ** f.p) + (u > 0 && a < 0.9 ? 0.5 * rausch(u * 1.7 + d.z, v * 7) * klemm(u / 4) : 0) - 0.1, x = d.x + C * u - S * q, z = d.z + S * u + C * q, r = rausch(x * 0.07, z * 0.07), r2 = rausch(x * 0.35 + 9, z * 0.35);
+          po.push(x, y, z); F3.copy(g1).lerp(g2, r).lerp(g3, r2 * 0.35).lerp(fels, weich(9, 15, y + r2 * 4) * 0.8); fa.push(F3.r, F3.g, F3.b); uv.push(x / 6, z / 6); if (i && j) { const e = n0 + i * m + j; ix.push(e - m - 1, e - m, e - 1, e - 1, e - m, e); } }); });
+        portal(b, d.x, d.z, d.w + PI, d.ow, d.h, d.hoch, d.pb); });
+      if (po.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(po, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(fa, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); const h = new THREE.Mesh(g, AV.M.fern); h.castShadow = h.receiveShadow = true; O.w.add(h); }
+  };
+})();

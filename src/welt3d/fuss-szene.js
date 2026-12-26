@@ -108,7 +108,36 @@ function plan(AV, D) {
       if (!fort) enden.push({ m: ort(...rand(d)), v, h: breit(t, d) * F, k: art(t, d) });
     });
   });
-  Object.assign(P, { streifen, kreise, inseln, enden, strassen });
+  /* Wo die Strasse wirklich aus der Karte führt, verschwindet sie in einem Tunnel (lib/tunnel.js). Zeigt ein Ende auf ein Feld der Karte, bleibt es offen */
+  const tunnel = [];
+  enden.forEach(e => {
+    const [x, z] = e.m,
+      [u, v] = e.v,
+      feld = tiles.some(t => {
+        const c = ort(...mitte(t)),
+          s = (c[0] - x) * u + (c[1] - z) * v;
+        return s > 1 && s < 40 && Math.abs((c[1] - z) * u - (c[0] - x) * v) < (hex ? 9 : 5);
+      });
+    if (feld) return;
+    const sued = v > 0.5,
+      weg = sued ? 9 : 7,
+      ow = Math.max(3.2, e.h + 0.7),
+      h = Math.max(4.8, ow * 0.92 + 0.25);
+    e.bis = weg + 2.6;
+    tunnel.push({
+      x: x + u * weg,
+      z: z + v * weg,
+      w: Math.atan2(v, u),
+      ow,
+      h,
+      pb: ow + 2,
+      hoch: h + 1,
+      l: sued ? 25 : 40,
+      breit: sued ? 5 : 9,
+      mehr: sued ? 0 : 7
+    });
+  });
+  Object.assign(P, { streifen, kreise, inseln, enden, strassen, tunnel }, AV.bergform(tunnel));
 
   /* ---------- Abstandsfelder: f = Strasse, b = Trottoir (innen negativ) ---------- */
   const S = (P.S = AV.FORM.feldAus(streifen, kreise, inseln, P.x0 - 9, P.x1 + 9, P.z0 - 9, P.z1 + 9)),
@@ -186,6 +215,8 @@ function plan(AV, D) {
   P.trottoir = (x, z) => an(b, x, z);
   P.frei = (x, z) => Math.min(P.strasse(x, z), P.trottoir(x, z));
   P.aufEnde = (x, z) =>
+    P.kuppe(x, z) > -1 ||
+    P.portalnah(x, z) ||
     enden.some(
       e => (x - e.m[0]) * e.v[0] + (z - e.m[1]) * e.v[1] > -1 && Math.abs(-(x - e.m[0]) * e.v[1] + (z - e.m[1]) * e.v[0]) < e.h + 1.4
     );
@@ -306,6 +337,8 @@ export function baueSzene(THREE, AV, D) {
     schoen = AV.QU.q > 1;
   AV.rand = P.x1 + 24;
   AV.nord = 14 - P.z0;
+  AV.kuppe = P.kuppe;
+  AV.ruecken = P.ruecken;
   AV.ohneNah = !schoen;
   const O = neuerOrt(),
     { b, q } = O,
@@ -429,7 +462,16 @@ export function baueSzene(THREE, AV, D) {
     }
   });
   /* hinaus aus der Karte, dem Gelände nach */
-  P.enden.forEach(({ m, v, h, k }) => {
+  AV.bergtunnel(O, b, P.tunnel);
+  P.enden.forEach(({ m, v, h, k, bis }) => {
+    if (bis) {
+      flach.gitter(
+        "asphalt",
+        art(k).f,
+        [-0.1, bis / 2, bis].map(s => [h, -h].map(q => [m[0] + v[0] * s - v[1] * q, Y0 + 0.004, m[1] + v[1] * s + v[0] * q]))
+      );
+      return;
+    }
     const y = (x, z) => Math.max(0, ...[-1.5, 0, 1.5].flatMap(i => [-1.5, 0, 1.5].map(j => AV.hoehe(x + i, z + j) + 0.12))),
       p = Array.from({ length: 32 }, (_, i) => [m[0] + v[0] * (i * 1.75 - 0.1), m[1] + v[1] * (i * 1.75 - 0.1)]),
       e = p.findIndex(a => a[1] > 11),
@@ -562,6 +604,9 @@ export function baueSzene(THREE, AV, D) {
     n++;
   }
   natur(O, (x, z) => P.frei(x, z) > 0.4 && !P.aufEnde(x, z) && !haus(x, z, 0) && z < 12, baeume, {
+    hoehe: (x, z) => Math.max(AV.hoehe(x, z), P.kuppe(x, z)),
+    huegel: P.kuppe,
+    ohneWald: P.portalnah,
     breit: P.x1 - P.x0 + 40,
     z0: P.z0 - 14,
     tief: 26 - P.z0

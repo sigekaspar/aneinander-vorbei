@@ -6,7 +6,7 @@ import CODE from "virtual:welt3d-teile";
 /* Jeder Baustein wird zu einer Funktion (THREE, AV, AVADR, window), damit nichts global liegt und jede Karte eine frische Zeichenwelt bekommt.
    innerWidth/innerHeight meinen dort das Bild, nicht das Fenster: darum AV.B und AV.HB (setzt die Ansicht). */
 const NAMEN =
-  "stift basis sparen wetter personen fahrzeuge cockpit welt detail fahrzeuge2 leute cockpit2 orte fahren formen schiene wasserluft".split(
+  "stift basis sparen wetter personen fahrzeuge cockpit welt detail fahrzeuge2 leute cockpit2 orte fahren formen schiene wasserluft tunnel".split(
     " "
   );
 let teile = null;
