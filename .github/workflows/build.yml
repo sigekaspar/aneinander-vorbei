@@ -210,6 +210,8 @@ jobs:
           mkdir -p files
           gh release download bau-${{ github.run_number }} -D files
           rm -f files/Emulator-Test-*.apk
+          # Spiel als Datei: mit Hülle, damit sie auch auf dem Android-Handy läuft (Apps und Programme bekommen das Spiel ohne Hülle)
+          node tools/handy-datei.mjs files/Aneinander-vorbei.html files/Aneinander-vorbei.html
           mkdir -p alt
           for n in Aneinander-vorbei-Windows.exe Aneinander-vorbei-Mac-Apple-Silicon.zip Aneinander-vorbei-Mac-Intel.zip Aneinander-vorbei-Linux.tar.gz; do
             if [ ! -f "files/$n" ]; then

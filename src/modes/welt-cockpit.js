@@ -63,6 +63,9 @@ export function makeCockpitAnschluss(X) {
     };
   }
   X.CKo = X.createCockpit({
+    /* 3D-Welt (src/welt3d.js): Art der Welt und Zugang zum Spielzustand */
+    art3d: "kachel",
+    quelle3d: () => X,
     minutes: () => X.Wd.start + X.round,
     ready: () => !!(X.Wd && X.S && X.plan && X.VB && X.$("card0")),
     key: () => CK_BUILD + "|" + X.lvl + "|" + (X.trafficOn ? 1 : 0),

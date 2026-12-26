@@ -13,9 +13,9 @@ import { anhaengen } from "./schnellster.js";
 import { naechste } from "./verkehr-stufe.js";
 
 const VIEWS = [
-  ["draufsicht", "nur Draufsicht"],
-  ["cockpit", "nur Cockpit"],
-  ["beides", "Cockpit und Draufsicht"],
+  ["draufsicht", "Oben"],
+  ["welt", "3D"],
+  ["cockpit", "Cockpit"],
   ["frei", "jede Person wählt selbst"]
 ];
 const store = {
@@ -49,7 +49,7 @@ export function createNet(G) {
     clients: [],
     lastMsg: { t: "", kind: "" },
     auto: true,
-    view: store.get("view", "draufsicht"),
+    view: VIEWS.some(v => v[0] === store.get("view", "draufsicht")) ? store.get("view", "draufsicht") : "cockpit" /* früher «beides» */,
     addr: [],
     port: 0,
     host: "",

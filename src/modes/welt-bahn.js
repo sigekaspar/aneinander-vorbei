@@ -768,18 +768,23 @@ export function bahnSicht(X) {
         return (v.lotStart && v.lotTile === key && X.S[i] && X.S[i].lot) || parkTileOf(i) === key;
       });
   }
+  /* Wer ein Feld hat, behält es: sonst hüpfen parkierte Fahrzeuge weiter, sobald ein anderes kommt oder geht */
+  let slotMerk = { W: null, m: {} };
   function slotMap(key) {
     const U = lotUsers(key),
       n = lotSlots(key).length,
       used = new Set(),
       m = {};
-    U.forEach(i => {
-      const k = SLOTSEL[i];
-      if (k != null && k < n && !used.has(k)) {
-        m[i] = k;
-        used.add(k);
-      }
-    });
+    if (slotMerk.W !== X.Wd) slotMerk = { W: X.Wd, m: {} };
+    [i => SLOTSEL[i], i => slotMerk.m[key + "|" + i]].forEach(wo =>
+      U.forEach(i => {
+        const k = wo(i);
+        if (m[i] == null && k != null && k < n && !used.has(k)) {
+          m[i] = k;
+          used.add(k);
+        }
+      })
+    );
     U.forEach(i => {
       if (m[i] != null) return;
       for (let k = 0; k < n; k++)
@@ -789,6 +794,7 @@ export function bahnSicht(X) {
           break;
         }
     });
+    U.forEach(i => (slotMerk.m[key + "|" + i] = m[i]));
     return m;
   }
   function parkSlot(i) {

@@ -16,6 +16,8 @@ import * as Landschaft from "./landschaft/spiel.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
+import { hash, geheZu } from "./adresse.js";
+import { huelle } from "./handy-huelle.js";
 
 const root = document.getElementById("app");
 const store = {
@@ -458,7 +460,27 @@ function hub() {
       : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Es erscheint hier von selbst.</p>`;
   };
   el.onDraw = show;
-  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html">Spiel als Datei</a>`);
+  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html" data-spieldatei>Spiel als Datei</a>`);
+  /* mit Hülle speichern, damit die Datei auch auf dem Android-Handy läuft. Klappt das nicht, lädt der Link die Datei ohne Hülle */
+  document.querySelector(".hub").addEventListener("click", async e => {
+    const a = e.target.closest("[data-spieldatei]");
+    if (!a || a.dataset.roh) return;
+    e.preventDefault();
+    try {
+      const r = await fetch("/", { cache: "no-store" });
+      if (!r.ok) throw Error("HTTP " + r.status);
+      const u = URL.createObjectURL(new Blob([huelle(await r.text())], { type: "text/html" })),
+        d = document.createElement("a");
+      d.href = u;
+      d.download = a.download;
+      d.click();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (x) {
+      a.dataset.roh = "1";
+      a.click();
+      delete a.dataset.roh;
+    }
+  });
   const poll = () =>
     fetch(`/laufend?id=${encodeURIComponent(id)}&name=${encodeURIComponent(store.get("net-name", ""))}`, { cache: "no-store" })
       .then(r => r.json())
@@ -480,7 +502,7 @@ function route() {
       /\/(landschaft|strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
-  const [hr, hf] = location.hash.slice(1).split("/");
+  const [hr, hf] = hash().slice(1).split("/");
   const r = m ? m[1] : hr;
   const form = ["strecke", "kachel", "waben"].find(f => f === (new URLSearchParams(location.search).get("form") || hf));
   if (r === "landschaft") {
@@ -488,8 +510,8 @@ function route() {
     const q = new URLSearchParams(location.search);
     Landschaft.start(root, {
       form,
-      welt: q.get("welt") || location.hash.split("/")[2],
-      heim: () => (m ? location.assign("/") : (location.hash = ""))
+      welt: q.get("welt") || hash().split("/")[2],
+      heim: () => (m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
     document.title = "Aneinander vorbei · Strasse · Normal";
@@ -571,7 +593,7 @@ document.addEventListener(
   e => {
     if (!e.target.closest || !e.target.closest("#bauBtn")) return;
     const pfad = location.pathname.match(/\/(strasse|welt|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
-      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : location.hash.slice(1).split("/"),
+      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : hash().slice(1).split("/"),
       welt = {
         strasse: "strasse",
         welt: "strasse",
@@ -588,7 +610,9 @@ document.addEventListener(
     if (!welt || eigene || (pfad && !pfad[2])) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    location.assign(landschaftUrl(form, welt, !!pfad));
+    const url = landschaftUrl(form, welt, !!pfad);
+    if (pfad) location.assign(url);
+    else geheZu(url.slice(url.indexOf("#") + 1));
   },
   true
 );

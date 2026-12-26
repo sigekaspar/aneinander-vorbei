@@ -322,12 +322,11 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   CLKD.className = "ckdigi";
   $("ckClock").appendChild(CLK);
   $("ckClock").appendChild(CLKD);
-  /* Sicht: Draufsicht, Cockpit oder beides. Die Spielleitung kann sie für alle festlegen. */
+  /* Sicht: Oben, 3D oder Cockpit. Die Spielleitung kann sie für alle festlegen. */
   const VW = [
-    ["draufsicht", "Draufsicht"],
-    ["cockpit", "Cockpit"],
-    ["welt", "3D-Welt"],
-    ["beides", "beides"]
+    ["draufsicht", "Oben"],
+    ["welt", "3D"],
+    ["cockpit", "Cockpit"]
   ];
   const sw = document.createElement("span");
   sw.className = "viewsw";
@@ -360,7 +359,9 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     /* alt */
   }
   addEventListener("resize", () => quer(false));
-  let view = store.get("sicht", "draufsicht"),
+  /* «beides» gab es früher: Wer es noch gespeichert hat, kommt ins Cockpit */
+  const gueltig = v => (VW.some(x => x[0] === v) ? v : v === "beides" ? "cockpit" : "draufsicht");
+  let view = gueltig(store.get("sicht", "draufsicht")),
     locked = null;
   function applyView() {
     const v = locked || view;
@@ -4513,7 +4514,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 
   const API = {
     setView(v, role) {
-      locked = role === "player" && v !== "frei" ? v : null;
+      locked = role === "player" && v !== "frei" ? gueltig(v) : null;
       applyView();
     },
     view: () => locked || view,

@@ -1,6 +1,7 @@
 /* Spielart «Die Kachelwelt» (Version 2 und 4) auf dem neuen Zeichenstift.
    Erzeugt von tools/port-welt.py aus der bewährten Oberfläche; die Regeln kommen unverändert aus engine/welt.js. */
 import { SPUR } from "../spur.js";
+import { hash } from "../adresse.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeFussBau } from "./fuss-bauen.js";
@@ -44,7 +45,7 @@ import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { textWahl } from "../levels/auswahl.js";
-import { createCockpit } from "../cockpit.js";
+import { createCockpit } from "../welt3d.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {
   DIRDE,
@@ -2176,9 +2177,12 @@ export function start(root, OPTS) {
     }
     say(txt + " Die Runde wird zurückgesetzt.", "bad");
     const back = S.map(s => s.s),
-      from = fp;
+      from = fp,
+      karte = Wd;
     setTimeout(
       () => {
+        /* inzwischen eine andere Karte geladen: nichts mehr zurücksetzen */
+        if (Wd !== karte) return;
         const trFrom = bahnSicht.holdTr,
           trTo = Wd.trains.length ? trainsAt(Wd, round, 0, 1) : null,
           nFrom = holdNpc;
@@ -2921,7 +2925,7 @@ export function start(root, OPTS) {
       AUF &&
       !(OPTS && OPTS.net) &&
       (/\/allein\/?$/.test(location.pathname) || !location.protocol.startsWith("http")) &&
-      !/-bauen/.test(location.pathname + location.hash)
+      !/-bauen/.test(location.pathname + hash())
     )
       setTimeout(() => {
         if (!document.body.classList.contains("bauen") && !document.getElementById("newdlg")) auftraege.auStart();
