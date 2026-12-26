@@ -34,6 +34,7 @@ const TEILE = [
   "fahren",
   "formen-daten",
   "formen",
+  "wahrzeichen",
   ":AV.WELTEN={};AV.WART={};AV.SCHAU={wasser:[0,[]],luft:[0,[]]};",
   "weltplan",
   "weltspiel",

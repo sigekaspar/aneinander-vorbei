@@ -295,6 +295,12 @@ function parseWorld0(txt) {
       if (!q) return err(i, "strassenname: Name x y EW oder NS");
       (W.strassennamen = W.strassennamen || []).push({ name: q[1], x: +q[2], y: +q[3], ns: q[4] === "NS" });
     }
+    /* wahrzeichen: Name x y schloss|kirche|bahnhof|schleuse EW|NS [Länge] → eigenes Gebäude in der 3D-Welt (Mitte in Kacheln) */
+    else if (key === "wahrzeichen") {
+      const q = val.match(/^(.*\S)\s+([\d.]+)\s+([\d.]+)\s+(schloss|kirche|bahnhof|schleuse)\s+(EW|NS)(?:\s+(\d+))?$/);
+      if (!q) return err(i, "wahrzeichen: Name x y Art EW oder NS");
+      (W.wahrzeichen = W.wahrzeichen || []).push({ name: q[1], x: +q[2], y: +q[3], art: q[4], ns: q[5] === "NS", lang: +q[6] || 1 });
+    }
     /* massstab: 25 → Meter pro Kachel (Quartierplan: Häuser in echter Grösse) */
     else if (key === "massstab") W.massstab = +val || null;
     /* streifen: x y → gemalter Zebrastreifen auf einer geraden Strasse (mit Leuten darauf: fussgänger) */

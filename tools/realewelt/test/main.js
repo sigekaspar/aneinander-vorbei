@@ -4,11 +4,14 @@ import "../../../src/style.css";
 import "../../../src/bau.css";
 import * as Welt from "../../../src/modes/welt.js";
 window.fetch = () => Promise.reject(new Error("offline"));
-Welt.start(document.getElementById("app"), { verkehr: true, alle: true, erstes: "Reale Welt " + __RW__ });
+/* Thun Altstadt öffnet mit dem ersten kurzen Auftrag, die grosse Karte steht in der Levelwahl */
+const ERSTES = __RW__ === "4" ? "Thun 1:" : "Reale Welt " + __RW__,
+  WAHL = { 3: "3 · Thun und", 4: "1 · Pizza" }[__RW__] || __RW__ + " · Bern";
+Welt.start(document.getElementById("app"), { verkehr: true, alle: true, erstes: ERSTES });
 /* Die Levelwahl entsteht erst, wenn die Schrift geladen ist */
 const warte = setInterval(() => {
   const s = document.getElementById("lvsel"),
-    o = s && [...s.options].find(q => q.textContent.startsWith(__RW__ + (+__RW__ > 2 ? " · Thun" : " · Bern")));
+    o = s && [...s.options].find(q => q.textContent.startsWith(WAHL));
   if (!o) return;
   clearInterval(warte);
   if (s.value !== o.value) {

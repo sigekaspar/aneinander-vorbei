@@ -11,15 +11,17 @@
     /* Die grossen Levels: jede Welt in jeder Spielform, als eine Auswahlliste */
     const L = Object.keys(AV.PLAETZE).filter(k => AV.PLAETZE[k].welt); if (!L.length) return; const s = document.createElement("select"); s.className = "grosswahl"; s.setAttribute("aria-label", "Grosse Levels"); s.append(new Option("Grosse Levels …", "")); const gr = {}; ["Alles", "Strasse", "Bahn", "Schiff", "Flug"].forEach(n => { gr[n] = document.createElement("optgroup"); gr[n].label = n === "Alles" ? "Alles zusammen" : n; s.append(gr[n]); }); const spiel = Object.keys(AV.PLAETZE).find(k => AV.PLAETZE[k].spiel && !AV.PLAETZE[k].welt); if (spiel) gr.Strasse.append(new Option("Strasse · Kachel", spiel)); L.forEach(k => gr[AV.PLAETZE[k].name.split(" ")[0]].append(new Option(AV.PLAETZE[k].name, k))); s.onchange = () => { if (!s.value) return; const q = new URLSearchParams(AVADR.suche); ["platz", "ort", "schau"].forEach(x => q.delete(x)); q.set("platz", s.value); q.set("modus", AV.modus); AVADR.gehe(q); }; document.getElementById("oben").prepend(s);
   };
-  AV.platz = function (name) {
+  /* Kurze Pause beim Aufbau, damit die Seite dazwischen reagiert */
+  AV.luft = () => new Promise(ok => setTimeout(ok, 0));
+  AV.platz = async function (name) {
     if (!AV.PLAETZE[name]) name = "bahnhof";
     const Q = new URLSearchParams(AVADR.suche), PL = AV.PLAETZE[name], QU = AV.QU, schoen = QU.q > 1; AV.rand = PL.rand || 94; AV.nord = PL.nord || 46; AV.steil = PL.steil || 0; AV.zStreif = PL.zStreif || 0;
     const R = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: Q.has("test") }), dichte = Math.min(devicePixelRatio, QU.dichte);
-    R.setPixelRatio(dichte); R.toneMapping = T.NoToneMapping; document.getElementById("bild").appendChild(R.domElement); document.title = "Aneinander vorbei – " + PL.name;
+    R.setPixelRatio(dichte); R.toneMapping = T.NoToneMapping; R.debug.checkShaderErrors = false; /* die Prüfung hält beim ersten Bild alles auf */ document.getElementById("bild").appendChild(R.domElement); document.title = "Aneinander vorbei – " + PL.name;
     const S = new T.Scene(), wet = AV.wetter(R, S), Z0 = wet.Z, tusche = AV.tusche(R), schatten = AV.schatten(R, S), see = AV.wasser();
     S.add(AV.gelaende(), see.m); if (!AV.steil) S.add(see.schaum);
     AV.rauch.length = 0; AV.nahWeg.value = 0; AV.M.glas.opacity = 0.2;
-    AV.spaeter = PL.spiel ? [] : null; const O = PL.bau(); S.add(O.w); O.beweg.forEach(g => S.add(g));
+    AV.spaeter = PL.spiel ? [] : null; const O = await PL.bau(); await AV.luft(); S.add(O.w); O.beweg.forEach(g => S.add(g));
     const sitz = AV.sitze(R, S, schoen), cam = new T.PerspectiveCamera(38, 1, 0.12, 2600), ziel = new T.Vector3(), v = new T.Vector3(), K = {}, W = {}; cam.layers.enable(3); S.matrixWorldAutoUpdate = false;
     /* Knöpfe */
     const leiste = document.getElementById("leiste"); let folge = null, ortJetzt = null, sitzt = null, zeit = 0;
@@ -36,6 +38,7 @@
     el.addEventListener("pointermove", e => { const p = Z.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (sitzt) return sitz.blicke(dx); if (Z.size === 2) { const [a, b] = [...Z.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (abst) W.d = klemm((W.d * abst) / d, 2.2, PL.dmax || 170); abst = d; schieben(dx / 2, dy / 2); } else if (p[2] === 2 || p[3]) schieben(dx, dy); else { W.a -= dx * 0.006; W.h = klemm(W.h + dy * 0.005, -0.1, 1.45); } });
     el.addEventListener("wheel", e => { e.preventDefault(); W.d = klemm(W.d * Math.exp(e.deltaY * 0.0011), 2.2, PL.dmax || 170); }, { passive: false }); el.addEventListener("contextmenu", e => e.preventDefault());
     const groesse = () => { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener("resize", groesse); groesse();
+    await AV.luft();
     /* Ruhendes bündeln, Schattenebenen, Kleinteile */
     const bewegt = new Set(O.beweg); O.w.traverse(o => o.userData.bewegt && bewegt.add(o)); AV.buendeln(O.w, bewegt, schoen ? 32 : 70);
     { const geh = (o, dyn) => { dyn = dyn || bewegt.has(o); if (o.isMesh && o.castShadow) o.layers.enable(dyn ? 2 : 1); if (o.isLOD && o.levels[0].object.isSkinnedMesh) o.layers.enable(2); o.children.forEach(c => geh(c, dyn)); }; geh(S, false); }
@@ -59,7 +62,14 @@
     };
     const anpassen = fps => { if (fps < 4) return; gut = fps > 52 ? gut + 1 : 0; const neu = fps < (schoen ? 26 : 38) ? Math.max(0.7, stufe * 0.9) : gut > warte ? Math.min(1, stufe * 1.1) : stufe; if (Math.abs(neu - stufe) > 0.02) { if (neu < stufe) warte = Math.min(60, warte * 2); gut = 0;  stufe = neu; R.setPixelRatio(dichte * stufe); } };
     let steht = false; const bild = t => { if (O.ruht) { steht = true; return; } if (t - alt < 9.5) return requestAnimationFrame(bild); const dt = Math.min(0.1, (t - alt) / 1000); alt = t; zeichne(dt); AV.sparen.tick(4); n++; if (t - sek > 1000) { info.textContent = Math.round((n * 1000) / (t - sek)) + " Bilder/s · " + Math.round(AV.zahl.d / 1000) + "k Dreiecke · " + AV.zahl.c + " Zeichenaufrufe"; anpassen((n * 1000) / (t - sek)); n = 0; sek = t; } requestAnimationFrame(bild); };
+    /* Das erste Bild in Teilen zeichnen: So kommen Formen und Farben nach und nach auf die Grafikkarte statt alle auf einmal */
+    const aufwaermen = async () => {
+      const N = 10, l = [], nr = new Map(); S.traverse(o => { if (!o.isMesh || !o.visible) return; if (!nr.has(o.material)) nr.set(o.material, nr.size); l.push(o); });
+      l.sort((a, b) => nr.get(a.material) - nr.get(b.material)); const art = Math.ceil(l.length / N);
+      for (let k = -1; k < N; k++) { /* −1: nur Papier und Tusche */ await new Promise(ok => requestAnimationFrame(ok)); const aus = l.filter((o, i) => Math.floor(i / art) !== k && o.visible); aus.forEach(o => (o.visible = false)); try { zeichne(0); } finally { aus.forEach(o => (o.visible = true)); } }
+      await new Promise(ok => requestAnimationFrame(ok)); zeichne(0);
+    };
     gehZu(Q.get("ort"), true); window.AVtest = { wet, gehZu, zeichne, K, W, R, S, cam, O, vor: s => { for (let i = 0; i < s * 20; i++) { zeit += 0.05; O.ticks.forEach(f => f(0.05, zeit, Z0)); } }, zeit: () => zeit };
-    document.getElementById("laden")?.remove(); const lauft = { R, S, cam, K, W, O, wet, ziel, zeichne, gehZu, sitzt: () => !!sitzt, loslassen: () => { folge = null; }, weiter: () => { if (!steht || Q.has("test")) return; steht = false; requestAnimationFrame(t => { alt = sek = t; n = 0; bild(t); }); } }; if (!Q.has("test")) requestAnimationFrame(t => { alt = sek = t; bild(t); }); else zeichne(0.04); window.__fertig = true; return lauft;
+    document.getElementById("laden")?.remove(); const lauft = { R, S, cam, K, W, O, wet, ziel, zeichne, aufwaermen, gehZu, sitzt: () => !!sitzt, loslassen: () => { folge = null; }, weiter: () => { if (!steht || Q.has("test")) return; steht = false; requestAnimationFrame(t => { alt = sek = t; n = 0; bild(t); }); } }; if (!Q.has("test")) requestAnimationFrame(t => { alt = sek = t; bild(t); }); else zeichne(0.04); window.__fertig = true; return lauft;
   };
 })();

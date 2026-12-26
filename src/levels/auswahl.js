@@ -25,7 +25,11 @@ export const AUSWAHL = {
     "Reale Welt 1: Bern – Interlaken – Brig",
     "Reale Welt 2: Bern – Interlaken – Brig in Waben",
     "Reale Welt 3: Thun und Steffisburg",
-    "Reale Welt 4: Thun Altstadt und Bahnhof"
+    "Reale Welt 4: Thun Altstadt und Bahnhof",
+    "Thun 1: Pizza für den Rathausplatz",
+    "Thun 2: Umsteigen am Bahnhof",
+    "Thun 3: Mit Blaulicht ins Spital",
+    "Thun 4: Das Schiff wartet"
   ],
   /* Strasse · Wabe */
   waben: ["Der kleine Kreisel", "Die Sackgasse", "Die Autostrasse", "Zwei Kreisel", "Am Fluss"],

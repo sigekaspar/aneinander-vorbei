@@ -2647,7 +2647,7 @@ export function start(root, OPTS) {
   /* ---------- Zoom ---------- */
   function setZoom(z) {
     /* grosse Karten: so weit hinaus, bis die ganze Karte Platz hat */
-    zoom = Math.max(grosseKarte() ? Math.min(0.45, ganzZoom()) : 0.45, Math.min(3, z));
+    zoom = Math.max(grosseKarte() || (Wd && Wd.haeuser) ? Math.min(0.45, ganzZoom()) : 0.45, Math.min(3, z));
     svg.setAttribute("width", VB.w * zoom);
     svg.setAttribute("height", VB.h * zoom);
     kartenbild.zoom(zoom);
@@ -2713,6 +2713,17 @@ export function start(root, OPTS) {
   }
   function fitZoom() {
     if (grosseKarte() && ganzZoom() < 0.2) return setZoom(ganzZoom()); /* sehr grosse Karte: zuerst die Übersicht */
+    /* Ausschnitt einer Stadtkarte auf dem Handy: nah genug zum Tippen, das erste Fahrzeug in der Mitte */
+    if (Wd && Wd.haeuser && !grosseKarte() && ganzZoom() < 0.36) {
+      setZoom(0.36);
+      if (S && Wd.vehicles.length) {
+        const b = bodyAt(Wd.vehicles[0], S[0].s, S[0].ln || 0),
+          w = $("mapwrap");
+        w.scrollLeft = (b.cx - VB.x) * zoom - w.clientWidth / 2;
+        w.scrollTop = (b.cy - VB.y) * zoom - w.clientHeight / 2;
+      }
+      return;
+    }
     const w = $("mapwrap").clientWidth - 6,
       hh = document.body.classList.contains("grossbild") ? $("mapwrap").clientHeight - 6 : Math.max(420, window.innerHeight * 0.78);
     setZoom(Math.max(0.55, Math.min(1.7, w / VB.w, hh / VB.h)));

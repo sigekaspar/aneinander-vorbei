@@ -8,7 +8,9 @@ export function makeFenster(X) {
     const W = X.Wd,
       v = W.vehicles[i],
       s = X.S && X.S[i];
-    if (!W.haeuser || W.cols * W.rows < 1500 || !v || !s) return null;
+    if (!W.haeuser || !v || !s) return null;
+    /* kleine Ausschnitte (Thun: kurze Aufträge) werden ganz gebaut */
+    if (W.cols * W.rows <= 28 * 28) return { x0: 0, y0: 0, x1: W.cols, y1: W.rows };
     const p = X.E.sample(v.route, s.s),
       x = Math.max(0, Math.min(W.cols - 1, Math.floor(p.x / X.T))),
       y = Math.max(0, Math.min(W.rows - 1, Math.floor(p.y / X.T))),

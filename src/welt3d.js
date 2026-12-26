@@ -107,10 +107,14 @@ export function createCockpit(A) {
   sec.id = "ck";
   sec.setAttribute("aria-label", "3D-Welt");
   sec.innerHTML = `<div class="ckbar"><label id="w3FolgeL"><input type="checkbox" id="w3Folge"> 🎯 Folgen</label><button type="button" class="small" id="w3Ganz">⌂ Ganze Karte</button>
-<details><summary>Einstellungen</summary><div class="w3opt"><label id="w3ReihL"><input type="checkbox" id="w3Reih"> Reihum (ein Gerät)</label>${wahlfeld("w3Modus", "Qualität", [
-    ["handy", "Handy"],
-    ["schoen", "Schön"]
-  ])}${wahlfeld("w3Farben", "Farben", [
+<details><summary>Einstellungen</summary><div class="w3opt"><label id="w3ReihL"><input type="checkbox" id="w3Reih"> Reihum (ein Gerät)</label>${wahlfeld(
+    "w3Modus",
+    "Qualität",
+    [
+      ["handy", "Handy"],
+      ["schoen", "Schön"]
+    ]
+  )}${wahlfeld("w3Farben", "Farben", [
     ["ruhig", "Ruhig"],
     ["bunt", "Bunt"]
   ])}${wahlfeld("w3Zeit", "Tageszeit", [
@@ -155,6 +159,7 @@ export function createCockpit(A) {
     rahmen = null,
     draht = null,
     gebaut = null,
+    kommt = null /* nächstes Kartenstück im Aufbau: { f, k }. Bis es fertig ist, läuft das alte Bild weiter */,
     neuBau = 0,
     ruheT = 0,
     letzteRunde = null,
@@ -188,7 +193,15 @@ export function createCockpit(A) {
         f = A.fenster3d && A.fenster3d(wahl());
       /* Stadtkarte: es zählt nur, welches Stück gebaut ist */
       if (f) return [A.key().replace(/^\d+\|/, ""), W.name, f.x0, f.y0, f.x1, f.y1].join("¦");
-      return [A.key().replace(/^\d+\|/, ""), JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)), JSON.stringify([W.places, W.blocks, W.dyn]), W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(), (W.traffic || []).length, (W.pics || []).length, JSON.stringify([W.looks, W.ortLooks])].join("¦");
+      return [
+        A.key().replace(/^\d+\|/, ""),
+        JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)),
+        JSON.stringify([W.places, W.blocks, W.dyn]),
+        W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(),
+        (W.traffic || []).length,
+        (W.pics || []).length,
+        JSON.stringify([W.looks, W.ortLooks])
+      ].join("¦");
     };
 
   /* ---------- Verbindung zum Rahmen ---------- */
@@ -209,6 +222,8 @@ export function createCockpit(A) {
       return v ? v.person + (b ? " 💬 " + b.text : "") : "";
     },
     bereit(d) {
+      if (kommt && eigen(kommt.f) === d) return tausche(d);
+      if (!rahmen || eigen(rahmen) !== d) return;
       draht = d;
       stelle();
       zeige();
@@ -216,6 +231,14 @@ export function createCockpit(A) {
     },
     fehler(e) {
       console.error("3D-Welt:", e);
+      /* Das nächste Stück liess sich nicht nebenher bauen (zu wenig Speicher): altes Bild weg und einmal frisch bauen */
+      if (kommt) {
+        setTimeout(() => {
+          abbauen();
+          bauen();
+        }, 0);
+        return;
+      }
       setTimeout(zurueck, 0);
     }
   });
@@ -231,13 +254,18 @@ export function createCockpit(A) {
     if (fest) alt.setView(fest, "player");
     alt.onBuild();
   }
-  function abbauen() {
-    draht = null;
-    gebaut = null;
-    if (!rahmen) return;
+  const eigen = f => {
+    try {
+      return f.contentWindow.__av3dRahmen;
+    } catch (e) {
+      return null;
+    }
+  };
+  function weg(f) {
+    if (!f) return;
     /* Grafikspeicher sofort freigeben, Handys haben wenig davon */
     try {
-      rahmen.contentDocument.querySelectorAll("canvas").forEach(c => {
+      f.contentDocument.querySelectorAll("canvas").forEach(c => {
         const g = c.getContext("webgl2"),
           x = g && g.getExtension("WEBGL_lose_context");
         if (x) x.loseContext();
@@ -245,24 +273,79 @@ export function createCockpit(A) {
     } catch (e) {
       /* dann räumt der Browser selbst auf */
     }
-    rahmen.src = "about:blank";
-    rahmen.remove();
+    f.src = "about:blank";
+    f.remove();
+  }
+  function abbauen() {
+    draht = null;
+    gebaut = null;
+    if (kommt) weg(kommt.f);
+    kommt = null;
+    weg(rahmen);
     rahmen = null;
   }
+  const neuerRahmen = () => {
+    const f = document.createElement("iframe");
+    f.title = "3D-Welt";
+    f.srcdoc = rahmenText.replace(
+      "<head>",
+      () => `<head><script>window.__SUCHE="?platz=einbau&modus=${opt.modus}&farben=${opt.farben}"</scr` + "ipt>"
+    );
+    /* zuunterst: Ein altes Bild deckt das neue zu, bis es fertig gezeichnet ist */
+    kasten.insertBefore(f, kasten.firstChild);
+    return f;
+  };
   function bauen() {
     clearTimeout(neuBau);
     neuBau = setTimeout(() => {
       if (alt || !offen() || !A.ready()) return;
       const k = schluessel() + opt.modus + opt.farben;
+      if (kommt) {
+        if (kommt.k === k) return;
+        weg(kommt.f);
+        kommt = null;
+      }
       if (rahmen && gebaut === k) return zeige();
+      /* anderes Stück derselben Stadtkarte: im Hintergrund bauen */
+      if (draht && stadt() && gebaut.split("¦")[1] === k.split("¦")[1] && gebaut.endsWith(opt.modus + opt.farben)) {
+        kommt = { k, f: null };
+        kommt.f = neuerRahmen();
+        return;
+      }
       abbauen();
       gebaut = k;
-      const f = document.createElement("iframe");
-      f.title = "3D-Welt";
-      f.srcdoc = rahmenText.replace("<head>", () => `<head><script>window.__SUCHE="?platz=einbau&modus=${opt.modus}&farben=${opt.farben}"</scr` + "ipt>");
-      rahmen = f;
-      kasten.insertBefore(f, kasten.firstChild);
+      rahmen = neuerRahmen();
     }, 90);
+  }
+  const stadt = () => !!(A.fenster3d && A.fenster3d(wahl()));
+  /* Das neue Stück ist gebaut: gleiche Kamera, unsichtbar in Teilen zeichnen, dann das alte wegnehmen */
+  function tausche(d) {
+    const { f, k } = kommt,
+      a = draht,
+      von = a && a.G.P.ort(0, 0),
+      nach = d.G.P.ort(0, 0);
+    d.l.wet.stelle({ zeit: +opt.zeit, regen: +opt.regen }, true);
+    d.sicht(blick());
+    if (a && jetzt() === "welt" && !folgen && bleibt(a))
+      ["W", "K"].forEach(q => {
+        const z = { ...a.l[q] };
+        z.x += nach[0] - von[0];
+        z.z += nach[1] - von[1];
+        Object.assign(d.l[q], z);
+      });
+    const fertig = () => {
+      if (!kommt || kommt.f !== f) return;
+      const altes = rahmen;
+      kommt = null;
+      rahmen = f;
+      draht = d;
+      gebaut = k;
+      weg(altes);
+      zeige();
+      zettel();
+    };
+    d.ruhe(true);
+    d.l.aufwaermen().then(fertig, e => kommt && kommt.f === f && bruecke.fehler(e));
   }
   const stelle = () => draht && draht.stelle({ zeit: +opt.zeit, regen: +opt.regen });
   function zeige() {
@@ -271,12 +354,27 @@ export function createCockpit(A) {
     draht.ruhe(!offen());
     /* lange nicht gebraucht: Speicher freigeben */
     if (!offen()) ruheT = setTimeout(abbauen, klein ? 5000 : 60000);
-    else draht.sicht(jetzt() === "cockpit" ? "sitz" : folgen ? "folge" : "welt");
+    else draht.sicht(blick());
   }
+  const blick = () => (jetzt() === "cockpit" ? "sitz" : folgen ? "folge" : "welt");
+  /* Ist das gewählte Fahrzeug im Bild? Dann bleibt die Kamera, wo sie ist */
+  const bleibt = a => {
+    const c = a.l.O.fz && a.l.O.fz[wahl()];
+    return !!c && !!c.da && Math.hypot(c.x - a.l.W.x, c.z - a.l.W.z) < a.l.W.d * 0.6;
+  };
 
   /* Stadtkarte: Ist das gewählte Fahrzeug nahe am Rand des gebauten Stücks, wird das nächste gebaut (nie während der Fahrt) */
   function nachbauen() {
-    if (rahmen && offen() && A.fenster3d && A.ready() && !A.anim() && A.fenster3d(wahl()) && gebaut !== schluessel() + opt.modus + opt.farben) bauen();
+    if (
+      rahmen &&
+      offen() &&
+      A.fenster3d &&
+      A.ready() &&
+      !A.anim() &&
+      A.fenster3d(wahl()) &&
+      gebaut !== schluessel() + opt.modus + opt.farben
+    )
+      bauen();
   }
 
   /* ---------- Sicht wählen ---------- */
@@ -405,7 +503,9 @@ export function createCockpit(A) {
       k = l.map(x => [x.t, !!x.zu, !!x.an].join()).join("|");
     if (box.dataset.k !== k) {
       box.dataset.k = k;
-      box.innerHTML = l.map(x => `<button type="button"${x.an ? ' class="an"' : ""}${x.zu ? " disabled" : ""}>${esc(x.t)}</button>`).join("");
+      box.innerHTML = l
+        .map(x => `<button type="button"${x.an ? ' class="an"' : ""}${x.zu ? " disabled" : ""}>${esc(x.t)}</button>`)
+        .join("");
     }
     box.querySelectorAll("button").forEach((b, j) => (b.onclick = l[j].los));
   }

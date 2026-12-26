@@ -102,6 +102,9 @@ for n, r, K in N['wege']:
         if NETZ[tuple(k)][2] < r and tuple(k) not in OBEN: st.append([])
         else: st[-1].append(k)
     WEGE += [[n, r, s] for s in st if s]
+# Eigene Gebäude in 3D: Name, Mitte in Kacheln, Art, Achse. Lage von Schloss, Stadtkirche und Oberer Schleuse nach ihren Koordinaten (Wikipedia, interlaken.swiss, wanderlog);
+# Untere Schleuse neben der Brücke beim Mühleplatz, Bahnhof auf der freien Kachel neben Gleis 1
+WAHR = ['Schloss Thun 34.4 14.1 schloss EW', 'Stadtkirche 39.5 18.5 kirche EW', 'Bahnhof Thun 34.5 37.5 bahnhof NS', 'Obere Schleuse 43.5 29.5 schleuse EW 3', 'Untere Schleuse 34.5 21.5 schleuse NS 3']
 def level():
     p = os.path.join(D, 'fristen-altstadt.json'); FR = json.load(open(p)) if os.path.exists(p) else {}; fz = []; start = set()
     for l in FZ: q = l.split(' | '); q[3] = FR.get(q[1], ''); fz.append('fahrzeug: ' + ' | '.join(q))
@@ -116,6 +119,7 @@ def level():
       + [f'{e}: {E_(p)} {t}' for p, (e, t) in sorted(UEBER.items())] + [f'haeuser: {y} {z}' for y, z in enumerate(N['haus'])] + [f"fussweg: {x} {y} {''.join(d for d in 'NESW' if d in a)}{' velo' if v else ''}" for (x, y), (a, v) in FUSS.items()] \
       + [f'streifen: {x} {y}' for x, y in N['zebra'] if (x, y) not in leute] + [f'fussgänger: {x} {y} 7:{31 + 3 * i % 8} schritte=3 pause=6' for i, (x, y) in enumerate(leute)] \
       + [f"ampel: {x} {y} {'7:33' if NETZ[x, y][1] == 'EW' else '7:30'} rot=3 grün=3" for x, y in N['ampel']] + namen({'wege': WEGE}, voll, 14) + [f'ort: {n} {x} {y} {s}' for n, (x, y, s) in O.items()] \
+      + [f'wahrzeichen: {z}' for z in WAHR] \
       + [f"haltestelle: {n.replace('Berntorplatz- Bicke-Shutle', 'Berntorplatz')} {nr[n]} {x} {y}" for n, x, y in N['halt']] + [f"linie: {l} | {', '.join(H)}" for l, H in LINIEN.items()] + fz + FRACHT + VERKEHR
 if __name__ == '__main__':
     L = level(); out = os.path.join(D, '../../src/levels/reale-welt-altstadt.js')
