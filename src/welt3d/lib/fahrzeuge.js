@@ -254,7 +254,7 @@
     let P = null;
     if (o.fahrer !== null) {
       P = AV.person(Object.assign({ helm: "motorrad", helmfarbe: "#f4f4f2", jacke: "#23262b", hose: "#2f343c", schuh: "#17181a", sohle: "#26272a", handschuh: "#1b1c1e", kragen: col }, o.fahrer));
-      AV.sitzen(P, { hx: -0.3, hy: 1.0, neig: 0.3, hand: [0.255, 1.06], fussL: [-0.27, 0.385], fussR: [-0.27, 0.385], breit: 0.32, knieBreit: 0.34 });
+      AV.sitzen(P, { hx: -0.3, hy: 1.02, neig: 0.3, hand: [0.255, 1.06], fussL: [-0.27, 0.385], fussR: [-0.27, 0.385], breit: 0.32, knieBreit: 0.42 });
       g.add(P);
     }
     return { g, tick: weg => rad.forEach(r => (r.rotation.z = -weg / R)), R, laenge: 2.2, ...(o.ich ? AV.motoSitz({ g, person: P }, (o.fahrer || {}).jacke) : {}), person: P, lichter: { vorn: [[0.72, 0.86, 0]], hinten: [[-0.96, 0.89, 0]] } };
@@ -560,7 +560,7 @@
       kopf("matt", "#101113", 1, -H, H, 2.5, 2.78, 0, 2);
       b.beide(s => b.rohr("matt", "#17191c", [1.05, 1.6, 2.1, 2.55].map(y => bug(s * H * 0.93, y, 1, -0.02)), 0.045, 8, 7));
       if (q) b.beide(s => b.zyl("matt", "#17191c", [xf - 1.0, 1, s * (hw - 0.04)], [xf - 1.05, 2.55, s * (hw - 0.07)], 0.03, 0.03, 7));
-      b.bild(tV, xf - 0.068, 2.63, 0, 1.75, 0.235, PI / 2, { emissive: "#ffffff", emissiveMap: tV, emissiveIntensity: 0.9 });
+      b.bild(tV, xf - 0.045, 2.63, 0, 1.75, 0.235, PI / 2, { emissive: "#ffffff", emissiveMap: tV, emissiveIntensity: 0.9 });
       b.bild(tS, 2.8, 2.67, hw - 0.025, 1.3, 0.18, 0, { emissive: "#ffffff", emissiveMap: tS, emissiveIntensity: 0.9 });
       b.beide(s => {
         const x = xf - 0.03;
@@ -630,7 +630,7 @@
       b.kiste("matt", "#3a3d42", 5.42, 0.78, -0.35, 0.42, 0.62, 1.5, 0.08);
       b.kiste("matt", "#26282c", 5.35, 1.12, -0.6, 0.42, 0.13, 0.95, 0.05);
       }
-      b.bei(4.45, 0.16, -0.68, 0, 0, 0, 1, () => { b.kiste("matt", "#2a2c30", 0, 0.5, 0, 0.45, 0.4, 0.45, 0.04); b.kiste("matt", "#454a52", -0.03, 0.78, 0, 0.42, 0.13, 0.5, 0.05); b.bei(-0.22, 1.15, 0, 0, 0, 0.15, 1, () => b.kiste("matt", "#454a52", 0, 0, 0, 0.13, 0.75, 0.5, 0.05)); });
+      b.bei(4.45, 0.16, -0.68, 0, 0, 0, 1, () => { b.kiste("matt", "#2a2c30", 0, 0.5, 0, 0.45, 0.4, 0.45, 0.04); b.kiste("matt", "#454a52", -0.05, 0.745, 0, 0.38, 0.13, 0.5, 0.05); b.bei(-0.22, 1.15, 0, 0, 0, 0.15, 1, () => b.kiste("matt", "#454a52", 0, 0, 0, 0.13, 0.75, 0.5, 0.05)); });
       if (!nah) b.bei(5.0, 1.2, -0.68, 0, 0, -0.95, 1, () => b.bei(0, 0, 0, 0, PI / 2, 0, 1, () => { b.ring("matt", "#141517", 0, 0, 0, 0.23, 0.016, PI * 2, 0, 32, 8); b.kugel("matt", "#1d1f22", 0, 0, 0, 0.07, 0.07, 0.03); [0, PI / 2, PI, -PI / 2].forEach(a => b.zyl("matt", "#2c2f33", [0, 0, 0], [Math.cos(a) * 0.22, Math.sin(a) * 0.22, 0], 0.014, 0.012, 6)); }));
       if (q && !nah) b.bei(5.13, 1.2, -0.6, 0, 0, 0.35, 1, () => { [-0.13, 0.05].forEach((z, i) => { const m = b.bild(uhr(i), 0, 0.02, z, 0.16, 0.16, -PI / 2, { emissive: "#ffffff", emissiveMap: uhr(i), emissiveIntensity: 0.75 }); m.geometry = new T.CircleGeometry(0.075, 26); }); b.bild(navi(), 0, 0.03, 0.32, 0.27, 0.15, -PI / 2, { emissive: "#ffffff", emissiveMap: navi(), emissiveIntensity: 0.8 }); for (let i = 0; i < 10; i++) b.kiste("licht", ["#e23b3b", "#f2c200", "#39c46a", "#f2f2f2", "#4aa3ee"][i % 5], -0.005, -0.1, -0.24 + i * 0.05, 0.015, 0.022, 0.032, 0.005); });
       b.flaeche("glas", "#d6ecf3", (u, w) => [4.0, AV.misch(0.95, 2.3, w), AV.misch(-1.2, -0.3, u)]);
@@ -642,7 +642,7 @@
       const r = AV.zufall(7), JK = ["#c94f3d", "#4a8f6b", "#e0a83c", "#6c5aa6", "#3f7fb8", "#8a5a3c", "#d67a9a"], HF = ["#e8b48f", "#d79a72", "#9c6a48", "#6f4a34", "#f0c5a3"], HA = ["#2b1c14", "#c9a05a", "#6b4326", "#a8a8a8", "#8c3b1f"];
       [[2.2, -0.98], [2.2, 0.98], [-0.75, -0.98], [-1.55, 0.52], [1.35, -0.52], [-4.4, -0.98], [0.5, -0.98]].forEach(([x, z], i) => {
         const p = AV.person({ q: Math.min(q, 1), jacke: JK[i], haut: HF[i % 5], haar: HA[(i * 2) % 5], hose: ["#34435c", "#4a4038", "#2b2f36"][i % 3], muetze: i === 3 ? "#c94f3d" : 0, ...AV.vielfalt(i) });
-        AV.sitzen(p, { hx: 0.05, hy: 0.975, neig: -0.12, hand: [0.4, 1.04], fussL: [0.47, 0.4], fussR: [0.45, 0.4], blick: (r() - 0.5) * 1.2 });
+        AV.sitzen(p, { hx: 0.075, hy: 1.0, neig: -0.09, hand: [0.4, 1.04], fussL: [0.47, 0.4], fussR: [0.45, 0.4], blick: (r() - 0.5) * 1.2 });
         AV.einbauen(b, p, x - 0.06, 0, z);
       });
       [[0.75, 0.2, 1.2], [-4.1, 0.16, 2]].forEach(([x, z, ry], i) => { const p = AV.person({ q: Math.min(q, 1), jacke: JK[4 + i], rucksack: "#444", ...AV.vielfalt(i + 11) }); p.userData.B[5].rotation.z = 2.75; p.userData.B[6].rotation.z = 0.25; AV.einbauen(b, p, x, 0.39, z, ry); });
