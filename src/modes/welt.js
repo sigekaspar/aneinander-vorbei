@@ -44,7 +44,7 @@ import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { textWahl } from "../levels/auswahl.js";
-import { createCockpit } from "../cockpit.js";
+import { createCockpit } from "../welt3d.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {
   DIRDE,
@@ -2156,9 +2156,12 @@ export function start(root, OPTS) {
     }
     say(txt + " Die Runde wird zurückgesetzt.", "bad");
     const back = S.map(s => s.s),
-      from = fp;
+      from = fp,
+      karte = Wd;
     setTimeout(
       () => {
+        /* inzwischen eine andere Karte geladen: nichts mehr zurücksetzen */
+        if (Wd !== karte) return;
         const trFrom = bahnSicht.holdTr,
           trTo = Wd.trains.length ? trainsAt(Wd, round, 0, 1) : null,
           nFrom = holdNpc;
