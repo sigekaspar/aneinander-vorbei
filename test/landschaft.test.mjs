@@ -1,0 +1,174 @@
+/* Landschaftsbauer (src/landschaft): Vorschläge, Strecke einfügen/wegnehmen, gehen und fahren ohne Berührung, Beispiele lösbar */
+import assert from "node:assert";
+import * as R from "../src/landschaft/regeln.js";
+import * as F from "../src/landschaft/fahrt.js";
+import * as G from "../src/landschaft/gehen.js";
+import * as T from "../src/landschaft/teile.js";
+import { BEISPIEL } from "../src/landschaft/beispiel.js";
+
+const FORMEN = process.argv[2] ? [process.argv[2]] : ["strecke", "kachel", "waben"],
+  z = R.zufall(+process.argv[3] || 26),
+  wahl = l => l[Math.floor(z() * l.length)],
+  arten = Object.keys(T.ARTEN),
+  sonder = Object.keys(T.SONDER);
+const leer = () => ({ arten: new Set(), welt: "", form: "", x: "", ort: false });
+function wunsch() {
+  const w = leer(),
+    u = z();
+  if (u < 0.35) {
+    w.x = wahl(sonder);
+    w.welt = T.SONDER[w.x].welt;
+  } else if (u < 0.75) w.arten.add(wahl(arten));
+  else if (u < 0.85) w.ort = true;
+  return w;
+}
+const passt = S =>
+  Object.values(S.teile).every(p =>
+    R.nachbarn(S, p.q, p.r).every((k, i) => {
+      const e = R.kante(S.n, p.t, p.rot, i);
+      return !k || k === e || (!T.istNetz(k) && !T.istNetz(e));
+    })
+  );
+/* Namen gibt es für jede Welt */
+for (const w of T.WELTEN) {
+  const l = R.vorschlaege(R.neu("waben"), 1, 0, { ...leer(), welt: w.netze.length ? w.id : "", ort: true }).liste;
+  assert(l.length && l.every(g => g.t.a.name), "Ort in " + w.n);
+}
+/* Jedes Sonderteil passt neben ein gerades Stück seiner eigenen Art, in jeder Form */
+for (const form of FORMEN)
+  for (const x of sonder) {
+    const S = R.neu(form),
+      so = T.SONDER[x],
+      frei = R.plaetze(S),
+      w = { ...leer(), x, welt: so.welt };
+    let da = frei.some(p => R.vorschlaege(S, ...p, w).liste.length);
+    for (const k of new Set(so.std)) {
+      const e = S.teile["0,0"].t.e.map(i => (T.istNetz(i) ? k : i));
+      if (da || T.ARTEN[k].flaeche) continue;
+      const S2 = R.neu(form);
+      S2.teile["0,0"].t = { e, s: 5 };
+      da = R.plaetze(S2).some(p => R.vorschlaege(S2, ...p, w).liste.length);
+    }
+    assert(da, form + ": " + so.n + " passt nirgends");
+  }
+function lege(S, q, r) {
+  let l = R.vorschlaege(S, q, r, wunsch()).liste;
+  if (!l.length) l = R.vorschlaege(S, q, r, leer()).liste;
+  assert(l.length, `${R.formVon(S)}: kein Vorschlag bei ${q},${r} ${R.nachbarn(S, q, r)}`);
+  const g = l[Math.floor(z() * z() * Math.min(8, l.length))];
+  R.setze(S, q, r, g.t, g.rots[0]);
+}
+
+/* 1. Überall gibt es einen Vorschlag, alles passt zusammen; auf der Strecke lässt sich überall etwas einfügen */
+for (const form of FORMEN) {
+  let felder = 0;
+  for (const bis = Date.now() + 5000; Date.now() < bis;) {
+    const S = R.neu(form);
+    for (let i = 0; i < 26; i++, felder++) {
+      if (form === "strecke" && z() < 0.4) {
+        const Q = Object.values(S.teile).map(p => p.q),
+          q = Math.min(...Q) + 1 + Math.floor(z() * (Q.length - 1));
+        if (S.teile[R.key(q - 1, 0)] && S.teile[R.key(q, 0)]) {
+          const vorher = JSON.stringify(Object.keys(S.teile).sort());
+          R.verschiebe(S, q, 1);
+          if (z() < 0.3) {
+            assert(R.schliesse(S, q), "leere Lücke geht wieder zu");
+            assert.equal(JSON.stringify(Object.keys(S.teile).sort()), vorher);
+          } else lege(S, q, 0);
+          continue;
+        }
+      }
+      const P = R.plaetze(S);
+      if (form === "strecke") assert(P.every(p => p[1] === 0));
+      lege(S, ...wahl(P));
+    }
+    assert(passt(S), form + ": Kanten passen nicht");
+    G.gehnetz(S);
+  }
+  console.log(form, "Vorschläge:", felder, "Felder");
+}
+
+/* 2. Spielen: Leute berühren sich nie, Fahrzeuge halten vor besetzten Übergängen, und niemand betritt einen Übergang mit Fahrzeug */
+function spiele(S, hoechst) {
+  const K = G.gehnetz(S),
+    M = new Map(S.leute.map(x => [x.nr, G.flut(K, G.LEUTE[x.art].breit, ...x.ziel)]));
+  let Z = F.lauf(S),
+    gewartet = 0;
+  Z.leute = G.stand(S.leute);
+  const steht = zone => (Z.fz.find(v => v.an === null && F.trifftZone(F.koerper(S, v), zone)) || { nr: null }).nr,
+    stau = new Map();
+  for (; Z.t < hoechst && [...Z.fz, ...Z.leute].some(x => x.an === null);) {
+    for (const p of Z.leute) {
+      const x = S.leute.find(y => y.nr === p.nr);
+      if (p.an !== null) continue;
+      const s0 = stau.get(p.nr) || 0;
+      let weg = 0;
+      for (let i = 0; i < G.LEUTE[p.art].schritte && !G.amZiel(S.n, p, x); i++) {
+        const D = G.richtungen(S.n)
+          .map(([a, b], r) => [(M.get(p.nr).get(p.x + a + "," + (p.y + b)) ?? 1e9) + z() * (s0 ? 1 + s0 * 3 : 0.5), r])
+          .sort((a, b) => a[0] - b[0]);
+        for (const [d, r] of D) {
+          if (d > 1e8) break;
+          const vorher = M.get(p.nr).get(p.x + "," + p.y),
+            g = G.geh(K, Z.leute, p, r, steht);
+          if (!g) {
+            weg += vorher - M.get(p.nr).get(p.x + "," + p.y);
+            break;
+          }
+          if (g.art === "fahrzeug") {
+            gewartet++;
+            break;
+          }
+        }
+        const B = Z.leute.filter(q => q.an === null).flatMap(q => G.felderVon(S.n, G.LEUTE[q.art].breit, q.x, q.y).map(String));
+        assert.equal(new Set(B).size, B.length, "zwei Leute auf demselben Feld");
+      }
+      stau.set(p.nr, weg > 0 ? 0 : s0 + 1);
+    }
+    /* Zuletzt nicht auf dem Übergang stehen bleiben, wenn es geht, ist Sache der Spielenden */
+    const sperren = G.gesperrt(K, Z.leute),
+      schon = sperren.filter(s => Z.fz.some(v => v.an === null && F.trifftZone(F.koerper(S, v), s)));
+    assert.equal(schon.length, 0, "Fahrzeug und Person auf demselben Übergang");
+    for (const v of Z.fz) {
+      const A = v.an === null && F.abzweigung(S, v);
+      if (!A) continue;
+      const x = S.fz.find(y => y.nr === v.nr),
+        L = A.wahl.map(b => [F.restzeit(S, x.art, { k: A.k, a: A.a, b }, x.zu), b]).sort((a, b) => a[0] - b[0]);
+      F.waehle(S, v, A, L[0][1]);
+    }
+    const E = F.minute(S, Z, sperren);
+    for (let s = 0; s <= 1; s += 0.125)
+      E.bild(s).forEach(k => k && sperren.forEach(q => assert(!F.trifftZone(k, q), "Fahrzeug fährt über besetzten Übergang")));
+    G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);
+    Z = E.Z;
+  }
+  return { t: Z.t, fuss: Z.leute.filter(p => p.an !== null).length, fz: Z.fz.filter(v => v.an !== null).length, gewartet };
+}
+for (const form of FORMEN) {
+  const S = JSON.parse(JSON.stringify(BEISPIEL[form]));
+  assert(passt(S), form + ": Beispiel passt nicht");
+  const neu = JSON.parse(JSON.stringify(S));
+  F.pruefeFz(neu);
+  G.pruefeLeute(neu, G.gehnetz(neu));
+  assert.equal(neu.fz.length + neu.leute.length, S.fz.length + S.leute.length, form + ": Beispiel nicht vollständig");
+  let da = 0,
+    runden = 0,
+    gewartet = 0;
+  for (let i = 0; i < 6; i++) {
+    const e = spiele(S, 60);
+    da = Math.max(da, e.fuss);
+    runden++;
+    gewartet += e.gewartet;
+  }
+  assert.equal(da, S.leute.length, form + ": nicht alle Leute kommen im Beispiel ans Ziel");
+  assert(F.loese(S, z, 4000), form + ": Fahrzeuge im Beispiel kommen nicht durch");
+  /* zufällig aufgestellte Leute */
+  let leute = 0;
+  for (let i = 0; i < 8; i++) {
+    S.leute = G.verteileLeute(S, G.gehnetz(S), 6, z);
+    leute += S.leute.length;
+    spiele(S, 25);
+  }
+  console.log(form, "Spiele:", runden, "Beispiel,", "vor Fahrzeugen gewartet:", gewartet, "· verteilt im Schnitt", leute / 8);
+}
+console.log("Landschaft: alles gut");
