@@ -104,14 +104,9 @@ Jede Runde (Minute) ein Schritt, immer wieder, mit Vorwarnung 3 Minuten vorher:
 Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: Hindernis; Kachelwelt: Stufe 4, «Im Takt»), analog im Spielheft und auf Bogen 3.
 
 ## Cockpit und Sprechblasen
-- **Neuer Boden (seit Dez. 2026 Standard):** Haken «Neuer Boden» in der Cockpit-Leiste (ohne Haken: altes Bodenbild). Der Boden wird aus den Formen der Karte als 3D-Dreiecke gebaut (`src/cockpit-vektor.js`): scharf in jeder Entfernung, wenig Speicher. Häuser, Schilder und Tunnel werden zu wenigen Formen verschmolzen. Weisses wird nur neben der Strasse zur Wiese; Grasbüschel nie auf Strasse, Gleis oder Wasser. `?boden=neu` oder `?boden=alt` in der Adresse erzwingt eine Variante.
-- **Lebendiger (neuer Boden):** Häuser in sechs Wandfarben und fünf Dachfarben, teils mit Fensterläden oder Blumenkisten; Blumen in der Wiese, Gras im Wind, ziehende Wolken, Vögel; der Blick dreht weich nach.
-- **↔ Blick:** normal, breit, sehr breit (bleibt auf dem Gerät).
-- **Umherschauen:** im Cockpit mit Maus oder Finger ziehen; der Blick dreht nach gut einer Sekunde von selbst zurück (Doppelklick: sofort). In Kurven schaut der Kopf etwas voraus.
-- **3D-Welt:** neue Sicht neben Draufsicht/Cockpit: die ganze Karte in 3D. Ziehen dreht, Mausrad oder zwei Finger zoomen, rechte Taste/Shift schiebt; «🎯 Folgen» hängt die Kamera an das gewählte Fahrzeug, «⌂ Ganze Karte» (oder Doppelklick) zeigt wieder alles.
-- Alles liegt im Bild: Zettel mit Person, Weg und Frist (Auto: auf dem Armaturenbrett, Velo und Töff: am Lenker), kleiner Tacho, Navi und Uhr oben rechts.
-- **Tempo-Schieber** senkrecht rechts: oben schneller, unten rückwärts, antippen oder ziehen (▲ ▼ geht auch).
-- **Hupe**: Mitte vom Lenkrad bzw. Klingel am Lenker. Auf dem Handy liegen Hupe, Überholen, 💬 und «Los!» in einer Leiste unten im Bild.
+- **Oben, 3D oder Cockpit:** drei Knöpfe über der Karte. «3D» zeigt die ganze Karte als gezeichnete Welt (ziehen dreht, Mausrad oder zwei Finger zoomen), «Cockpit» den Blick aus dem gewählten Fahrzeug (ziehen: umherschauen).
+- Die 3D-Welt läuft in einem eigenen Rahmen: `src/welt3d.js` (Umschalter, Knöpfe, Zettel), `src/welt3d/lib/` (Bausteine), `tools/welt3d-rahmen.mjs` (packt sie beim Bauen ein). Regeln, Karte und Mehrspiel bleiben im Spiel.
+- Sie braucht WebGL 2. Fehlt es, bleibt es bei der Draufsicht. Das frühere Cockpit (`src/cockpit.js`) gibt es seit dem 26.12.2026 nicht mehr.
 - **💬 Sprechblase**: Schnellsätze («Fahr du zuerst!», «Ich warte.» …) oder eigener Text bis 60 Zeichen. Alle sehen sie 8 Sekunden über dem Fahrzeug, in der Draufsicht und im 3D, im Mehrspiel auf allen Geräten. Auch auf jeder Fahrzeugkarte gibt es 💬.
 
 ## Meine Levels, Spielstände und «Alle Karten»

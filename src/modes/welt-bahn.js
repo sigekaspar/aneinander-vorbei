@@ -16,7 +16,6 @@ import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
 import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
-import { createCockpit } from "../cockpit.js";
 import { flugzeugOben } from "../draw/flugzeuge.js";
 import { TYP as FTYP } from "../engine/flug.js";
 const COLF = ["#2f6fd0", "#e0662e", "#27ae60", "#9b51e0"];

@@ -2,13 +2,12 @@
    X ist die Brücke zum Spielzustand der Spielart: art ("bahn" | "schiff" | "flug"), E (Motor), NET, L, N, g,
    plan(i), anim ({ vor, sp, t0, dur } während einer Runde), finished, ev (Ereignisse der letzten Runde), lvl, fz() (Fahrzeuge),
    col(i), tue(code) (Signal, Weiche, Schleuse …) und wahlweise taten(i) (Knöpfe zum Fahrzeug).
-   Früher gab es hier kein Cockpit; ohne WebGL 2 bleibt es darum bei der Draufsicht (nur3d). */
+   Früher gab es hier kein Cockpit; ohne WebGL 2 bleibt es darum bei der Draufsicht. */
 import { createCockpit } from "../welt3d.js";
 import * as CHAT from "../chat.js";
 
 export function makeMotorCockpit(X) {
   return createCockpit({
-    nur3d: true,
     art3d: X.art,
     quelle3d: () => X,
     tue: c => X.tue(c),
