@@ -339,7 +339,7 @@ export class Gezeichnet {
         lastwagen: () => AV.lastwagen({ ...o, typ: "plane" }),
         bus: () => AV.gelenkbus(o)
       }[x.art];
-    if (!neu) return { teile: f.wagen.map(w => this.uebersetzt(w.m)) };
+    if (!neu) return this.gleisWasserLuft(f, F, o);
     const v = neu(),
       s = (F.L * M) / v.laenge,
       // Lange Fahrzeuge sind auf der Karte gekürzt, aber gleich breit
@@ -355,51 +355,45 @@ export class Gezeichnet {
     });
     return { teile, v, s, weg: 0 };
   }
-  // Züge, Schiffe und Flugzeuge: bisherige Modelle, neu ausgemalt
-  uebersetzt(m) {
-    const b = new this.AV.Bau(1),
-      g = new T.Group(),
-      X = new T.Matrix4();
-    const eltern = m.matrixWorld.clone();
-    m.updateMatrixWorld(true);
-    X.copy(m.matrixWorld).invert();
-    // die einfache Szene drückt die Höhe in der Draufsicht zusammen
-    const hoch = new T.Matrix4().makeScale(M, M / 1, M);
-    m.traverse(o => {
-      if (!o.isMesh) return;
-      const geo = o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(X, o.matrixWorld).premultiply(hoch));
-      if (o.material.map) {
-        const tx = o.material.map.clone();
-        tx.colorSpace = T.SRGBColorSpace;
-        tx.needsUpdate = true;
-        const k = new T.Mesh(geo, this.AV.bildMat(tx));
-        k.userData.eigen = true;
-        return g.add(k);
-      }
-      if (!geo.attributes.normal) geo.computeVertexNormals();
-      const c = o.material.color; // hier ohne Farbraum abgelegt
-      b.roh(
-        geo,
-        "lack",
-        "#" +
-          [c.r, c.g, c.b]
-            .map(v =>
-              Math.round(Math.min(1, v) * 255)
-                .toString(16)
-                .padStart(2, "0")
-            )
-            .join("")
-      );
-      geo.dispose();
-    });
-    m.matrixWorld.copy(eltern);
-    const h = b.fertig();
-    h.traverse(o => {
-      const a = o.isMesh && o.geometry.attributes.art;
-      if (a) for (let i = 3; i < a.array.length; i += 4) a.array[i] = 0;
-    });
-    g.add(h);
-    return g;
+  // Züge, Schiffe und Flugzeuge der 3D-Welt, eingepasst in die Masse der Karte
+  gleisWasserLuft(f, F, o) {
+    const AV = this.AV,
+      lang = (F.L * M) / f.wagen.length - (f.wagen.length > 1 ? 0.17 : 0), // Lücke zwischen den Wagen
+      breit = F.W * M,
+      neu = {
+        zug: i => (i ? AV.personenwagen({ ...o, nr: 1, klasse: "2", ende: 1 }) : AV.lok(o)),
+        gueterzug: i => (i ? AV.gueterwagen({ ...o, typ: 0, ende: 1 }) : AV.lok(o)),
+        boot: () => AV.salonschiff(o),
+        frachter: () => AV.kiesschiff(o),
+        jet: () => AV.duesenflugzeug(o),
+        propeller: () => AV.propellerflugzeug({ ...o, flug: 1 })
+      }[f.x.art],
+      alle = f.wagen.map((w, i) => {
+        const v = neu(i),
+          b = new T.Box3().setFromObject(v.g),
+          s = lang / v.laenge,
+          quer = breit / (b.max.z - b.min.z),
+          G = new T.Group(),
+          aussen = new T.Group();
+        // Flugzeuge behalten ihre Form, Züge und Schiffe sind auf der Karte kürzer als in echt
+        if (F.z === "P") G.scale.setScalar(Math.min(s, quer * 1.1));
+        else G.scale.set(s, Math.min(s * 1.4, Math.max(s, quer)), Math.min(s * 1.6, quer));
+        G.add(v.g);
+        aussen.add(G);
+        return { v, s, aussen };
+      });
+    return {
+      teile: alle.map(a => a.aussen),
+      v: {
+        tick: weg =>
+          alle.forEach(({ v, s }) => {
+            if (v.tick) v.tick(weg / s);
+            if (v.dreh) v.dreh(weg * 4);
+          })
+      },
+      s: 1,
+      weg: 0
+    };
   }
   figur(x) {
     const AV = this.AV,
