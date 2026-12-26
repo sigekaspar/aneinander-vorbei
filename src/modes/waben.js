@@ -7,7 +7,7 @@ import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeFussBau } from "./fuss-bauen.js";
-import { makeFuss } from "./welt-fuss.js";
+import { makeFuss, gewaehlterChip, waehleChip } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
@@ -156,6 +156,26 @@ export function start(root, OPTS = {}) {
     },
     set dirty(q) {
       if (q && !anim) FU.render(performance.now());
+    },
+    /* für die 3D-Ansicht: Lage der eigenen und der grauen Fahrzeuge, Vorschau der Runde */
+    drei: {
+      farbe: i => col(i),
+      eigene(now) {
+        const P = posNow(zeitNow(now)),
+          faehrt = i => anim && anim.sp && anim.sp[i];
+        return Wd.vehicles.map((v, i) => ((S[i].gone || S[i].lot) && !faehrt(i) ? null : E.bodyAt(v, P.s[i], P.ln[i])));
+      },
+      graue(now) {
+        const ns = anim ? E.npcPos(NST, anim.nsp || [], zeitNow(now), anim.T) : NST.map(q => q.s);
+        return (Wd.traffic || []).map((v, i) => (E.npcActive(NST[i]) ? E.bodyAt(v, ns[i]) : null));
+      },
+      geister() {
+        const e1 = E.posAt(Wd, S, plan, 1, round),
+          o1 = E.lanesAt(Wd, S, plan, 1, round, planLn);
+        return Wd.vehicles.map((v, i) => (S[i].gone || S[i].arrived || !plan[i] ? null : E.bodyAt(v, e1[i], o1[i])));
+      },
+      gewaehlt: gewaehlterChip,
+      waehle: waehleChip
     },
     go: () => $("go").click(),
     netz: {
@@ -409,6 +429,7 @@ export function start(root, OPTS = {}) {
         .slice(0, 3);
     return `Verkehr: ${on} unterwegs${next.length ? " · kommt: " + next.map(o => `${o.v.label} ${o.v.from <= c ? "sobald Platz" : hm(o.v.from)}`).join(", ") : ""}`;
   }
+  const zeitNow = now => (!anim ? 0 : anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) * anim.tEnd : anim.tEnd);
   function posNow(t) {
     if (!anim) return { s: S.map(s => s.s), ln: S.map(s => s.ln || 0) };
     return { s: E.posAt(Wd, S, anim.sp, t, round), ln: E.lanesAt(Wd, S, anim.sp, t, round, anim.lp, anim.lt) };

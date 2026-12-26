@@ -5,6 +5,7 @@ import * as P from "../engine/welt-fuss.js";
 import { el, txt, shape, INK, C } from "../draw/pen.js";
 import { zeichneFigur } from "../draw/fuss.js";
 import { esc, fmt, ding, honk, tick } from "../ui.js";
+import { macheFuss3D } from "./welt-fuss-3d.js";
 
 const FARBEN = ["#a777ff", "#41c46a", "#e7b416", "#e754b8", "#2aa7b8", "#b5651d"],
   /* o, u = nach oben, unten; Q E Y C: schräg in der Wabenwelt */
@@ -21,6 +22,18 @@ const FARBEN = ["#a777ff", "#41c46a", "#e7b416", "#e754b8", "#2aa7b8", "#b5651d"
     [P.WARTEN]: ["Ⅱ", "einen Schritt warten"],
     z: ["↶", "Schritt zurück"]
   };
+
+/* auf Augenhöhe gelten die Pfeile vom Blick der Person aus */
+const AUGE = {
+  0: ["▶", "einen Schritt nach rechts"],
+  1: ["◀", "einen Schritt nach links"],
+  2: ["↘", "schräg rechts zurück"],
+  3: ["↖", "schräg links vorwärts"],
+  4: ["↗", "schräg rechts vorwärts"],
+  5: ["↙", "schräg links zurück"],
+  o: ["▲", "vorwärts"],
+  u: ["▼", "rückwärts"]
+};
 
 /* Trottoirs: kommen unter die Strassen, damit der Strassenrand sichtbar bleibt */
 export function zeichneTrottoirs(g, K) {
@@ -74,6 +87,16 @@ export function zeichneZebras(g0, K) {
   });
 }
 
+/* Fahrzeug, das unten in der Leiste gewählt ist */
+export const gewaehlterChip = () => {
+  const b = document.querySelector("#dchips .dchip[aria-pressed=true]");
+  return b ? +b.dataset.i : 0;
+};
+export const waehleChip = i => {
+  const b = document.querySelector(`#dchips .dchip[data-i="${i}"]`);
+  if (b) b.click();
+};
+
 export function makeFuss(S_) {
   let K = null,
     F = [],
@@ -87,7 +110,8 @@ export function makeFuss(S_) {
     gF = null,
     gO = null,
     figuren = [],
-    winkel = [];
+    winkel = [],
+    D3 = null; /* 3D, Augenhöhe, Cockpit: erst anlegen, wenn eine Karte da ist */
   const tippen = matchMedia("(pointer: coarse)").matches,
     an = () => !!K,
     kopie = () => F.map(f => ({ ...f })),
@@ -115,11 +139,16 @@ export function makeFuss(S_) {
   feld.hidden = true;
   document.getElementById("dock").prepend(feld);
   const tastenfeld = () =>
-    (feld.innerHTML = `<div class="wfleute" id="wfleute"></div><div class="wftasten${K.hex ? " hex" : ""}">${(K.hex
-      ? [3, 4, P.WARTEN, "z", 1, 0, 5, 2]
-      : [1, "o", "u", 0, P.WARTEN, "z"]
+    (feld.innerHTML = `<div class="wfleute" id="wfleute"></div><div class="wftasten${K.hex ? " hex" : ""}">${(!K.hex
+      ? [1, "o", "u", 0, P.WARTEN, "z"]
+      : D3 && D3.auge
+        ? [3, "o", 4, P.WARTEN, 5, "u", 2, "z"]
+        : [3, 4, P.WARTEN, "z", 1, 0, 5, 2]
     )
-      .map(r => `<button type="button" data-r="${r}" aria-label="${KNOPF[r][1]}">${KNOPF[r][0]}</button>`)
+      .map(r => {
+        const [zeichen, text] = (D3 && D3.auge && AUGE[r]) || KNOPF[r];
+        return `<button type="button" data-r="${r}" aria-label="${text}">${zeichen}</button>`;
+      })
       .join("")}</div><p class="wfnote" id="wfnote" role="status"></p>`);
   const note = (t, art) => {
     const n = document.getElementById("wfnote");
@@ -171,7 +200,10 @@ export function makeFuss(S_) {
     }
     feld.hidden = !K;
     document.body.classList.toggle("zufuss", !!K);
-    if (!K) return;
+    if (!K) {
+      if (D3) D3.zeige();
+      return;
+    }
     tastenfeld();
     F = P.neu(K);
     leer();
@@ -180,7 +212,33 @@ export function makeFuss(S_) {
     gleiten = null;
     rechne();
     if (K.n) hinweis();
+    drei().neu();
   }
+  const drei = () =>
+    D3 ||
+    (D3 = macheFuss3D({
+      S_,
+      get K() {
+        return K;
+      },
+      get F() {
+        return F;
+      },
+      get R() {
+        return R;
+      },
+      get wahl() {
+        return wahl;
+      },
+      farbe: i => FARBEN[i % 6],
+      lagen,
+      waehle: i => darf() && waehle(i),
+      neuesFeld() {
+        tastenfeld();
+        zeige();
+      },
+      karteWieder: () => folge()
+    }));
   /* neue Karte: Fähnchen und Figuren vor die Ebene «vor» */
   function ebenen(vor) {
     gF = null;
@@ -260,6 +318,7 @@ export function makeFuss(S_) {
     }
     if (R.da[i] || amZiel(i)) return note(`${f.name} kommt in dieser Runde an.`);
     if (!rest(i)) return note(`${f.name} hat in dieser Runde alle ${f.schritte} Schritte gemacht. Weiter mit «Los!».`, "warn");
+    r = D3.relativ(i, r);
     if (r === "o" || r === "u") r = richtung(i, p, r);
     if (r !== P.WARTEN) {
       neigung = r % 2 ? -1 : 1;
@@ -307,6 +366,7 @@ export function makeFuss(S_) {
       return zeige(true);
     }
     melde(i);
+    if (D3.gegangen(i, r)) los = true;
     /* alle Schritte gemacht oder am Ziel: nächste Person */
     if (!rest(i) || amZiel(i)) {
       const n = K.L.findIndex((q, j) => !da(j) && meine(j) && !amZiel(j) && !plan[j].length);
@@ -400,6 +460,7 @@ export function makeFuss(S_) {
     if (!meldungBleibt) hinweis();
     folge();
     faehnchen();
+    if (D3) D3.zeige();
     S_.dirty = true;
   }
   /* Kartenausschnitt nachführen, wenn die gesteuerte Figur sonst aus dem Bild ginge (Handy) */
@@ -415,29 +476,39 @@ export function makeFuss(S_) {
     if (x < rand || x > r.width - rand || y < rand || y > r.height - rand)
       m.scrollTo({ left: m.scrollLeft + x - r.width / 2, top: m.scrollTop + y - r.height / 2, behavior: "smooth" });
   }
-  function render(now) {
-    if (!an() || !gF) return;
-    gO.innerHTML = "";
+  /* Wo stehen alle gerade? planZeit: Stand in der geplanten Runde zu dieser Zeit (Augenhöhe) */
+  function lagen(now, planZeit) {
     const A = S_.anim,
       geht = !!(A && A.sp),
       u = A && A.dur ? Math.min(1, (now - A.t0) / A.dur) : 1,
-      t = geht ? u * A.tEnd * P.TAKTE : 0,
-      zeit = now / 90;
-    K.L.forEach((f, i) => {
-      const { g, fig } = figuren[i],
-        fort = da(i) && !(gleiten && !gleiten[i].an),
+      t = geht ? u * A.tEnd * P.TAKTE : planZeit;
+    return K.L.map((f, i) => {
+      const fort = da(i) && !(gleiten && !gleiten[i].an),
         letzter = R.spur[i][R.spur[i].length - 1],
-        drin = geht && R.da[i] && letzter && t >= letzter.t + letzter.d,
-        col = FARBEN[i % 6];
-      g.style.display = fort || drin ? "none" : "";
-      if (fort || drin) return;
+        drin = geht && R.da[i] && letzter && t >= letzter.t + letzter.d;
+      if (fort || drin) return { weg: true };
       const [x0, y0] = ort(i, F[i]);
-      let p = geht ? P.lage(K, F, R.spur, i, t) : { x: x0, y: y0, dx: 0, dy: 0 };
+      let p = t != null ? P.lage(K, F, R.spur, i, t) : { x: x0, y: y0, dx: 0, dy: 0 };
       if (gleiten && A && !geht) {
         const [vx, vy] = ort(i, gleiten[i]);
         p = { x: vx + (x0 - vx) * u, y: vy + (y0 - vy) * u, dx: x0 - vx, dy: y0 - vy, geht: true };
       }
       if (p.dx || p.dy) winkel[i] = (Math.atan2(p.dy, p.dx) * 180) / Math.PI;
+      return { ...p, winkel: winkel[i] };
+    });
+  }
+  function render(now) {
+    if (!an() || !gF) return;
+    gO.innerHTML = "";
+    const A = S_.anim,
+      zeit = now / 90,
+      wo = lagen(now);
+    K.L.forEach((f, i) => {
+      const { g, fig } = figuren[i],
+        p = wo[i],
+        col = FARBEN[i % 6];
+      g.style.display = p.weg ? "none" : "";
+      if (p.weg) return;
       const { x, y } = p,
         b = f.breit * 5 - 0.8;
       g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${winkel[i].toFixed(0)})`);
