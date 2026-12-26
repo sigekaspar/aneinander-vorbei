@@ -711,7 +711,7 @@ function bedienung() {
     }
     grenze();
     alt = L;
-    W.male();
+    W.drei ? W.neu() : W.male();
   });
   const hoch = e => {
     const L = pos(e);

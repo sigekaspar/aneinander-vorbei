@@ -4,7 +4,7 @@ import { gehfeld } from "./gehen.js";
 import { ARTEN, netz, netze, breite, laeufe, kreuzen } from "./teile.js";
 export const TINTE = "#1d1d1d",
   HALB = 90;
-const GRUND = { m: "#f6f8ea", w: "#cfe8cf", d: "#f0dfc4", t: "#e6e1d5", i: "#ece4cf", u: "#dcf1d4" };
+const GRUND = { m: "#fdfdf9", w: "#e3f3de", d: "#fbf6ea", t: "#f1f0ec", i: "#f5f1e6", u: "#eaf7e2" };
 const BODEN = {
   q: "#ececec",
   s: "#ececec",
@@ -22,8 +22,8 @@ const BODEN = {
   r: "#d2d2d2",
   n: "#f3e3bd"
 };
-const DACH = ["#ff6a5e", "#ff6a5e", "#ff9a4a", "#d9d2c3", "#e2574b"],
-  FLACH = ["#d6d0c2", "#d6d0c2", "#a3adb5", "#d9735c", "#c9c2b0"];
+const DACH = ["#ff5a4e", "#ff5a4e", "#c9c9c9", "#ff5a4e", "#c9c9c9"],
+  FLACH = ["#c9c9c9", "#c9c9c9", "#c9c9c9", "#ff5a4e", "#c9c9c9"];
 const ri = (n, i) => {
   const a = (i * 2 * Math.PI) / n;
   return [Math.cos(a), Math.sin(a)];
@@ -361,8 +361,8 @@ function bauten(t, N) {
   if (x === "parkiert") {
     const p = mi("S"),
       b = A("S").w1 / 2;
-    K(p, 0, b - 10, 40, 17, 0, 8, ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"][t.s % 4]);
-    K(p, -2, b - 10, 21, 14, 8, 14, "#4d6b80");
+    K(p, 0, b - 10, 40, 17, 0, 8, ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"][t.s % 4], { auto: 1 });
+    K(p, -2, b - 10, 21, 14, 8, 14, "#4d6b80", { auto: 2 });
   }
   if (x === "bauS") {
     const p = mi("S"),
@@ -621,7 +621,8 @@ function netzFlaeche(c, W, farbeEnde) {
   }
 }
 // c ist so skaliert, dass 1 Einheit = 1 mm und (0,0) die Mitte ist
-export function zeichneTeil(c, t) {
+// nurBoden: ohne Häuser, Bäume und Bauten (die stehen in der 3D-Ansicht darauf)
+export function zeichneTeil(c, t, nurBoden) {
   const e = t.e,
     n = e.length,
     R = zufall(t.s + 5),
@@ -632,7 +633,7 @@ export function zeichneTeil(c, t) {
   linie(c, ecken(n, 79));
   c.closePath();
   c.clip();
-  c.fillStyle = "#f6f8ea";
+  c.fillStyle = GRUND.m;
   c.fillRect(-HALB, -HALB, 180, 180);
   for (let i = 0; i < n; i++) {
     let k = e[i];
@@ -661,7 +662,7 @@ export function zeichneTeil(c, t) {
         [x, y],
         [x + 1, y - 5]
       ],
-      "#a9c77a",
+      "#8fb87a",
       1.1
     );
   }
@@ -685,14 +686,14 @@ export function zeichneTeil(c, t) {
     kreis(c, 0, 0, 6, "#e5372a");
   }
   c.lineCap = "round";
-  for (const d of [...dinge(t)].sort((a, b) => (a.y1 || a.hoch || 9) - (b.y1 || b.hoch || 9))) ding(c, d);
+  if (!nurBoden) for (const d of [...dinge(t)].sort((a, b) => (a.y1 || a.hoch || 9) - (b.y1 || b.hoch || 9))) ding(c, d);
   if (/^tunnel/.test(t.x || "")) {
     const p = (W.S || W.G).pfade[0];
     for (const s of [-1, 1]) zug(c, versatz(p.l, (s * p.w1) / 2).slice(6, 19), TINTE, 1.4, [5, 5]);
   }
   if (W.L) luft(c, t, W.L);
   c.restore();
-  zug(c, [...ecken(n, 74.6), ecken(n, 74.6)[0]], "rgba(120,105,80,.42)", 1.1);
+  zug(c, [...ecken(n, 74.6), ecken(n, 74.6)[0]], "rgba(120,105,80,.34)", 0.9);
 }
 // Trottoirs, Fusswege und Plätze: genau die Felder, auf denen man gehen kann
 function gehwege(c, t, W) {
@@ -733,7 +734,7 @@ function gehwege(c, t, W) {
     male("np", "#a58f5f", BODEN.n, "#dcc898");
     netzFlaecheWeg(c, t, W.W);
   }
-  male("tgb", "#8f897c", "#f6f3ea", "#d8d2c4");
+  male("tgb", "#8f897c", "#f1e3c4", "#c9ae80");
 }
 function netzFlaecheWeg(c, t, W) {
   if (t.x === "platz") {
@@ -1077,7 +1078,7 @@ function bruch(c, p, w) {
     ];
     linie(c, [...z(-7), ...z(7).reverse()]);
     c.closePath();
-    c.fillStyle = "#f6f8ea";
+    c.fillStyle = GRUND.m;
     c.fill();
     zug(c, z(-7), TINTE, 1.8);
     zug(c, z(7), TINTE, 1.8);
@@ -1342,12 +1343,12 @@ function ding(c, d) {
   }
   c.restore();
 }
-export function teilBild(t, px) {
+export function teilBild(t, px, nurBoden) {
   const cv = document.createElement("canvas");
   cv.width = cv.height = px;
   const c = cv.getContext("2d");
   c.scale(px / 180, px / 180);
   c.translate(HALB, HALB);
-  zeichneTeil(c, t);
+  zeichneTeil(c, t, nurBoden);
   return cv;
 }

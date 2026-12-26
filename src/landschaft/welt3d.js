@@ -1,6 +1,8 @@
-// Eine Szene für beide Ansichten: Draufsicht (Häuser flach, Kamera senkrecht) und 3D (schräg).
+// Draufsicht, Kamera und Bewegung. Die 3D-Ansicht zeichnet gezeichnet.js im Stil der neuen 3D-Welt;
+// kann ein Gerät das nicht, bleibt die einfache 3D-Ansicht aus dieser Datei.
 import * as T from "three";
 import { mitte } from "./regeln.js";
+import { Gezeichnet } from "./gezeichnet.js";
 import { teilBild, dinge, ecken, bergRand, HALB } from "./zeichnen.js";
 
 const uH = { value: 0 };
@@ -225,7 +227,12 @@ function block(B, d) {
         );
     }
 }
-function berg(B, d) {
+export function turm(B, d) {
+  B.koerper(prisma(8, 6, 0, 46, 5), d, "#fffaf0");
+  B.koerper(prisma(8, 8, 46, 57, 11), d, "#8fc3e6");
+  B.koerper(prisma(8, 12, 57, 60, 11), d, "#d8352a");
+}
+export function berg(B, d) {
   const R = [1, 0.74, 0.48, 0.24, 0.03].map(f => bergRand(d, f)),
     Y = [0, 0.4, 0.68, 0.88, 1].map(y => y * d.hoch),
     F = ["#cfc19b", "#bfae84", "#ad9b72", "#fbfaf5"],
@@ -272,11 +279,8 @@ function dingeGeo(t) {
             0
           );
       }
-    } else if (d.k === "T") {
-      B.koerper(prisma(8, 6, 0, 46, 5), d, "#fffaf0");
-      B.koerper(prisma(8, 8, 46, 57, 11), d, "#8fc3e6");
-      B.koerper(prisma(8, 12, 57, 60, 11), d, "#d8352a");
-    } else {
+    } else if (d.k === "T") turm(B, d);
+    else {
       haus(B, d, "#fffaf0", d.f, 20, 11);
       if (d.k === "d" || d.k === "G" || d.k === "g") {
         const kirche = d.k === "d",
@@ -336,10 +340,13 @@ export class Welt {
   constructor(canvas, nachBild) {
     this.nachBild = nachBild;
     T.ColorManagement.enabled = false;
+    // Beim Verlassen zurückstellen, sonst sehen die anderen 3D-Ansichten im gleichen Spiel blass aus
+    addEventListener("hashchange", () => (T.ColorManagement.enabled = true), { once: true });
     mSeite ||= new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
     this.r = new T.WebGLRenderer({ canvas, antialias: true, stencil: true });
     this.r.outputColorSpace = T.LinearSRGBColorSpace;
-    this.r.setPixelRatio(Math.min(2.5, window.devicePixelRatio || 1));
+    this.dichte = Math.min(2.5, window.devicePixelRatio || 1);
+    this.r.setPixelRatio(this.dichte);
     this.s = new T.Scene();
     this.s.background = new T.Color("#ffffff");
     this.k = new T.PerspectiveCamera(28, 1, 20, 20000);
@@ -356,7 +363,10 @@ export class Welt {
     this.anim = new Set();
     this.bild = 0;
     this.aniso = Math.min(4, this.r.capabilities.getMaxAnisotropy());
-    canvas.addEventListener("webglcontextrestored", () => this.neu());
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.g3 = undefined;
+      this.neu();
+    });
     canvas.addEventListener("webglcontextlost", e => e.preventDefault());
   }
   groesse(w, h) {
@@ -368,12 +378,27 @@ export class Welt {
     this.k.updateProjectionMatrix();
     this.neu();
   }
-  neu() {
+  // still: es hat sich nichts geändert, die Zeichnung wird nur noch ruhiger
+  neu(still) {
+    if (still !== true) this.anders = true;
     if (!this.bild)
       this.bild = requestAnimationFrame(t => {
         this.bild = 0;
-        this.male(t);
+        const a = this.anders;
+        this.anders = false;
+        this.male(t, a);
       });
+  }
+  // Die gezeichnete 3D-Welt entsteht erst, wenn jemand sie anschaut
+  zeichnung() {
+    if (this.g3 === undefined)
+      try {
+        this.g3 = new Gezeichnet(this);
+      } catch (e) {
+        console.warn(e);
+        this.g3 = null;
+      }
+    return this.g3;
   }
   bewege(dauer, f, ende) {
     const a = { t0: performance.now(), dauer, f, ende };
@@ -382,7 +407,7 @@ export class Welt {
     this.neu();
     return a;
   }
-  male(t = performance.now()) {
+  male(t = performance.now(), anders = true) {
     for (const a of [...this.anim]) {
       const s = Math.max(0, Math.min(1, (t - a.t0) / a.dauer));
       a.f(s * s * (3 - 2 * s));
@@ -403,15 +428,25 @@ export class Welt {
     const drei = uH.value > 0.02;
     for (const g of this.teile.values()) if (g.userData.d) g.userData.d.visible = drei;
     this.vorBild && this.vorBild(uH.value);
-    this.r.render(this.s, this.k);
-    this.nachBild && this.nachBild();
+    const g3 = drei && this.zeichnung();
+    if (this.g3) this.g3.scharf(drei);
+    let weiter = false;
+    if (g3) weiter = g3.male(anders);
+    else {
+      this.r.setRenderTarget(null);
+      this.r.render(this.s, this.k);
+    }
+    anders && this.nachBild && this.nachBild();
     if (this.anim.size) this.neu();
+    else if (weiter) this.neu(true);
   }
   ansicht(drei) {
     const a = this.kipp,
       y = this.yaw,
       b = drei ? this.schraeg : 0;
     this.drei = drei;
+    // zuerst aufbauen, dann kippen: sonst springt die Bewegung
+    if (drei && this.zeichnung()) this.g3.gleiche();
     this.bewege(650, s => {
       this.kipp = a + (b - a) * s;
       if (!drei) this.yaw = y * (1 - s);
@@ -442,6 +477,8 @@ export class Welt {
       g.add(d);
       g.userData.d = d;
     }
+    g.userData.n = n;
+    g.userData.t = t;
     g.userData.weg = () => {
       tx.dispose();
       g.children[0].material.dispose();
