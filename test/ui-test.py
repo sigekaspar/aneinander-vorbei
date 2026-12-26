@@ -539,7 +539,10 @@ def t_net(b, base, mode):
         c = fake_cloud(b.new_context(**ctx)); pg = c.new_page(); errs = errs_of(pg); pg.goto(f"{base}/{mode}"); pg.wait_for_timeout(800)
         pg.fill("#joinname", n); pg.press("#joinname", "Enter"); pg.wait_for_timeout(1000); players.append((pg, errs))
     h.wait_for_timeout(500); check(dev, A, "zwei Geräte verbunden", h.eval_on_selector_all("#netdevs .chip, #netdevs span", "e=>e.length") >= 2, h.text_content("#netdevs"))
-    h.click("#netrandom"); h.wait_for_timeout(600); h.click("#netstart"); h.wait_for_timeout(800)
+    h.click("#netrandom"); h.wait_for_timeout(600)
+    # das erste Level der Kachelwelt hat nur zwei Fahrzeuge: der Reihe nach verteilen, damit beide Geräte sicher eines bekommen
+    h.evaluate("[...document.querySelectorAll('#netassign select')].filter(e=>/^na\\d+$/.test(e.id)).forEach((e,i)=>{e.selectedIndex=1+i%2;e.dispatchEvent(new Event('change',{bubbles:true}))})"); h.wait_for_timeout(400)
+    h.click("#netstart"); h.wait_for_timeout(800)
     mine = [p.eval_on_selector_all(".card.mine", "e=>e.length") for p, _ in players]
     check(dev, A, "Fahrzeuge zugeteilt, jedes Gerät sieht seine Karte", all(m >= 1 for m in mine), mine)
     p0 = players[0][0]; ci = p0.eval_on_selector(".card.mine", "e=>e.id.replace('card','')")
