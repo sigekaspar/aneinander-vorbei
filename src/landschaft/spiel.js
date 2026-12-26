@@ -8,7 +8,7 @@ import { teilBild, ecken } from "./zeichnen.js";
 import { BEISPIEL } from "./beispiel.js";
 import { CSS, HTML } from "./seite.js";
 import { $, $$, setzeWurzel } from "./dom.js";
-import { ARTEN, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
+import { ARTEN, NETZE, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
 let fahrt = null,
   modus = "bauen"; // bauen oder fahren
 let S,
@@ -62,6 +62,15 @@ function gruppe(p) {
   const r = R.drehungen(S, p.q, p.r, p.t);
   return { rots: r.includes(p.rot) ? r : [p.rot, ...r] };
 }
+// Strecke: gewünschte Wegart, wenn sie zu einem anderen Netz gehört als diese Strecke
+function anderesNetz() {
+  const w = WELTEN.find(x => x.id === wunsch.welt),
+    art =
+      [...wunsch.arten].find(istNetz) ||
+      SONDER[wunsch.x]?.std[0] ||
+      (w && w.netze.length ? NETZE[w.netze[0] === "P" ? "L" : w.netze[0]].std[0] : "");
+  return art && R.luft(netz(art)) !== R.luft(R.streckenNetz(S)) ? art : "";
+}
 function suche() {
   const L = $("#liste");
   lauf++;
@@ -78,11 +87,12 @@ function suche() {
   liste = v.liste;
   $("#zahl").textContent = liste.length ? `${liste.length} ${liste.length === 1 ? "passt" : "passen"} hier` : "";
   if (!liste.length) {
-    const b = document.createElement("button");
-    b.textContent = "Wünsche löschen";
-    b.onclick = leereWuensche;
-    const p = document.createElement("p");
-    p.textContent = "Mit diesen Wünschen passt hier nichts.";
+    const b = document.createElement("button"),
+      p = document.createElement("p"),
+      art = reihe() && anderesNetz();
+    b.textContent = art ? "Neue Strecke: " + ARTEN[art].n : "Wünsche löschen";
+    b.onclick = art ? () => neue("strecke", art) : leereWuensche;
+    p.textContent = art ? "Auf dieser Strecke geht nur eine Art Weg von links nach rechts." : "Mit diesen Wünschen passt hier nichts.";
     L.append(p, b);
     return sage("Hier passt dein Wunsch nicht.", "nein");
   }
@@ -310,10 +320,9 @@ function wuensche() {
       )
     )
   );
-  const formen = w.netze.length
-    ? Object.keys(FORMEN)
-        .filter(f => f !== "kurve" || !reihe())
-        .map(f => {
+  const formen =
+    w.netze.length && !reihe()
+      ? Object.keys(FORMEN).map(f => {
           const b = knopf(FORMNAME[w.id]?.[f] || FORMEN[f], wunsch.welt === w.id && wunsch.form === f, () => {
             const an = wunsch.welt === w.id && wunsch.form === f;
             wunsch.welt = w.id;
@@ -323,9 +332,9 @@ function wuensche() {
           b.className = "f";
           return b;
         })
-    : [];
+      : [];
   const sonder = Object.entries(SONDER)
-    .filter(([, x]) => x.welt === w.id)
+    .filter(([id, x]) => x.welt === w.id && (!reihe() || R.aufStrecke(id)))
     .map(([id, x]) =>
       knopf(x.n, wunsch.x === id, () => {
         const an = wunsch.x === id;
@@ -334,7 +343,7 @@ function wuensche() {
         wunsch.form = "";
       })
     );
-  if (w.netze.length) {
+  if (w.netze.length && !reihe()) {
     const b = knopf("zwei Arten", wechsel, () => {
       wechsel = !wechsel;
     });
@@ -437,7 +446,10 @@ function zeigeWelt() {
   $("#titel").textContent = name + " ▾";
   $("#davor").hidden = $("#danach").hidden = !reihe();
   $("#tun").classList.toggle("vier", reihe());
-  if (reihe() && wunsch.form === "kurve") wunsch.form = "";
+  if (reihe()) {
+    wunsch.form = "";
+    if (wunsch.x && !R.aufStrecke(wunsch.x)) wunsch.x = "";
+  }
   gelaende();
   sichere();
   wuensche();
@@ -460,9 +472,9 @@ function oeffne(neu, S1, n1) {
   if (modus === "fahren") fahrt.oeffne();
   einpassen(true);
 }
-function neue(form) {
+function neue(form, art) {
   if (modus === "fahren") setzeModus("bauen");
-  oeffne(A.neueId(), R.neu(form), A.neuerName("Landschaft"));
+  oeffne(A.neueId(), R.neu(form, art), A.neuerName("Landschaft"));
 }
 function beispiel(form = R.formVon(S)) {
   oeffne(A.neueId(), JSON.parse(JSON.stringify(BEISPIEL[form])), A.neuerName("Beispiel " + FORMNAMEN[form]));
@@ -815,12 +827,15 @@ export function start(root, o = {}) {
     wuensche();
   };
   // Dort weiterbauen, wo zuletzt gebaut wurde, sonst neu beginnen
-  const L = A.liste().find(x => {
-    const T = A.lade(x.id);
-    return T && (!o.form || R.formVon(T) === o.form);
-  });
+  const ART = { strasse: "q", fuss: "q", schiene: "g", wasser: "f", luft: "l" }[o.welt],
+    L = A.liste().find(x => {
+      const T = A.lade(x.id);
+      return (
+        T && (!o.form || R.formVon(T) === o.form) && (o.form !== "strecke" || !ART || R.streckenNetz(T).replace("P", "L") === netz(ART))
+      );
+    });
   if (L) oeffne(L.id);
-  else neue(o.form || "waben");
+  else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
   window.__t = {
     get S() {

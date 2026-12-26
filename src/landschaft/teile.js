@@ -124,6 +124,14 @@ export const SONDER = {
     ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qek")
   },
   eng: { n: "Engstelle", welt: "strasse", std: ["q"], ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qsh") },
+  parkiert: {
+    n: "Parkiertes Auto",
+    welt: "strasse",
+    std: ["q"],
+    seite: 1,
+    ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qshbv")
+  },
+  bauS: { n: "Baustelle", welt: "strasse", std: ["q"], seite: 1, ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qshbv") },
   halt: { n: "Bushaltestelle", welt: "strasse", std: ["s"], seite: 1, ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qshb") },
   tunnelS: { n: "Tunnel", welt: "strasse", std: ["q"], ok: (N, e) => nur("S", S => S.gerade)(N, e) && breit(N, e, "qshekv") },
   klapp: { n: "Klappbrücke", welt: "strasse", std: ["q", "f"], ok: (N, e) => !!kreuzen(N.S, N.F) && !N.G && !N.P && breit(N, e, "qshekv") },
@@ -184,3 +192,5 @@ export const ORTE = {
 };
 // Netzname für die Meldung an die Spielenden
 export const nameVon = k => ARTEN[k].n;
+// Hindernisse auf einer Strassenseite: so viele mm ragen sie vom Rand in die Fahrbahn
+export const HINDERNIS = { parkiert: 20, bauS: 20 };
