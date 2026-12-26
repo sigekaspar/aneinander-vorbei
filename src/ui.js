@@ -1,6 +1,7 @@
 /* Gemeinsame Bedienung für alle Spielarten: Kopf mit Uhr, Levels, Geschichte, Meldung, Karte, Personenkarten, Knöpfe. */
 import { el as sel, clockSvg, vehicleTop, pen, PCOL } from "./draw/pen.js";
 import { attachMelden } from "./melden.js";
+import { hash, geheZu } from "./adresse.js";
 import { kann as vollKann, ist as vollIst, ein as vollEin, aus as vollAus } from "./vollbild.js";
 import { SPUR } from "./spur.js";
 
@@ -22,7 +23,7 @@ export const fmtDigi = m => fmt(m).padStart(5, "0");
 
 /* Startadresse: auf dem Server "/", als Datei dieselbe Datei ohne Spielart */
 export function homeHref() {
-  return location.hash ? "#start" : "/";
+  return hash() ? "#start" : "/";
 }
 /* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Karte · Knöpfe · Personen */
 /* Die gespielte Welt als Text, für «⚑ Problem» (jede Spielart setzt das) */
@@ -75,9 +76,9 @@ export function shell(root, title) {
   }
   if (matchMedia("(max-width: 600px)").matches) $("storybox").open = false;
   $("back").addEventListener("click", e => {
-    if (location.hash) {
+    if (hash()) {
       e.preventDefault();
-      location.hash = "start";
+      geheZu("start");
     }
   });
   dock();
@@ -136,7 +137,7 @@ function grossbildKnopf() {
     })
   );
   addEventListener("resize", () => requestAnimationFrame(masse));
-  /* Sicht gewechselt (Draufsicht/Cockpit/beides): neu messen */
+  /* Sicht gewechselt (Oben/3D/Cockpit): neu messen */
   try {
     new MutationObserver(() => requestAnimationFrame(masse)).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   } catch (e) {

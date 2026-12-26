@@ -1,6 +1,7 @@
 /* Spielart «Die Kachelwelt» (Version 2 und 4) auf dem neuen Zeichenstift.
    Erzeugt von tools/port-welt.py aus der bewährten Oberfläche; die Regeln kommen unverändert aus engine/welt.js. */
 import { SPUR } from "../spur.js";
+import { hash } from "../adresse.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeFussBau } from "./fuss-bauen.js";
@@ -2924,7 +2925,7 @@ export function start(root, OPTS) {
       AUF &&
       !(OPTS && OPTS.net) &&
       (/\/allein\/?$/.test(location.pathname) || !location.protocol.startsWith("http")) &&
-      !/-bauen/.test(location.pathname + location.hash)
+      !/-bauen/.test(location.pathname + hash())
     )
       setTimeout(() => {
         if (!document.body.classList.contains("bauen") && !document.getElementById("newdlg")) auftraege.auStart();

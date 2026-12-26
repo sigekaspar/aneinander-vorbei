@@ -46,11 +46,12 @@ body.v-top #ck{display:none!important}
 body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
 `;
 const SICHTEN = [
-  ["draufsicht", "Draufsicht"],
-  ["cockpit", "Cockpit"],
-  ["welt", "3D-Welt"],
-  ["beides", "beides"]
+  ["draufsicht", "Oben"],
+  ["welt", "3D"],
+  ["cockpit", "Cockpit"]
 ];
+/* «beides» gab es früher: Wer es noch gespeichert hat, kommt ins Cockpit */
+const gueltig = v => (SICHTEN.some(s => s[0] === v) ? v : v === "beides" ? "cockpit" : "draufsicht");
 const merke = {
   get(k, d) {
     try {
@@ -144,7 +145,7 @@ export function createCockpit(A) {
       regen: merke.get("3d-wetter", "0")
     };
   let alt = null /* früheres Cockpit, falls die 3D-Welt hier nicht läuft */,
-    sicht = merke.get("sicht", "draufsicht"),
+    sicht = gueltig(merke.get("sicht", "draufsicht")),
     fest = null,
     reihum = merke.get("ck-turn", "0") === "1",
     folgen = merke.get("ck-folgen", "0") === "1",
@@ -264,7 +265,7 @@ export function createCockpit(A) {
     draht.ruhe(!offen());
     /* lange nicht gebraucht: Speicher freigeben */
     if (!offen()) ruheT = setTimeout(abbauen, klein ? 5000 : 60000);
-    else draht.sicht(jetzt() === "cockpit" || jetzt() === "beides" ? "sitz" : folgen ? "folge" : "welt");
+    else draht.sicht(jetzt() === "cockpit" ? "sitz" : folgen ? "folge" : "welt");
   }
 
   /* ---------- Sicht wählen ---------- */
@@ -434,7 +435,7 @@ export function createCockpit(A) {
   return {
     setView(v, rolle) {
       if (alt) return alt.setView(v, rolle);
-      fest = rolle === "player" && v !== "frei" ? v : null;
+      fest = rolle === "player" && v !== "frei" ? gueltig(v) : null;
       anwenden();
     },
     view: () => (alt ? alt.view() : jetzt()),

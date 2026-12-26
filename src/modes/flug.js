@@ -189,42 +189,6 @@ export function start(root, OPTS = {}) {
     taten: i => {
       /* dieselben Knöpfe wie auf den Karten: Freigaben vom Tower und die nächste Teilstrecke */
       const l = [...document.querySelectorAll('.ftw button[data-j="' + i + '"], #wahl' + i + " button[data-n]")];
-      return l.map(b => ({ t: b.textContent, zu: b.disabled, an: b.classList.contains("fon"), los: () => b.click() }));
-    },
-    get L() {
-      return L;
-    },
-    get N() {
-      return N;
-    },
-    get g() {
-      return g;
-    },
-    get anim() {
-      return anim;
-    },
-    get finished() {
-      return finished;
-    },
-    get ev() {
-      return lastEv;
-    },
-    get lvl() {
-      return lvl;
-    }
-  });
-  /* 3D-Welt (src/welt3d.js) */
-  CK = makeMotorCockpit({
-    art: "flug",
-    E: K,
-    NET,
-    col,
-    fz: () => L.flugzeuge,
-    plan: i => (selbst[i] ? plan[i] : null),
-    tue: () => {},
-    taten: i => {
-      /* dieselben Knöpfe wie auf den Karten: Freigaben vom Tower und die nächste Teilstrecke */
-      const l = [...document.querySelectorAll('.ftw button[data-j="' + i + '"], #wahl' + i + " button[data-n]")];
       return l.map(b => ({ t: (b.dataset.n && b.dataset.n !== "↶" ? "Weiter: " : "") + b.textContent, zu: b.disabled, an: b.classList.contains("fon"), los: () => b.click() }));
     },
     get L() {

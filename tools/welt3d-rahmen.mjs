@@ -8,7 +8,9 @@ import { transformWithEsbuild } from "vite";
 
 const WURZEL = fileURLToPath(new URL("..", import.meta.url)),
   LIB = path.join(WURZEL, "src/welt3d/lib"),
-  ID = "virtual:welt3d-rahmen";
+  ID = "virtual:welt3d-rahmen",
+  /* die einzelnen Skripte als Text: { Name: Code }. «Zu Fuss» (src/welt3d/lade.js) nimmt dieselben, so stehen sie nur einmal in der Spieldatei */
+  IDT = "virtual:welt3d-teile";
 /* Reihenfolge wie in der Musterszene; «:» = kurzer Zwischentext statt einer Datei */
 const TEILE = [
   "adresse",
@@ -52,27 +54,33 @@ export default function welt3dRahmen() {
     configResolved(c) {
       klein = c.command === "build";
     },
-    resolveId: id => (id === ID ? "\0" + ID : null),
+    resolveId: id => (id === ID || id === IDT ? "\0" + id : null),
     async load(id) {
-      if (id !== "\0" + ID) return null;
-      const s = [];
-      for (const t of TEILE) {
-        const datei = t === "three" ? path.join(WURZEL, "node_modules/three/build/three.min.js") : path.join(LIB, t + ".js");
-        let code = t[0] === ":" ? t.slice(1) : fs.readFileSync(datei, "utf8");
-        if (t[0] !== ":") this.addWatchFile(datei);
-        if (klein && t !== "three" && t[0] !== ":")
-          code = (await transformWithEsbuild(code, t + ".js", { minify: true, target: "es2020", sourcemap: false })).code;
-        s.push("<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>");
+      const klar = s => JSON.stringify(s).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+      if (id === "\0" + IDT) {
+        const o = {};
+        for (const t of TEILE) {
+          if (t === "three" || t[0] === ":") continue;
+          const datei = path.join(LIB, t + ".js");
+          let code = fs.readFileSync(datei, "utf8").replace(/^\uFEFF/, "");
+          this.addWatchFile(datei);
+          if (klein) code = (await transformWithEsbuild(code, t + ".js", { minify: true, target: "es2020", sourcemap: false })).code;
+          o[t] = code;
+        }
+        return "export default " + klar(o) + ";";
       }
-      const html = `<!DOCTYPE html>
+      if (id !== "\0" + ID) return null;
+      const three = fs.readFileSync(path.join(WURZEL, "node_modules/three/build/three.min.js"), "utf8"),
+        kopf = `<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D-Welt</title><style>${CSS}</style></head>
 <body><div id="bild"></div><div id="info"></div>
 <div id="oben"><div id="zeit"></div><div id="wetter"></div><div id="farben"></div><div id="modus"></div><button id="pause">Pause</button></div>
 <div id="leiste"></div><div id="laden">Die Welt wird gezeichnet …</div>
-${s.join("\n")}
-</body></html>`;
+`;
       /* «<» wird umschrieben, damit die Einzeldatei keine Skript-Enden mitten im Text enthält */
-      return "export default " + JSON.stringify(html).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") + ";";
+      return `import T from "${IDT}";
+const three = ${klar(three)}, skript = c => ${klar("<script>\n")} + c.replace(/<\\/script/gi, "<\\\\/script") + ${klar("\n</script>\n")};
+export default ${klar(kopf)} + ${JSON.stringify(TEILE)}.map(t => skript(t === "three" ? three : t[0] === ":" ? t.slice(1) : T[t])).join("") + ${klar("</body></html>")};`;
     }
   };
 }

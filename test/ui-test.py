@@ -319,7 +319,7 @@ def t_mode(dev, pg, base, mode, touch):
     li = layout_issues(pg, touch); check(dev, A, "Cockpit: Knöpfe passen", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-{mode}-cockpit.png"))
     c0 = clock(pg); tap_el(pg, "#ckGo", touch); pg.wait_for_timeout(4200); check(dev, A, "Cockpit: «Los!»", clock(pg) != c0)
-    tap_el(pg, '#viewsw button[data-v="beides"]', touch); pg.wait_for_timeout(500); check(dev, A, "Sicht «beides»", pg.is_visible("#ck") and pg.is_visible("#mapbox"))
+    tap_el(pg, '#viewsw button[data-v="welt"]', touch); pg.wait_for_timeout(500); check(dev, A, "Sicht «3D»", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
     tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(300); check(dev, A, "Sicht «Draufsicht»", not pg.is_visible("#ck") and pg.is_visible("#mapbox"))
     # Speichern und Laden als Datei
     if pg.query_selector("#meineBtn"):

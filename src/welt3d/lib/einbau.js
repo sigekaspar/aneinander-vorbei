@@ -227,12 +227,14 @@
       if (halt && now - halt.t > 1700) halt = null;
       if (q.ev !== evL) { evL = q.ev; G.text = (evL || []).map(e => A.sag(e)).filter(Boolean).join(" "); }
     };
-    let L1 = null, Lt = -1; const hoehe = [], kurs = [];
+    let L1 = null, Lt = -1, phase = null; const hoehe = [], kurs = [], ort = [], rest = [];
     G.lage = () => {
       const now = parent.performance.now(); if (L1 && (now - Lt < 3 || !passt())) return L1; const dt = Lt < 0 ? 9 : Math.min(0.1, (now - Lt) / 1000); Lt = now; folge(now); const sanft = p => p * p * (3 - 2 * p); let l;
       if (lauf) l = lageBei(lauf.z, sanft(klemm((now - lauf.a.t0) / lauf.a.dur)) * lauf.z.tE); else if (halt) l = lageBei(halt.z, halt.z.tE * (1 - sanft(klemm((now - halt.t - 1150) / 550)))); else l = ruhe();
       /* Flughöhe: steigen und sinken ohne Sprung, auch wenn die Warteschlaufe beginnt oder der Weg länger wird */
       if (art === "flug") l = { ...l, s: l.s.map((s, i) => s.map(q => { const y0 = hoehe[i], y = y0 == null || !l.da[i] ? q.y : y0 + klemm(q.y - y0, -20 * dt, 20 * dt); hoehe[i] = y; return y === q.y ? q : { ...q, y }; })) };
+      /* Neues Ziel im Stand oder Wechsel zwischen Fahrt und Halt: Die Spur liegt etwas anders. Der Unterschied gleitet in 0,7 s weg, statt zu springen */
+      if (art === "schiff") { const ph = lauf ? lauf.z : halt ? halt.z : LR, neu = ph !== phase; phase = ph; l = { ...l, s: l.s.map((s, i) => { const q = s[0], p = ort[i], r = rest[i] || (rest[i] = { x: 0, z: 0, t: -9e9 }); if (!l.da[i]) { ort[i] = null; r.t = -9e9; return s; } if (neu && p) { const dx = p.x - q.x, dz = p.z - q.z, d = hyp(dx, dz); if (d > 0.1 && d < 4) Object.assign(r, { x: dx, z: dz, t: now }); else r.t = -9e9; } const u = klemm((now - r.t) / 700), k = 1 - sanft(u), x = q.x + r.x * k, z = q.z + r.z * k; ort[i] = { x, z }; return k <= 0 ? s : [{ ...q, x, z }, ...s.slice(1)]; }) }; }
       /* Wenden am Ende des Wegs: Schiff und Flugzeug drehen sich, statt umzuspringen */
       if (art !== "bahn") l = { ...l, s: l.s.map((s, i) => { const q = s[0], w0 = kurs[i], d = w0 == null || !l.da[i] ? 0 : dreh(q.w - w0), w = w0 == null || !l.da[i] || Math.abs(d) <= 7.5 * dt ? q.w : w0 + klemm(d, -5 * dt, 5 * dt); kurs[i] = w; return w === q.w ? s : [{ ...q, w }]; }) };
       const an = halt && now - halt.t < 1150 ? halt.ids : []; G.hold = an.length ? { ids: an, x: an.reduce((s, i) => s + l.s[i][0].x, 0) / an.length, z: an.reduce((s, i) => s + l.s[i][0].z, 0) / an.length } : null; G.anim = lauf || halt ? { von: 1 } : null; G.fertig = !!X().finished; return (L1 = l);
@@ -252,7 +254,10 @@
 
   /* ================= Start ================= */
   try {
-    const G = AV.EINBAU[B.art](), P = G.P, breit = P.x1 - P.x0, tief = P.z1 - P.z0, gross = klemm(Math.max(breit, tief * 1.1) * 0.95, 30, 74); AV.spielstand = G;
+    const G = AV.EINBAU[B.art]();
+    /* Mitspielende: Die Fahrt endet einen Augenblick, bevor der neue Stand der Spielleitung da ist. Bis dahin (höchstens 0,5 s) bleibt das letzte Bild stehen, sonst springt alles kurz zurück */
+    { const roh = G.lage, r = { bild: null, runde: -1, t: 0 }; G.lage = () => { const X = B.quelle(), n = G.runde(), jetzt = performance.now(); if (B.A.netMode() !== "player") return roh(); if (X.anim) { r.runde = n; r.t = jetzt; return (r.bild = roh()); } if (r.bild && n === r.runde && jetzt - r.t < 500) return r.bild; r.bild = null; return roh(); }; }
+    const P = G.P, breit = P.x1 - P.x0, tief = P.z1 - P.z0, gross = klemm(Math.max(breit, tief * 1.1) * 0.95, 30, 74); AV.spielstand = G;
     G.ansichten = O => { const s = sitze(O), wo = () => O.fz[G.wahl] || O.fz[0], klein = Math.max(breit, tief) < 110, c = wo(); if (!klein && c) Object.assign(O.ansichten.welt[1], { x: c.x, z: c.z }); O.ansichten.welt[1].d = gross; if (P.strecke) { O.ansichten.welt[1].a = 0.16; O.ansichten.welt[1].d = klemm(breit * 0.78, 40, 74); O.ansichten.welt[1].z = P.ort(0, 0)[1]; } O.ansichten.ganz = ["Ganze Karte", { a: 0, h: 1.0, d: Math.max(breit * 0.95, tief * 1.5) + 8, x: (P.x0 + P.x1) / 2, y: 0, z: (P.z0 + P.z1) / 2 }]; O.ansichten.folge = ["Folgen", { a: 0.42, h: 0.5, d: 30, y: 1 }, () => { const c = wo(); return [c.x, Math.max(0, c.y || 0), c.z]; }]; O.ansichten.sitz = ["Fahrersitz", null, () => s(O.fz[G.wahl] ? G.wahl : 0)]; };
     AV.PLAETZE.einbau = { form: 1, spiel: "einbau", welt: "gesamt", art: "kachel", name: G.P.titel, bau: AV.PLAETZE[Object.keys(AV.PLAETZE).find(k => AV.PLAETZE[k].welt)].bau, zStreif: 64, dmax: Math.max(170, breit * 1.2, tief * 1.8), rand: P.x1 + 24, nord: -P.z0 + 14, xm: P.x1 + 6, z: [P.z0 - 4, 20] };
     const l = AV.platz("einbau"), { O, cam, K } = l, p = new T.Vector3();
