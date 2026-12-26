@@ -1,0 +1,851 @@
+// Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
+// Kartenformat S = { n: 6 | 4, form?: "strecke", teile: { "q,r": { q, r, rot, t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+import * as R from "./regeln.js";
+import * as A from "./ablage.js";
+import { Welt } from "./welt3d.js";
+import { fahrspiel } from "./fahrspiel.js";
+import { teilBild, ecken } from "./zeichnen.js";
+import { BEISPIEL } from "./beispiel.js";
+import { CSS, HTML } from "./seite.js";
+import { $, $$, setzeWurzel } from "./dom.js";
+import { ARTEN, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
+let fahrt = null,
+  modus = "bauen"; // bauen oder fahren
+let S,
+  W,
+  id = "",
+  name = "",
+  feld = null,
+  liste = [],
+  sichtbar = 0,
+  zurueck = [],
+  lauf = 0,
+  luecke = null;
+const wunsch = { arten: new Set(), welt: "", form: "", x: "", ort: false };
+let reiter = "strasse"; // welche Welt im Wunschmenü offen ist
+const FORMNAMEN = { strecke: "Normal", kachel: "Kacheln", waben: "Waben" },
+  reihe = () => S.form === "strecke";
+const wort = () => (reihe() ? "Abschnitt" : S.n === 6 ? "Wabe" : "Kachel"),
+  dieses = () => (reihe() ? "den Abschnitt" : "die " + wort()),
+  eine = () => (reihe() ? "einen Abschnitt" : "eine " + wort());
+let voll = false;
+const sichere = () => {
+  if (!A.sichere(id, S, name) && !voll) {
+    voll = true;
+    sage("Dieses Gerät speichert hier nichts. Beim Schliessen ist die Landschaft weg.", "nein");
+  }
+};
+const da = () => feld && S.teile[R.key(...feld)];
+const sage = (t, art = "") => {
+  $("#sag").textContent = t;
+  $("#sag").className = art;
+};
+
+function merke() {
+  zurueck.push(JSON.stringify(S));
+  if (zurueck.length > 200) zurueck.shift();
+}
+function gelaende() {
+  W.zeigePlaetze(S.n, modus === "fahren" ? [] : R.plaetze(S).map(([q, r]) => [q, r, true]));
+  schilder();
+  $("#rueck").disabled = !zurueck.length;
+}
+function knoepfe() {
+  const p = da(),
+    g = p && gruppe(p);
+  $("#drehen").disabled = !(g && g.rots.length > 1);
+  $("#weg").disabled = !p || Object.keys(S.teile).length < 2;
+  $("#davor").disabled = $("#danach").disabled = !p;
+}
+// Zu einem gelegten Teil: alle Drehungen, die an seinem Platz passen
+function gruppe(p) {
+  const r = R.drehungen(S, p.q, p.r, p.t);
+  return { rots: r.includes(p.rot) ? r : [p.rot, ...r] };
+}
+function suche() {
+  const L = $("#liste");
+  lauf++;
+  L.replaceChildren();
+  L.scrollTop = L.scrollLeft = 0;
+  liste = [];
+  sichtbar = 0;
+  knoepfe();
+  if (!feld) {
+    $("#zahl").textContent = "";
+    return sage(`Tippe auf ein gelbes Feld oder auf ${eine()}.`);
+  }
+  const v = R.vorschlaege(S, feld[0], feld[1], wunsch);
+  liste = v.liste;
+  $("#zahl").textContent = liste.length ? `${liste.length} ${liste.length === 1 ? "passt" : "passen"} hier` : "";
+  if (!liste.length) {
+    const b = document.createElement("button");
+    b.textContent = "Wünsche löschen";
+    b.onclick = leereWuensche;
+    const p = document.createElement("p");
+    p.textContent = "Mit diesen Wünschen passt hier nichts.";
+    L.append(p, b);
+    return sage("Hier passt dein Wunsch nicht.", "nein");
+  }
+  sage(
+    v.weich
+      ? "Passt, aber Wald, Dorf oder Wiese wechseln am Rand."
+      : da()
+        ? `Tausche ${dieses()} aus oder drehe ${reihe() ? "ihn" : "sie"}.`
+        : `Was soll hier hin?`
+  );
+  mehr();
+}
+function mehr() {
+  const L = $("#liste"),
+    bis = Math.min(liste.length, sichtbar + 24),
+    nr = lauf;
+  L.querySelector(".mehr")?.remove();
+  const stueck = () => {
+    if (nr !== lauf) return;
+    for (let i = 0; i < 6 && sichtbar < bis; i++, sichtbar++) {
+      const g = liste[sichtbar],
+        b = document.createElement("button"),
+        c = teilBild(g.t, 200);
+      c.style.transform = `rotate(${(g.rots[0] * 360) / S.n}deg)`;
+      b.className = "teil";
+      b.append(c);
+      if (g.t.a) {
+        const s = document.createElement("small");
+        s.textContent = g.t.a.name;
+        b.append(s);
+      }
+      b.setAttribute("aria-label", [SONDER[g.t.x]?.n, ...[...new Set(g.t.e)].map(k => ARTEN[k].n)].filter(Boolean).join(", "));
+      b.onclick = () => lege(g);
+      g.b = b;
+      L.append(b);
+    }
+    markiere();
+    if (sichtbar < bis) return requestAnimationFrame(stueck);
+    if (sichtbar < liste.length) {
+      const m = document.createElement("button");
+      m.className = "mehr";
+      m.textContent = "Mehr zeigen";
+      m.onclick = mehr;
+      L.append(m);
+    }
+  };
+  stueck();
+}
+const gleich = (g, p) =>
+  g.t.e.join("") === p.t.e.join("") && (g.t.x || "") === (p.t.x || "") && (g.t.a?.name || "") === (p.t.a?.name || "");
+function markiere() {
+  const p = da();
+  for (const g of liste) if (g.b) g.b.setAttribute("aria-pressed", !!p && gleich(g, p));
+}
+function lege(g) {
+  const p = da();
+  if (p && gleich(g, p)) return drehe();
+  merke();
+  const k = R.key(...feld);
+  W.nimm(k);
+  luecke = null;
+  R.setze(S, feld[0], feld[1], g.t, g.rots[0]);
+  W.setze(S.n, S.teile[k], true);
+  gelaende();
+  sichere();
+  markiere();
+  knoepfe();
+  sage(gruppe(S.teile[k]).rots.length > 1 ? "Gelegt. Nochmals antippen dreht." : "Gelegt.", "gut");
+}
+function drehe() {
+  const p = da();
+  if (!p) return;
+  const { rots } = gruppe(p);
+  if (rots.length < 2) return sage("Hier passt nur diese Richtung.");
+  merke();
+  p.rot = rots[(rots.indexOf(p.rot) + 1) % rots.length];
+  const g = liste.find(x => gleich(x, p));
+  if (g?.b) g.b.firstChild.style.transform = `rotate(${(p.rot * 360) / S.n}deg)`;
+  const k = R.key(p.q, p.r);
+  W.nimm(k);
+  W.setze(S.n, p);
+  gelaende();
+  sichere();
+}
+function nimmWeg() {
+  if (!da() || Object.keys(S.teile).length < 2) return;
+  merke();
+  const k = R.key(...feld),
+    q = feld[0];
+  delete S.teile[k];
+  W.nimm(k);
+  if (reihe() && R.schliesse(S, q)) {
+    neuZeichnen();
+    feld = null;
+  } else if (!R.nachbarn(S, ...feld).some(Boolean)) feld = null;
+  W.waehle(S.n, ...(feld || []));
+  gelaende();
+  sichere();
+  suche();
+  if (reihe() && feld) sage("Links und rechts passen nicht zusammen. Was soll dazwischen?");
+}
+function neuZeichnen() {
+  W.leeren();
+  for (const p of Object.values(S.teile)) W.setze(S.n, p);
+}
+// Strecke: vor oder nach dem gewählten Abschnitt einen neuen anfügen oder dazwischen eine Lücke öffnen
+function einfuegen(vor) {
+  if (!da()) return;
+  const q = vor ? feld[0] : feld[0] + 1;
+  if (!S.teile[R.key(q - 1, 0)]) hinzu(q - 1);
+  else if (!S.teile[R.key(q, 0)]) hinzu(q);
+  else {
+    merke();
+    R.verschiebe(S, q, 1);
+    luecke = q;
+    neuZeichnen();
+    gelaende();
+    hinzu(q);
+    return sage("Was soll dazwischen kommen?");
+  }
+  sage("Was kommt als Nächstes?");
+}
+// Bleibt die Lücke leer, rückt die Strecke wieder zusammen
+function lueckeZu() {
+  if (luecke === null) return false;
+  const q = luecke;
+  luecke = null;
+  if (!R.schliesse(S, q)) return false;
+  zurueck.pop();
+  neuZeichnen();
+  feld = null;
+  gelaende();
+  sichere();
+  return true;
+}
+function waehle(q, r) {
+  if (reihe()) r = 0;
+  if (luecke !== null && luecke !== q) {
+    const alt = luecke;
+    if (lueckeZu() && q > alt) q--;
+  }
+  hinzu(q, r);
+}
+function hinzu(q, r = 0) {
+  if (!S.teile[R.key(q, r)] && !R.nachbarn(S, q, r).some(Boolean)) {
+    feld = null;
+    W.waehle(S.n);
+    return suche();
+  }
+  feld = [q, r];
+  W.waehle(S.n, q, r);
+  suche();
+  const [x, z] = R.mitte(S.n, q, r),
+    [a, b] = W.schirm(x, 0, z);
+  if (a < 60 || b < 60 || a > W.w - 60 || b > W.h - 60) {
+    const x0 = W.x,
+      z0 = W.z;
+    W.bewege(350, s => {
+      W.x = x0 + (x - x0) * 0.6 * s;
+      W.z = z0 + (z - z0) * 0.6 * s;
+    });
+  }
+}
+function zurueckholen() {
+  if (!zurueck.length) return;
+  const alt = S;
+  S = JSON.parse(zurueck.pop());
+  luecke = null;
+  for (const k in alt.teile) if (JSON.stringify(alt.teile[k]) !== JSON.stringify(S.teile[k])) W.nimm(k);
+  for (const p of Object.values(S.teile)) W.setze(S.n, p);
+  if (feld && !da() && !R.nachbarn(S, ...feld).some(Boolean)) feld = null;
+  W.waehle(S.n, ...(feld || []));
+  gelaende();
+  sichere();
+  suche();
+}
+const leer = () => !wunsch.arten.size && !wunsch.ort && !wunsch.x && !wunsch.form && !wunsch.welt;
+// Wunschmenü: oben die Welten, darunter ihre Arten, dann Formen und Sonderteile
+function wuensche() {
+  const w = WELTEN.find(x => x.id === reiter),
+    knopf = (text, an, tun, farbe) => {
+      const b = document.createElement("button");
+      b.setAttribute("aria-pressed", an);
+      if (farbe) {
+        const i = document.createElement("i");
+        i.style.background = farbe;
+        b.append(i);
+      }
+      b.append(text);
+      b.onclick = () => {
+        tun();
+        wuensche();
+      };
+      return b;
+    };
+  for (const b of $$("[data-welt]")) {
+    const v = WELTEN.find(x => x.id === b.dataset.welt);
+    b.setAttribute("aria-pressed", v === w);
+    b.classList.toggle("an", wunsch.welt === v.id || [...v.arten].some(k => wunsch.arten.has(k)) || SONDER[wunsch.x]?.welt === v.id);
+  }
+  $("#ort").setAttribute("aria-pressed", wunsch.ort);
+  const halte = (el, neu) => {
+    const x = el.dataset.w === reiter ? el.scrollLeft : 0;
+    el.dataset.w = reiter;
+    el.replaceChildren(...neu);
+    el.scrollLeft = x;
+  };
+  halte(
+    $("#arten"),
+    [...w.arten].map(k =>
+      knopf(
+        ARTEN[k].n,
+        wunsch.arten.has(k),
+        () => {
+          if (!wunsch.arten.delete(k)) {
+            if (istNetz(k))
+              for (const z of [...wunsch.arten])
+                if (istNetz(z) && netz(z) === netz(k) && !(wechsel && w.netze.length)) wunsch.arten.delete(z);
+            wunsch.arten.add(k);
+          }
+          if (!w.netze.length) return;
+          wunsch.welt = w.id;
+        },
+        ARTEN[k].b
+      )
+    )
+  );
+  const formen = w.netze.length
+    ? Object.keys(FORMEN)
+        .filter(f => f !== "kurve" || !reihe())
+        .map(f => {
+          const b = knopf(FORMNAME[w.id]?.[f] || FORMEN[f], wunsch.welt === w.id && wunsch.form === f, () => {
+            const an = wunsch.welt === w.id && wunsch.form === f;
+            wunsch.welt = w.id;
+            wunsch.form = an ? "" : f;
+            wunsch.x = "";
+          });
+          b.className = "f";
+          return b;
+        })
+    : [];
+  const sonder = Object.entries(SONDER)
+    .filter(([, x]) => x.welt === w.id)
+    .map(([id, x]) =>
+      knopf(x.n, wunsch.x === id, () => {
+        const an = wunsch.x === id;
+        wunsch.welt = w.id;
+        wunsch.x = an ? "" : id;
+        wunsch.form = "";
+      })
+    );
+  if (w.netze.length) {
+    const b = knopf("zwei Arten", wechsel, () => {
+      wechsel = !wechsel;
+    });
+    b.className = "f";
+    b.title = "Zwei Arten auf einem Stück, zum Beispiel Hauptstrasse und Gasse";
+    formen.push(b);
+  }
+  if (w.id === "fuss") {
+    $("#arten").append(...sonder);
+    halte($("#form"), formen);
+  } else halte($("#form"), [...formen, ...sonder]);
+  $("#leeren").disabled = leer();
+  suche();
+}
+let wechsel = false;
+function leereWuensche() {
+  wunsch.arten.clear();
+  wunsch.welt = wunsch.form = wunsch.x = "";
+  wunsch.ort = false;
+  wechsel = false;
+  wuensche();
+}
+function welt(id) {
+  // Antippen heisst: irgendetwas aus dieser Welt. Nochmals antippen nimmt den Wunsch zurück.
+  const v = WELTEN.find(x => x.id === id),
+    eigen = [...v.arten].some(k => wunsch.arten.has(k)) || SONDER[wunsch.x]?.welt === id;
+  if (reiter === id && wunsch.welt === id && !eigen && !wunsch.form) wunsch.welt = "";
+  else if (SONDER[wunsch.x] && SONDER[wunsch.x].welt !== id) {
+    reiter = id;
+    return wuensche();
+  } else {
+    if (wunsch.welt !== id) wunsch.form = "";
+    wunsch.welt = v.netze.length ? id : "";
+  }
+  reiter = id;
+  wuensche();
+}
+// Namen von Orten
+let schildEl = new Map();
+function schilder() {
+  for (const [k, e] of schildEl)
+    if (S.teile[k]?.t.a?.name !== e.textContent) {
+      e.remove();
+      schildEl.delete(k);
+    }
+  for (const [k, p] of Object.entries(S.teile))
+    if (p.t.a && !schildEl.has(k)) {
+      const e = document.createElement("div");
+      e.className = "schild";
+      e.textContent = p.t.a.name;
+      $("#schilder").append(e);
+      schildEl.set(k, e);
+    }
+  schieb();
+}
+function schieb() {
+  if (!S) return;
+  fahrt && fahrt.schieb();
+  $("#schilder").classList.toggle("klein", 150 / ((W.d * 2 * Math.tan((14 * Math.PI) / 180)) / W.h) < 46);
+  for (const [k, e] of schildEl) {
+    const p = S.teile[k];
+    if (!p) continue;
+    const [x, z] = R.mitte(S.n, p.q, p.r),
+      [a, b] = W.schirm(x, 50, z);
+    e.style.transform = `translate(${a.toFixed(1)}px,${b.toFixed(1)}px) translate(-50%,-50%)`;
+  }
+}
+const mass = () => {
+  const b = $("#karte").getBoundingClientRect();
+  if (b.width && b.height && (b.width !== W.w || b.height !== W.h)) W.groesse(b.width, b.height);
+};
+function einpassen(schnell) {
+  mass();
+  const p = Object.values(S.teile).map(t => R.mitte(S.n, t.q, t.r)),
+    xs = p.map(q => q[0]),
+    zs = p.map(q => q[1]);
+  const r = modus === "fahren" ? 100 : 245,
+    hoch = reihe() ? 90 : r,
+    a = Math.min(...xs) - r,
+    b = Math.max(...xs) + r,
+    c = Math.min(...zs) - hoch,
+    d = Math.max(...zs) + hoch,
+    h = 2 * Math.tan((14 * Math.PI) / 180);
+  const ziel = Math.max(900, ((d - c) * Math.cos(W.drei ? W.schraeg * 0.8 : 0)) / h, (b - a) / h / (W.w / W.h)) * 1.02;
+  const von = [W.x, W.z, W.d, W.yaw],
+    z = [(a + b) / 2, (c + d) / 2, ziel, 0],
+    f = s => {
+      [W.x, W.z, W.d, W.yaw] = von.map((v, i) => v + (z[i] - v) * s);
+    };
+  if (schnell) {
+    f(1);
+    W.neu();
+  } else W.bewege(450, f);
+}
+function zeigeWelt() {
+  feld = luecke = null;
+  for (const e of schildEl.values()) e.remove();
+  schildEl = new Map();
+  neuZeichnen();
+  $("#titel").textContent = name + " ▾";
+  $("#davor").hidden = $("#danach").hidden = !reihe();
+  $("#tun").classList.toggle("vier", reihe());
+  if (reihe() && wunsch.form === "kurve") wunsch.form = "";
+  gelaende();
+  sichere();
+  wuensche();
+}
+function oeffne(neu, S1, n1) {
+  // ohne S1: gespeicherte Landschaft
+  const T = S1 || A.lade(neu);
+  if (!T) return sage("Diese Landschaft lässt sich nicht öffnen.", "nein");
+  if (S) {
+    lueckeZu();
+    sichere();
+  }
+  if (modus === "fahren") fahrt.schliesse();
+  W.anim.clear();
+  S = T;
+  id = neu;
+  name = n1 || A.liste().find(x => x.id === neu)?.name || A.neuerName("Landschaft");
+  zurueck = [];
+  zeigeWelt();
+  if (modus === "fahren") fahrt.oeffne();
+  einpassen(true);
+}
+function neue(form) {
+  if (modus === "fahren") setzeModus("bauen");
+  oeffne(A.neueId(), R.neu(form), A.neuerName("Landschaft"));
+}
+function beispiel(form = R.formVon(S)) {
+  oeffne(A.neueId(), JSON.parse(JSON.stringify(BEISPIEL[form])), A.neuerName("Beispiel " + FORMNAMEN[form]));
+  sage("Das Beispiel ist geladen. Du darfst es umbauen.");
+}
+function setzeModus(m) {
+  if (m === modus) return;
+  lueckeZu();
+  modus = m;
+  const f = m === "fahren";
+  $$("[data-modus]").forEach(b => b.setAttribute("aria-pressed", b.dataset.modus === m));
+  $("#bau").hidden = $("#rueck").hidden = f;
+  $("#fahr").hidden = !f;
+  feld = null;
+  W.waehle(S.n);
+  if (f) {
+    gelaende();
+    fahrt.oeffne();
+    einpassen();
+  } else {
+    fahrt.schliesse();
+    gelaende();
+    suche();
+  }
+}
+
+// ---------- Meine Landschaften: öffnen, umbenennen, löschen, neue anlegen
+function vorschau(c, T) {
+  // kleines Bild der ganzen Landschaft
+  const x = c.getContext("2d"),
+    P = Object.values(T.teile).map(p => [p, ...R.mitte(T.n, p.q, p.r)]),
+    X = P.map(p => p[1]),
+    Y = P.map(p => p[2]),
+    a = Math.min(...X) - 90,
+    b = Math.min(...Y) - 90,
+    m = Math.min(c.width / (Math.max(...X) + 90 - a), c.height / (Math.max(...Y) + 90 - b));
+  x.translate((c.width - m * (Math.max(...X) + 90 - a)) / 2 - a * m, (c.height - m * (Math.max(...Y) + 90 - b)) / 2 - b * m);
+  x.scale(m, m);
+  for (const [p, u, v] of P) {
+    x.save();
+    x.translate(u, v);
+    x.rotate((p.rot * 2 * Math.PI) / T.n);
+    x.beginPath();
+    ecken(T.n, 76).forEach(q => x.lineTo(...q));
+    x.closePath();
+    x.clip();
+    x.drawImage(teilBild(p.t, 64), -90, -90, 180, 180);
+    x.restore();
+  }
+}
+const el = (t, k, x) => {
+    const e = document.createElement(t);
+    if (k) e.className = k;
+    if (x !== undefined) e.textContent = x;
+    return e;
+  },
+  kn = (x, tun, k) => {
+    const b = el("button", k, x);
+    b.onclick = tun;
+    return b;
+  };
+function ordner(auf = true) {
+  const O = $("#ordner");
+  O.hidden = !auf;
+  $("#mitte").inert = $("#oben").inert = $("header").inert = auf;
+  O.replaceChildren();
+  if (!auf) return $("#titel").focus();
+  if (S) {
+    lueckeZu();
+    sichere();
+  }
+  const zu = () => ordner(false),
+    kopf = el("div", "kopf"),
+    z = kn("Schliessen", zu, "k");
+  kopf.append(el("h2", "", "Meine Landschaften"), z);
+  O.append(kopf);
+  const neu = el("div", "neu");
+  for (const f in FORMNAMEN)
+    neu.append(
+      kn("＋ " + FORMNAMEN[f], () => {
+        zu();
+        neue(f);
+      })
+    );
+  O.append(el("p", "", "Neu beginnen"), neu);
+  O.append(el("p", "", "Gespeichert auf diesem Gerät"));
+  for (const x of A.liste()) {
+    const k = el("div", "karte" + (x.id === id ? " jetzt" : "")),
+      c = el("canvas"),
+      T = A.lade(x.id);
+    c.width = 184;
+    c.height = 128;
+    k.append(c);
+    if (T) setTimeout(() => k.isConnected && vorschau(c, T));
+    const auf = kn(
+      x.name,
+      () => {
+        zu();
+        if (x.id !== id) oeffne(x.id);
+      },
+      "auf"
+    );
+    auf.append(el("small", "", FORMNAMEN[T ? R.formVon(T) : x.n === 6 ? "waben" : "kachel"] + ", " + x.zahl + " Teile"));
+    k.append(auf);
+    k.append(
+      kn(
+        "Umbenennen",
+        () => {
+          const e = el("input");
+          e.value = x.name;
+          e.maxLength = 40;
+          e.setAttribute("aria-label", "Name der Landschaft");
+          const fertig = () => {
+            const n = e.value.trim();
+            if (n && T) {
+              A.sichere(x.id, T, n);
+              if (x.id === id) {
+                name = n;
+                $("#titel").textContent = n + " ▾";
+              }
+            }
+            ordner();
+          };
+          e.onkeydown = v => {
+            if (v.key !== "Enter") return;
+            v.preventDefault();
+            fertig();
+          };
+          k.replaceChildren(e, kn("Fertig", fertig, "k"));
+          e.focus();
+          e.select();
+        },
+        "k"
+      )
+    );
+    if (x.id !== id)
+      k.append(
+        kn(
+          "Löschen",
+          () =>
+            k.replaceChildren(
+              el("span", "auf", `«${x.name}» wirklich löschen?`),
+              kn(
+                "Ja, löschen",
+                () => {
+                  A.loesche(x.id);
+                  ordner();
+                },
+                "k"
+              ),
+              kn("Behalten", () => ordner(), "k")
+            ),
+          "k"
+        )
+      );
+    O.append(k);
+  }
+  const bsp = el("div", "neu bsp");
+  for (const f in FORMNAMEN)
+    bsp.append(
+      kn(FORMNAMEN[f], () => {
+        zu();
+        beispiel(f);
+      })
+    );
+  O.append(el("p", "", "Beispiel ansehen"), bsp);
+  z.focus();
+}
+
+// Finger und Maus
+function bedienung() {
+  const el = $("#c"),
+    F = new Map();
+  let alt = null,
+    weg = 0,
+    mehrere = false,
+    taste = 0;
+  const pos = e => {
+    const b = el.getBoundingClientRect();
+    return [e.clientX - b.left, e.clientY - b.top];
+  };
+  const lage = () => {
+    const p = [...F.values()];
+    if (p.length < 2) return { m: p[0], a: 0, l: 0 };
+    const [u, v] = p;
+    return { m: [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], l: Math.hypot(u[0] - v[0], u[1] - v[1]), a: Math.atan2(v[1] - u[1], v[0] - u[0]) };
+  };
+  const grenze = () => {
+    const p = Object.values(S.teile).map(t => R.mitte(S.n, t.q, t.r));
+    const g = (v, i) => Math.max(Math.min(...p.map(q => q[i])) - 300, Math.min(Math.max(...p.map(q => q[i])) + 300, v));
+    W.x = g(W.x, 0);
+    W.z = g(W.z, 1);
+    W.d = Math.max(500, Math.min(9000, W.d));
+  };
+  const zieh = (von, nach) => {
+    const a = W.boden(...von),
+      b = W.boden(...nach);
+    if (a && b) {
+      const l = Math.min(1, (W.d * 0.6) / (Math.hypot(a[0] - b[0], a[1] - b[1]) || 1));
+      W.x += (a[0] - b[0]) * l;
+      W.z += (a[1] - b[1]) * l;
+    }
+  };
+  el.addEventListener("pointerdown", e => {
+    el.setPointerCapture(e.pointerId);
+    if (!F.size) {
+      weg = 0;
+      mehrere = false;
+      taste = e.button;
+    }
+    F.set(e.pointerId, pos(e));
+    if (F.size > 1) mehrere = true;
+    alt = lage();
+  });
+  el.addEventListener("pointermove", e => {
+    if (!F.has(e.pointerId)) return;
+    const v = F.get(e.pointerId),
+      n = pos(e);
+    weg += Math.hypot(n[0] - v[0], n[1] - v[1]);
+    F.set(e.pointerId, n);
+    const L = lage();
+    if (weg < 9 && !mehrere) return;
+    if (taste === 2) {
+      if (W.drei) W.yaw += (L.m[0] - alt.m[0]) * 0.006;
+    } else {
+      zieh(alt.m, L.m);
+      if (alt.l && L.l) {
+        W.d *= alt.l / L.l;
+        if (W.drei) {
+          const d = L.a - alt.a;
+          W.yaw += Math.atan2(Math.sin(d), Math.cos(d));
+        }
+      }
+    }
+    grenze();
+    alt = L;
+    W.male();
+  });
+  const hoch = e => {
+    const L = pos(e);
+    if (!F.delete(e.pointerId)) return;
+    if (F.size) {
+      alt = lage();
+      return;
+    }
+    if (e.type === "pointerup" && weg < 9 && !mehrere) {
+      if (taste === 2 && modus === "bauen") return drehe();
+      const b = W.boden(...L);
+      if (b && modus === "fahren") return fahrt.tippe(...R.feldBei(S.n, ...b), ...b);
+      if (b) waehle(...R.feldBei(S.n, ...b));
+    }
+  };
+  el.addEventListener("pointerup", hoch);
+  el.addEventListener("pointercancel", hoch);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+  el.addEventListener(
+    "wheel",
+    e => {
+      e.preventDefault();
+      const p = pos(e),
+        a = W.boden(...p);
+      W.d *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+      grenze();
+      W.male();
+      const b = W.boden(...p);
+      if (a && b) {
+        W.x += a[0] - b[0];
+        W.z += a[1] - b[1];
+        grenze();
+      }
+      W.neu();
+    },
+    { passive: false }
+  );
+  // Mausrad blättert auf dem Handy-Streifen seitwärts
+  $("#liste").addEventListener(
+    "wheel",
+    e => {
+      const L = $("#liste");
+      if (L.scrollHeight <= L.clientHeight + 2 && !e.shiftKey) {
+        L.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+  addEventListener("keydown", e => {
+    const wo = e.composedPath()[0];
+    if (!$("#ordner").hidden) {
+      if (e.key === "Escape") ordner(false);
+      return;
+    }
+    if (wo.tagName === "INPUT") return;
+    if (e.ctrlKey || e.metaKey ? e.key.toLowerCase() !== "z" : false) return;
+    const k = e.key.toLowerCase();
+    if (modus === "fahren") {
+      if (e.ctrlKey || e.metaKey || (k === "enter" && wo.tagName === "BUTTON")) return;
+      return fahrt.taste(e);
+    }
+    if (k === "r") drehe();
+    else if (k === "delete") nimmWeg();
+    else if (k === "z" || k === "backspace") zurueckholen();
+  });
+}
+// o: { form: "strecke" | "kachel" | "waben", welt: Welt im Wunschmenü, heim: Funktion für den Knopf zurück }
+export function start(root, o = {}) {
+  const host = document.createElement("div");
+  root.replaceChildren(host);
+  const wurzel = host.attachShadow({ mode: "open" }),
+    stil = document.createElement("style"),
+    t = document.createElement("template");
+  stil.textContent = CSS;
+  t.innerHTML = HTML;
+  wurzel.append(stil, t.content);
+  setzeWurzel(wurzel);
+  if (o.heim) {
+    $("#heim").hidden = false;
+    $("#heim").onclick = () => {
+      lueckeZu();
+      if (S) sichere();
+      o.heim();
+    };
+  }
+  try {
+    W = new Welt($("#c"), schieb);
+  } catch {
+    return sage("Dieses Gerät kann die Karte nicht zeichnen (WebGL fehlt).", "nein");
+  }
+  mass();
+  new ResizeObserver(mass).observe($("#karte"));
+  bedienung();
+  $("#drehen").onclick = drehe;
+  $("#weg").onclick = nimmWeg;
+  $("#rueck").onclick = zurueckholen;
+  $("#ganz").onclick = () => einpassen();
+  $("#leeren").onclick = leereWuensche;
+  $("#titel").onclick = () => ordner();
+  $("#davor").onclick = () => einfuegen(true);
+  $("#danach").onclick = () => einfuegen(false);
+  for (const b of $$("[data-sicht]"))
+    b.onclick = () => {
+      $$("[data-sicht]").forEach(x => x.setAttribute("aria-pressed", x === b));
+      W.ansicht(b.dataset.sicht === "3");
+    };
+  fahrt = fahrspiel({ W, S: () => S, sage, sichere, beispiel: () => beispiel() });
+  for (const b of $$("[data-modus]")) b.onclick = () => setzeModus(b.dataset.modus);
+  for (const b of $$("[data-welt]")) b.onclick = () => welt(b.dataset.welt);
+  $("#ort").onclick = () => {
+    wunsch.ort = !wunsch.ort;
+    wuensche();
+  };
+  // Dort weiterbauen, wo zuletzt gebaut wurde, sonst neu beginnen
+  const L = A.liste().find(x => {
+    const T = A.lade(x.id);
+    return T && (!o.form || R.formVon(T) === o.form);
+  });
+  if (L) oeffne(L.id);
+  else neue(o.form || "waben");
+  if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
+  window.__t = {
+    get S() {
+      return S;
+    },
+    get feld() {
+      return feld;
+    },
+    get liste() {
+      return liste;
+    },
+    $,
+    W,
+    R,
+    A,
+    wunsch,
+    wuensche,
+    SONDER,
+    ARTEN,
+    waehle,
+    lege,
+    drehe,
+    einpassen,
+    fahrt,
+    neue,
+    beispiel
+  };
+}
