@@ -97,6 +97,7 @@ export function verschiebe(S, ab, d) {
   for (const x of [...(S.fz || []), ...(S.leute || [])]) {
     x.von = um(x.von);
     x.zu = um(x.zu);
+    if (x.via) x.via = x.via.map(um);
   }
 }
 // Lücke bei q schliessen, wenn links und rechts zusammenpassen. Liefert true, wenn sie weg ist

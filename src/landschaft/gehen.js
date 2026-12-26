@@ -385,19 +385,29 @@ export function ziele(K, art, k, L = []) {
     }
   return { start: s, ziele: o };
 }
-export function neuePerson(K, L, art, von, zu) {
+// via: Teile, die unterwegs besucht werden
+export function neuePerson(K, L, art, von, zu, via = []) {
   const Z = ziele(
       K,
       art,
       von,
       L.map(p => ({ ...p, x: p.start[0], y: p.start[1], an: null }))
     ),
-    z = Z.ziele.get(zu);
-  if (!Z.start || !z) return null;
+    z = zu === von && via.length ? { z: Z.start, d: 0 } : Z.ziele.get(zu),
+    H = via.map(k => Z.ziele.get(k)?.z);
+  if (!Z.start || !z || H.some(h => !h)) return null;
   const nrs = new Set(L.map(p => p.nr));
   let i = 0;
   while (nrs.has(100 + i)) i++;
-  return { nr: 100 + i, name: NAMEN[i % 8], farbe: FARBEN[i % 8], art, von, zu, start: Z.start, ziel: z.z, d: z.d };
+  const p = { nr: 100 + i, name: NAMEN[i % 8], farbe: FARBEN[i % 8], art, von, zu, start: Z.start, ziel: z.z, d: z.d };
+  if (via.length) {
+    const P = [Z.start, ...H, z.z];
+    p.via = via;
+    p.halte = H;
+    p.lang = P.slice(1).map((q, j) => flut(K, LEUTE[art].breit, ...P[j]).get(q + "")); // Schritte je Etappe
+    p.d = p.lang.reduce((a, b) => a + b, 0);
+  }
+  return p;
 }
 export const stand = L =>
   L.map(p => ({ nr: p.nr, art: p.art, x: p.start[0], y: p.start[1], w: 0.5 * Math.PI, zug: [], zonen: [], an: null }));
@@ -449,22 +459,27 @@ export const gesperrt = (K, L) => {
     if (p.an == null) for (const z of new Set([...p.zonen, ...zonenVon(K, LEUTE[p.art].breit, p.x, p.y)])) if (!o.has(z)) o.set(z, p.nr);
   return [...o].map(([z, nr]) => ({ ...K.zonen[z], nr }));
 };
-// Am Ziel ist, wer das Zielfeld oder eines daneben erreicht
+// Wohin es jetzt geht: der nächste Halt oder das Ziel. p.h = schon besuchte Halte
+export const wohin = (p, x) => x.halte?.[p.h || 0] || x.ziel;
+// Dort ist, wer das Feld oder eines daneben erreicht
 export const amZiel = (n, p, x) => {
   const b = LEUTE[p.art].breit,
     u = punkt(n, b, p.x, p.y),
-    v = punkt(n, b, ...x.ziel);
+    v = punkt(n, b, ...wohin(p, x));
   return Math.hypot(u[0] - v[0], u[1] - v[1]) < 1.2 * SCHRITT;
 };
 export function minuteVorbei(n, L, P, t) {
   for (const p of L) {
     const x = P.find(q => q.nr === p.nr);
-    if (p.an == null && amZiel(n, p, x)) p.an = t;
+    if (p.an == null && amZiel(n, p, x)) {
+      if (x.halte && (p.h || 0) < x.halte.length) p.h = (p.h || 0) + 1;
+      else p.an = t;
+    }
     p.zug = [];
     p.zonen = [];
   }
 }
-export const alleinP = x => Math.ceil(x.d / LEUTE[x.art].schritte);
+export const alleinP = x => (x.lang || [x.d]).reduce((s, d) => s + Math.max(1, Math.ceil((d - 1) / LEUTE[x.art].schritte)), 0);
 // Kommen zwei aneinander vorbei? Sucht alle gemeinsamen Stellungen ab, bis beide am Ziel sind
 export function paarGeht(K, p, q, hoechst = 150000) {
   const X = [p, q].map(x => {
@@ -535,7 +550,12 @@ export function pruefeLeute(S, K) {
   S.leute = [];
   for (const x of alt) {
     if (!LEUTE[x.art] || !S.teile[x.von] || !S.teile[x.zu]) continue;
-    const p = neuePerson(K, S.leute, x.art, x.von, x.zu);
-    if (p) S.leute.push(Object.assign(p, { nr: x.nr, name: x.name, farbe: x.farbe }));
+    const via = (x.via || []).filter(k => S.teile[k]),
+      p = neuePerson(K, S.leute, x.art, x.von, x.zu, via) || (via.length && neuePerson(K, S.leute, x.art, x.von, x.zu));
+    if (!p) continue;
+    Object.assign(p, { nr: x.nr, name: x.name, farbe: x.farbe });
+    if (x.frist) p.frist = x.frist;
+    if (x.text) p.text = x.text;
+    S.leute.push(p);
   }
 }
