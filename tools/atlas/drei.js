@@ -103,23 +103,22 @@ export function starte(kasten, K, modus) {
   const band = (G, P, a, b, dy, farbe, tusche) => { for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i]; G.eck([[p[0] + p[3] * a, p[2] + dy, p[1] + p[4] * a], [p[0] + p[3] * b, p[2] + dy, p[1] + p[4] * b], [q[0] + q[3] * b, q[2] + dy, q[1] + q[4] * b], [q[0] + q[3] * a, q[2] + dy, q[1] + q[4] * a]], farbe, tusche, true); } };
   const mauer = (G, P, a, von, bis, farbe, tusche) => { for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], u = p[2] + von, v = q[2] + von, x = bis === null ? Math.min(-0.05, u) : p[2] + bis, y = bis === null ? Math.min(-0.05, v) : q[2] + bis; G.eck([[p[0] + p[3] * a, x, p[1] + p[4] * a], [q[0] + q[3] * a, y, q[1] + q[4] * a], [q[0] + q[3] * a, v, q[1] + q[4] * a], [p[0] + p[3] * a, u, p[1] + p[4] * a]], farbe, tusche); } };
   const linie = (g, n, ha, hm, hb, X, Z, flach) => Array.from({ length: n + 1 }, (_, j) => { const t = j / n, p = g(t), l = Math.hypot(p[2], p[3]) || 1; return [(X + p[0]) * F, (Z + p[1]) * F, t < 0.5 ? ha + (hm - ha) * steil(t, flach) : hb + (hm - hb) * steil(1 - t, flach), -p[3] / l, p[2] / l]; });
-  const bezier = (a, b) => { const A = R().ri[a], B = R().ri[b]; return t => [75 * (A[0] * (1 - t) ** 2 + B[0] * t * t), 75 * (A[1] * (1 - t) ** 2 + B[1] * t * t), -A[0] * (1 - t) + B[0] * t, -A[1] * (1 - t) + B[1] * t]; };
 
   /* ---------- Strassen einer Kachel ---------- */
   function strasse(G, H, t, e, X, Z) {
     const A = t["s" + e], tief = e === 1 && (t.s0 || t.g0), wasser = K.boden(t.k) === 1, hm = hoehe(t.k, e, "s"), teile = [], kr = kreuzt(t, e);
-    K.striche(t, A, teile);
+    K.striche(t, A, teile, t["q" + e]);
     teile.forEach(q => {
-      const br = (K.breite(q) / 2) * F, geradeaus = q.b >= 0 && R().ri[q.a][0] * R().ri[q.b][0] + R().ri[q.a][1] * R().ri[q.b][1] < -0.99, r = R().ri[q.a];
-      const ha = seite(t.k, e, "s", q.a), P = q.b >= 0 ? linie(bezier(q.a, q.b), geradeaus && !kr ? 2 : 8, ha, hm, seite(t.k, e, "s", q.b), X, Z, kr) : linie(u => [r[0] * 75 * (1 - u), r[1] * 75 * (1 - u), -r[0], -r[1]], 6, 0, 0, 0, X, Z).map((p, j) => { p[2] = ha + (hm - ha) * steil(j / 12, kr); return p; }), aussen = q.b < 0 && kr ? P.slice(0, 4) : P;
-      const saum = q.k > 0 && q.k < 4 ? 0.85 : 0, dy = 0.05 + (q.k > 4 ? 0 : 0.016 * (6 - q.k)), hoch = Math.max(ha, hm, P[P.length - 1][2]) > 0.05 || tief || (e === 1 && wasser);
+      const br = (K.breite(q) / 2) * F, geradeaus = q.b >= 0 && q.kv.gerade;
+      const ha = seite(t.k, e, "s", q.a), P = q.b >= 0 ? linie(q.kv.g, geradeaus && !kr ? 2 : 8, ha, hm, seite(t.k, e, "s", q.b), X, Z, kr) : linie(q.kv.g, 6, 0, 0, 0, X, Z).map((p, j) => { p[2] = ha + (hm - ha) * steil(j / 12, kr); return p; }), aussen = q.b < 0 && kr ? P.slice(0, 4) : P;
+      const saum = q.k > 0 && q.k < 4 ? 0.85 : 0, dy = 0.05 + (q.k > 4 ? 0 : 0.016 * (6 - q.k)) - (q.ecke ? 0.006 : 0), hoch = Math.max(ha, hm, P[P.length - 1][2]) > 0.05 || tief || (e === 1 && wasser);
       if (saum) band(G, P, -br - saum, br + saum, 0.03, SAUM, 170);
       band(G, P, -br, br, dy, STRASSE[q.k], 200);
       /* Ende der Strasse und ganz enge Kurve (Wabe, 60°): runde Fläche, sonst bleibt aussen ein Loch */
       const spitz = q.b >= 0 && R().ri[q.a][0] * R().ri[q.b][0] + R().ri[q.a][1] * R().ri[q.b][1] > 0.3, m = q.stumpf ? P[6] : spitz ? P[P.length >> 1] : null;
       if (m) { const rund = (rr, y, f) => G.eck(Array.from({ length: 14 }, (_, i) => [m[0] + rr * Math.cos((i * Math.PI) / 7), m[2] + y, m[1] + rr * Math.sin((i * Math.PI) / 7)]), f, 190, true); if (saum) rund(br + saum, 0.028, SAUM); rund(br, dy - 0.004, STRASSE[q.k]); }
-      if (q.mitte && (q.k === 1 || q.k === 2) && !q.e) { const g = q.b >= 0 ? bezier(q.a, q.b) : null; if (g) [0.08, 0.4, 0.72].forEach(u => { const v = [0, 1].map(w => linie(() => g(u + w * 0.17), 1, 0, 0, 0, X, Z)[0]); v.forEach((p, i) => { const w = u + i * 0.17; p[2] = w < 0.5 ? ha + (hm - ha) * w * 2 : hm + (P[P.length - 1][2] - hm) * (w * 2 - 1); }); band(H, v, -0.07, 0.07, dy + 0.02, WEISS, 60); }); }
-      if (hoch) { const w = br + saum; const p = P[0], z = P[P.length - 1], kurve = p[3] * z[4] - p[4] * z[3]; [-w, w].forEach(s => { if (spitz && s * kurve > 0) return; /* die Innenkante schlägt dort um */ mauer(G, aussen, s, 0.03, tief || wasser ? -0.55 : null, STEIN, 220); if (q.k < 6 && (tief || wasser || hm > 1.2)) { if (!kr) mauer(G, P, s, 0.95, 0.75, "#8d98a5", 200); if (!kr) [0, P.length - 1].forEach(i => G.kiste(P[i][0] + P[i][3] * s, P[i][2], P[i][1] + P[i][4] * s, 0.12, 0.95, 0.12, "#8d98a5", 160)); } }); if (tief || wasser) band(G, P, -w, w, -0.55, STEIN, 200); }
+      if (q.mitte && (q.k === 1 || q.k === 2) && !q.e) { const g = q.b >= 0 ? q.kv.g : null; if (g) [0.08, 0.4, 0.72].forEach(u => { const v = [0, 1].map(w => linie(() => g(u + w * 0.17), 1, 0, 0, 0, X, Z)[0]); v.forEach((p, i) => { const w = u + i * 0.17; p[2] = w < 0.5 ? ha + (hm - ha) * w * 2 : hm + (P[P.length - 1][2] - hm) * (w * 2 - 1); }); band(H, v, -0.07, 0.07, dy + 0.02, WEISS, 60); }); }
+      if (hoch && !q.ecke) { const w = br + saum; const p = P[0], z = P[P.length - 1], kurve = p[3] * z[4] - p[4] * z[3]; [-w, w].forEach(s => { if (spitz && s * kurve > 0) return; /* die Innenkante schlägt dort um */ mauer(G, aussen, s, 0.03, tief || wasser ? -0.55 : null, STEIN, 220); if (q.k < 6 && (tief || wasser || hm > 1.2)) { if (!kr) mauer(G, P, s, 0.95, 0.75, "#8d98a5", 200); if (!kr) [0, P.length - 1].forEach(i => G.kiste(P[i][0] + P[i][3] * s, P[i][2], P[i][1] + P[i][4] * s, 0.12, 0.95, 0.12, "#8d98a5", 160)); } }); if (tief || wasser) band(G, P, -w, w, -0.55, STEIN, 200); }
     });
   }
   /* ---------- Gleise einer Kachel ---------- */
@@ -136,9 +135,9 @@ export function starte(kasten, K, modus) {
   }
   /* ---------- Tunnel: innen eine Röhre, aussen sieht man nur das Portal ---------- */
   function tunnel(U, G, t, X, Z) {
-    const teile = []; K.striche(t, t["s-1"], teile);
+    const teile = []; K.striche(t, t["s-1"], teile, t["q-1"]);
     teile.forEach(q => {
-      if (q.k > 5) return; const br = (K.breite(q) / 2) * F + 0.9, r = R().ri[q.a], P = q.b >= 0 ? linie(bezier(q.a, q.b), 6, 0, 0, 0, X, Z) : linie(u => [r[0] * 75 * (1 - u), r[1] * 75 * (1 - u), -r[0], -r[1]], 2, 0, 0, 0, X, Z);
+      if (q.k > 5 || q.ecke) return; const br = (K.breite(q) / 2) * F + 0.9, P = linie(q.kv.g, 6, 0, 0, 0, X, Z);
       band(U, P, -br, br, 0.05, "#d8d0c0", 200); band(U, P, -br + 0.9, br - 0.9, 0.1, STRASSE[q.k], 200); [-br, br].forEach(s => { mauer(U, P, s, 3.6, 0, "#e6dfd0", 200); mauer(U, P, s * 0.985, 2.6, 2.4, "#fff2c0", 80); }); band(U, P, -br, br, 3.6, "#cfc8ba", 160); band(U, P, -0.25, 0.25, 3.5, "#fff6cf", 60);
     });
     t["s-1"].forEach((w, d) => {

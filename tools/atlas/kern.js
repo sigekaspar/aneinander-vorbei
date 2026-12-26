@@ -66,11 +66,11 @@ const KERN = (() => {
       return b;
     };
     const richtung = (a, b) => { for (let d = 0; d < n; d++) if (nb(a, d) === b) return d; return -1; };
-    return { wabe, n, RH, ri, key, sz, nb, mitte, bei, richtung };
+    return { wabe, n, RH, ri, key, sz, nb, mitte, bei, richtung, merk: new Map(), f: 0 };
   }
 
   /* Kachelweg einer Strasse: [Kachel, Ebene, …]. Kurze Umwege über eine Ecke fallen weg, Anfang und Ende bleiben. */
-  function weg(R, f, e) {
+  function pfad(R, f, e) {
     const K = [], A = [], p = e.p; /* A: Meter beim Eintritt */
     const nimm = (k, s) => { if (K.length && K[K.length - 1] === k) return; K.push(k); A.push(s); };
     const zwischen = (ax, ay, ka, sa, bx, by, kb, sb, t) => {
@@ -100,34 +100,81 @@ const KERN = (() => {
       if (raus(1) && (e.k === 7 || A[j + 1] - A[j] < kurz)) { K.splice(j, 1); A.splice(j, 1); j = Math.max(0, j - 2); continue; }
       if (raus(2) && A[j + 2] - A[j] < 1.5 * kurz) { K.splice(j, 2); A.splice(j, 2); j = Math.max(0, j - 2); }
     }
+    schraeg(R, f, e, K, A);
     const E = K.map(() => 0);
     e.eb.forEach(([a, b, w]) => { if (w > 2) return; for (let j = 1; j < K.length - 1; j++) if (A[j] < b && (A[j + 1] ?? 1e9) > a) E[j] = w === 1 ? 1 : -1; });
     /* Gleise: Zahl der Gleise (1 bis 4) beim Eintritt in jede Kachel. Beide Nachbarn lesen denselben Wert. */
     const N = e.k === 7 ? A.map(s => e.eb.reduce((n, [a, b, w]) => (w > 2 && s >= a && s < b ? w - 1 : n), 1)) : null;
     return { K, E, N };
   }
-
-  /* Bogen durch eine Kachel von Seite a zu Seite b (b < 0: bis zur Mitte), um die Kachelmitte. t = 0…1 → [x, y, Richtung x, Richtung y] */
-  function bogen(R, a, b) {
-    const A = R.ri[a], B = b < 0 ? [-A[0], -A[1]] : R.ri[b], q = A[0] * B[0] + A[1] * B[1];
-    if (q < -0.99) { const l = b < 0 ? 75 : 150; return t => [A[0] * (75 - l * t), A[1] * (75 - l * t), -A[0], -A[1]]; }
-    const w = Math.acos(q) / 2, r = 75 * Math.tan(w), mx = A[0] + B[0], my = A[1] + B[1], h = Math.hypot(mx, my), d = 75 / Math.cos(w), cx = (mx / h) * d, cy = (my / h) * d,
-      w0 = Math.atan2(A[1] * 75 - cy, A[0] * 75 - cx); let dw = Math.atan2(B[1] * 75 - cy, B[0] * 75 - cx) - w0; dw -= Math.round(dw / (2 * Math.PI)) * 2 * Math.PI;
-    return t => { const u = w0 + dw * t, z = Math.sign(dw); return [cx + r * Math.cos(u), cy + r * Math.sin(u), -Math.sin(u) * z, Math.cos(u) * z]; };
+  /* Der Weg bleibt auf den Kacheln, aber die Reihenfolge der Schritte wird geordnet: «ost, ost, süd, süd» wird zu «ost, süd, ost, süd».
+     Solche Wechsel gehen immer durch die Seitenmitten und ergeben zusammen eine gerade Schräge. */
+  function schraeg(R, f, e, K, A) {
+    if (K.length < 4) return;
+    const p = e.p, L = [0]; for (let j = 2; j < p.length; j += 2) L.push(L[L.length - 1] + Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]));
+    const fern = (x, y, a, b) => { /* Abstand zur echten Linie zwischen a und b Metern, in Kacheln */
+      let d = 1e18; for (let j = 1; j < L.length; j++) { if (L[j] < a || L[j - 1] > b) continue; const X = p[2 * j - 2] * f, Y = p[2 * j - 1] * f, u = p[2 * j] * f - X, v = p[2 * j + 1] * f - Y, t = Math.max(0, Math.min(1, ((x - X) * u + (y - Y) * v) / (u * u + v * v || 1))); d = Math.min(d, (X + t * u - x) ** 2 + (Y + t * v - y) ** 2); }
+      return Math.sqrt(d) / 150;
+    }, von = j => A[Math.max(0, j - 1)], bis = j => A[Math.min(A.length - 1, j + 2)] + 1, ort = (k, j) => { const c = R.mitte(k); return fern(c[0], c[1], von(j), bis(j)); };
+    if (R.wabe) for (let j = 1; j < K.length - 1; j++) { /* zwei Seiten einer Ecke, wo die Linie nahe an der Grenze läuft: direkt hinüber */
+      if (K.length < 4 || R.richtung(K[j - 1], K[j + 1]) < 0) continue;
+      const a = R.mitte(K[j - 1]), b = R.mitte(K[j + 1]); if (fern((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, von(j), bis(j)) < 0.38) { K.splice(j, 1); A.splice(j, 1); j--; }
+    }
+    const S = []; for (let j = 1; j < K.length; j++) S.push(R.richtung(K[j - 1], K[j]));
+    const un = (a, b) => (a < 0 || b < 0 || a === undefined || b === undefined ? 0 : (R.ri[a][0] - R.ri[b][0]) ** 2 + (R.ri[a][1] - R.ri[b][1]) ** 2);
+    const rau = i => { let n = 0; for (let j = i - 2; j <= i + 1; j++) n += un(S[j], S[j + 2]); return n; }, D = K.map((k, j) => ort(k, j));
+    for (let runde = 0, neu = true; neu && runde < 6; runde++) {
+      neu = false;
+      for (let i = 0; i + 1 < S.length; i++) {
+        const a = S[i], b = S[i + 1]; if (a === b || a < 0 || b < 0) continue;
+        const k = R.nb(K[i], b); if (R.nb(k, a) !== K[i + 2]) continue;
+        const d = ort(k, i + 1); if (d > 0.8) continue;
+        const v0 = 0.16 * rau(i) + D[i + 1] ** 2; S[i] = b; S[i + 1] = a;
+        if (0.16 * rau(i) + d * d < v0 - 1e-6) { K[i + 1] = k; D[i + 1] = d; neu = true; } else { S[i] = a; S[i + 1] = b; }
+      }
+    }
   }
-  /* Mittel der Seitenmitten rund um den Schritt q eines Kachelwegs */
-  function glatt(R, K, q) {
-    let x = 0, y = 0, n = 0; q = Math.max(1, Math.min(K.length - 1, q)); const w = Math.min(3, q - 1, K.length - 1 - q);
-    for (let u = q - w; u <= q + w; u++) { const a = R.mitte(K[u - 1]), b = R.mitte(K[u]), g = w + 1 - Math.abs(u - q); x += (g * (a[0] + b[0])) / 2; y += (g * (a[1] + b[1])) / 2; n += g; }
-    return [x / n, y / n];
-  }
-  /* dasselbe mit freiem Punkt und freier Richtung an den Seiten: ri[d] = [Richtung hinaus x, y, Verschiebung entlang der Seite] */
-  function schwung(R, a, b, ri) {
-    const ort = d => [75 * R.ri[d][0] - ri[d][2] * R.ri[d][1], 75 * R.ri[d][1] + ri[d][2] * R.ri[d][0]], A = ort(a), B = ort(b), x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y), P = ri[a], Q = ri[b], u = [-P[0] * l, -P[1] * l], v = [Q[0] * l, Q[1] * l];
-    return t => {
-      const t2 = t * t, t3 = t2 * t, h = 3 * t2 - 2 * t3, p = t3 - 2 * t2 + t, q = t3 - t2, dh = 6 * t - 6 * t2, dp = 3 * t2 - 4 * t + 1, dq = 3 * t2 - 2 * t, r = [0, 1].map(i => [A[i] + h * [x, y][i] + p * u[i] + q * v[i], dh * [x, y][i] + dp * u[i] + dq * v[i]]), n = Math.hypot(r[0][1], r[1][1]) || 1;
-      return [r[0][0], r[1][0], r[0][1] / n, r[1][1] / n];
+  /* Kachelweg mit Richtung Q[j] am Übergang in die Kachel j. Alle Übergänge liegen genau in der Seitenmitte, nur die Richtung wechselt
+     (gerade, halb schräg, schräg). Sie folgt den Nachbarkacheln, am Ende auch der Strasse, die dort weitergeht. */
+  function weg(R, f, e) {
+    if (R.f !== f || R.merk.size > 6000) { R.merk = new Map(); R.f = f; }
+    const hol = q => { let w = R.merk.get(q.nr); if (!w) R.merk.set(q.nr, (w = pfad(R, f, q))); return w; }, w = hol(e); if (w.Q) return w;
+    const K = w.K, n = K.length, S = K.map((k, j) => (j ? R.ri[R.richtung(K[j - 1], k)] : null));
+    /* erster Schritt der Strasse, die am Ende (1) oder Anfang (0) weiterführt */
+    const danach = ende => {
+      let q = e, z = ende;
+      for (let i = 0; i < 4; i++) { const o = q.geht && q.geht[z]; if (!o) return null; q = o[0]; const k = hol(q).K, m = k.length; if (m > 1) return R.ri[o[1] ? R.richtung(k[m - 1], k[m - 2]) : R.richtung(k[0], k[1])] || null; z = 1 - o[1]; }
+      return null;
     };
+    const vorn = n > 1 ? danach(0) : null; S[0] = vorn && [-vorn[0], -vorn[1]]; S.push(n > 1 ? danach(1) : null);
+    const sehne = (a, b) => { if (!a || !b) return a || b; const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); return l < 0.2 ? null : [x / l, y / l]; };
+    w.Q = K.map((_, j) => (j && S[j] ? sehne(sehne(S[j - 1], S[j]) || S[j], sehne(S[j], S[j + 1]) || S[j]) || S[j] : null));
+    return w;
+  }
+
+  /* Stück durch eine Kachel von Seitenmitte a zu Seitenmitte b, mit den Richtungen q[d] (hinaus) an den Seiten. b < 0: bis zum Punkt M (sonst Kachelmitte).
+     P = vier Punkte der Kurve um die Kachelmitte, g(t) → [x, y, Richtung x, Richtung y] */
+  function kurve(R, a, b, q, M) {
+    const A = [75 * R.ri[a][0], 75 * R.ri[a][1]], u = (q && q[a]) || R.ri[a], B = b < 0 ? M || [0, 0] : [75 * R.ri[b][0], 75 * R.ri[b][1]], x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y) || 1, v = b < 0 ? [x / l, y / l] : (q && q[b]) || R.ri[b], h = 0.37 * l,
+      C = [A[0] - u[0] * h, A[1] - u[1] * h], D = [B[0] - v[0] * h, B[1] - v[1] * h], gerade = Math.abs(u[0] * y - u[1] * x) + Math.abs(v[0] * y - v[1] * x) < 0.01 * l;
+    return { P: [A, C, D, B], gerade, g: t => { const s = 1 - t, a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t, X = s * s * (C[0] - A[0]) + 2 * s * t * (D[0] - C[0]) + t * t * (B[0] - D[0]), Y = s * s * (C[1] - A[1]) + 2 * s * t * (D[1] - C[1]) + t * t * (B[1] - D[1]), n = Math.hypot(X, Y) || 1; return [a * A[0] + b * C[0] + c * D[0] + d * B[0], a * A[1] + b * C[1] + c * D[1] + d * B[1], X / n, Y / n]; } };
+  }
+  /* Strassen einer Kachel als Kurven. A[d] = 1 + Klasse (+16 Einbahn) an der Seite d. Hauptzug zuerst, dann die übrigen Arme bis zu ihm,
+     dann die runden Ecken der Kreuzung (ecke), auf denen man abbiegt. */
+  function zuege(R, A, q) {
+    const S = [], W = [], aus = []; A.forEach((w, d) => { if (w) ((w & 15) === 7 ? W : S).push([d, (w & 15) - 1, w & 16]); });
+    [S, W].forEach(L => {
+      if (!L.length) return;
+      if (L.length === 1) return aus.push({ k: L[0][1], e: L[0][2], a: L[0][0], b: -1, kv: kurve(R, L[0][0], -1, q), stumpf: true });
+      /* Hauptzug: das wichtigste, geradeste Paar */
+      let b = null, bw = 1e9;
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const P = R.ri[L[i][0]], Q = R.ri[L[j][0]], w = 2 * (L[i][1] + L[j][1]) + 3 * (1 + P[0] * Q[0] + P[1] * Q[1]); if (w < bw) { bw = w; b = [i, j]; } }
+      const [i, j] = b, haupt = kurve(R, L[i][0], L[j][0], q), M = haupt.g(0.5).slice(0, 2);
+      aus.push({ k: Math.min(L[i][1], L[j][1]), e: L[i][2] && L[j][2], a: L[i][0], b: L[j][0], kv: haupt, mitte: L.length === 2 });
+      L.forEach((o, n) => { if (n !== i && n !== j) aus.push({ k: o[1], e: o[2], a: o[0], b: -1, kv: kurve(R, o[0], -1, q, M) }); });
+      if (L === S && L.length > 2) L.forEach((o, n) => L.slice(n + 1).forEach((p, m) => { m += n + 1; if ((n === i && m === j) || (n === j && m === i)) return; aus.push({ k: Math.max(o[1], p[1]), e: 0, a: o[0], b: p[0], kv: kurve(R, o[0], p[0], q), ecke: true }); }));
+    });
+    return aus;
   }
   /* Gleise einer Kachel: arm[d] = Zahl der Gleise an der Seite d. Ergebnis: Bänder aus Punktreihen um die Kachelmitte,
      { rand: [links, rechts], gleise: [Punktreihe, …] }. Wo die Zahl wechselt, laufen die Gleise sanft zusammen. */
@@ -142,7 +189,7 @@ const KERN = (() => {
       P.push(best); L.forEach(d => { if (!best.includes(d)) P.push([d, gerade(d, best[0]) < gerade(d, best[1]) ? best[0] : best[1]]); });
     }
     return P.map(([a, b], nr) => {
-      const g = ri && b >= 0 ? schwung(R, a, b, ri) : bogen(R, a, b), na = arm[a], nb = b < 0 ? na : nr ? Math.min(na, arm[b]) : arm[b], n = Math.max(na, nb), M = na === nb && (b < 0 || (gerade(a, b) < -0.99 && !ri)) ? 1 : 8, lage = (i, k) => ((n < 2 ? 0 : Math.round((i * (k - 1)) / (n - 1))) - (k - 1) / 2) * SPUR;
+      const kz = kurve(R, a, b, ri), g = kz.g, na = arm[a], nb = b < 0 ? na : nr ? Math.min(na, arm[b]) : arm[b], n = Math.max(na, nb), M = na === nb && kz.gerade ? 1 : 8, lage = (i, k) => ((n < 2 ? 0 : Math.round((i * (k - 1)) / (n - 1))) - (k - 1) / 2) * SPUR;
       const reihe = (u, v) => Array.from({ length: M + 1 }, (_, j) => { const t = j / M, h = t * t * (3 - 2 * t), o = u + (v - u) * h, p = g(t); return [p[0] - p[3] * o, p[1] + p[2] * o]; }), ra = ((na - 1) * SPUR) / 2 + 18, rb = ((nb - 1) * SPUR) / 2 + 18;
       return { a, b, rand: [reihe(-ra, -rb), reihe(ra, rb)], gleise: Array.from({ length: n }, (_, i) => reihe(lage(i, na), lage(i, nb))) };
     });
@@ -154,6 +201,10 @@ const KERN = (() => {
     D.L.forEach(e => { const b = e.box; for (let a = Math.floor(b[0] / Z); a <= Math.floor(b[2] / Z); a++) for (let c = Math.floor(b[1] / Z); c <= Math.floor(b[3] / Z); c++) dazu(G, a + 100, c + 100, e); });
     D.H.forEach(h => dazu(HG, Math.floor(h[0] / Z) + 100, Math.floor(h[1] / Z) + 100, h));
     const hol = (m, x0, y0, x1, y1) => { const S = new Set(); for (let a = Math.floor(x0 / Z); a <= Math.floor(x1 / Z); a++) for (let c = Math.floor(y0 / Z); c <= Math.floor(y1 / Z); c++) (m.get((a + 100) * 1000 + c + 100) || []).forEach(v => S.add(v)); return S; };
+    /* Welche Strasse geht am Ende einer Linie weiter? geht[0] am Anfang, geht[1] am Schluss: [Linie, dort ist ihr 0 Anfang oder 1 Schluss] */
+    const KN = new Map(), art = e => (e.k === 7 ? 2 : e.k === 6 ? 1 : 0);
+    D.L.forEach(e => { const p = e.p, n = p.length; e.geht = [null, null]; [0, 1].forEach(z => { const i = z ? n - 2 : 0; let j = i; do j += z ? -2 : 2; while (j > 0 && j < n - 2 && Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]) < 12); const x = p[j] - p[i], y = p[j + 1] - p[i + 1], l = Math.hypot(x, y) || 1, k = p[i] * 100000 + p[i + 1], o = { e, z, x: x / l, y: y / l }; KN.has(k) ? KN.get(k).push(o) : KN.set(k, [o]); }); });
+    KN.forEach(O => { const W = []; O.forEach((a, i) => O.slice(i + 1).forEach(b => { const c = a.x * b.x + a.y * b.y; if (a.e !== b.e && art(a.e) === art(b.e) && c < -0.4) W.push([c + 0.25 * Math.abs(a.e.k - b.e.k), a, b]); })); W.sort((p, q) => p[0] - q[0] || p[1].e.nr - q[1].e.nr || p[2].e.nr - q[2].e.nr); W.forEach(([, a, b]) => { if (a.e.geht[a.z] || b.e.geht[b.z]) return; a.e.geht[a.z] = [b.e, b.z]; b.e.geht[b.z] = [a.e, a.z]; }); });
     D.linien = (...b) => hol(G, ...b); D.haeuser = (...b) => hol(HG, ...b);
     return D;
   }
@@ -166,7 +217,7 @@ const KERN = (() => {
     const drin = (k, r) => { const [s, z] = R.sz(k); return s >= s0 - r && s < s0 + BLATT + r && z >= z0 - r && z < z0 + BLATT + r; };
     D.linien(X0, Y0, X1, Y1).forEach(e => {
       if (e.box[2] < X0 || e.box[0] > X1 || e.box[3] < Y0 || e.box[1] > Y1) return;
-      const { K, E, N } = weg(R, f, e);
+      const { K, E, N, Q } = weg(R, f, e);
       for (let j = 0; j < K.length; j++) {
         if (!drin(K[j], RAND)) continue;
         let t = T.get(K[j]);
@@ -174,20 +225,19 @@ const KERN = (() => {
         t.e.push(e.nr);
         const h = E[j], g = e.k === 7, q = (g ? "g" : "s") + h, arm = t[q] || (t[q] = Array(R.n).fill(0));
         if (!g && e.n && e.k < t.nk) { t.n = e.n; t.nk = e.k; }
+        const raus = (q, i, nr) => (i ? [q[0], q[1], nr] : [-q[0], -q[1], nr]);
         [K[j - 1], K[j + 1]].forEach((v, i) => {
           if (v == null) return;
           const d = R.richtung(K[j], v);
           if (g) {
-            /* Übergang an der Seite: Punkt (höchstens 25 neben der Mitte) und Richtung folgen der geglätteten Linie. So werden Treppen zu geraden Schrägen. */
-            const q = j + i, r = t["r" + h] || (t["r" + h] = Array(R.n).fill(null));
-            if (N[q] > arm[d] || (N[q] === arm[d] && e.nr < r[d][3])) {
-              const a = glatt(R, K, q - 1), b = glatt(R, K, q + 1), c = glatt(R, K, q), o = R.mitte(K[j]), [ux, uy] = R.ri[d], w = i ? 1 : -1, x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), v = Math.max(-25, Math.min(25, -(c[0] - o[0]) * uy + (c[1] - o[1]) * ux));
-              r[d] = l ? [(x * w) / l, (y * w) / l, v, e.nr] : [ux, uy, 0, e.nr]; arm[d] = N[q];
-            }
+            const n = N[j + i], r = t["r" + h] || (t["r" + h] = Array(R.n).fill(null));
+            if (n > arm[d] || (n === arm[d] && e.nr < r[d][2])) { r[d] = raus(Q[j + i], i, e.nr); arm[d] = n; }
             return;
           }
           const w = 1 + e.k + (e.ein ? 16 : 0);
-          /* wichtigste Strasse bestimmt die Breite */
+          /* wichtigste Strasse bestimmt die Breite und die Richtung am Übergang */
+          const r = t["q" + h] || (t["q" + h] = Array(R.n).fill(null)), o = r[d], kl = o ? (arm[d] & 15) - 1 : 9;
+          if (e.k < kl || (e.k === kl && e.nr < o[2])) r[d] = raus(Q[j + i], i, e.nr);
           if (!arm[d] || (arm[d] & 15) > (w & 15)) arm[d] = w;
           else if ((arm[d] & 15) === (w & 15)) arm[d] &= w | 15;
         });
@@ -212,17 +262,18 @@ const KERN = (() => {
       for (let i = 0; i < zahl.length; i++) if (zahl[i] >= 3) boden[i] = [1, 2, 3][art];
     });
     const land = k => { const [s, z] = R.sz(k); return boden[(z - z0 + RAND) * N + s - s0 + RAND]; };
-    /* halbe Strassenbreite rund um einen Punkt frei? */
+    /* Abstand eines Punktes zum Rand der nächsten Strasse. Die Kurven werden dafür als kurze gerade Stücke genommen. */
+    const ST = new Map(), stuecke = q => {
+      let L = ST.get(q); if (L) return L; L = []; ST.set(q, L); const t = T.get(q), c = R.mitte(q);
+      const dazu = (k, h) => { const n = k.gerade ? 1 : 4; let p = k.g(0); for (let i = 1; i <= n; i++) { const o = k.g(i / n); L.push([c[0] + p[0], c[1] + p[1], o[0] - p[0], o[1] - p[1], h]); p = o; } };
+      ["0", "1"].forEach(e => { if (t["s" + e]) zuege(R, t["s" + e], t["q" + e]).forEach(z => dazu(z.kv, BREITE[z.k] / 2)); const G = t["g" + e]; if (G) zuege(R, G.map(w => (w ? 1 : 0)), t["r" + e]).forEach(z => dazu(z.kv, 18 + (Math.max(...G) - 1) * 15)); });
+      return L;
+    };
     const abstand = (x, y) => {
       const k = R.bei(x, y); let best = 1e9;
       for (let d = -1; d < R.n; d++) {
-        const q = d < 0 ? k : R.nb(k, d), t = T.get(q); if (!t) continue;
-        const c = R.mitte(q);
-        ["s0", "s1", "g0", "g1"].forEach(e => t[e] && t[e].forEach((w, r) => {
-          if (!w) return;
-          const [ux, uy] = R.ri[r], l = Math.max(0, Math.min(75, (x - c[0]) * ux + (y - c[1]) * uy)), h = e[0] === "g" ? 18 + (w - 1) * 15 : BREITE[(w & 15) - 1] / 2;
-          best = Math.min(best, Math.hypot(x - c[0] - ux * l, y - c[1] - uy * l) - h);
-        }));
+        const q = d < 0 ? k : R.nb(k, d); if (!T.has(q)) continue;
+        for (const [X, Y, u, v, h] of stuecke(q)) { const l = Math.max(0, Math.min(1, ((x - X) * u + (y - Y) * v) / (u * u + v * v || 1))); best = Math.min(best, Math.hypot(x - X - u * l, y - Y - v * l) - h); }
       }
       return best;
     };
@@ -259,5 +310,5 @@ const KERN = (() => {
     for (let z = 0; z < BLATT; z++) for (let s = 0; s < BLATT; s++) bo[z * BLATT + s] = boden[(z + RAND) * N + s + RAND];
     return { sx, sy, kacheln, boden: bo, haus };
   }
-  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, weg, bogen, baender, blatt };
+  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, weg, kurve, zuege, baender, blatt };
 })();

@@ -124,7 +124,7 @@
     }
     if (!ende) return null;
     /* Kachelweg zusammensetzen */
-    const K = [], E = [], teile = [];
+    const K = [], E = [], Q = [], teile = [];
     if (ende.direkt) teile.push({ e: ende.direkt, a: ende.s, b: nach.s });
     else for (let q = ende; q; ) {
       const a = q.vor == null ? q.s : q.hin ? 0 : q.e.len, b = q.letzte ? nach.s : q.hin ? q.e.len : 0;
@@ -132,14 +132,15 @@
     }
     teile.forEach(({ e, a, b }) => {
       const w = KERN.weg(R, f, e), i = stelle(e, w, a), j = stelle(e, w, b);
-      for (let q = i; i <= j ? q <= j : q >= j; q += i <= j ? 1 : -1) {
-        const k = w.K[q];
+      const hin = i <= j;
+      for (let q = i; hin ? q <= j : q >= j; q += hin ? 1 : -1) {
+        const k = w.K[q], ri = q === i ? null : hin ? w.Q[q] : w.Q[q + 1] && [-w.Q[q + 1][0], -w.Q[q + 1][1]];
         /* Schlaufen auf wenigen Kacheln (Spitzkehren, kleine Kreisel) abschneiden */
         let c = -1; for (let u = K.length - 1; u >= Math.max(0, K.length - 7); u--) if (K[u] === k) { c = u; break; }
-        if (c >= 0) { K.length = c + 1; E.length = c + 1; } else { K.push(k); E.push(w.E[q]); }
+        if (c >= 0) { K.length = E.length = Q.length = c + 1; } else { K.push(k); E.push(w.E[q]); Q.push(ri); }
       }
     });
-    return { K, E, real: teile.reduce((n, t) => n + Math.abs(t.b - t.a), 0) };
+    return { K, E, Q, real: teile.reduce((n, t) => n + Math.abs(t.b - t.a), 0) };
   }
   /* Nummer der Kachel auf dem Weg w bei s Metern: die nächstgelegene */
   function stelle(e, w, s) {
@@ -149,25 +150,28 @@
     let b = 0, bd = 1e18; w.K.forEach((k, i) => { const c = R.mitte(k), d = Math.hypot(c[0] - x * f, c[1] - y * f); if (d < bd) { bd = d; b = i; } });
     return b;
   }
-  /* Bahn des Fahrzeugs: jede Kachel von Kante zu Kante, Kurve über die Mitte */
+  /* Bahn des Fahrzeugs: jede Kachel von Seitenmitte zu Seitenmitte, auf derselben Kurve wie die gezeichnete Strasse. v.Q[i] = Richtung am Übergang in die Kachel i */
   const teil = (v, i) => {
-    const k = v.K[i], a = i ? R.richtung(k, v.K[i - 1]) : -1, b = i + 1 < v.K.length ? R.richtung(k, v.K[i + 1]) : -1, c = R.mitte(k);
-    return { a, b, c, len: a < 0 || b < 0 ? 75 : bogenLen(a, b) };
+    const k = v.K[i], a = i ? R.richtung(k, v.K[i - 1]) : -1, b = i + 1 < v.K.length ? R.richtung(k, v.K[i + 1]) : -1, c = R.mitte(k), A = a >= 0 && v.Q[i], B = b >= 0 && v.Q[i + 1], s = [a, b, A ? A[0].toFixed(3) + A[1].toFixed(3) : "", B ? B[0].toFixed(3) + B[1].toFixed(3) : ""].join();
+    let z = BAHN.get(s);
+    if (!z) {
+      const q = {}; if (A) q[a] = [-A[0], -A[1]]; if (B) q[b] = B;
+      const kv = a >= 0 ? KERN.kurve(R, a, b, q) : b >= 0 ? KERN.kurve(R, b, -1, q) : null, um = a < 0, L = [0]; let p = kv && kv.g(0);
+      for (let n = 1; n <= 12; n++) { const o = kv && kv.g(n / 12); L.push(L[n - 1] + (kv ? Math.hypot(o[0] - p[0], o[1] - p[1]) : 6)); p = o; }
+      const len = L[12], bei = l => { if (!kv) return [l - 75 + 0.01, 0, 1, 0]; l = Math.max(0, Math.min(len, um ? len - l : l)); let n = 1; while (n < 12 && L[n] < l) n++; const o = kv.g((n - 1 + (l - L[n - 1]) / (L[n] - L[n - 1] || 1)) / 12); return um ? [o[0], o[1], -o[2], -o[3]] : o; };
+      if (BAHN.size > 900) BAHN.clear(); BAHN.set(s, (z = { len, bei }));
+    }
+    return { a, b, c, len: z.len, bei: z.bei };
   };
-  const BOG = {}, bogenLen = (a, b) => BOG[R.n * 100 + a * 10 + b] || (BOG[R.n * 100 + a * 10 + b] = (() => { let l = 0, p = bez(a, b, 0); for (let i = 1; i <= 12; i++) { const q = bez(a, b, i / 12); l += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; } return l; })());
-  const bez = (a, b, t) => { const [p, q] = [R.ri[a], R.ri[b]], u = 75 * (1 - t) ** 2, w = 75 * t * t; return [p[0] * u + q[0] * w, p[1] * u + q[1] * w]; };
+  const BAHN = new Map();
   function messe(v, ab = 0) { v.C = v.C || []; v.C.length = ab; let s = ab ? v.C[ab - 1] + teil(v, ab - 1).len : 0; for (let i = ab; i < v.K.length; i++) { v.C.push(s); s += teil(v, i).len; } v.ende = s; }
   function bei(v, s) { /* Kachelnummer bei Weglänge s */
     let i = Math.min(v.i || 0, v.K.length - 1); while (i > 0 && v.C[i] > s) i--; while (i + 1 < v.K.length && v.C[i + 1] <= s) i++; return i;
   }
   function punkt(v, s) {
     const i = bei(v, s), q = teil(v, i), l = s - v.C[i], c = q.c;
-    if (q.a < 0 || q.b < 0) {
-      const r = q.b >= 0 ? R.ri[q.b] : q.a >= 0 ? [-R.ri[q.a][0], -R.ri[q.a][1]] : [1, 0], t = q.a < 0 ? l : l - 75;
-      return { x: c[0] + r[0] * t, y: c[1] + r[1] * t, tx: r[0], ty: r[1], i, u: q.a < 0 ? 0.5 + l / 150 : l / 150 };
-    }
-    const t = Math.max(0, Math.min(1, l / q.len)), p = bez(q.a, q.b, t), A = R.ri[q.a], B = R.ri[q.b], tx = -A[0] * (1 - t) + B[0] * t, ty = -A[1] * (1 - t) + B[1] * t, h = Math.hypot(tx, ty) || 1;
-    return { x: c[0] + p[0], y: c[1] + p[1], tx: tx / h, ty: ty / h, i, u: t };
+    const p = q.bei(l), u = l / (q.len || 1);
+    return { x: c[0] + p[0], y: c[1] + p[1], tx: p[2], ty: p[3], i, u: q.a < 0 ? 0.5 + u / 2 : q.b < 0 ? u / 2 : u };
   }
   const arme = (t, e) => t && (t["s" + e] || t.s0 || t.s1 || t["s-1"]);
   const klasse = w => (w & 15) - 1;
@@ -187,19 +191,20 @@
     if (!best) best = W.sort((p, q) => Math.abs(p[1]) + 18 * p[2] - Math.abs(q[1]) - 18 * q[2])[0];
     const n = R.nb(k, best[0]), u = kachel(n); if (u === undefined) return false; if (!u) return false;
     const g = (best[0] + R.n / 2) % R.n, eb = [v.E[i], 0, 1, -1].find(e => u["s" + e] && u["s" + e][g]);
-    v.K.push(n); v.E.push(eb ?? 0); messe(v, i); return true;
+    const h = [v.E[i], 0, 1, -1].find(e => t["q" + e] && t["q" + e][best[0]]), r = h === undefined ? null : t["q" + h][best[0]];
+    v.K.push(n); v.E.push(eb ?? 0); v.Q.push(r); messe(v, i); return true;
   }
   function lenke(r) {
     const v = akt(); v.ziel = null; v.lenk = r;
     /* ab der nächsten Kreuzung neu entscheiden */
     let j = v.i + (v.s > v.C[v.i] + 55 ? 1 : 0);
-    if (j < v.K.length - 1) { v.K.length = Math.max(j + 1, 1); v.E.length = v.K.length; messe(v, Math.max(0, v.K.length - 1)); v.s = Math.min(v.s, v.ende); }
+    if (j < v.K.length - 1) { v.K.length = Math.max(j + 1, 1); v.E.length = v.Q.length = v.K.length; messe(v, Math.max(0, v.K.length - 1)); v.s = Math.min(v.s, v.ende); }
     for (let n = 0; n < 60 && v.lenk != null && weiter(v); n++);
     if (v.lenk != null) { v.lenk = null; melde("Hier gibt es in der Nähe keine solche Abzweigung."); }
     v.faehrt = true; zeige();
   }
   function wende(v) {
-    const s = v.s, i = v.i, a = v.C[i], l = teil(v, i).len; v.K = v.K.slice(0, i + 2).reverse(); v.E = v.E.slice(0, i + 2).reverse(); v.C = null; v.i = 0; messe(v);
+    const s = v.s, i = v.i, a = v.C[i], l = teil(v, i).len; v.Q = [null, ...v.Q.slice(1, i + 2).reverse().map(q => q && [-q[0], -q[1]])].slice(0, Math.min(v.K.length, i + 2)); v.K = v.K.slice(0, i + 2).reverse(); v.E = v.E.slice(0, i + 2).reverse(); v.C = null; v.i = 0; messe(v);
     const j = Math.min(v.K.length - 1, v.K.length - 1 - i); v.s = Math.min(v.ende, v.C[j] + Math.max(0, teil(v, j).len - (s - a))); v.i = bei(v, v.s); void l;
   }
   function fahreZu(v, ziel, still) {
@@ -211,11 +216,11 @@
     } else { const q = naechste(v, v.ort.x, v.ort.y); q && von.push(q); }
     const r = von.length && route(v, von, nach); if (!r) { melde("Dorthin gibt es keinen Weg."); return false; }
     v.ziel = ziel; v.lenk = null; v.real = r.real / Math.max(1, r.K.length - 1) / 150; /* echte Meter pro Einheit Kachelweg */
-    if (!p || r.K[0] !== v.K[v.i]) { v.K = r.K; v.E = r.E; v.C = null; v.i = 0; v.s = 0; messe(v); if (r.K.length > 1) v.s = 0; }
-    else if (r.K.length < 2) { v.K.length = v.E.length = v.i + 1; messe(v, v.i); v.s = Math.min(v.s, v.ende); }
+    if (!p || r.K[0] !== v.K[v.i]) { v.K = r.K; v.E = r.E; v.Q = r.Q; v.C = null; v.i = 0; v.s = 0; messe(v); if (r.K.length > 1) v.s = 0; }
+    else if (r.K.length < 2) { v.K.length = v.E.length = v.Q.length = v.i + 1; messe(v, v.i); v.s = Math.min(v.s, v.ende); }
     else {
       if (v.i && r.K[1] === v.K[v.i - 1]) wende(v); /* der Weg führt zurück */
-      const i = v.i; v.K = v.K.slice(0, i + 1).concat(r.K.slice(1)); v.E = v.E.slice(0, i + 1).concat(r.E.slice(1)); messe(v, Math.max(0, i - 1)); v.s = Math.min(v.s, v.C[i] + teil(v, i).len - 0.01); v.i = bei(v, v.s);
+      const i = v.i; v.K = v.K.slice(0, i + 1).concat(r.K.slice(1)); v.E = v.E.slice(0, i + 1).concat(r.E.slice(1)); v.Q = v.Q.slice(0, i + 1).concat(r.Q.slice(1)); messe(v, Math.max(0, i - 1)); v.s = Math.min(v.s, v.C[i] + teil(v, i).len - 0.01); v.i = bei(v, v.s);
     }
     if (!still) { v.faehrt = true; zeige(); }
     return true;
@@ -224,7 +229,7 @@
     const wo = FZ.map(v => { if (!v.K) return ort(v.start); const p = punkt(v, v.s); return { x: p.x / f, y: p.y / f }; });
     form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
     Object.assign(M, { blaetter: 0, zeit: 0, max: 0, warten: 0, wartezeit: 0, stueck: 0, stueckZeit: 0, stueckMax: 0 });
-    FZ.forEach((v, i) => { v.K = null; v.ort = wo[i]; const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = t.K; v.E = t.E; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
+    FZ.forEach((v, i) => { v.K = null; v.ort = wo[i]; const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
     folgen = true; const p = punkt(akt(), akt().s); cam = { x: p.x, y: p.y }; zeige();
   }
   function schritt(v, dt) {
@@ -257,21 +262,10 @@
   const hash = (a, b) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const flaeche = (c, k) => { const [x, y] = R.mitte(k); if (!form) c.rect(x - 75.6, y - 75.6, 151.2, 151.2); else { const r = 150 / Math.sqrt(3) + 0.8; for (let i = 0; i < 6; i++) { const a = ((60 * i - 90) * Math.PI) / 180, X = x + r * Math.cos(a), Y = y + r * Math.sin(a); i ? c.lineTo(X, Y) : c.moveTo(X, Y); } c.closePath(); } };
   const kante = (c, k, d) => { const [x, y] = R.mitte(k), [u, v] = R.ri[d], h = form ? 75 / Math.sqrt(3) : 75, q = hash(k, d) * 8 - 4, a = [x + 75 * u - h * v, y + 75 * v + h * u], b = [x + 75 * u + h * v, y + 75 * v - h * u], n = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; c.moveTo(...a); c.quadraticCurveTo((a[0] + n[0]) / 2 + u * (5 + q), (a[1] + n[1]) / 2 + v * (5 + q), ...n); c.quadraticCurveTo((b[0] + n[0]) / 2 - u * (5 - q), (b[1] + n[1]) / 2 - v * (5 - q), ...b); };
-  /* Striche einer Strassenebene: [Breite, Klasse, Pfadfunktion, einbahn] */
-  function striche(t, A, aus) {
-    const [x, y] = R.mitte(t.k), S = [], W = [];
-    A.forEach((w, d) => { if (w) (klasse(w) === 6 ? W : S).push([d, klasse(w), w & 16]); });
-    const arm = d => c => { c.moveTo(x, y); c.lineTo(x + 75 * R.ri[d][0], y + 75 * R.ri[d][1]); }, durch = (a, b) => c => { c.moveTo(x + 75 * R.ri[a][0], y + 75 * R.ri[a][1]); c.quadraticCurveTo(x, y, x + 75 * R.ri[b][0], y + 75 * R.ri[b][1]); };
-    [S, W].forEach(L => {
-      if (!L.length) return;
-      if (L.length === 1) return aus.push({ k: L[0][1], e: L[0][2], a: L[0][0], b: -1, p: arm(L[0][0]), stumpf: true, x, y });
-      /* Hauptzug: das wichtigste, geradeste Paar */
-      let b = null, bw = 1e9;
-      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const P = R.ri[L[i][0]], Q = R.ri[L[j][0]], w = 2 * (L[i][1] + L[j][1]) + 3 * (1 + P[0] * Q[0] + P[1] * Q[1]); if (w < bw) { bw = w; b = [i, j]; } }
-      const [i, j] = b;
-      aus.push({ k: Math.min(L[i][1], L[j][1]), e: L[i][2] && L[j][2], a: L[i][0], b: L[j][0], p: durch(L[i][0], L[j][0]), mitte: L.length === 2 });
-      L.forEach((q, n) => { if (n !== i && n !== j) aus.push({ k: q[1], e: q[2], a: q[0], b: -1, p: arm(q[0]) }); });
-    });
+  /* Striche einer Strassenebene: Kurven aus kern.js, dazu der Pfad für die Zeichenfläche */
+  function striche(t, A, aus, q) {
+    const [x, y] = R.mitte(t.k);
+    KERN.zuege(R, A, q).forEach(z => { const P = z.kv.P; z.x = x; z.y = y; z.p = c => { c.moveTo(x + P[0][0], y + P[0][1]); z.kv.gerade ? c.lineTo(x + P[3][0], y + P[3][1]) : c.bezierCurveTo(x + P[1][0], y + P[1][1], x + P[2][0], y + P[2][1], x + P[3][0], y + P[3][1]); }; aus.push(z); });
   }
   const FARBE = ["#e2e4ea", "#eeeeee", "#eeeeee", "#eeeeee", "#eeeeee", "#ead9bd"];
   const breite = q => (q.k === 0 && q.e ? 62 : KERN.BREITE[q.k]);
@@ -330,8 +324,8 @@
       const n = B[i] === 2 ? 4 : hash(k, 9) < 0.35 ? 1 : 0; for (let j = 0; j < n; j++) baum(c, x + (hash(k, j + 20) - 0.5) * 115, y + (hash(k, j + 30) - 0.5) * 115, 12 + 7 * hash(k, j + 40), hash(k, j + 50) < 0.55);
     });
     /* Strassen und Gleise nach Höhe, dazwischen die Häuser */
-    const hoehe = e => { const S = []; T.forEach(t => t["s" + e] && striche(t, t["s" + e], S)); return S; };
-    const S0 = hoehe(0), S1 = hoehe(1), SU = hoehe(-1), GU = []; T.forEach(t => t["g-1"] && striche(t, t["g-1"].map(w => (w ? 1 : 0)), GU));
+    const hoehe = e => { const S = []; T.forEach(t => t["s" + e] && striche(t, t["s" + e], S, t["q" + e])); return S; };
+    const S0 = hoehe(0), S1 = hoehe(1), SU = hoehe(-1), GU = []; T.forEach(t => t["g-1"] && striche(t, t["g-1"].map(w => (w ? 1 : 0)), GU, t["r-1"]));
     if (SU.length + GU.length) { c.setLineDash([14, 12]); c.lineWidth = 3; c.strokeStyle = "#8d8d8d"; c.beginPath(); SU.concat(GU).forEach(q => q.p(c)); c.stroke(); c.setLineDash([]); }
     strassen(c, S0); gleise(c, T, 0);
     const H = []; blaetter.forEach(b => b.da && b.haus.forEach(h => { if (h.x + h.r > X && h.x - h.r < X + W && h.y + h.r > Y && h.y - h.r < Y + W) H.push(h); })); haeuser(c, H);
@@ -342,8 +336,9 @@
       const gr = Math.min(34, Math.max(17, (12 * dpr) / z)); c.font = `${gr}px "Patrick Hand",sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.strokeStyle = "#ffffffcc"; c.lineWidth = gr / 5; c.lineJoin = "round";
       T.forEach(t => {
         const A = t.s0; if (!t.n || !A || t.g0 || t.s1 || t.nk > 5) return; const [s, y] = R.sz(t.k);
-        for (let d = 0; d < R.n / 2; d++) { const o = d + R.n / 2; if (!A[d] || !A[o]) continue; const p = kachel(R.nb(t.k, d)), q = kachel(R.nb(t.k, o)); if (!p || !q || p.n !== t.n || q.n !== t.n || (s * 3 + y * 5) % 9) return;
-          const [mx, my] = R.mitte(t.k); let w = Math.atan2(R.ri[d][1], R.ri[d][0]); if (w > 1.6 || w <= -1.57) w += Math.PI; c.save(); c.translate(mx, my); c.rotate(w); const l = D.namen[t.n]; if (c.measureText(l).width < 330) { c.strokeText(l, 0, 0); c.fillText(l, 0, 0); } c.restore(); return; }
+        const Z = KERN.zuege(R, A, t.q0)[0]; if (!Z.mitte) return;
+        { const d = Z.a, o = Z.b, p = kachel(R.nb(t.k, d)), q = kachel(R.nb(t.k, o)); if (!p || !q || p.n !== t.n || q.n !== t.n || (s * 3 + y * 5) % 9) return;
+          const O = R.mitte(t.k), h = Z.kv.g(0.5), mx = O[0] + h[0], my = O[1] + h[1]; let w = Math.atan2(h[3], h[2]); if (w > 1.6 || w <= -1.57) w += w > 0 ? -Math.PI : Math.PI; c.save(); c.translate(mx, my); c.rotate(w); const l = D.namen[t.n]; if (c.measureText(l).width < 330) { c.strokeText(l, 0, 0); c.fillText(l, 0, 0); } c.restore(); }
       });
     }
     const dt = performance.now() - t0; M.stueck++; M.stueckZeit += dt; M.stueckMax = Math.max(M.stueckMax, dt);
