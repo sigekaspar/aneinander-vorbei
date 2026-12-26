@@ -62,14 +62,27 @@ export function plaetze(S) {
 
 // form: "waben", "kachel" oder "strecke" (Normal: Abschnitte in einer Reihe, r ist immer 0)
 export const formVon = S => (S.form === "strecke" ? "strecke" : S.n === 6 ? "waben" : "kachel");
-export const neu = form => (form === "strecke" ? { form, ...neueWelt(4) } : neueWelt(form === "waben" ? 6 : 4));
-// Auf der Strecke führt jeder Weg der Reihe nach weiter: keine Kurve hinaus, kein Ende zur Seite. Querende Wege und Seitenarme sind möglich.
-const reihum = (S, N) => {
-  if (S.form !== "strecke") return true;
-  const W = Object.values(N),
-    laengs = w => w.weg.some(i => i % 2 === 0) || w.fl.some(i => i % 2 === 0);
-  return W.every(w => (w.weg.length === 2 && !w.gerade ? false : w.weg.length !== 1 || laengs(w) || W.some(x => x !== w && laengs(x))));
-};
+export function neu(form, art = "q") {
+  if (form !== "strecke") return neueWelt(form === "waben" ? 6 : 4);
+  const S = { form, ...neueWelt(4) };
+  S.teile["0,0"].t.e = [art, "d", art, "w"];
+  return S;
+}
+// Netz, das auf der Strecke von links nach rechts läuft (S, G, F, W, P oder L)
+export function streckenNetz(S) {
+  const p = Object.values(S.teile)[0];
+  return [0, 2, 1, 3].map(i => netz(kante(4, p.t, p.rot, i))).find(Boolean);
+}
+// Piste und Luftstrasse zählen auf der Strecke als derselbe Weg
+export const luft = z => (z === "P" ? "L" : z);
+// Auf der Strecke geht jedes Teil von links nach rechts: links und rechts ein Weg, oben und unten nur Landschaft
+const reihum = (S, e) =>
+  S.form !== "strecke" || (!!netz(e[0]) && luft(netz(e[0])) === luft(netz(e[2])) && !istNetz(e[1]) && !istNetz(e[3]));
+// Sonderteile, die auf der Strecke Sinn ergeben: durchgehend, mit anderer Breite oder einem Hindernis
+export const aufStrecke = x =>
+  x !== "kreisel" &&
+  x !== "gate" &&
+  SONDER[x].std.some(k => [k, ...SONDER[x].std].some(j => netz(k) && netz(j) && SONDER[x].ok(netze([k, "m", j, "m"]), [k, "m", j, "m"])));
 // Alle Abschnitte ab q um d verschieben, samt Start und Ziel der Leute und Fahrzeuge
 export function verschiebe(S, ab, d) {
   const um = k => {
@@ -188,7 +201,7 @@ export function drehungen(S, q, r, t, weich) {
     da = new Set();
   for (let i = 0; i < S.n; i++) {
     const e = fix.map((_, k) => kante(S.n, t, i, k));
-    if (!reihum(S, netze(e))) continue;
+    if (!reihum(S, e)) continue;
     if (!e.every((x, k) => !fix[k] || x === fix[k] || (weich && !istNetz(x) && !istNetz(fix[k])))) continue;
     const j = e.join("");
     if (da.has(j) && !(t.x && (SONDER[t.x]?.seite || t.x === "wl" || t.x === "wr"))) continue;
@@ -214,7 +227,13 @@ function suche(S, q, r, wunsch, weich) {
   const wl = [...W].filter(istNetz),
     wf = [...W].filter(k => !istNetz(k));
   const fest = [...new Set(fix.filter(k => k && istNetz(k)))],
-    zNetze = so ? [...new Set(so.std.map(netz))] : welt ? welt.netze : [];
+    zNetze = so
+      ? [...new Set(so.std.map(netz))]
+      : welt
+        ? S.form === "strecke" && welt.id === "fuss" && fest.some(k => netz(k) === "S") && !W.has("n")
+          ? ["S"] // zu Fuss auf der Strecke heisst: auf dem Trottoir
+          : welt.netze
+        : [];
   // Welche Kantenarten dürfen an freien Kanten vorkommen?
   const abc = new Set(wl);
   const ergaenze = (netzListe, std) => {
@@ -236,6 +255,10 @@ function suche(S, q, r, wunsch, weich) {
   const gewollt = new Set([...wl, ...abc].map(netz));
   if (!wl.length && !zNetze.length && !so && !wf.length && !fest.length) for (const k of "qgf") abc.add(k);
   if (abc.has("p") && !so) abc.add("r");
+  // Auf der Strecke geht es um die Breite: alle Arten desselben Wegs anbieten
+  if (S.form === "strecke" && !wl.length && !so)
+    for (const z of fest.length ? new Set(fest.map(netz)) : zNetze)
+      for (const k in ARTEN) if (netz(k) === z && !ARTEN[k].flaeche) abc.add(k);
   const erlaubt = [null, ...abc],
     roh = [],
     e = Array(n).fill(null);
@@ -245,7 +268,7 @@ function suche(S, q, r, wunsch, weich) {
       N = netze(voll);
     if (zNetze.length && !zNetze.some(z => N[z])) return;
     if (so && !so.ok(N, voll)) return;
-    if (!reihum(S, N)) return;
+    if (!reihum(S, voll)) return;
     const da = Object.keys(N);
     // nichts Unnötiges: Netze, die weder verlangt noch gewünscht sind, höchstens eines
     const extra = da.filter(z => !gewollt.has(z)).length;
@@ -269,7 +292,7 @@ function suche(S, q, r, wunsch, weich) {
       e[i] = istNetz(fix[i]) ? fix[i] : null;
       return geh(i + 1);
     }
-    for (const k of erlaubt) {
+    for (const k of S.form === "strecke" && i % 2 ? [null] : erlaubt) {
       e[i] = k;
       geh(i + 1);
     }

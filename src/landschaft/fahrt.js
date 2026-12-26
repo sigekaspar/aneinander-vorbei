@@ -4,7 +4,7 @@
 // - Wer sonst jemanden berühren würde, bremst von selbst und bleibt vorher stehen.
 // - An einer Abzweigung ohne Wahl hält das Fahrzeug davor an.
 import * as R from "./regeln.js";
-import { ARTEN, netz, breite, SONDER, kreuzen } from "./teile.js";
+import { ARTEN, netz, breite, SONDER, kreuzen, HINDERNIS } from "./teile.js";
 import { wege } from "./zeichnen.js";
 export const FELD = 30,
   GAS = 99;
@@ -29,6 +29,8 @@ const LX = {
   kreisel: 2,
   zebra: 3,
   eng: 3,
+  parkiert: 3,
+  bauS: 2,
   klapp: 3,
   parkplatz: 2,
   busbahnhof: 2,
@@ -439,8 +441,12 @@ function seite(S, g, w, s, F, ov) {
     const o = k => (k === "z" ? 16 : 0);
     return (o(w.k1) + (o(w.k2) - o(w.k1)) * weich((u - 0.25) / 0.5)) * (1 - 2 * ov);
   }
+  // Ein Hindernis am Rand: wer dort durch will, weicht zur anderen Seite aus
+  const hart = (HINDERNIS[tt.x] || 0) * weich((66 - Math.abs(s - w.L / 2)) / 34);
   const eng =
-    (tt.x === "eng" ? 26 * weich((34 - Math.abs(s - w.L / 2)) / 14) : 0) + (tt.x === "schleuse" || tt.x === "doppelschleuse" ? 4 : 0);
+    hart +
+    (tt.x === "eng" ? 26 * weich((34 - Math.abs(s - w.L / 2)) / 14) : 0) +
+    (tt.x === "schleuse" || tt.x === "doppelschleuse" ? 4 : 0);
   // Abstand je nach Strassenart; wechselt die Art auf dem Stück, geht es fliessend über
   const rechts = k => {
     if (k === "v" && F.W <= 8) return bb / 2 - 6;
@@ -454,6 +460,7 @@ function seite(S, g, w, s, F, ov) {
   const r1 = rechts(w.k1),
     r = r1 + (rechts(w.k2) - r1) * weich((u - 0.25) / 0.5);
   let o = r * (1 - 2 * ov);
+  o -= (w.vor * hart) / 2;
   if (w.ohneSpur) o *= weich((Math.abs(s - w.L / 2) - w.L / 2 + 22) / 22);
   if (g.a < 0) o *= weich(s / 45);
   const tief = g.bucht ? buchtTeil(tt) : 0;
