@@ -22,9 +22,6 @@ export function showPruefen(list, anchor) {
   window.dispatchEvent(new CustomEvent("av-pruefen", { detail: list })); /* die Spielart markiert die Stellen auf der Karte */
   return d;
 }
-export function busyPruefen(anchor) {
-  return showPruefen([{ t: "Ich probiere aus …", kind: "warn" }], anchor);
-}
 
 /* Knopf «Prüfen» (ausführlich, im Hintergrund) und schnelle Prüfung beim «Fertig» */
 let running = null,

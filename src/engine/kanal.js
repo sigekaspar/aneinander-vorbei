@@ -606,9 +606,6 @@ export function anSchleuse(N, g, ks, id) {
     c = g.S[ks].c;
   return c === s.u || c === s.o;
 }
-export function welcheSchleuse(N, g, ks) {
-  return Object.keys(N.SL).find(id => anSchleuse(N, g, ks, id)) || null;
-}
 export function schleusenHier(N, g, ks) {
   return Object.keys(N.SL).filter(id => anSchleuse(N, g, ks, id));
 }
