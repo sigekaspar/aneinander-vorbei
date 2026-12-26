@@ -284,11 +284,15 @@
     [5, 4, 3, 2, 1, 0].forEach(k => { const Q = S.filter(q => q.k === k); if (!Q.length) return; male(Q, FARBE[k], 0); c.fillStyle = FARBE[k]; Q.forEach(q => { if (q.stumpf) { c.beginPath(); c.arc(q.x, q.y, breite(q) / 2, 0, 7); c.fill(); } }); });
     if (STUFEN[stufe] >= 34) { c.beginPath(); S.forEach(q => { if (q.mitte && (q.k === 1 || q.k === 2) && !q.e) q.p(c); }); c.setLineDash([18, 14]); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(); c.setLineDash([]); }
   }
-  function gleise(c, L) {
-    if (!L.length) return;
-    c.lineCap = "butt"; c.beginPath(); L.forEach(q => q.p(c)); c.strokeStyle = "#d9d0bd"; c.lineWidth = 34; c.stroke();
+  function gleise(c, T, e) {
+    const B = []; T.forEach(t => { if (t["g" + e]) { const [x, y] = R.mitte(t.k); KERN.baender(R, t["g" + e], t["r" + e]).forEach(q => B.push([q, x, y])); } });
+    if (!B.length) return;
+    const linie = (P, x, y, weiter) => P.forEach((p, i) => (i || weiter ? c.lineTo(x + p[0], y + p[1]) : c.moveTo(x + p[0], y + p[1])));
+    c.beginPath(); B.forEach(([q, x, y]) => { linie(q.rand[0], x, y); linie([...q.rand[1]].reverse(), x, y, true); c.closePath(); }); c.fillStyle = c.strokeStyle = "#d9d0bd"; c.lineWidth = 1; c.fill(); c.stroke();
+    if (e === 1) { c.beginPath(); B.forEach(([q, x, y]) => q.rand.forEach(P => linie(P, x, y))); c.lineCap = "butt"; c.lineWidth = Math.max(3, 1.4 / z); c.strokeStyle = INK; c.stroke(); }
+    c.beginPath(); B.forEach(([q, x, y]) => q.gleise.forEach(P => linie(P, x, y))); c.lineCap = "butt"; c.lineJoin = "round";
     if (STUFEN[stufe] >= 34) { c.setLineDash([4, 11]); c.strokeStyle = "#8a6f52"; c.lineWidth = 25; c.stroke(); c.setLineDash([]); c.strokeStyle = INK; c.lineWidth = 19; c.stroke(); c.strokeStyle = "#d9d0bd"; c.lineWidth = 14.5; c.stroke(); c.setLineDash([4, 11]); c.strokeStyle = "#8a6f52"; c.stroke(); c.setLineDash([]); }
-    else { c.strokeStyle = "#5a5148"; c.lineWidth = Math.max(9, 1.6 / z); c.stroke(); }
+    else { c.strokeStyle = "#5a5148"; c.lineWidth = Math.min(16, Math.max(9, 1.6 / z)); c.stroke(); }
   }
   const baum = (c, x, y, r, a) => { c.beginPath(); if (a) { for (let i = 0; i < 12; i++) { const w = (i * Math.PI) / 6, q = i & 1 ? r * 0.55 : r; i ? c.lineTo(x + q * Math.cos(w), y + q * Math.sin(w)) : c.moveTo(x + q, y); } c.closePath(); c.fillStyle = "#4f9a63"; } else { c.arc(x, y, r * 0.85, 0, 7); c.fillStyle = "#79c18a"; } c.fill(); c.lineWidth = 1.4; c.strokeStyle = "#285c38"; c.stroke(); };
   const DACH = ["#d9796a", "#c99a76", "#d9796a", "#c8ccd6", "#c99a76"], DACH2 = ["#c2604f", "#b58560", "#c2604f", "#b7bcc8", "#b58560"];
@@ -324,13 +328,13 @@
       const n = B[i] === 2 ? 4 : hash(k, 9) < 0.35 ? 1 : 0; for (let j = 0; j < n; j++) baum(c, x + (hash(k, j + 20) - 0.5) * 115, y + (hash(k, j + 30) - 0.5) * 115, 12 + 7 * hash(k, j + 40), hash(k, j + 50) < 0.55);
     });
     /* Strassen und Gleise nach Höhe, dazwischen die Häuser */
-    const hoehe = e => { const S = [], G = []; T.forEach(t => { if (t["s" + e]) striche(t, t["s" + e], S); if (t["g" + e]) { const q = []; striche(t, t["g" + e].map(w => (w ? 1 : 0)), q); G.push(...q); } }); return [S, G]; };
-    const [S0, G0] = hoehe(0), [S1, G1] = hoehe(1), [SU, GU] = hoehe(-1);
+    const hoehe = e => { const S = []; T.forEach(t => t["s" + e] && striche(t, t["s" + e], S)); return S; };
+    const S0 = hoehe(0), S1 = hoehe(1), SU = hoehe(-1), GU = []; T.forEach(t => t["g-1"] && striche(t, t["g-1"].map(w => (w ? 1 : 0)), GU));
     if (SU.length + GU.length) { c.setLineDash([14, 12]); c.lineWidth = 3; c.strokeStyle = "#8d8d8d"; c.beginPath(); SU.concat(GU).forEach(q => q.p(c)); c.stroke(); c.setLineDash([]); }
-    strassen(c, S0); gleise(c, G0);
+    strassen(c, S0); gleise(c, T, 0);
     const H = []; blaetter.forEach(b => b.da && b.haus.forEach(h => { if (h.x + h.r > X && h.x - h.r < X + W && h.y + h.r > Y && h.y - h.r < Y + W) H.push(h); })); haeuser(c, H);
     if (S1.length) { c.lineCap = "butt"; c.strokeStyle = "#00000028"; S1.forEach(q => { if (q.k > 5) return; c.beginPath(); q.p(c); c.lineWidth = breite(q) + 20; c.stroke(); }); strassen(c, S1); }
-    gleise(c, G1);
+    gleise(c, T, 1);
     /* Strassennamen */
     if (STUFEN[stufe] >= 34) {
       const gr = Math.min(34, Math.max(17, (12 * dpr) / z)); c.font = `${gr}px "Patrick Hand",sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = INK; c.strokeStyle = "#ffffffcc"; c.lineWidth = gr / 5; c.lineJoin = "round";

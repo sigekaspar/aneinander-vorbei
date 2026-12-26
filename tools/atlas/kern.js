@@ -97,12 +97,55 @@ const KERN = (() => {
     for (let j = 1; j < K.length - 1; j++) {
       if (K[j - 1] === K[j + 1]) { K.splice(j, 2); A.splice(j, 2); j = Math.max(0, j - 2); continue; }
       const raus = m => j + m < K.length && R.richtung(K[j - 1], K[j + m]) >= 0;
-      if (raus(1) && A[j + 1] - A[j] < kurz) { K.splice(j, 1); A.splice(j, 1); j = Math.max(0, j - 2); continue; }
+      if (raus(1) && (e.k === 7 || A[j + 1] - A[j] < kurz)) { K.splice(j, 1); A.splice(j, 1); j = Math.max(0, j - 2); continue; }
       if (raus(2) && A[j + 2] - A[j] < 1.5 * kurz) { K.splice(j, 2); A.splice(j, 2); j = Math.max(0, j - 2); }
     }
     const E = K.map(() => 0);
-    e.eb.forEach(([a, b, w]) => { for (let j = 1; j < K.length - 1; j++) if (A[j] < b && (A[j + 1] ?? 1e9) > a) E[j] = w === 1 ? 1 : -1; });
-    return { K, E };
+    e.eb.forEach(([a, b, w]) => { if (w > 2) return; for (let j = 1; j < K.length - 1; j++) if (A[j] < b && (A[j + 1] ?? 1e9) > a) E[j] = w === 1 ? 1 : -1; });
+    /* Gleise: Zahl der Gleise (1 bis 4) beim Eintritt in jede Kachel. Beide Nachbarn lesen denselben Wert. */
+    const N = e.k === 7 ? A.map(s => e.eb.reduce((n, [a, b, w]) => (w > 2 && s >= a && s < b ? w - 1 : n), 1)) : null;
+    return { K, E, N };
+  }
+
+  /* Bogen durch eine Kachel von Seite a zu Seite b (b < 0: bis zur Mitte), um die Kachelmitte. t = 0…1 → [x, y, Richtung x, Richtung y] */
+  function bogen(R, a, b) {
+    const A = R.ri[a], B = b < 0 ? [-A[0], -A[1]] : R.ri[b], q = A[0] * B[0] + A[1] * B[1];
+    if (q < -0.99) { const l = b < 0 ? 75 : 150; return t => [A[0] * (75 - l * t), A[1] * (75 - l * t), -A[0], -A[1]]; }
+    const w = Math.acos(q) / 2, r = 75 * Math.tan(w), mx = A[0] + B[0], my = A[1] + B[1], h = Math.hypot(mx, my), d = 75 / Math.cos(w), cx = (mx / h) * d, cy = (my / h) * d,
+      w0 = Math.atan2(A[1] * 75 - cy, A[0] * 75 - cx); let dw = Math.atan2(B[1] * 75 - cy, B[0] * 75 - cx) - w0; dw -= Math.round(dw / (2 * Math.PI)) * 2 * Math.PI;
+    return t => { const u = w0 + dw * t, z = Math.sign(dw); return [cx + r * Math.cos(u), cy + r * Math.sin(u), -Math.sin(u) * z, Math.cos(u) * z]; };
+  }
+  /* Mittel der Seitenmitten rund um den Schritt q eines Kachelwegs */
+  function glatt(R, K, q) {
+    let x = 0, y = 0, n = 0; q = Math.max(1, Math.min(K.length - 1, q)); const w = Math.min(3, q - 1, K.length - 1 - q);
+    for (let u = q - w; u <= q + w; u++) { const a = R.mitte(K[u - 1]), b = R.mitte(K[u]), g = w + 1 - Math.abs(u - q); x += (g * (a[0] + b[0])) / 2; y += (g * (a[1] + b[1])) / 2; n += g; }
+    return [x / n, y / n];
+  }
+  /* dasselbe mit freiem Punkt und freier Richtung an den Seiten: ri[d] = [Richtung hinaus x, y, Verschiebung entlang der Seite] */
+  function schwung(R, a, b, ri) {
+    const ort = d => [75 * R.ri[d][0] - ri[d][2] * R.ri[d][1], 75 * R.ri[d][1] + ri[d][2] * R.ri[d][0]], A = ort(a), B = ort(b), x = B[0] - A[0], y = B[1] - A[1], l = Math.hypot(x, y), P = ri[a], Q = ri[b], u = [-P[0] * l, -P[1] * l], v = [Q[0] * l, Q[1] * l];
+    return t => {
+      const t2 = t * t, t3 = t2 * t, h = 3 * t2 - 2 * t3, p = t3 - 2 * t2 + t, q = t3 - t2, dh = 6 * t - 6 * t2, dp = 3 * t2 - 4 * t + 1, dq = 3 * t2 - 2 * t, r = [0, 1].map(i => [A[i] + h * [x, y][i] + p * u[i] + q * v[i], dh * [x, y][i] + dp * u[i] + dq * v[i]]), n = Math.hypot(r[0][1], r[1][1]) || 1;
+      return [r[0][0], r[1][0], r[0][1] / n, r[1][1] / n];
+    };
+  }
+  /* Gleise einer Kachel: arm[d] = Zahl der Gleise an der Seite d. Ergebnis: Bänder aus Punktreihen um die Kachelmitte,
+     { rand: [links, rechts], gleise: [Punktreihe, …] }. Wo die Zahl wechselt, laufen die Gleise sanft zusammen. */
+  const SPUR = 30;
+  function baender(R, arm, ri) {
+    const L = []; arm.forEach((n, d) => n && L.push(d));
+    const gerade = (a, b) => R.ri[a][0] * R.ri[b][0] + R.ri[a][1] * R.ri[b][1], P = [];
+    if (L.length === 1) P.push([L[0], -1]);
+    else {
+      let best = null, w = 1e9;
+      L.forEach((a, i) => L.slice(i + 1).forEach(b => { const v = gerade(a, b) - 0.1 * (arm[a] + arm[b]); if (v < w) { w = v; best = [a, b]; } }));
+      P.push(best); L.forEach(d => { if (!best.includes(d)) P.push([d, gerade(d, best[0]) < gerade(d, best[1]) ? best[0] : best[1]]); });
+    }
+    return P.map(([a, b], nr) => {
+      const g = ri && b >= 0 ? schwung(R, a, b, ri) : bogen(R, a, b), na = arm[a], nb = b < 0 ? na : nr ? Math.min(na, arm[b]) : arm[b], n = Math.max(na, nb), M = na === nb && (b < 0 || (gerade(a, b) < -0.99 && !ri)) ? 1 : 8, lage = (i, k) => ((n < 2 ? 0 : Math.round((i * (k - 1)) / (n - 1))) - (k - 1) / 2) * SPUR;
+      const reihe = (u, v) => Array.from({ length: M + 1 }, (_, j) => { const t = j / M, h = t * t * (3 - 2 * t), o = u + (v - u) * h, p = g(t); return [p[0] - p[3] * o, p[1] + p[2] * o]; }), ra = ((na - 1) * SPUR) / 2 + 18, rb = ((nb - 1) * SPUR) / 2 + 18;
+      return { rand: [reihe(-ra, -rb), reihe(ra, rb)], gleise: Array.from({ length: n }, (_, i) => reihe(lage(i, na), lage(i, nb))) };
+    });
   }
 
   /* Suchgitter 400 m für Linien und Häuser, einmal pro Region */
@@ -123,7 +166,7 @@ const KERN = (() => {
     const drin = (k, r) => { const [s, z] = R.sz(k); return s >= s0 - r && s < s0 + BLATT + r && z >= z0 - r && z < z0 + BLATT + r; };
     D.linien(X0, Y0, X1, Y1).forEach(e => {
       if (e.box[2] < X0 || e.box[0] > X1 || e.box[3] < Y0 || e.box[1] > Y1) return;
-      const { K, E } = weg(R, f, e);
+      const { K, E, N } = weg(R, f, e);
       for (let j = 0; j < K.length; j++) {
         if (!drin(K[j], RAND)) continue;
         let t = T.get(K[j]);
@@ -131,9 +174,19 @@ const KERN = (() => {
         t.e.push(e.nr);
         const h = E[j], g = e.k === 7, q = (g ? "g" : "s") + h, arm = t[q] || (t[q] = Array(R.n).fill(0));
         if (!g && e.n && e.k < t.nk) { t.n = e.n; t.nk = e.k; }
-        [K[j - 1], K[j + 1]].forEach(v => {
+        [K[j - 1], K[j + 1]].forEach((v, i) => {
           if (v == null) return;
-          const d = R.richtung(K[j], v), w = 1 + e.k + (e.ein ? 16 : 0);
+          const d = R.richtung(K[j], v);
+          if (g) {
+            /* Übergang an der Seite: Punkt (höchstens 25 neben der Mitte) und Richtung folgen der geglätteten Linie. So werden Treppen zu geraden Schrägen. */
+            const q = j + i, r = t["r" + h] || (t["r" + h] = Array(R.n).fill(null));
+            if (N[q] > arm[d] || (N[q] === arm[d] && e.nr < r[d][3])) {
+              const a = glatt(R, K, q - 1), b = glatt(R, K, q + 1), c = glatt(R, K, q), o = R.mitte(K[j]), [ux, uy] = R.ri[d], w = i ? 1 : -1, x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y), v = Math.max(-25, Math.min(25, -(c[0] - o[0]) * uy + (c[1] - o[1]) * ux));
+              r[d] = l ? [(x * w) / l, (y * w) / l, v, e.nr] : [ux, uy, 0, e.nr]; arm[d] = N[q];
+            }
+            return;
+          }
+          const w = 1 + e.k + (e.ein ? 16 : 0);
           /* wichtigste Strasse bestimmt die Breite */
           if (!arm[d] || (arm[d] & 15) > (w & 15)) arm[d] = w;
           else if ((arm[d] & 15) === (w & 15)) arm[d] &= w | 15;
@@ -167,7 +220,7 @@ const KERN = (() => {
         const c = R.mitte(q);
         ["s0", "s1", "g0", "g1"].forEach(e => t[e] && t[e].forEach((w, r) => {
           if (!w) return;
-          const [ux, uy] = R.ri[r], l = Math.max(0, Math.min(75, (x - c[0]) * ux + (y - c[1]) * uy)), h = e[0] === "g" ? 18 : BREITE[(w & 15) - 1] / 2;
+          const [ux, uy] = R.ri[r], l = Math.max(0, Math.min(75, (x - c[0]) * ux + (y - c[1]) * uy)), h = e[0] === "g" ? 18 + (w - 1) * 15 : BREITE[(w & 15) - 1] / 2;
           best = Math.min(best, Math.hypot(x - c[0] - ux * l, y - c[1] - uy * l) - h);
         }));
       }
@@ -205,5 +258,5 @@ const KERN = (() => {
     for (let z = 0; z < BLATT; z++) for (let s = 0; s < BLATT; s++) bo[z * BLATT + s] = boden[(z + RAND) * N + s + RAND];
     return { sx, sy, kacheln, boden: bo, haus };
   }
-  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, weg, blatt };
+  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, weg, bogen, baender, blatt };
 })();

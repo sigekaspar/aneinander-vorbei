@@ -62,6 +62,7 @@ def zusammenlegen(kanten):
                     if t < bd and (d is None or abs(dx * d[0] + dy * d[1]) > .8 and abs((u - p[0]) * dx + (v - p[1]) * dy) < 3.2): bd = t; b = (a, s, dx, dy, t)      # wirklich daneben, nicht dahinter
         return b
     for q in sorted(kanten, key=lambda q: (q[0], q[1], -laenge(q[4]))):
+        if q[0] == 7: behalten.append(list(q)); continue      # Gleise: siehe buendeln()
         k, ein, n, e, c = q; bahn = k == 7; r = 19 if bahn else 9 if k == 6 else 36 if k == 0 else 14; P, d, s = proben(c); T = [nah(a, r, bahn, b) for a, b in zip(P, d)]; L = laenge(c)
         A = [nah(z, 45 if k == 0 else 26, bahn) for z in (tuple(c[0]), tuple(c[-1]))]
         if L > 8 and all(A) and sum(t is not None for t in T) > .75 * len(T) and sum(t is not None and t[4] > 1.2 for t in T) > .5 * len(T) and not any(w for *_, w in e if k == 6):
@@ -104,7 +105,80 @@ def zusammenlegen(kanten):
         if k < 7: el[f(tuple(c[0]))] = f(tuple(c[-1]))
     gross = collections.Counter(f(tuple(c[0])) for k, *_, c in out if k < 7).most_common(1)[0][0]; rest = [q for q in out if q[0] > 5 or f(tuple(q[4][0])) == gross]
     print('zusammengelegt', weg, 'von', len(kanten), 'ohne Anschluss weg', len(out) - len(rest)); return rest
-kanten = zusammenlegen(kanten); kanten.sort(key=lambda q: zelle(*q[4][0])); S = Bytes(); S.u(len(kanten)); p = np.zeros(2, int)
+# ---------------------------------------------------------------- Gleise: Alles, was nebeneinander läuft, wird ein Band mit 1 bis 4 Gleisen.
+# Zuerst lange durchgehende Züge bilden, die längsten zuerst. Wer näher als 45 m daneben liegt, zählt nur noch als weiteres Gleis;
+# wer wirklich abzweigt, beginnt auf dem Band. Die Zahl der Gleise steht wie Brücke und Tunnel als Abschnitt bei der Linie: 3, 4, 5 = zwei, drei, vier Gleise.
+def buendeln(kanten):
+    laenge = lambda c: float(np.hypot(*np.diff(c, axis=0).T).sum()); offen = [q for q in kanten if q[0] == 7]; an = collections.defaultdict(list); W, NAH, AB = 5, 45, 18
+    for i, q in enumerate(offen):
+        for ende in (0, 1): an[tuple(q[4][-ende])].append((i, ende))
+    def ri(i, ende):      # Richtung vom Knoten weg
+        c = offen[i][4]; c = c if ende == 0 else c[::-1]; j = min(len(c) - 1, next((j for j in range(1, len(c)) if np.hypot(*(c[j] - c[0])) > 12), len(c) - 1)); d = (c[j] - c[0]).astype(float); return d / max(1e-9, np.hypot(*d))
+    weiter = {}
+    for l in an.values():
+        for w, a, b in sorted((float(ri(*a) @ ri(*b)), a, b) for i, a in enumerate(l) for b in l[i + 1:] if a[0] != b[0]):
+            if w < -.9 and a not in weiter and b not in weiter: weiter[a] = b; weiter[b] = a
+    fertig = set(); zuege = []
+    for i in range(len(offen)):
+        if i in fertig: continue
+        a = (i, 0); da = {i}
+        while a in weiter and weiter[a][0] not in da: j, e = weiter[a]; a = (j, 1 - e); da.add(j)
+        c = None; eb = []; s = 0
+        while True:
+            j, e = a; fertig.add(j); q = offen[j]; L = laenge(q[4]); eb += [(s + (u if e == 0 else L - v), s + (v if e == 0 else L - u), w) for u, v, w in q[3]]; s += L
+            h = q[4] if e == 0 else q[4][::-1]; c = h if c is None else np.r_[c, h[1:]]; a = weiter.get((j, 1 - e))
+            if a is None or a[0] in fertig: break
+        zuege.append((offen[i][2], eb, c))
+    Z = 50; netz = collections.defaultdict(list); band = []; zahl = []
+    def nah(p, d):
+        b = None; bd = NAH; x, y = int(p[0] // Z), int(p[1] // Z)
+        for i in range(x - 1, x + 2):
+            for j in range(y - 1, y + 2):
+                for a, k, u, v, dx, dy in netz.get((i, j), ()):
+                    t = math.hypot(u - p[0], v - p[1])
+                    if t < bd and abs(dx * d[0] + dy * d[1]) > .8: bd = t; b = (a, k, t)
+        return b
+    def proben(c):
+        l = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]; q = np.arange(0, l[-1] + W, W).clip(0, l[-1]); P = np.c_[np.interp(q, l, c[:, 0]), np.interp(q, l, c[:, 1])]; a = np.clip(np.arange(len(q)) - 2, 0, None); b = np.clip(np.arange(len(q)) + 2, None, len(q) - 1); d = P[b] - P[a]; return P, d / np.maximum(1e-9, np.hypot(*d.T))[:, None], q
+    def laeufe(B):
+        r = []; i = 0
+        while i < len(B):
+            j = i
+            while j < len(B) and B[j] == B[i]: j += 1
+            r.append([i, j, B[i]]); i = j
+        return r
+    for n, eb, c in sorted(zuege, key=lambda z: -laenge(z[2])):
+        P, d, q = proben(c); T = [nah(a, b) for a, b in zip(P, d)]; frei = [t is None for t in T]
+        for wert, kurz in ((True, 80), (False, 60)):      # kurze Lücken schliessen, kurze Begegnungen (Kreuzung) nicht zählen
+            for i, j, w in laeufe(frei):
+                if w == wert and (j - i) * W < kurz and (i or j < len(frei)): frei[i:j] = [not wert] * (j - i)
+        for i, j, w in laeufe(frei):
+            if not w: continue
+            a, b = i, j - 1
+            if (j - i) * W < 120 and any(T): frei[i:j] = [False] * (j - i); continue      # kurze Stumpen
+            while a > 0 and T[a - 1] and T[a - 1][2] > AB: a -= 1
+            while b < len(T) - 1 and T[b + 1] and T[b + 1][2] > AB: b += 1
+            frei[a:b + 1] = [True] * (b + 1 - a); h = np.array(shapely.ops.substring(shapely.LineString(c), q[a], q[b]).coords) if b > a else None
+            if h is None: continue
+            vorn = a > 0 and T[a - 1]; hinten = b < len(T) - 1 and T[b + 1]; an_ = lambda t: band[t[0]][3][t[1]]
+            if vorn: h = np.r_[[an_(vorn)], h]
+            if hinten: h = np.r_[h, [an_(hinten)]]
+            m = len(band); band.append([n, [(max(u, q[a]) - q[a], min(v, q[b]) - q[a], w) for u, v, w in eb if v > q[a] and u < q[b]], h, None]); PP, dd, _ = proben(h); band[m][3] = PP; zahl.append(np.ones(len(PP), int))
+            for k, (u, v) in enumerate(zip(PP, dd)): netz[int(u[0] // Z), int(u[1] // Z)].append((m, k, *u, *v))
+        for a in {t[0] for t, w in zip(T, frei) if t and not w}:
+            k = sorted(t[1] for t, w in zip(T, frei) if t and not w and t[0] == a); D_ = np.zeros(len(zahl[a]), bool)
+            for u, v in zip(k, k[1:]):
+                if v - u < 16: D_[u:v + 1] = True
+            zahl[a] += D_
+    out = []
+    for (n, eb, c, _), z in zip(band, zahl):
+        z = z.clip(1, 4)
+        for _ in range(6):      # ruhige Übergänge: kein Wechsel unter 80 m
+            for i, j, w in sorted(laeufe(z), key=lambda l: l[1] - l[0]):
+                if (j - i) * W < 80 and (i or j < len(z)): v = [z[k] for k in (i - 1, j) if 0 <= k < len(z)]; z[i:j] = min(v, key=lambda x: abs(x - w)); break
+        out.append((7, 0, n, [*eb, *((i * W, j * W, 1 + w) for i, j, w in laeufe(z) if w > 1)], np.round(np.array(shapely.LineString(c).simplify(1.2).coords)).astype(int)))
+    print('Gleise: aus', len(offen), 'Stücken', len(zuege), 'Züge, daraus', len(out), 'Bänder,', round(sum(laenge(q[4]) for q in out) / 1000, 1), 'km'); return [q for q in kanten if q[0] < 7] + out
+kanten = zusammenlegen(buendeln(kanten)); kanten.sort(key=lambda q: zelle(*q[4][0])); S = Bytes(); S.u(len(kanten)); p = np.zeros(2, int)
 for k, ein, n, e, c in kanten:
     S.u(k + 8 * ein + 16 * bool(n) + 32 * len(e)); n and S.u(n)
     for a, b, w in e: S.u(round(a)); S.u(max(1, round(b - a))); S.u(w)
