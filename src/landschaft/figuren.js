@@ -81,6 +81,7 @@ export function figur(x) {
 export class Leute {
   constructor(W) {
     this.W = W;
+    W.leute = this;
     this.g = new T.Group();
     this.da = new Map();
     W.s.add(this.g);
@@ -103,7 +104,7 @@ export class Leute {
   dazu(x) {
     const m = figur(x);
     this.g.add(m);
-    this.da.set(x.nr, { m, b: LEUTE[x.art].breit });
+    this.da.set(x.nr, { m, x, b: LEUTE[x.art].breit });
   }
   // p: Stand der Person oder null (am Ziel). weich: Schritt zeigen statt springen
   stelle(n, nr, p, weich) {
