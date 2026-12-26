@@ -1,3 +1,4 @@
+import { makeFenster } from "./welt-fenster.js";
 /* Cockpit: Teile, die starr zusammengehören (Gelenkbus: je zwei), als ein Stück – so gibt es im 3D keine Naht.
    Nur am Gelenk bleibt eine Trennung. */
 function ckParts(v, P, E) {
@@ -63,7 +64,12 @@ export function makeCockpitAnschluss(X) {
     };
   }
   const anschluss = {
-    nurDrauf: () => !!X.Wd && Object.values(X.Wd.ebenen || {}).some(e => Object.keys(e || {}).length),
+    mitEbenen: () => !!X.Wd && Object.values(X.Wd.ebenen || {}).some(e => Object.keys(e || {}).length),
+    /* Karten mit Tunneln und Brücken: 3D nur beim Quartierplan (dort rechnet strassenhoehen() in gesamtwelt.js die Rampen) */
+    nurDrauf: () => anschluss.mitEbenen() && !X.Wd.haeuser,
+    haeuser3d: () => X.Wd.haus3d || [],
+    /* Stadtkarte: 3D baut nur ein Fenster rund um das gewählte Fahrzeug. Es bleibt stehen, bis das Fahrzeug dem Rand nahe kommt */
+    fenster3d: makeFenster(X),
     /* 3D-Welt (src/welt3d.js): Art der Welt und Zugang zum Spielzustand */
     art3d: "kachel",
     quelle3d: () => X,

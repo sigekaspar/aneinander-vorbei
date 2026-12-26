@@ -91,10 +91,13 @@ export function makeHaeuser(S_) {
     flaechen.forEach((d, i) => d && S_.el("path", { d, fill: GROSSBAU[i] }, g));
     if (rahmen) S_.el("path", { d: rahmen, fill: "none", stroke: S_.C.pencil, "stroke-width": 0.9 }, g);
   }
+  const liste = []; /* [Mitte x, y, Breite, Höhe, gross] für die 3D-Welt */
   const belegt = {}; /* Kachel → Viertel mit Haus (dort keine Bäume) */
   return {
     belegt: (t, i, j) => ((belegt[t.x + "," + t.y] || 0) >> (i + 2 * j)) & 1,
+    liste,
     haeuser(g) {
+      liste.length = 0;
       const P = {},
         gross = new Map() /* Viertel «gx,gy» → freie Fläche eines grossen Gebäudes */,
         add = (k, d) => (P[k] = P[k] || []).push(d),
@@ -115,6 +118,7 @@ export function makeHaeuser(S_) {
           belegt[key] = (belegt[key] || 0) | (1 << n);
           const z = S_.hash(t.x, t.y, n + 31);
           if (art === 3) {
+            liste.push([x0 + w / 2, y0 + h / 2, w - 4, h - 4, 1]);
             gross.set(2 * t.x + i + "," + (2 * t.y + j), [x0, y0, x0 + w, y0 + h]);
             continue;
           }
@@ -131,6 +135,7 @@ export function makeHaeuser(S_) {
               laengs = S_.hash(t.x, k, n) < 0.5,
               hh = laengs ? bh * 0.78 : bh,
               ww = laengs ? bw : bw * 0.78;
+            liste.push([cx, cy, ww, hh, 0]);
             add(hell, laengs ? kasten(cx - ww / 2, cy - hh / 2, ww, hh / 2) : kasten(cx - ww / 2, cy - hh / 2, ww / 2, hh));
             add(dunkel, laengs ? kasten(cx - ww / 2, cy, ww, hh / 2) : kasten(cx, cy - hh / 2, ww / 2, hh));
           }

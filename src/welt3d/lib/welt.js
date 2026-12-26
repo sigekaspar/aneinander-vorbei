@@ -3,7 +3,7 @@
   AV.Bau.prototype.fahrzeug = false;
   const T = THREE, { Bau, M, dunkler, misch, weich, klemm, fbm, rausch } = AV, PI = Math.PI;
   const SEE = -0.75;
-  const ufer = (AV.ufer = x => 14.5 + (AV.steil ? 0 : 1) * weich(0, 14, x) * (3 + 1.6 * Math.sin(x * 0.09) + 1.1 * Math.sin(x * 0.23)));
+  const ufer = (AV.ufer = x => 14.5 + (AV.uferWeit || 0) + (AV.steil ? 0 : 1) * weich(0, 14, x) * (3 + 1.6 * Math.sin(x * 0.09) + 1.1 * Math.sin(x * 0.23)));
   const grat = (x, z) => (1 - Math.abs(2 * fbm(x, z, 5) - 1)) ** 2.4;
   /* rand: wo seitlich die Hügel beginnen, nord: wo hinten; steil: Ufermauer statt Strand (für die anderen Orte) */
   AV.rand = 94; AV.nord = 46;
@@ -47,6 +47,8 @@
       const a = i * n + j, b = a + n, ziel = Math.abs(X) < (AV.zStreif ? AV.rand : 94) && Z > (AV.zStreif ? -AV.nord : -46) && Z < 40 ? nah : fern;
       ziel.push(a, a + 1, b, b, a + 1, b + 1);
     }
+    /* Boden neben eingesenkten Strassen: feine Stücke im Loch */
+    ((AV.loch && AV.loch.stuecke) || []).forEach(([x0, z0, x1, z1]) => { const a = p.length / 3; [[x0, z0], [x0, z1], [x1, z0], [x1, z1]].forEach(([x, z]) => { F.copy(g1).lerp(g2, rausch(x * 0.07, z * 0.07)).lerp(g3, rausch(x * 0.35 + 9, z * 0.35) * 0.35); p.push(x, -0.06, z); c.push(F.r, F.g, F.b); u.push(x / 6, z / 6); }); nah.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); });
     const g = new T.Group();
     [[nah, "gras"], [fern, "fern"]].forEach(([ix, m]) => {
       const geo = new T.BufferGeometry();
@@ -60,7 +62,7 @@
   /* ---------- Wasser ---------- */
   AV.wasser = function () {
     const g0 = new T.PlaneGeometry(1300, 560).rotateX(-PI / 2), m = new T.Mesh(g0, AV.farbstift({ vertexColors: false, color: "#8fd0ff", transparent: true, opacity: 0.86 }, 7, { tusche: 0.9 }));
-    m.position.set(0, SEE, 294); m.receiveShadow = true; m.renderOrder = 1;
+    m.position.set(0, SEE, 294 + (AV.uferWeit || 0)); m.receiveShadow = true; m.renderOrder = 1;
     /* Schaumsaum am Kiesstrand */
     const b = new Bau(2), pts = []; for (let x = 7; x < 93; x += 0.7) pts.push(x);
     const schaum = new T.Group();

@@ -88,7 +88,7 @@ export function makeWelt3d({ A, welt, zeichne }) {
   }
   const wach = () => (faul = 0);
 
-  window.__av3d = () => pruefe; /* für die Prüfung */
+  window.__av3dAlt = () => pruefe; /* für die Prüfung */
   function zeige(ja) {
     if (ja === an) return;
     if (ja && !starte()) return;

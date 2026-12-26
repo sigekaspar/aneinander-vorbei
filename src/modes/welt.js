@@ -953,9 +953,10 @@ export function start(root, OPTS) {
     $("story").textContent = Wd.story || "";
     $("story").hidden = !Wd.story;
     buildMap();
-    /* Karten mit Ebenen (Tunnel, Brücken) und sehr grosse Karten: nur Draufsicht, Cockpit und 3D kennen sie noch nicht */
-    document.body.classList.toggle("nurdrauf", mitEbenen());
-    if (mitEbenen() && CKo) CKo.setView("draufsicht");
+    /* Karten mit Ebenen (Tunnel, Brücken): nur Draufsicht, ausser beim Quartierplan */
+    const nurOben = mitEbenen() && (!Wd.haeuser || !window.WebGL2RenderingContext);
+    document.body.classList.toggle("nurdrauf", nurOben);
+    if (nurOben && CKo) CKo.setView("draufsicht");
     if (D3) D3.neu();
     buildCards();
     if (typeof drawDrivers === "function") drawDrivers();

@@ -12,7 +12,7 @@ import { esc, honk } from "./ui.js";
 import rahmenText from "virtual:welt3d-rahmen";
 
 const CSS = `
-.ck{display:grid;gap:8px}
+.ck{display:grid;gap:8px;scroll-margin-bottom:calc(var(--dockh,112px) + 8px)}
 .ckbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .ckbar label{display:inline-flex;gap:6px;align-items:center;font-size:15px;white-space:nowrap}
 .ckbar details{flex:1 1 200px}.ckbar summary{font-family:var(--hand);font-size:18px;cursor:pointer}
@@ -41,6 +41,7 @@ const CSS = `
 .viewsw button{border:0;border-radius:0;margin:0;min-height:38px;padding:0 12px;font-family:var(--hand);font-size:17px;background:#fff}
 .viewsw button+button{border-left:1.5px solid var(--ink)}
 .viewsw button[aria-pressed=true]{background:var(--ink);color:#fff}
+.viewsw.oben{display:flex;margin:0 0 8px}.viewsw.oben button{flex:1;min-height:44px;font-size:20px}
 .viewsw[hidden]{display:none}.viewlock{font-size:13px;color:var(--muted)}
 body.v-top #ck{display:none!important}
 body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
@@ -84,6 +85,8 @@ const kannWebgl2 = () => {
 export function createCockpit(A) {
   /* Spielarten ohne früheres Cockpit (nur3d) bleiben ohne WebGL 2 bei der Draufsicht */
   const frueher = () => {
+    /* das frühere Cockpit kennt keine Tunnel und Brücken */
+    if (A.mitEbenen) A.nurDrauf = A.mitEbenen;
     if (!A.nur3d) return altesCockpit(A);
     document.body.classList.remove("v-ck", "v-top");
     return { setView() {}, view: () => "draufsicht", onBuild() {}, onUpdate() {} };
@@ -165,7 +168,7 @@ export function createCockpit(A) {
     };
   let bau = amBauen(),
     bauSicht = "draufsicht";
-  const jetzt = () => fest || (bau ? bauSicht : sicht),
+  const jetzt = () => (A.nurDrauf && A.nurDrauf() ? "draufsicht" : fest) || (bau ? bauSicht : sicht),
     offen = () => jetzt() !== "draufsicht",
     wahl = () => {
       const c = document.querySelector("#dchips .dchip[aria-pressed=true]");
@@ -181,7 +184,10 @@ export function createCockpit(A) {
     /* dieselbe Karte mit denselben Fahrzeugen braucht keinen neuen Aufbau */
     schluessel = () => {
       if (A.schluessel3d) return A.key().replace(/^\d+\|/, "") + "¦" + A.schluessel3d();
-      const W = A.quelle3d().Wd;
+      const W = A.quelle3d().Wd,
+        f = A.fenster3d && A.fenster3d(wahl());
+      /* Stadtkarte: es zählt nur, welches Stück gebaut ist */
+      if (f) return [A.key().replace(/^\d+\|/, ""), W.name, f.x0, f.y0, f.x1, f.y1].join("¦");
       return [A.key().replace(/^\d+\|/, ""), JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)), JSON.stringify([W.places, W.blocks, W.dyn]), W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(), (W.traffic || []).length, (W.pics || []).length, JSON.stringify([W.looks, W.ortLooks])].join("¦");
     };
 
@@ -268,6 +274,11 @@ export function createCockpit(A) {
     else draht.sicht(jetzt() === "cockpit" ? "sitz" : folgen ? "folge" : "welt");
   }
 
+  /* Stadtkarte: Ist das gewählte Fahrzeug nahe am Rand des gebauten Stücks, wird das nächste gebaut (nie während der Fahrt) */
+  function nachbauen() {
+    if (rahmen && offen() && A.fenster3d && A.ready() && !A.anim() && A.fenster3d(wahl()) && gebaut !== schluessel() + opt.modus + opt.farben) bauen();
+  }
+
   /* ---------- Sicht wählen ---------- */
   const QUER = matchMedia("(orientation:landscape) and (max-height:540px)");
   function quer(schieben) {
@@ -279,7 +290,16 @@ export function createCockpit(A) {
   }
   addEventListener("resize", () => quer(false));
   QUER.addEventListener("change", () => setTimeout(() => quer(true), 250));
+  /* Grosse Stadtkarte: Sie füllt den ganzen Handy-Bildschirm und fängt jedes Wischen ab. Darum steht die Wahl der Sicht über der Karte */
+  function platziere() {
+    const gross = !!(A.fenster3d && A.ready() && A.fenster3d(wahl()));
+    if (gross === sw.classList.contains("oben")) return;
+    sw.classList.toggle("oben", gross);
+    if (gross) sec.parentNode.insertBefore(sw, sec);
+    else if (tb) tb.insertBefore(sw, tb.firstChild);
+  }
   function anwenden() {
+    platziere();
     const v = jetzt();
     document.body.classList.toggle("v-top", v === "draufsicht");
     document.body.classList.toggle("v-ck", v === "cockpit" || v === "welt");
@@ -396,6 +416,7 @@ export function createCockpit(A) {
     const i = wahl(),
       mine = A.mine(),
       z = $("w3Zettel");
+    nachbauen();
     z.hidden = !A.vehs()[i];
     if (!mine.length) {
       z.hidden = false;
@@ -442,6 +463,7 @@ export function createCockpit(A) {
     onBuild() {
       if (alt) return alt.onBuild();
       bruecke.neu++;
+      platziere();
       if (draht && gebaut !== schluessel() + opt.modus + opt.farben) draht.ruhe(true);
       if (offen()) bauen();
       else abbauen();
@@ -449,6 +471,7 @@ export function createCockpit(A) {
     onUpdate() {
       if (alt) return alt.onUpdate();
       bruecke.neu++;
+      platziere();
       if (offen() && !rahmen) bauen();
       if (offen() && reihum && A.netMode() !== "player" && A.ready() && letzteRunde != null && A.round() !== letzteRunde && !A.finished()) {
         const o = reihe();

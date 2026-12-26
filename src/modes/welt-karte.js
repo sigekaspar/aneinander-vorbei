@@ -484,7 +484,10 @@ export function makeKarte(S_) {
       !t.rail || (t.rail === "NS" ? Math.abs(x - (t.x * S_.T + S_.HT)) > 38 : Math.abs(y - (t.y * S_.T + S_.HT)) > 38);
     const leicht = all.length > GROSS ? makeLandschaft(S_, gD) : null;
     const haus = S_.Wd.haeuser ? makeHaeuser(S_) : null;
-    if (haus) haus.haeuser(S_.el("g", { class: "noblock" }, gL));
+    if (haus) {
+      haus.haeuser(S_.el("g", { class: "noblock" }, gL));
+      S_.Wd.haus3d = haus.liste;
+    }
     if (S_.Wd.strassennamen) (haus || makeHaeuser(S_)).namen(S_.el("g", { "pointer-events": "none", class: "noblock" }, gS));
     all.forEach(t0 => {
       /* Stadtplan: zwischen den Häusern und an den Strassen keine einzelnen Bäume */
