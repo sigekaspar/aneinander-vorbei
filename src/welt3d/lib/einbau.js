@@ -255,12 +255,13 @@
   /* ================= Start ================= */
   try {
     const G = AV.EINBAU[B.art]();
+    /* Fahrzeug mit eingescannter Zeichnung */ G.bild = i => { const f = B.A.info(i); return f && f.look && f.look.url; };
     /* Mitspielende: Die Fahrt endet einen Augenblick, bevor der neue Stand der Spielleitung da ist. Bis dahin (höchstens 0,5 s) bleibt das letzte Bild stehen, sonst springt alles kurz zurück */
     { const roh = G.lage, r = { bild: null, runde: -1, t: 0 }; G.lage = () => { const X = B.quelle(), n = G.runde(), jetzt = performance.now(); if (B.A.netMode() !== "player") return roh(); if (X.anim) { r.runde = n; r.t = jetzt; return (r.bild = roh()); } if (r.bild && n === r.runde && jetzt - r.t < 500) return r.bild; r.bild = null; return roh(); }; }
     const P = G.P, breit = P.x1 - P.x0, tief = P.z1 - P.z0, gross = klemm(Math.max(breit, tief * 1.1) * 0.95, 30, 74); AV.spielstand = G;
     G.ansichten = O => { const s = sitze(O), wo = () => O.fz[G.wahl] || O.fz[0], klein = Math.max(breit, tief) < 110, c = wo(); if (!klein && c) Object.assign(O.ansichten.welt[1], { x: c.x, z: c.z }); O.ansichten.welt[1].d = gross; if (P.strecke) { O.ansichten.welt[1].a = 0.16; O.ansichten.welt[1].d = klemm(breit * 0.78, 40, 74); O.ansichten.welt[1].z = P.ort(0, 0)[1]; } O.ansichten.ganz = ["Ganze Karte", { a: 0, h: 1.0, d: Math.max(breit * 0.95, tief * 1.5) + 8, x: (P.x0 + P.x1) / 2, y: 0, z: (P.z0 + P.z1) / 2 }]; O.ansichten.folge = ["Folgen", { a: 0.42, h: 0.5, d: 30, y: 1 }, () => { const c = wo(); return [c.x, Math.max(0, c.y || 0), c.z]; }]; O.ansichten.sitz = ["Fahrersitz", null, () => s(O.fz[G.wahl] ? G.wahl : 0)]; };
     AV.PLAETZE.einbau = { form: 1, spiel: "einbau", welt: "gesamt", art: "kachel", name: G.P.titel, bau: AV.PLAETZE[Object.keys(AV.PLAETZE).find(k => AV.PLAETZE[k].welt)].bau, zStreif: 64, dmax: Math.max(170, breit * 1.2, tief * 1.8), rand: P.x1 + 24, nord: -P.z0 + 14, xm: P.x1 + 6, z: [P.z0 - 4, 20] };
-    const l = AV.platz("einbau"), { O, cam, K } = l, p = new T.Vector3();
+    const l = AV.platz("einbau"), { O, cam, K } = l, p = new T.Vector3(); O.innen = l.sitzt;
     O.tipp = (x, y) => { p.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam).sub(cam.position); if (p.y > -0.01) return; const t = (0.9 - cam.position.y) / p.y, r = Math.max(1.5, K.d * 0.03), i = G.naechstes(cam.position.x + p.x * t, cam.position.z + p.z * t, G.tippe ? 0.7 : r); if (i < 0 && G.tippe) { const k = cam.position.x + p.x * t, m = cam.position.z + p.z * t, j = G.tippe(k, m, r) ? -1 : G.naechstes(k, m, r); if (j >= 0) B.waehle(j); return; } if (i >= 0) B.waehle(i); };
     /* Namen mit Sprechblasen aus dem Spiel */
     const nam = [...document.querySelectorAll("#namen b")]; setInterval(() => { if (!O.ruht) nam.forEach((e, i) => { const t = B.name(i); if (e.textContent !== t) e.textContent = t; }); }, 400);

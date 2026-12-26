@@ -120,6 +120,12 @@ def drag(pg, cdp, pts, touch, hold=True):
     pg.wait_for_timeout(400)
 def text(pg): return pg.eval_on_selector("#lvtext", "e=>e.value")
 def lines(pg, k): return [l for l in text(pg).split("\n") if l.startswith(k)]
+# 3D-Welt: Rahmen fertig aufgebaut? Häuser, die im Plan der 3D-Welt auf Strasse, Gleis oder Wasser stehen (gleiche Rechnung wie tools/welt3d-pruefung/plantest.mjs)
+RAHMEN_DA = "() => { const f = document.querySelector('#ckView iframe'); return !!(f && f.contentWindow && f.contentWindow.__av3dRahmen); }"
+HAEUSER = """() => { const P = document.querySelector('#ckView iframe').contentWindow.AV.spielstand.P;
+  const auf = P.haeuser.filter(h => P.baender.some(b => /strasse|gleis|wasser/.test(b.art) && b.p.some(q => { const C = Math.cos(h.ry), S = Math.sin(h.ry), x = q[0] - h.x, z = q[1] - h.z, u = Math.abs(C * x - S * z), v = Math.abs(S * x + C * z);
+    return Math.hypot(Math.max(0, u - h.l / 2), Math.max(0, v - h.t / 2)) < Math.min(q[2], q[3]) - 0.25; })));
+  return { n: P.haeuser.length, auf: auf.map(h => h.name || h.x.toFixed(0) + '/' + h.z.toFixed(0)) }; }"""
 def clock(pg): return pg.text_content("#clocktxt")
 def lvpick(pg, *a, **kw):  # Klappmenü ist in Kachel/Strasse versteckt (Levelwahl über die zwei Ordner)
     pg.evaluate("document.getElementById('lvsel').hidden=false"); pg.select_option("#lvsel", *a, **kw)
@@ -305,20 +311,18 @@ def t_mode(dev, pg, base, mode, touch):
     # Sicht und Cockpit
     tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_timeout(1500)
     check(dev, A, "Sicht «Cockpit»: Cockpit da, Karte weg", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
-    k0 = pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent");
-    if pg.is_enabled("#ckPlus"): tap_el(pg, "#ckPlus", touch)
-    pg.wait_for_timeout(150); check(dev, A, "Cockpit: Tempo +", pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent") != k0)
-    k1 = pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent"); nts = pg.query_selector_all("#ckTrack .nt:not(.off):not(.on)")
-    if nts: nts[0].tap() if touch else nts[0].click()
-    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Tempo-Schieber", bool(nts) and pg.eval_on_selector("#ckTrack .nt.on", "e=>e.textContent") != k1)
-    tap_el(pg, "#ckChat", touch); pg.wait_for_timeout(200); ok = pg.is_visible("#chatbox")
+    # 3D-Welt (src/welt3d.js): das Tempo kommt aus der Steuerleiste, Hupe und Sprechblase liegen im Bild
+    pg.wait_for_function(RAHMEN_DA, timeout=60000)
+    k0 = pg.text_content("#dkmh"); knopf = "#dplus" if pg.is_enabled("#dplus") else "#dminus"
+    tap_el(pg, knopf, touch); pg.wait_for_timeout(150); check(dev, A, "Cockpit: Tempo ändern", pg.text_content("#dkmh") != k0, k0)
+    tap_el(pg, "#w3Chat", touch); pg.wait_for_timeout(200); ok = pg.is_visible("#chatbox")
     if ok: pg.click("#chatbox .cbq button")
-    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Sprechblase schicken", ok and pg.is_visible("#ckSay") and "Fahr du zuerst" in pg.text_content("#ckSay"))
-    pg.evaluate("window.__hup=false;new MutationObserver(()=>{if(!document.getElementById('ckHup').hidden)window.__hup=true}).observe(document.getElementById('ckHup'),{attributes:true})")
-    tap_el(pg, "#ckHorn", touch); pg.wait_for_timeout(150); check(dev, A, "Cockpit: Hupe", pg.evaluate("window.__hup"))
+    pg.wait_for_timeout(200); check(dev, A, "Cockpit: Sprechblase schicken", ok and "Fahr du zuerst" in pg.evaluate("__av3d.name(__av3d.wahl())"))
+    pg.evaluate("window.__hup=false;new MutationObserver(()=>{if(!document.getElementById('w3Hup').hidden)window.__hup=true}).observe(document.getElementById('w3Hup'),{attributes:true})")
+    tap_el(pg, "#w3Hupe", touch); pg.wait_for_timeout(150); check(dev, A, "Cockpit: Hupe", pg.evaluate("window.__hup"))
     li = layout_issues(pg, touch); check(dev, A, "Cockpit: Knöpfe passen", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-{mode}-cockpit.png"))
-    c0 = clock(pg); tap_el(pg, "#ckGo", touch); pg.wait_for_timeout(4200); check(dev, A, "Cockpit: «Los!»", clock(pg) != c0)
+    c0 = clock(pg); tap_el(pg, "#go", touch); pg.wait_for_timeout(4200); check(dev, A, "Cockpit: «Los!»", clock(pg) != c0)
     tap_el(pg, '#viewsw button[data-v="welt"]', touch); pg.wait_for_timeout(500); check(dev, A, "Sicht «3D»", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
     tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(300); check(dev, A, "Sicht «Draufsicht»", not pg.is_visible("#ck") and pg.is_visible("#mapbox"))
     # Speichern und Laden als Datei
@@ -383,8 +387,8 @@ def t_editor_strasse(dev, pg, base, touch):
     check(dev, A, "Scan als Fahrzeug: Aussehen gespeichert", bool(lines(pg, "aussehen:")), (lines(pg, "aussehen:")[:1], pg.is_visible(".scan"), pg.text_content(".scan [data-m]") if pg.is_visible(".scan") else "", pg.text_content("#msg")[:120]))
     check(dev, A, "Scan als Fahrzeug: Bild fährt auf der Karte", pg.eval_on_selector_all("#map g.look image", "e=>e.length") >= 1)
     if pg.is_visible('#viewsw button[data-v="cockpit"]'):
-        tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_timeout(1800)
-        check(dev, A, "Scan als Fahrzeug: Kartonfigur im Cockpit", pg.evaluate("window.__avCards||0") >= 1)
+        tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_function(RAHMEN_DA, timeout=60000); pg.wait_for_timeout(1000)
+        check(dev, A, "Scan als Fahrzeug: Kartonfigur in der 3D-Welt", pg.evaluate("document.querySelector('#ckView iframe').contentWindow.__av3dRahmen.l.O.karton||0") >= 1)
         tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(400)
     tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
     if dev.startswith("Desktop"):
@@ -750,8 +754,9 @@ def t_platz(b, base):
     pl = pg.evaluate("window.__avA.platz()")
     check(dev, A, "Bäume auf Busspur/Veloweg/Gleis/Wasser fallen weg, keiner bleibt auf belegter Fläche", pl["pruned"] > 0 and pl["left"] == 0, pl)
     pg.click('#viewsw button[data-v="cockpit"]'); pg.wait_for_timeout(1800)
-    hs = pg.evaluate("window.__avHouses ? window.__avHouses() : []")
-    check(dev, A, "3D: kein Haus auf Strasse, Gleis oder Wasser", bool(hs) and not [h for h in hs if h["on"] >= 2], [h for h in hs if h["on"] >= 2][:3])
+    pg.wait_for_function(RAHMEN_DA, timeout=60000)
+    hs = pg.evaluate(HAEUSER)
+    check(dev, A, "3D: kein Haus auf Strasse, Gleis oder Wasser", hs["n"] > 0 and not hs["auf"], hs)
     pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1000)
     for k in range(3):
         pg.click("text=⚄ Zufall"); pg.wait_for_timeout(3000); pl = pg.evaluate("window.__avA.platz()")

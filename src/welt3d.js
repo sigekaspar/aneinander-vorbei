@@ -182,7 +182,7 @@ export function createCockpit(A) {
     schluessel = () => {
       if (A.schluessel3d) return A.key().replace(/^\d+\|/, "") + "¦" + A.schluessel3d();
       const W = A.quelle3d().Wd;
-      return [A.key().replace(/^\d+\|/, ""), JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)), JSON.stringify([W.places, W.blocks, W.dyn]), W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(), (W.traffic || []).length, (W.pics || []).length].join("¦");
+      return [A.key().replace(/^\d+\|/, ""), JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)), JSON.stringify([W.places, W.blocks, W.dyn]), W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(), (W.traffic || []).length, (W.pics || []).length, JSON.stringify([W.looks, W.ortLooks])].join("¦");
     };
 
   /* ---------- Verbindung zum Rahmen ---------- */
