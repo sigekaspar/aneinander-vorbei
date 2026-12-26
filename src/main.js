@@ -16,7 +16,7 @@ import * as Landschaft from "./landschaft/spiel.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
-import { hash } from "./adresse.js";
+import { hash, geheZu } from "./adresse.js";
 
 const root = document.getElementById("app");
 const store = {
@@ -489,8 +489,8 @@ function route() {
     const q = new URLSearchParams(location.search);
     Landschaft.start(root, {
       form,
-      welt: q.get("welt") || location.hash.split("/")[2],
-      heim: () => (m ? location.assign("/") : (location.hash = ""))
+      welt: q.get("welt") || hash().split("/")[2],
+      heim: () => (m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
     document.title = "Aneinander vorbei · Strasse · Normal";
@@ -572,7 +572,7 @@ document.addEventListener(
   e => {
     if (!e.target.closest || !e.target.closest("#bauBtn")) return;
     const pfad = location.pathname.match(/\/(strasse|welt|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
-      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : location.hash.slice(1).split("/"),
+      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : hash().slice(1).split("/"),
       welt = {
         strasse: "strasse",
         welt: "strasse",
@@ -589,7 +589,9 @@ document.addEventListener(
     if (!welt || eigene || (pfad && !pfad[2])) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    location.assign(landschaftUrl(form, welt, !!pfad));
+    const url = landschaftUrl(form, welt, !!pfad);
+    if (pfad) location.assign(url);
+    else geheZu(url.slice(url.indexOf("#") + 1));
   },
   true
 );
