@@ -40,6 +40,7 @@
     const W = new Set(), h = [ansicht.w / 2 / z, ansicht.h / 2 / z], v = akt();
     brauche(cam.x - h[0], cam.y - h[1], cam.x + h[0], cam.y + h[1], W);
     const p = punkt(v, v.s); brauche(p.x - 600, p.y - 600, p.x + 600, p.y + 600, W);
+    if (sicht !== "oben") brauche(p.x - 7200, p.y - 7200, p.x + 7200, p.y + 7200, W);
     [12, 30, 48].forEach(n => { const k = v.K[Math.min(v.K.length - 1, v.i + n)]; W.add(blattVon(k)); });
     brauche(cam.x - h[0] - 1500, cam.y - h[1] - 1500, cam.x + h[0] + 1500, cam.y + h[1] + 1500, W);
     let offen = 0; blaetter.forEach(b => b.da || offen++);
@@ -163,10 +164,10 @@
     const i = bei(v, s), q = teil(v, i), l = s - v.C[i], c = q.c;
     if (q.a < 0 || q.b < 0) {
       const r = q.b >= 0 ? R.ri[q.b] : q.a >= 0 ? [-R.ri[q.a][0], -R.ri[q.a][1]] : [1, 0], t = q.a < 0 ? l : l - 75;
-      return { x: c[0] + r[0] * t, y: c[1] + r[1] * t, tx: r[0], ty: r[1], i };
+      return { x: c[0] + r[0] * t, y: c[1] + r[1] * t, tx: r[0], ty: r[1], i, u: q.a < 0 ? 0.5 + l / 150 : l / 150 };
     }
     const t = Math.max(0, Math.min(1, l / q.len)), p = bez(q.a, q.b, t), A = R.ri[q.a], B = R.ri[q.b], tx = -A[0] * (1 - t) + B[0] * t, ty = -A[1] * (1 - t) + B[1] * t, h = Math.hypot(tx, ty) || 1;
-    return { x: c[0] + p[0], y: c[1] + p[1], tx: tx / h, ty: ty / h, i };
+    return { x: c[0] + p[0], y: c[1] + p[1], tx: tx / h, ty: ty / h, i, u: t };
   }
   const arme = (t, e) => t && (t["s" + e] || t.s0 || t.s1 || t["s-1"]);
   const klasse = w => (w & 15) - 1;
@@ -263,13 +264,13 @@
     const arm = d => c => { c.moveTo(x, y); c.lineTo(x + 75 * R.ri[d][0], y + 75 * R.ri[d][1]); }, durch = (a, b) => c => { c.moveTo(x + 75 * R.ri[a][0], y + 75 * R.ri[a][1]); c.quadraticCurveTo(x, y, x + 75 * R.ri[b][0], y + 75 * R.ri[b][1]); };
     [S, W].forEach(L => {
       if (!L.length) return;
-      if (L.length === 1) return aus.push({ k: L[0][1], e: L[0][2], p: arm(L[0][0]), stumpf: true, x, y });
+      if (L.length === 1) return aus.push({ k: L[0][1], e: L[0][2], a: L[0][0], b: -1, p: arm(L[0][0]), stumpf: true, x, y });
       /* Hauptzug: das wichtigste, geradeste Paar */
       let b = null, bw = 1e9;
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const P = R.ri[L[i][0]], Q = R.ri[L[j][0]], w = 2 * (L[i][1] + L[j][1]) + 3 * (1 + P[0] * Q[0] + P[1] * Q[1]); if (w < bw) { bw = w; b = [i, j]; } }
       const [i, j] = b;
-      aus.push({ k: Math.min(L[i][1], L[j][1]), e: L[i][2] && L[j][2], p: durch(L[i][0], L[j][0]), mitte: L.length === 2 });
-      L.forEach((q, n) => { if (n !== i && n !== j) aus.push({ k: q[1], e: q[2], p: arm(q[0]) }); });
+      aus.push({ k: Math.min(L[i][1], L[j][1]), e: L[i][2] && L[j][2], a: L[i][0], b: L[j][0], p: durch(L[i][0], L[j][0]), mitte: L.length === 2 });
+      L.forEach((q, n) => { if (n !== i && n !== j) aus.push({ k: q[1], e: q[2], a: q[0], b: -1, p: arm(q[0]) }); });
     });
   }
   const FARBE = ["#e2e4ea", "#eeeeee", "#eeeeee", "#eeeeee", "#eeeeee", "#ead9bd"];
@@ -298,6 +299,7 @@
   const DACH = ["#d9796a", "#c99a76", "#d9796a", "#c8ccd6", "#c99a76"], DACH2 = ["#c2604f", "#b58560", "#c2604f", "#b7bcc8", "#b58560"];
   function haeuser(c, H) {
     H.forEach(h => {
+      if (h.e) { const [l, t, w] = h.e; c.save(); c.translate(h.x, h.y); c.rotate(w); c.fillStyle = "#d6cfc4"; c.fillRect(-l / 2, -t / 2, l, t); c.lineWidth = Math.max(1.6, 0.8 / z); c.strokeStyle = INK; c.strokeRect(-l / 2, -t / 2, l, t); c.restore(); return; }
       if (h.g) {
         const S = new Set(); for (let i = 0; i < h.g.length; i += 2) S.add(h.g[i] * 100000 + h.g[i + 1]);
         c.beginPath(); for (let i = 0; i < h.g.length; i += 2) c.rect(h.g[i] * 37.5 - 0.3, h.g[i + 1] * 37.5 - 0.3, 38.1, 38.1); c.fillStyle = "#d6cfc4"; c.fill();
@@ -347,6 +349,16 @@
     const dt = performance.now() - t0; M.stueck++; M.stueckZeit += dt; M.stueckMax = Math.max(M.stueckMax, dt);
     return { c: c0, fehlt: fehlt.size ? fehlt : null, alt: false, zeit: performance.now() };
   }
+  /* rechte Spur: Abstand von der Strassenmitte */
+  const spur = q => (q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 4);
+  /* Lage eines Fahrzeugs auf der Karte: Mitte, Richtung, Punkte vorn und hinten auf dem Weg */
+  function lage(q) {
+    const i = q.i, p = punkt(q, q.s), l = q.L * 0.32, a = punkt(q, Math.min(q.ende - 0.01, q.s + l)), b = punkt(q, Math.max(0, q.s - l)); q.i = i;
+    let tx = a.x - b.x, ty = a.y - b.y, h = Math.hypot(tx, ty); if (h < 1) { tx = p.tx; ty = p.ty; h = 1; } tx /= h; ty /= h;
+    /* breitere und schmalere Strassen: Spur weich wechseln */
+    const br = (q.spur = q.spur === undefined ? spur(q) : q.spur + Math.max(-0.6, Math.min(0.6, spur(q) - q.spur)));
+    return { x: (a.x + b.x) / 2 - ty * br, y: (a.y + b.y) / 2 + tx * br, tx, ty, vorn: a, hinten: b };
+  }
   function male() {
     const w = cv.width, h = cv.height, W = SK / z, x0 = Math.round(cam.x * z - w / 2), y0 = Math.round(cam.y * z - (h - unten) / 2 - 0), L = [];
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#eef6e6"; g.fillRect(0, 0, w, h);
@@ -364,10 +376,8 @@
     const v = akt(); g.setTransform(z, 0, 0, z, -x0, -y0);
     if (v.K.length > v.i + 1) { g.beginPath(); const p = punkt(v, v.s); g.moveTo(p.x, p.y); for (let s = v.s; s < Math.min(v.ende, v.s + 2600); s += 25) { const q = punkt(v, s); g.lineTo(q.x, q.y); } v.i = bei(v, v.s); g.setLineDash([2, 16]); g.lineCap = "round"; g.lineWidth = Math.max(7, 3 / z); g.strokeStyle = v.farbe; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1; g.setLineDash([]); }
     FZ.forEach(q => {
-      const i = q.i, p = punkt(q, q.s), l = q.L * 0.32, a = punkt(q, Math.min(q.ende - 0.01, q.s + l)), b = punkt(q, Math.max(0, q.s - l)); q.i = i;
-      let tx = a.x - b.x, ty = a.y - b.y, h0 = Math.hypot(tx, ty); if (h0 < 1) { tx = p.tx; ty = p.ty; h0 = 1; } tx /= h0; ty /= h0;
-      const br = q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 4, k = Math.max(1, 26 / (q.L * z)); /* aus der Ferne grösser */
-      g.save(); g.translate((a.x + b.x) / 2 - ty * br, (a.y + b.y) / 2 + tx * br); g.rotate(Math.atan2(ty, tx)); g.scale(k, k); if (q.bild.complete) g.drawImage(q.bild, -110, -40, 220, 80); g.restore();
+      const p = lage(q), k = Math.max(1, 26 / (q.L * z)); /* aus der Ferne grösser */
+      g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.ty, p.tx)); g.scale(k, k); if (q.bild.complete) g.drawImage(q.bild, -110, -40, 220, 80); g.restore();
     });
   }
   /* ---------- Bedienung ---------- */
@@ -386,13 +396,13 @@
     $("strasse").textContent = v.wartet ? "Nächstes Blatt wird gebaut …" : (t && t.n && D.namen[t.n]) || (v.kl === 0 ? "Autobahn" : v.kl === 6 ? "Weg" : "Strasse ohne Namen");
     $("ziel").textContent = `${Math.round(v.v)} km/h · ` + (v.ziel ? `noch ${rest} km bis ${v.ziel.n || "zum Ziel"}` : v.faehrt ? "freie Fahrt" : "steht");
   }
-  $("leute").onclick = e => { const b = e.target.closest("button"); if (!b) return; nun = +b.dataset.i; folgen = true; zeige(); };
+  $("leute").onclick = e => { const b = e.target.closest("button"); if (!b) return; nun = +b.dataset.i; folgen = true; if (raum) raum.setze(sicht, nun); zeige(); };
   $("fahr").onclick = () => { const v = akt(); v.faehrt = !v.faehrt; if (v.faehrt) { folgen = true; if (!v.ziel && v.K.length - v.i < 3) weiter(v); } zeige(); };
   $("links").onclick = () => lenke(-1); $("gerade").onclick = () => lenke(0); $("rechtsab").onclick = () => lenke(1);
   $("wenden").onclick = () => { const v = akt(); v.ziel = null; v.lenk = null; wende(v); v.faehrt = true; zeige(); };
   $("wahl").onchange = e => { const o = ORTE[+e.target.value]; if (o) { folgen = true; fahreZu(akt(), o); } };
   $("raffer").onclick = () => { raffer = RAFFER[(RAFFER.indexOf(raffer) + 1) % 3]; zeige(); };
-  $("plus").onclick = () => setzStufe(stufe + 1); $("minus").onclick = () => setzStufe(stufe - 1); $("mitte").onclick = () => (folgen = true);
+  $("plus").onclick = () => (sicht === "oben" ? setzStufe(stufe + 1) : raum.zoom(0.75)); $("minus").onclick = () => (sicht === "oben" ? setzStufe(stufe - 1) : raum.zoom(1.33)); $("mitte").onclick = () => { folgen = true; if (sicht !== "oben" && raum) raum.mitte(); };
   /* Schieben und Tippen auf der Karte */
   const F = new Map(); let weitF = 0, bewegt = 0;
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); F.set(e.pointerId, [e.clientX, e.clientY]); if (F.size === 1) bewegt = 0; else { const [a, b] = [...F.values()]; weitF = Math.hypot(a[0] - b[0], a[1] - b[1]); bewegt = 99; } };
@@ -423,10 +433,34 @@
   const zahl = (n, k = 0) => n.toLocaleString("de-CH", { maximumFractionDigits: k, minimumFractionDigits: k });
   function messung() {
     const da = [...blaetter.values()].filter(b => b.da).length;
-    $("mess").innerHTML = [["Kartendaten in dieser Datei", zahl(zip.length / 1024) + " KB"], ["Gebiet", zahl((D.br * D.ho) / 1e6) + " km²"], ["Kacheln im ganzen Gebiet", zahl((D.br * f / 150) * (D.ho * f / R.RH))], ["Auspacken beim Start", zahl(M.lesen) + " ms"], ["Blätter jetzt geladen", `${da} von ${spalten * zeilen}`], ["Blätter bisher gebaut", zahl(M.blaetter)], ["Zeit pro Blatt", `${zahl(M.zeit / Math.max(1, M.blaetter))} ms, höchstens ${zahl(M.max)} ms`], ["Zeichnen pro Bildstück", `${zahl(M.stueckZeit / Math.max(1, M.stueck))} ms, höchstens ${zahl(M.stueckMax)} ms`], ["Auf ein Blatt gewartet", `${M.warten} Mal, ${zahl(M.wartezeit, 1)} s`]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+    $("mess").innerHTML = [["Kartendaten in dieser Datei", zahl(zip.length / 1024) + " KB"], ["Gebiet", zahl((D.br * D.ho) / 1e6) + " km²"], ["Kacheln im ganzen Gebiet", zahl((D.br * f / 150) * (D.ho * f / R.RH))], ["Auspacken beim Start", zahl(M.lesen) + " ms"], ["Blätter jetzt geladen", `${da} von ${spalten * zeilen}`], ["Blätter bisher gebaut", zahl(M.blaetter)], ["Zeit pro Blatt", `${zahl(M.zeit / Math.max(1, M.blaetter))} ms, höchstens ${zahl(M.max)} ms`], ["Zeichnen pro Bildstück", `${zahl(M.stueckZeit / Math.max(1, M.stueck))} ms, höchstens ${zahl(M.stueckMax)} ms`], ["Auf ein Blatt gewartet", `${M.warten} Mal, ${zahl(M.wartezeit, 1)} s`], ...(raum ? [["3D starten", zahl(M.start3d) + " ms"], ["3D-Stück bauen", `${zahl(raum.M.zeit / Math.max(1, raum.M.stuecke))} ms, höchstens ${zahl(raum.M.max)} ms`]] : [])].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
   }
   $("mehr").onclick = () => { $("blatt").hidden = false; messung(); }; $("bzu").onclick = () => ($("blatt").hidden = true);
   document.querySelectorAll("[data-form]").forEach(b => (b.onclick = () => { neuesRaster(!!+b.dataset.form, m); $("blatt").hidden = true; })); document.querySelectorAll("[data-m]").forEach(b => (b.onclick = () => { neuesRaster(form, +b.dataset.m); $("blatt").hidden = true; }));
+  /* ---------- 3D und Cockpit: der Programmteil wird erst beim ersten Umschalten ausgepackt ---------- */
+  let sicht = "oben", raum = null, packt = null;
+  const HAND = matchMedia("(pointer:coarse)").matches || innerWidth < 700;
+  const hausIn = (x0, y0, x1, y1) => { const H = []; blaetter.forEach(b => b.da && b.haus.forEach(h => { if (h.x >= x0 && h.x < x1 && h.y >= y0 && h.y < y1) H.push(h); })); return H; };
+  async function setzSicht(s) {
+    if (s !== "oben" && !raum) {
+      $("laedt").hidden = false; $("raum").hidden = false; rahmen(s);
+      await new Promise(r => setTimeout(r, 60));
+      try {
+        packt = packt || (async () => {
+          const z = Uint8Array.from(atob(DREI), c => c.charCodeAt(0)), code = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text(), t0 = performance.now(), D3 = new Function("KERN", code + ";return DREI3D;")(KERN);
+          raum = D3.starte($("raum"), { get R() { return R; }, kachel, boden, blaetter, gueltig, hash, striche, breite, punkt, lage, spur, fahrzeuge: FZ, stand: () => stand, masse: () => [spalten, zeilen], haeuser: hausIn, tippe: (x, y) => fahreZu(akt(), { x: x / f, y: y / f }), test: window.__test }, HAND ? "handy" : "schoen"); M.start3d = performance.now() - t0;
+        })();
+        await packt;
+      } catch (e) { packt = null; $("raum").hidden = true; $("laedt").hidden = true; console.error(e); melde("3D geht auf diesem Gerät nicht."); rahmen("oben"); return; }
+    }
+    sicht = s; rahmen(s); $("laedt").hidden = true; $("raum").hidden = s === "oben"; if (raum) raum.setze(s, nun); if (s === "oben") folgen = true;
+  }
+  function rahmen(s) {
+    document.querySelectorAll("[data-sicht]").forEach(b => { b.classList.toggle("an", b.dataset.sicht === s); b.setAttribute("aria-pressed", b.dataset.sicht === s); });
+    cv.hidden = s !== "oben"; $("raum").style.top = $("oben").getBoundingClientRect().bottom + 6 + "px"; $("raum").style.bottom = $("unten").offsetHeight + "px"; $("plus").hidden = $("minus").hidden = s === "cockpit";
+  }
+  addEventListener("resize", () => rahmen(sicht));
+  document.querySelectorAll("[data-sicht]").forEach(b => (b.onclick = () => setzSicht(b.dataset.sicht)));
   /* ---------- Los ---------- */
   setzStufe(3); groesse(); neuesRaster(false, 13.05);
   let vor = performance.now(), takt = 0;
@@ -434,9 +468,9 @@
     const dt = Math.min(0.1, (jetzt - vor) / 1000); vor = jetzt;
     FZ.forEach(v => schritt(v, dt));
     if (folgen) { const p = punkt(akt(), akt().s), q = 1 - Math.exp(-dt * 7 * Math.sqrt(raffer)); if (Math.hypot(p.x - cam.x, p.y - cam.y) > 3000) cam = { x: p.x, y: p.y }; else { cam.x += (p.x - cam.x) * q; cam.y += (p.y - cam.y) * q; } }
-    ladeBlaetter(); male(); if (++takt % 12 === 0) { schild(); if (!$("blatt").hidden) messung(); if (!$("ueber").hidden && takt % 36 === 0) uebersicht(); }
+    ladeBlaetter(); if (sicht === "oben") male(); if (++takt % 12 === 0) { schild(); if (!$("blatt").hidden) messung(); if (!$("ueber").hidden && takt % 36 === 0) uebersicht(); }
     requestAnimationFrame(bild);
   };
   requestAnimationFrame(bild);
-  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), neuesRaster, setzStufe, punkt, route, naechste, KERN };
+  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; } };
 })();

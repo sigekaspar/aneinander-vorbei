@@ -1,6 +1,14 @@
 /* Eine einzige HTML-Datei, die nichts nachlädt: node tools/atlas/baue.mjs <region.bin> <Ziel.html> */
 import { readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import welt3dRahmen from "../welt3d-rahmen.mjs";
 const h = f => readFileSync(new URL(f, import.meta.url), "utf8"), [, , bin, ziel] = process.argv;
-const T = { "/*SCHRIFT*/": readFileSync(new URL("../../node_modules/@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2", import.meta.url)).toString("base64"), "/*KERN*/": h("kern.js"), "/*FAHRZEUGE*/0": h("fahrzeuge.json").replaceAll("</", "<\\/"), "/*DATEN*/": readFileSync(bin).toString("base64"), "/*SEITE*/": h("seite.js") };
+/* 3D-Teil: three.js und die Zeichenwelt des Spiels, gepackt; die Seite packt ihn erst beim ersten Umschalten aus */
+const rahmen = welt3dRahmen(); rahmen.configResolved({ command: "build" });
+const teile = { name: "teile", setup(b) { b.onResolve({ filter: /^virtual:welt3d-teile$/ }, a => ({ path: a.path, namespace: "teile" })); b.onLoad({ filter: /.*/, namespace: "teile" }, async () => ({ contents: await rahmen.load.call({ addWatchFile() {} }, "\0virtual:welt3d-teile"), loader: "js" })); } };
+const drei = await build({ entryPoints: [fileURLToPath(new URL("drei.js", import.meta.url))], bundle: true, write: false, minify: true, format: "iife", globalName: "DREI3D", target: "es2020", plugins: [teile] });
+const T = { "/*SCHRIFT*/": readFileSync(new URL("../../node_modules/@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2", import.meta.url)).toString("base64"), "/*KERN*/": h("kern.js"), "/*FAHRZEUGE*/0": h("fahrzeuge.json").replaceAll("</", "<\\/"), "/*DATEN*/": readFileSync(bin).toString("base64"), "/*DREI*/": gzipSync(drei.outputFiles[0].contents, { level: 9 }).toString("base64"), "/*SEITE*/": h("seite.js") };
 let s = h("seite.html"); for (const [k, v] of Object.entries(T)) s = s.replace(k, () => v);
 writeFileSync(ziel, s); console.log(ziel, Math.round(s.length / 1024), "KB");

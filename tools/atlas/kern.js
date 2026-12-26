@@ -144,7 +144,7 @@ const KERN = (() => {
     return P.map(([a, b], nr) => {
       const g = ri && b >= 0 ? schwung(R, a, b, ri) : bogen(R, a, b), na = arm[a], nb = b < 0 ? na : nr ? Math.min(na, arm[b]) : arm[b], n = Math.max(na, nb), M = na === nb && (b < 0 || (gerade(a, b) < -0.99 && !ri)) ? 1 : 8, lage = (i, k) => ((n < 2 ? 0 : Math.round((i * (k - 1)) / (n - 1))) - (k - 1) / 2) * SPUR;
       const reihe = (u, v) => Array.from({ length: M + 1 }, (_, j) => { const t = j / M, h = t * t * (3 - 2 * t), o = u + (v - u) * h, p = g(t); return [p[0] - p[3] * o, p[1] + p[2] * o]; }), ra = ((na - 1) * SPUR) / 2 + 18, rb = ((nb - 1) * SPUR) / 2 + 18;
-      return { rand: [reihe(-ra, -rb), reihe(ra, rb)], gleise: Array.from({ length: n }, (_, i) => reihe(lage(i, na), lage(i, nb))) };
+      return { a, b, rand: [reihe(-ra, -rb), reihe(ra, rb)], gleise: Array.from({ length: n }, (_, i) => reihe(lage(i, na), lage(i, nb))) };
     });
   }
 
@@ -232,12 +232,13 @@ const KERN = (() => {
       const gross = w * t > 450, quer = q > 7.5 && q < 22.5;
       if (gross) {
         /* grosses Gebäude: kleine Felder von 37,5 Einheiten, die das echte Rechteck bedeckt und die neben der Strasse liegen */
-        const g = 37.5, c = Math.cos((q * Math.PI) / 30), s = Math.sin((q * Math.PI) / 30), r = (Math.hypot(w, t) / 2) * f, F = [];
+        const g = 37.5, c = Math.cos((q * Math.PI) / 30), s = Math.sin((q * Math.PI) / 30), r = (Math.hypot(w, t) / 2) * f, F = []; let alle = 0;
         for (let i = Math.floor((x - r) / g); i <= (x + r) / g; i++) for (let j = Math.floor((y - r) / g); j <= (y + r) / g; j++) {
           const u = (i + 0.5) * g - x, v = (j + 0.5) * g - y;
-          if (Math.abs(u * c + v * s) < (w * f) / 2 && Math.abs(-u * s + v * c) < (t * f) / 2 && abstand(u + x, v + y) > g * 0.55 && land(k) !== 1) F.push(i, j);
+          if (Math.abs(u * c + v * s) < (w * f) / 2 && Math.abs(-u * s + v * c) < (t * f) / 2 && ++alle && abstand(u + x, v + y) > g * 0.55 && land(k) !== 1) F.push(i, j);
         }
-        if (F.length > 4) haus.push({ g: F, x, y, r });
+        /* steht nichts im Weg, bleibt das echte Rechteck: Länge, Breite, Winkel */
+        if (F.length > 4) haus.push({ g: F, x, y, r, e: F.length / 2 > 0.94 * alle ? [w * f, t * f, (q * Math.PI) / 30] : null });
         return;
       }
       let a = Math.max(26, (quer ? t : w) * f), b = Math.max(22, (quer ? w : t) * f), X = x, Y = y;
