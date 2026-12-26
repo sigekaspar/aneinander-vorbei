@@ -126,6 +126,8 @@ HAEUSER = """() => { const P = document.querySelector('#ckView iframe').contentW
   const auf = P.haeuser.filter(h => P.baender.some(b => /strasse|gleis|wasser/.test(b.art) && b.p.some(q => { const C = Math.cos(h.ry), S = Math.sin(h.ry), x = q[0] - h.x, z = q[1] - h.z, u = Math.abs(C * x - S * z), v = Math.abs(S * x + C * z);
     return Math.hypot(Math.max(0, u - h.l / 2), Math.max(0, v - h.t / 2)) < Math.min(q[2], q[3]) - 0.25; })));
   return { n: P.haeuser.length, auf: auf.map(h => h.name || h.x.toFixed(0) + '/' + h.z.toFixed(0)) }; }"""
+# Ein Klick auf «✎ Bauen» öffnet seit PR 58 den Landschaftsbauer. Der bisherige Baukasten bleibt für eigene Karten: hier direkt öffnen
+def alt_bauen(pg): pg.evaluate("document.getElementById('bauBtn').onclick()")
 def clock(pg): return pg.text_content("#clocktxt")
 def lvpick(pg, *a, **kw):  # Klappmenü ist in Kachel/Strasse versteckt (Levelwahl über die zwei Ordner)
     pg.evaluate("document.getElementById('lvsel').hidden=false"); pg.select_option("#lvsel", *a, **kw)
@@ -345,7 +347,7 @@ def stufe(pg, n, touch):
 
 def t_editor_strasse(dev, pg, base, touch):
     A = "Editor Strasse"; E = errs_of(pg); pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000)
-    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400)
+    alt_bauen(pg); pg.wait_for_timeout(400)
     check(dev, A, "«✎ Bauen» fragt zuerst nach dem Namen", pg.is_visible("#newdlg") and pg.is_disabled("#ndOk"))
     newdlg(pg, "Teststrasse")
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Strasse", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "fahrzeug"), sel_label(pg))
@@ -435,7 +437,7 @@ def wait_auto(pg):
 
 def t_editor_welt(dev, pg, base, touch):
     A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400); newdlg(pg, "Testwelt")
+    alt_bauen(pg); pg.wait_for_timeout(400); newdlg(pg, "Testwelt")
     check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Welt", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "kachel: "), sel_label(pg))
     li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-welt.png"))
@@ -875,7 +877,7 @@ def t_neu_welt(dev, pg, base, touch):
     """24.11.: Kreisel, Autostrasse, Busbahnhof, Verkehr zufällig, 24 Stunden, «Wo?»"""
     A = "Neue Kachelwelt-Teile"; E = errs_of(pg)
     pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    tap_el(pg, "#bauBtn", touch); pg.wait_for_timeout(400); newdlg(pg, "Neu")
+    alt_bauen(pg); pg.wait_for_timeout(400); newdlg(pg, "Neu")
     pg.evaluate("t=>{document.body.classList.add('bauen');const a=document.getElementById('lvtext');a.value=t;a.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('edtry').click()}", NEU_WELT); pg.wait_for_timeout(1200)
     err = pg.evaluate("(document.getElementById('ederr')||{}).textContent||''")
     check(dev, A, "Welt mit Kreisel, Autostrasse, Busbahnhof ohne Fehler", not err.strip(), err[:120])
