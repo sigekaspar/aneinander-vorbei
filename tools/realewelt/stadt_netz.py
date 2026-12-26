@@ -392,6 +392,25 @@ while True:
         if ok: n += 1; break
     if not ok: kaputt |= {k for k, _ in t[1]}
 print('nachträglich verbunden', n, 'Teile', [len(t) for t in teile()])
+# Kurze Stücke, für die zwischen ihren gesetzten Kreuzungen kein Platz war: Sie dürfen an einer Nachbarkachel anfangen und enden (nur Quartier).
+# Nichts Bestehendes verschiebt sich; gebaut wird nur, wenn das Stück nicht viel länger wird als in echt und höchstens eine andere Strasse kreuzt.
+ALSWEG = []      # was auch so nicht passt, wird ein Weg für Velos und Leute zu Fuss (liegt über den Kacheln, braucht keinen Platz)
+if FEIN:
+    fehl = []
+    for L, a, b, rang, name in sorted(REST, key=lambda r: (r[3], -r[0].length)):
+        if L.length < T: continue      # weniger als eine Kachel: hat keinen Platz
+        def ufer(p, k): return sorted((q for x in range(-4, 5) for y in range(-4, 5) for q in [(kach(p)[0] + x, kach(p)[1] + y)] if NETZ.get(q) == 'str' and q not in OBEN and math.dist(mitte(q), p) < 3.2 * T), key=lambda q: math.dist(mitte(q), p))[:14]
+        A_, B_ = ufer(L.coords[0], a), ufer(L.coords[-1], b); gut = None
+        for q in A_:
+            w, c = suche(q, set(B_) - {q}, L, 'str', frei=1.8, kreuz=lambda m, n: L.intersects(barr))
+            if not w: continue
+            neu = [z for z in w if z[0] not in NETZ]; fremd = [z for z in w[1:-1] if NETZ.get(z[0]) == 'str' and not z[2]]
+            if any(z[2] and NETZ[z[0]] != 'str' for z in w) and not L.intersects(barr): continue      # keine erfundene Brücke
+            if not neu or len(fremd) > 1 or len(w) - 1 > 1.8 * L.length / T + 3: continue
+            c += 1.5 * (math.dist(mitte(q), L.coords[0]) + math.dist(mitte(w[-1][0]), L.coords[-1])) / T
+            if gut is None or c < gut[0]: gut = (c, w)
+        if gut: lege(gut[1], 'str', rang, name); gelegt += L.length; STAT['Nachtrag'] += 1; print('  Nachtrag', name, round(L.length, 2), 'km', [z[0] for z in gut[1]])
+        else: fehl.append((name, rang, round(L.length, 2), a, b)); ALSWEG.append(L)
 for S in teile()[1:]:
     for k, e in S:      # was gar nicht erreichbar ist, weglassen
         if e: OBEN.pop(k, None)
@@ -487,7 +506,7 @@ if FEIN:
         if k: HALT.append([n, *k]); voll.add(k)
     # Fuss- und Velowege: liegen als Linien auf der Karte, Kachel für Kachel
     FW = collections.defaultdict(set); VW = set()
-    for r in SEG:
+    for r in SEG + [dict(subtype='road', geo=L) | {'class': 'cycleway', 'subclass': None} for L in ALSWEG]:
         if r['subtype'] != 'road' or r['class'] not in ('footway', 'path', 'steps', 'cycleway', 'track') and not (r['class'] == 'service' and r['subclass'] == 'driveway') or r['subclass'] in ('sidewalk', 'crosswalk') or not r['geo'].intersects(FENSTER): continue
         g = r['geo']; n = max(2, int(g.length / .003)); K = []
         for i in range(n + 1):

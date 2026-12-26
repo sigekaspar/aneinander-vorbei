@@ -29,7 +29,9 @@ export const AUSWAHL = {
     "Thun 1: Pizza für den Rathausplatz",
     "Thun 2: Umsteigen am Bahnhof",
     "Thun 3: Mit Blaulicht ins Spital",
-    "Thun 4: Das Schiff wartet"
+    "Thun 4: Das Schiff wartet",
+    "Thun 5: Zu Fuss aufs Schloss",
+    "Thun 6: Die Abkürzung zur Kirche"
   ],
   /* Strasse · Wabe */
   waben: ["Der kleine Kreisel", "Die Sackgasse", "Die Autostrasse", "Zwei Kreisel", "Am Fluss"],

@@ -267,6 +267,12 @@ function bikeTop(g, l, w, col, kind) {
     el("circle", { cx: -l + 4.5, cy: 0, r: 2, fill: C.tail }, g);
   }
 }
+/* Person von oben: Schultern in der Spielfarbe, Kopf, zwei Schuhspitzen. Etwas grösser als ihr Platz, damit man sie sieht. */
+function personTop(g, col) {
+  [-1, 1].forEach(s => el("ellipse", { cx: 3.4, cy: s * 2, rx: 2.4, ry: 1.3, fill: "#5a4a3a", stroke: INK, "stroke-width": 0.5 }, g));
+  el("ellipse", { cx: 0, cy: 0, rx: 3.6, ry: 6.2, fill: col, stroke: INK, "stroke-width": 1 }, g);
+  el("circle", { cx: 0.6, cy: 0, r: 3, fill: "#f2c9a0", stroke: INK, "stroke-width": 0.8 }, g);
+}
 /* Ein Fahrzeug als <g>, einmal gebaut. key: Fahrzeugart aus VT. */
 export function vehicleTop(parent, key, L, Wd, col, o = {}) {
   const g = el("g", { class: "veh" }, parent),
@@ -278,6 +284,7 @@ export function vehicleTop(parent, key, L, Wd, col, o = {}) {
     flugzeugOben(el("g", { transform: `scale(${k.toFixed(3)})` }, g), FTYP.A320, col);
   } else if (key === "schiff") schiffOben(g, "Passagierschiff", L, Wd, col);
   else if (key === "zug") zugTop(g, l, w, col);
+  else if (key === "person") personTop(g, col);
   else if (key === "auto") carTop(g, l, w, col);
   else if (key === "polizei") {
     carTop(g, l, w, "#ffffff", { mirror: "#ffffff" });

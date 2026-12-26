@@ -1506,7 +1506,7 @@ export function start(root, OPTS) {
       ).textContent = bad
         ? "passt nicht"
         : (sp < 0 ? "rückwärts " : "") +
-          Math.abs(sp) * 10 +
+          Math.abs(sp) * (v.t.kmh || 10) +
           " km/h" +
           (ov && sp > 0 ? " links" : "") +
           (inZ ? " · im blauen Bereich ✓" : "");
@@ -1987,7 +1987,7 @@ export function start(root, OPTS) {
         al = allowed(Wd, v, st, warned);
       if (!al.list.includes(plan[i]))
         plan[i] = al.list.reduce((b, s) => (Math.abs(s - plan[i]) < Math.abs(b - plan[i]) ? s : b), al.list[0]);
-      $("kmh" + i).textContent = plan[i] * 10;
+      $("kmh" + i).textContent = plan[i] * (v.t.kmh || 10);
       const pips = $("pips" + i);
       pips.innerHTML = "";
       for (let k = 1; k <= v.t.max; k++) {
@@ -2063,7 +2063,9 @@ export function start(root, OPTS) {
       else if (plan[i] < 0)
         n = v.t.fixed
           ? "Fährt rückwärts. Das Tram hat vorne und hinten einen Führerstand."
-          : `Fährt rückwärts, höchstens ${v.t.rv * 10} km/h. Hinten gut schauen!`;
+          : v.t.fuss
+            ? "Geht ein Stück zurück."
+            : `Fährt rückwärts, höchstens ${v.t.rv * 10} km/h. Hinten gut schauen!`;
       else if (planLn[i] === 1 && plan[i] > 0)
         n =
           (S[i].ln || 0) === 1
@@ -2078,6 +2080,12 @@ export function start(root, OPTS) {
       else if (al.why) n = `Vorne wird es langsamer: diese Runde höchstens ${al.max * 10} km/h.`;
       else if (v.netz)
         n = `${{ zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" }[v.key]}: höchstens ${v.t.max * 10} km/h. Auf Strassen und Brücken aufpassen!`;
+      else if (v.t.fuss)
+        n =
+          tk.eb === "weg"
+            ? "Auf dem Weg: Hier fahren keine Autos, nur Velos."
+            : "Geht neben der Strasse. Vor dem Überqueren links und rechts schauen!";
+      else if (tk.kind === "fussweg") n = "Fussweg: Hier wird das Velo geschoben, höchstens 10 km/h.";
       else
         n = tk.kreisel
           ? `Kreisel: höchstens ${p.v} km/h. Wer drin ist, hat Vortritt.`

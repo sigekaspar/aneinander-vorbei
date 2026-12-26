@@ -91,6 +91,8 @@ FZ = [
  'Polizei | Reto | Polizei Thun → Berntor | | Fährt über die Aare zum Berntor.',
  'Pizzakurier | Luca | Bälliz Post → Hofstetten | | Bringt eine Pizza von der Insel an den Hang.',
  'Auto | Frau Rieder | Schwäbis → Güterbahnhof | | Über die Aare zum Güterbahnhof.',
+ 'Fussgängerin koffer | Frau Moser | Rathausplatz → Schloss Thun | | Zu Fuss auf den kleinen Wegen hinauf zum Schloss.',
+ 'Fussgänger | Nico | Schloss Thun → Stadtkirche | | Geht vom Schloss zur Kirche hinüber.',
 ]
 FRACHT = ['fracht: Reisende Frau Globus | Chauffeurin Rosa → Kapitänin Lina | Mit dem Bus durch die Stadt und mit dem Dampfschiff auf den See.', 'fracht: Reisender Tim | Lokführerin Sara → Chauffeurin Mira | Kommt mit der S-Bahn und will zum Thunerhof.']
 VERKEHR = ['verkehr: Auto | 30 0 → 59 58 | 7:32 | alle 9 immer', 'verkehr: Auto | 26 85 → 0 72 | 7:34 | alle 11 immer']

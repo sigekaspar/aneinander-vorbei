@@ -371,6 +371,7 @@ export function levelNav(names, cur, onPick) {
 }
 /* Mini-Fahrzeug fürs Kärtchen */
 export function miniVehicle(key, Lmm, Wmm, col, line) {
+  if (key === "person") [Lmm, Wmm] = [12, 14];
   const s = sel("svg", {
     viewBox: `${-Lmm / 2 - 4} ${-Wmm / 2 - 5} ${Lmm + 8} ${Wmm + 10}`,
     width: Math.min(110, (Lmm + 8) * 1.3),

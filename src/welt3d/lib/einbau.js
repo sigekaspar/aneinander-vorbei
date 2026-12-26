@@ -12,6 +12,8 @@
   const schiebe = (c, dx, mehr) => { const h = new T.Group(), v = a => [a[0] + dx, a[1], a[2]]; c.g.position.x = dx; h.add(c.g); if (mehr) { mehr.position.x = dx; h.add(mehr); } return { ...c, g: h, augen: v(c.augen), spiegel: { ...c.spiegel, von: v(c.spiegel.von), nach: v(c.spiegel.nach) } }; };
   /* Das eigene Fahrzeug braucht auch auf dem Handy die genaueste Stufe: Lenkrad, Hände und Spiegel gibt es nur dort */
   const genau = f => { const a = AV.ohneNah; AV.ohneNah = false; try { return f(); } finally { AV.ohneNah = a; } };
+  /* Zu Fuss: nur die Augen, kein Rückspiegel und kein Lenkrad */
+  const augenSitz = () => { const gr = new T.Group(); gr.visible = false; gr.userData.halter = gr; return { g: new T.Group(), augen: [0.12, 1.55, 0], tief: 0.12, frei: 1.2, spiegel: { gr, b: 0.1, h: 0.05, p: [0, 1, 0], hoch: [0, 1, 0], von: [-0.3, 1.55, 0], nach: [-5, 1.4, 0], fov: 16 }, tick() {} }; };
   const strassenSitz = (art, farbe, lang) => {
     const neu = { auto: () => AV.auto({ typ: "kombi", farbe, leute: 1, ich: 1 }), velo: () => AV.velo({ farbe, ich: 1 }), moto: () => AV.motorrad({ farbe, ich: 1 }), bus: () => AV.bus({ farbe, oben: farbe, ich: 1 }) }, f = genau(neu[art]), s = f.sp.innen, o = s.g.userData.ort, t = f.tacho; let weg = 0, lenk = 0, nadel = null;
     if (f.tausch) f.tausch(true);
@@ -25,7 +27,7 @@
     if (fertig[i]) return fertig[i]; const c = O.fz[i], w = c.w1[0], f = w.f, g = f.glieder ? f.glieder[0] : f.g, art = "sitz" + i, vorn = f.laenge / 2 - (f.glieder ? g.position.x / (f.glieder.length > 1 ? 1 : 1) : 0); if (!g.userData.huelle) g.userData.huelle = [...g.children];
     /* Glieder werden in Metern des ganzen Fahrzeugs gesetzt: Länge des vordersten Glieds */
     const halb = f.glieder ? c.gl[0].u * f.laenge : vorn;
-    AV[art] = () => (c.wk === "bahn" || c.v.key === "tram" ? schiebe(AV.raumLok(), halb - 7.7) : c.wk === "schiff" ? (() => { const s = genau(() => AV.salonschiff({ farbe: B.farbe(i), ich: 1 })); (Array.isArray(s.haus) ? s.haus : [s.haus]).forEach(x => x && (x.visible = false)); return schiebe(AV.raumSchiff(), (f.laenge - s.laenge) / 2, s.g); })() : c.wk === "flug" ? schiebe(AV.raumFlugzeug(), f.laenge / 2 - 10.9) : strassenSitz(SITZ[c.v.key] || "auto", B.farbe(i), 2 * halb));
+    AV[art] = () => (c.wk === "bahn" || c.v.key === "tram" ? schiebe(AV.raumLok(), halb - 7.7) : c.wk === "schiff" ? (() => { const s = genau(() => AV.salonschiff({ farbe: B.farbe(i), ich: 1 })); (Array.isArray(s.haus) ? s.haus : [s.haus]).forEach(x => x && (x.visible = false)); return schiebe(AV.raumSchiff(), (f.laenge - s.laenge) / 2, s.g); })() : c.wk === "flug" ? schiebe(AV.raumFlugzeug(), f.laenge / 2 - 10.9) : c.v.key === "person" ? augenSitz() : strassenSitz(SITZ[c.v.key] || "auto", B.farbe(i), 2 * halb));
     return (fertig[i] = { art, g, weg: g.userData.huelle }); }; };
 
   /* Aus dem Parkfeld heraus und hinein: Die Front fährt eine Kurve, der Rest rollt auf derselben Spur nach. So rutscht nichts seitwärts.

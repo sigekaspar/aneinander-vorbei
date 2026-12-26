@@ -223,7 +223,7 @@
         else if (o.neu) { m.v = m.a = m.dreh = m.rollT = m.nickT = 0; o.neu = false; o.p = new T.Vector3(); } if (dt > 0 || !o.y) { o.p.copy(v); o.y = e.y; o.r = e.x; o.n = e.z; } m.kurs = e.y; m.roll = e.x; m.nick = e.z; m.hoehe = v.y; const mi = 7 * 60 + 38 + Math.floor(zeit / 60); m.uhr = Math.floor(mi / 60) % 24 + ":" + String(mi % 60).padStart(2, "0"); da.tick(dt, m);
         const hoch = innerWidth < innerHeight, sp = da.spiegel, sq = hoch ? sp.hoch : sp.p; sp.gr.position.set(...sq); w.set(...da.augen); g.localToWorld(w); cam.position.copy(w); w.set(da.augen[0] + Math.cos(blick), da.augen[1] - da.tief, da.augen[2] + Math.sin(-blick)); g.localToWorld(w); cam.up.set(0, 1, 0).applyQuaternion(q); cam.fov = hoch ? 80 : 66; cam.near = 0.2; cam.lookAt(w); cam.up.set(0, 1, 0); cam.updateProjectionMatrix(); return v;
       },
-      male() { if (takt++ % (schoen ? 2 : 3) && takt > 4) return; const s = da.spiegel; v.set(...s.von); o.g.localToWorld(v); sc.position.copy(v); v.set(...s.nach); o.g.localToWorld(v); sc.lookAt(v); sc.fov = s.fov; sc.aspect = s.b / s.h; sc.updateProjectionMatrix(); AV.sparen.kamera(sc, rt.height / 2); da.g.visible = false; R.setRenderTarget(rt); R.render(Sz, sc); R.setRenderTarget(null); da.g.visible = true; }
+      male() { if (!da.spiegel.gr.visible) return; if (takt++ % (schoen ? 2 : 3) && takt > 4) return; const s = da.spiegel; v.set(...s.von); o.g.localToWorld(v); sc.position.copy(v); v.set(...s.nach); o.g.localToWorld(v); sc.lookAt(v); sc.fov = s.fov; sc.aspect = s.b / s.h; sc.updateProjectionMatrix(); AV.sparen.kamera(sc, rt.height / 2); da.g.visible = false; R.setRenderTarget(rt); R.render(Sz, sc); R.setRenderTarget(null); da.g.visible = true; }
     };
   };
 })();

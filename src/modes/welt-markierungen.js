@@ -94,8 +94,8 @@ export function makeMarkierungen(S_) {
       Object.values(arten).forEach(([d, farbe]) => {
         if (!d) return;
         const a = { d, fill: "none", "stroke-linecap": "round" };
-        S_.el("path", { ...a, stroke: "#a39c8c", "stroke-width": 15 }, g);
-        S_.el("path", { ...a, stroke: farbe, "stroke-width": 13 }, g);
+        S_.el("path", { ...a, stroke: "#a39c8c", "stroke-width": 20 }, g);
+        S_.el("path", { ...a, stroke: farbe, "stroke-width": 17.5 }, g);
       });
     }
   };

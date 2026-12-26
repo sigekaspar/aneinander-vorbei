@@ -72,7 +72,7 @@ export const THUN_AUFTRAEGE = [
       "fahrzeug: Zug Regio | Lokführerin Heidi | [39 46] → [31 36] | 7:53 | Kommt aus Spiez, hält auf Gleis 3.",
       "fahrzeug: Bus B | Chauffeurin Mira | Bahnhof → Bahnhofbrücke | 8:09 | Wartet am Bahnhof auf Tim und bringt ihn zur Aare.",
       "fahrzeug: Auto | Herr Käser | Bahnhof Thun → Arena Thun Shuttle | 8:00 | Fährt unter den Gleisen durch.",
-      "fahrzeug: Velo | Jonas | Arena Thun Shuttle → Bahnhof | 8:04 | Will auf den Zug.",
+      "fahrzeug: Velo | Jonas | Arena Thun Shuttle → Bahnhof | 8:09 | Will auf den Zug.",
       "fracht: Reisender Tim | Lokführerin Sara → Chauffeurin Mira | Kommt mit der S-Bahn und will an die Aare."
     ]
   ),
@@ -106,12 +106,48 @@ export const THUN_AUFTRAEGE = [
     ],
     [
       "linie: D | Arena Thun Shuttle, Schifflände Thun",
-      "fahrzeug: Bus D | Chauffeurin Rosa | | 9:49 | Bringt Frau Globus zur Schifflände.",
-      "fahrzeug: Schiff Blümlisalp | Kapitänin Lina | [39 39] → [48 50] | 10:08 | Wartet auf Frau Globus und fährt dann Richtung Thunersee.",
+      "fahrzeug: Bus D | Chauffeurin Rosa | | 9:53 | Bringt Frau Globus zur Schifflände.",
+      "fahrzeug: Schiff Blümlisalp | Kapitänin Lina | [39 39] → [48 50] | 10:13 | Wartet auf Frau Globus und fährt dann Richtung Thunersee.",
       "fahrzeug: Zug IC | Lokführer Noah | [32 37] → [42 50] | 9:46 | Intercity nach Spiez.",
       "fahrzeug: Auto | Herr Käser | Schifflände Thun → Arena Thun Shuttle | 10:00 | Fährt dem Bus entgegen.",
       "fahrzeug: Velo | Jonas | Bahnhof → Schifflände Thun | 9:38 | Will dem Schiff zuschauen.",
       "fracht: Reisende Frau Globus | Chauffeurin Rosa → Kapitänin Lina | Mit dem Bus zur Schifflände und aufs Schiff."
+    ]
+  ),
+  stueck(
+    REAL4,
+    [23, 3, 41, 21],
+    [
+      "name: Thun 5: Zu Fuss aufs Schloss",
+      "stufe: leicht",
+      "start: 14:00",
+      "geschichte: Frau Moser steigt vom Rathausplatz auf den kleinen Wegen hinauf zum Schloss. Jonas kommt ihr mit dem Velo entgegen, auf dem Fussweg schiebt er es. Unten in den Gassen fahren Autos, dort muss man vor dem Überqueren gut schauen.",
+      "ende: Frau Moser geniesst die Aussicht vom Schloss. Auf den Wegen und in den Gassen sind alle aneinander vorbeigekommen!"
+    ],
+    [
+      "fahrzeug: Fussgängerin koffer | Frau Moser | Rathausplatz → Schloss Thun | 14:50 | Geht auf den Wegen hinauf zum Schloss.",
+      "fahrzeug: Velo | Jonas | Schloss Thun → Berntor | 15:02 | Schiebt das Velo auf dem Weg hinunter und fährt dann zum Berntor.",
+      "fahrzeug: Fussgänger | Nico | Stadtkirche → Schloss Thun | 14:26 | Geht von der Kirche zum Schloss.",
+      "fahrzeug: Auto | Frau Zbinden | Rathausplatz → Sternenplatz | 14:34 | Fährt aus der Altstadt hinaus.",
+      "fahrzeug: Pizzakurier | Luca | Berntor → Rathausplatz | 14:46 | Bringt eine Pizza in die Altstadt."
+    ]
+  ),
+  stueck(
+    REAL4,
+    [35, 9, 53, 26],
+    [
+      "name: Thun 6: Die Abkürzung zur Kirche",
+      "stufe: mittel",
+      "start: 9:40",
+      "geschichte: Gleich beginnt die Probe in der Stadtkirche. Jonas nimmt mit dem Velo die Abkürzung über die Wege, Frau Moser geht zu Fuss hinunter in die Stadt. Mia muss mit der Ambulanz durch die gleichen Strassen.",
+      "ende: Jonas ist rechtzeitig bei der Probe. Zu Fuss, mit dem Velo und mit Blaulicht sind alle aneinander vorbeigekommen!"
+    ],
+    [
+      "fahrzeug: Velo | Jonas | Göttibach → Stadtkirche | 10:47 | Nimmt am Schluss die Abkürzung über den Weg.",
+      "fahrzeug: Fussgängerin wandern | Frau Moser | Stadtkirche → Lauitor | 10:26 | Geht auf den Wegen hinunter in die Stadt.",
+      "fahrzeug: Ambulanz | Mia | Hofstetten → Spital Thun | 10:43 | Fährt ins Spital.",
+      "fahrzeug: Töff | Leni | Stadtkirche → Göttibach | 10:28 | Kommt Jonas entgegen.",
+      "fahrzeug: Auto | Herr Käser | Freienhof → Hofstetten | 10:29 | Fährt nach Hause an den Hang."
     ]
   )
 ];

@@ -13,8 +13,12 @@ const STREETS = {
   /* dreispurig: zwei Spuren in eine Richtung (zwei=…), eine zurück */
   autostrasse: { n: "Autostrasse", w: 100, v: 80, c: 1, drei: 1 }
 };
+/* Nur auf Stadtkarten: nicht aufzählbar, damit die Baukästen diese Arten nicht zur Auswahl anbieten */
+const nurStadt = (o, neu) => Object.entries(neu).forEach(([k, value]) => Object.defineProperty(o, k, { value }));
+/* nur für Velos und Leute zu Fuss (Zeile «fussweg:»). Auf dem Fussweg wird das Velo geschoben. */
+nurStadt(STREETS, { veloweg: { n: "Veloweg", w: 24, v: 20, c: 0, weg: 1 }, fussweg: { n: "Fussweg", w: 20, v: 10, c: 0, weg: 1 } });
 const VT = {
-  velo: { n: "Velo", W: 7, L: 21, max: 2, rv: 1 },
+  velo: { n: "Velo", W: 7, L: 21, max: 2, rv: 1, wege: 1 },
   töff: { n: "Töff", W: 9, L: 24, max: 5, rv: 2 },
   pizza: { n: "Pizzakurier", W: 9, L: 26, max: 5, rv: 2 },
   auto: { n: "Auto", W: 21, L: 52, max: 6, rv: 3 },
@@ -33,6 +37,8 @@ const VT = {
   /* Alles zusammen (16.12.2026): Schiff selbst steuern, auf dem Wasser und unter den Klappbrücken durch */
   schiff: { n: "Schiff", W: 40, L: 110, max: 2, rail: 1, wasser: 1 }
 };
+/* Wer zu Fuss geht (Stadtkarten, 26.12.2026): auf Wegen, neben der Strasse und quer darüber */
+nurStadt(VT, { person: { n: "Zu Fuss", W: 6, L: 8, max: 1, rv: 1, wege: 1, fuss: 1, kmh: 5 } });
 const ZUG_NETZ_L = 220; /* selbst gesteuerter Zug: passt auf zwei Kacheln Perron */
 /* Selbst gesteuerte Züge, Schiffe und Flugzeuge fahren auf ihrem eigenen Netz (Gleis, Wasser, Piste), nicht auf der Strasse */
 const NETZ_NAME = { zug: "Gleis", flugzeug: "Piste", schiff: "Wasser" };
@@ -45,6 +51,8 @@ const VALIAS = {
   motorrad: "töff",
   lkw: "lastwagen",
   fahrrad: "velo",
+  fussgänger: "person",
+  fussgängerin: "person",
   pizzakurier: "pizza",
   lieferdienst: "pizza",
   krankenwagen: "ambulanz",
@@ -689,8 +697,10 @@ function parseWorld0(txt) {
       W.vehicles.push({
         t,
         key: k,
-        line: words[1] || null,
-        label: t.n + (words[1] ? " " + words[1] : ""),
+        /* «Fussgänger wandern»: das zweite Wort sagt, wie die Figur in 3D aussieht (AV.leute) */
+        ...(t.fuss && words[1] ? { figur: words[1].toLowerCase() } : {}),
+        line: (!t.fuss && words[1]) || null,
+        label: t.n + (words[1] && !t.fuss ? " " + words[1] : ""),
         person: q[1] || "Person",
         from: route[0],
         to: route[route.length - 1] || route[0],
@@ -1024,6 +1034,7 @@ function parseWorld0(txt) {
     t.km = f.km;
   });
   delete W._fern;
+  wegNetz(W);
   const persons = [];
   W.vehicles.forEach((v, i) => {
     v.id = i;
@@ -1163,6 +1174,44 @@ function roadNb(W, t, d) {
   );
 }
 
+/* ---------- Fuss- und Velowege (Zeile «fussweg:», 26.12.2026) ----------
+   Sie liegen neben den Kacheln: W.wegNetz hat eine Kachel pro Wegstück (eb "weg"), Strassen bekommen «wegArme»,
+   wo ein Weg auf sie trifft. Nur Velos und Leute zu Fuss sehen beides, für alle anderen ändert sich nichts.
+   Über Gleis und Wasser führt ein Weg auf einem Steg oder durch eine Unterführung (eigene Ebene, keine Berührung). */
+function wegNetz(W) {
+  if (!W.wege) return;
+  W.wegNetz = {};
+  Object.entries(W.wege).forEach(([k, w]) => {
+    const [x, y] = k.split(",").map(Number),
+      t = W.tiles[k];
+    if (t && t.type === "strasse") {
+      const neu = w.arms.filter(d => !t.arms.includes(d));
+      if (neu.length && !t.kreisel) {
+        t.wegArme = neu;
+        t.wegArt = w.velo ? "veloweg" : "fussweg";
+      }
+    } else W.wegNetz[k] = { x, y, type: "strasse", kind: w.velo ? "veloweg" : "fussweg", arms: w.arms, signs: {}, eb: "weg" };
+  });
+}
+const aufWegen = (W, veh) => !!(W.wegNetz && veh && (veh.t || VT[veh.key] || {}).wege);
+/* Alle Arme einer Kachel, die dieses Fahrzeug nehmen darf */
+const armeFuer = (W, t, veh) => (t.wegArme && aufWegen(W, veh) ? t.arms.concat(t.wegArme) : t.arms);
+const wegArm = (t, d) => !!(t.wegArme && t.wegArme.includes(d));
+/* Nachbar für dieses Fahrzeug: auf der Strasse wie immer, sonst über den Weg. Zu Fuss gilt keine Einbahn. */
+function nbFuer(W, t, d, veh) {
+  if (!aufWegen(W, veh)) return roadNb(W, t, d);
+  const k = t.x + DIR[d][0] + "," + (t.y + DIR[d][1]);
+  if (t.eb === "weg" || wegArm(t, d)) {
+    const n = W.wegNetz[k],
+      s = W.tiles[k];
+    if (n && n.arms.includes(OPP[d])) return n;
+    return s && s.type === "strasse" && wegArm(s, OPP[d]) ? s : null;
+  }
+  if (veh.t && veh.t.fuss)
+    return lagen(W, t.x + DIR[d][0], t.y + DIR[d][1]).find(n => n.type === "strasse" && n.arms.includes(OPP[d])) || null;
+  return roadNb(W, t, d);
+}
+
 /* ---------- Wege durch die Kacheln ---------- */
 function roadTile(W, x, y) {
   const t = tileAt(W, x, y);
@@ -1171,18 +1220,20 @@ function roadTile(W, x, y) {
 /* Wendeplatz: Am Ende einer Sackgasse darf man umkehren (Ausfahrt = Einfahrt). Nur kurze Fahrzeuge. */
 const WENDE_R = MASSE.WENDE_R,
   WENDE_L = 70;
-function neighbors(W, t, entry) {
-  const out = [];
-  const wende = (t.arms.length === 1 && entry === t.arms[0]) || !!t.kreisel;
-  t.arms.forEach(d => {
+function neighbors(W, t, entry, veh) {
+  const out = [],
+    arme = armeFuer(W, t, veh);
+  const wende = (arme.length === 1 && entry === arme[0]) || !!t.kreisel;
+  arme.forEach(d => {
     if (d === entry && !wende) return;
-    const n = roadNb(W, t, d);
+    const n = nbFuer(W, t, d, veh);
     if (n) out.push([n, d]);
   });
   return out;
 }
-/* Breitensuche ohne Wenden: Zustand = Kachel + Eingangsseite */
-function legPath(W, a, b, entry, nb = neighbors) {
+/* Breitensuche ohne Wenden: Zustand = Kachel + Eingangsseite. Velo auf Fusswegen: das Schieben zählt doppelt (halbes Tempo). */
+function legPath(W, a, b, entry, nb = neighbors, veh = null) {
+  if (veh && veh.key === "velo" && aufWegen(W, veh)) return legPathVelo(W, a, b, entry, veh);
   const key = (t, e) => t.x + "," + t.y + "," + e + (t.eb || ""),
     prev = {},
     q = [[a, entry]];
@@ -1190,7 +1241,7 @@ function legPath(W, a, b, entry, nb = neighbors) {
   while (q.length) {
     const [t, e] = q.shift();
     if (t === b && t !== a) return unwind(key(t, e));
-    for (const [n, d] of nb(W, t, e)) {
+    for (const [n, d] of nb(W, t, e, veh)) {
       const k = key(n, OPP[d]);
       if (k in prev) continue;
       prev[k] = [key(t, e), t, e, d];
@@ -1209,6 +1260,28 @@ function legPath(W, a, b, entry, nb = neighbors) {
     return steps;
   }
 }
+function legPathVelo(W, a, b, entry, veh) {
+  const key = (t, e) => t.x + "," + t.y + "," + e + (t.eb || ""),
+    best = new Map([[key(a, entry), 0]]),
+    stufen = [[{ t: a, e: entry, von: null, d: null }]];
+  for (let k = 0; k < stufen.length; k++)
+    for (const q of stufen[k] || []) {
+      if (best.get(key(q.t, q.e)) < k) continue;
+      if (q.t === b && q.von) {
+        const steps = [];
+        for (let c = q; c.von; c = c.von) steps.unshift({ tile: c.von.t, entry: c.von.e, exit: c.d });
+        return steps;
+      }
+      for (const [n, d] of neighbors(W, q.t, q.e, veh)) {
+        const w = k + (n.kind === "fussweg" ? 2 : 1),
+          kn = key(n, OPP[d]);
+        if (best.has(kn) && best.get(kn) <= w) continue;
+        best.set(kn, w);
+        (stufen[w] = stufen[w] || []).push({ t: n, e: OPP[d], von: q, d });
+      }
+    }
+  return null;
+}
 function buildRoute(W, stops, veh) {
   if (stops.length < 2) return { error: "Für einen Weg braucht es mindestens zwei Orte (bei Linien zwei Halte)." };
   const tiles = stops.map(p => roadTile(W, p.x, p.y));
@@ -1216,7 +1289,7 @@ function buildRoute(W, stops, veh) {
   let segs = [],
     entry = null;
   for (let i = 0; i < tiles.length - 1; i++) {
-    const leg = legPath(W, tiles[i], tiles[i + 1], entry);
+    const leg = legPath(W, tiles[i], tiles[i + 1], entry, neighbors, veh);
     if (!leg || !leg.length) return { error: `Kein Weg von ${stops[i].name} nach ${stops[i + 1].name}.` };
     if (i === 0) segs.push(...leg.map(x => ({ ...x })));
     else {
@@ -1264,7 +1337,7 @@ function altCore(W, v, s0, goalPlace, stopsList) {
   let j = -1;
   for (let k = ci + 1; k < (gi < 0 ? segs.length : gi); k++) {
     const sg = segs[k];
-    if (sg.exit && sg.tile.arms.length >= 3) {
+    if (sg.exit && armeFuer(W, sg.tile, v).length >= 3) {
       j = k;
       break;
     }
@@ -1273,15 +1346,15 @@ function altCore(W, v, s0, goalPlace, stopsList) {
   const J = segs[j],
     out = [],
     copy = sg => ({ tile: sg.tile, entry: sg.entry, exit: sg.exit, mark: sg.mark });
-  J.tile.arms.forEach(d => {
+  armeFuer(W, J.tile, v).forEach(d => {
     if (d === J.entry || d === J.exit) return;
     if (!fitsTile(J.tile, J.entry, d, v)) return;
-    const nb = roadNb(W, J.tile, d);
+    const nb = nbFuer(W, J.tile, d, v);
     if (!nb || !nb.arms.includes(OPP[d])) return;
     let tail;
     if (nb === goalTile) tail = [];
     else {
-      const leg = legPath(W, nb, goalTile, OPP[d]);
+      const leg = legPath(W, nb, goalTile, OPP[d], neighbors, v);
       if (!leg || !leg.length) return;
       if (leg.some(q => q.tile === J.tile)) return;
       tail = leg.map(q => ({ tile: q.tile, entry: q.entry, exit: q.exit }));
@@ -1465,13 +1538,14 @@ function exitPath(W, a, entry, veh) {
   prev[key(a, entry)] = null;
   while (q.length) {
     const [t, e] = q.shift();
-    for (const d of t.arms) {
-      if (d === e && !(t.arms.length === 1)) continue;
+    const arme = armeFuer(W, t, veh);
+    for (const d of arme) {
+      if (d === e && !(arme.length === 1)) continue;
       if (t !== a && d !== e && !fitsTile(t, e, d, veh)) continue;
       const nx = t.x + DIR[d][0],
         ny = t.y + DIR[d][1];
       if (outside(nx, ny)) {
-        if (verboten(t, d)) continue;
+        if (verboten(t, d) && !(veh && veh.t && veh.t.fuss)) continue;
         const steps = [{ tile: t, entry: e, exit: d }];
         let cur = key(t, e);
         while (prev[cur]) {
@@ -1481,7 +1555,7 @@ function exitPath(W, a, entry, veh) {
         }
         return steps;
       }
-      const n = roadNb(W, t, d);
+      const n = nbFuer(W, t, d, veh);
       if (!n) continue;
       const k = key(n, OPP[d]);
       if (k in prev) continue;
@@ -1941,7 +2015,7 @@ function routeJSON(r) {
 function routeRestore(W, j) {
   if (!j) return null;
   const segs = j.segs.map(s => {
-    const o = { tile: (s.eb ? W.ebenen[s.eb] : W.tiles)[s.x + "," + s.y], entry: s.entry, exit: s.exit };
+    const o = { tile: (s.eb === "weg" ? W.wegNetz || {} : s.eb ? W.ebenen[s.eb] : W.tiles)[s.x + "," + s.y], entry: s.entry, exit: s.exit };
     if (s.mark && placeOrVia(W, s.mark)) o.mark = placeOrVia(W, s.mark);
     if (s.goal) o.goal = true;
     if (s.off) o.off = true;
@@ -1960,12 +2034,12 @@ function geometry(W, segs, stops, rail) {
   const S = [];
   let s = 0,
     m = 0;
-  const push = (x, y, tx, ty, hl, hr, t, v, isl, bR, bL, vel, drei) => {
+  const push = (x, y, tx, ty, hl, hr, t, v, isl, bR, bL, vel, drei, weg) => {
     if (S.length) {
       const p = S[S.length - 1];
       m += Math.hypot(x - p.x, y - p.y);
     }
-    S.push({ x, y, tx, ty, s, m, hl, hr, t, v, isl: !!isl, bR: bR || 0, bL: bL || 0, vel: !!vel, drei: drei || 0 });
+    S.push({ x, y, tx, ty, s, m, hl, hr, t, v, isl: !!isl, bR: bR || 0, bL: bL || 0, vel: !!vel, drei: drei || 0, weg: weg ?? (t && t.eb === "weg" ? 1 : 0) });
   };
   const first = segs[0],
     d0 = first.exit,
@@ -2003,7 +2077,7 @@ function geometry(W, segs, stops, rail) {
     if (sk > bs - 1e-6 && BP.length) {
       const q = BP[Math.max(0, Math.min(BP.length - 1, Math.round((sk - BP[0].s) / STEP)))];
       /* Busspur, Insel usw. auch hinter dem Start: sonst steht ein langer Bus am Start schräg (Busspur als eigene Spur gezählt) */
-      push(q.x, q.y, q.tx, q.ty, q.hl, q.hr, q.t, q.v, q.w.isl, q.w.bR, q.w.bL, q.w.vel, q.w.drei);
+      push(q.x, q.y, q.tx, q.ty, q.hl, q.hr, q.t, q.v, q.w.isl, q.w.bR, q.w.bL, q.w.vel, q.w.drei, q.w.weg);
     } else {
       const d = (bs - sk) * 30;
       push(
@@ -2116,7 +2190,7 @@ function geometry(W, segs, stops, rail) {
       s = startS + u * n;
       const { x: px, y: py, tx, ty, sg: sgTurn = 0 } = segPoint(t, e, x, u);
       const w = wAt(t, e, x, u);
-      push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel, w.drei);
+      push(px, py, tx, ty, w.hl, w.hr, t, lim(t), w.isl, w.bR, w.bL, w.vel, w.drei, w.weg);
       if (!straight && !rail) {
         const P = S[S.length - 1];
         P.turn = sgTurn;
@@ -2159,6 +2233,17 @@ function limit(t) {
 }
 /* halbe Breiten links und rechts der Fahrtrichtung */
 function widthAt(t, e, x, u) {
+  /* Von der Strasse auf den Weg und umgekehrt: die Breite geht über die halbe Kachel ineinander über */
+  if (t.wegArme && (wegArm(t, e) || wegArm(t, x))) {
+    const b = d => (d && !wegArm(t, d) ? STREETS[t.kind].w : STREETS[t.wegArt].w),
+      q = Math.max(0, Math.min(1, (u - 0.2) / 0.6)),
+      f = q * q * (3 - 2 * q),
+      von = e ? b(e) : b(x),
+      w = (von + (b(x) - von) * f) / 2,
+      a = e && !wegArm(t, e) ? 0 : 1,
+      z = wegArm(t, x) ? 1 : 0;
+    return { hl: w, hr: w, isl: false, bR: 0, bL: 0, vel: false, drei: 0, weg: a + (z - a) * f };
+  }
   let w = STREETS[t.kind].w;
   if (t.quer && x) {
     const wx = STREETS[armKind(t, x)].w,
@@ -2307,9 +2392,17 @@ function curveFit(L, W, hw, RC = TILE / 2) {
 function curveBlend(p) {
   return p.turn ? Math.max(0, Math.min(1, Math.min(p.cu, 1 - p.cu) / 0.25)) : 0;
 }
+/* Abstand vom Strassenrand für Leute zu Fuss; auf Brücken bleiben sie auf der Fahrbahn, daneben ist nichts */
+const NEBEN = 8;
+const aufBruecke = t => !!t && (t.eb === "oben" || t.eb === "unten" || !!STREETS[t.kind].bridge);
 function lane(v, p, ov, Lp, cv) {
   const room = p.hl + p.hr;
   let o;
+  /* zu Fuss: auf dem Weg rechts, an der Strasse auf dem Trottoir gleich neben der Fahrbahn */
+  if (v.t.fuss) {
+    o = p.weg * (p.hr - v.W / 2 - 0.5) + (1 - p.weg) * (p.hr + (aufBruecke(p.t) ? -v.W / 2 - 0.5 : NEBEN));
+    return { x: p.x - p.ty * o, y: p.y + p.tx * o, ok: true };
+  }
   if (p.isl && ov > 0) ov = 0;
   /* Autostrasse in der Richtung mit nur einer Spur: die Mittelspur gehört der Gegenrichtung */
   if (p.drei === 1 && ov > 0) ov = 0;
@@ -3447,7 +3540,7 @@ function segIn(v, tile) {
 function rightOfWay(W, a, b, tile) {
   const A = W.vehicles[a],
     B = W.vehicles[b];
-  if (!tile || (tile.arms.length < 3 && !tile.kreisel)) return null;
+  if (!tile || (tile.arms.length < 3 && !tile.kreisel && !tile.wegArme)) return null;
   const sa = segIn(A, tile),
     sb = segIn(B, tile);
   if (!sa || !sb) return null;
@@ -3461,6 +3554,14 @@ function rightOfWay(W, a, b, tile) {
   const wait = (w, o, why) => ({ waiter: w, other: o, text: `${W.vehicles[w].person} hätte warten müssen: ${why}` });
   if (sgA && !sgB) return wait(a, b, sgA === "stop" ? "Stopp-Tafel." : "Kein Vortritt.");
   if (sgB && !sgA) return wait(b, a, sgB === "stop" ? "Stopp-Tafel." : "Kein Vortritt.");
+  /* Wer von einem Fuss- oder Veloweg auf die Strasse kommt, wartet. Auf dem Zebrastreifen wartet das Fahrzeug. */
+  if (wegArm(tile, ea) !== wegArm(tile, eb)) {
+    const [w, o] = wegArm(tile, ea) ? [a, b] : [b, a];
+    return (W.zebras || []).some(z => z[0] === tile.x && z[1] === tile.y) && W.vehicles[w].t.fuss
+      ? wait(o, w, "Auf dem Zebrastreifen haben Leute zu Fuss Vortritt.")
+      : wait(w, o, "Wer von einem Weg auf die Strasse kommt, lässt alle auf der Strasse zuerst.");
+  }
+  if (tile.arms.length < 3) return null;
   const da = moveDir(ea),
     db = moveDir(eb);
   if (vonRechts(da, eb)) return wait(a, b, `${B.person} kam von rechts (Rechtsvortritt).`);
