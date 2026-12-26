@@ -23,6 +23,25 @@
 /* breiter Bildschirm: Karte in der Mitte */
 .zufuss #map{margin:0 auto}
 
+/* 3D-Ansicht: Umschalter über der Karte, die Zeichnung deckt die Karte zu */
+.wfsicht{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0}.wfsicht[hidden]{display:none}
+.wfsicht>div{display:flex}.wfsicht button{margin:0;min-height:36px;padding:2px 12px;font-size:15px;border-radius:0;box-shadow:none;margin-left:-2px}
+.wfsicht button:first-child{border-radius:10px 0 0 10px;margin-left:0}.wfsicht button:last-child{border-radius:0 10px 10px 0}
+.wfsicht button[aria-pressed=true]{background:var(--ink);color:#fff}
+.wf3d{position:absolute;inset:0;z-index:5;overflow:hidden;background:#dff1fb;border:2.5px solid var(--ink);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none}
+.wf3d[hidden]{display:none}.wf3d canvas{position:absolute;inset:0;display:block}
+.wf3dan .mapbox{overflow:hidden}.wf3dan .mapwrap{visibility:hidden}
+.wfnamen{position:absolute;inset:0;z-index:1;pointer-events:none}
+.wfnamen span{position:absolute;left:0;top:0;background:#fff;border:2px solid var(--pc);border-radius:9px;padding:0 7px;font-size:14px;line-height:1.35;white-space:nowrap}.wfnamen span[hidden]{display:none}
+.wfdreh{position:absolute;z-index:2;left:8px;bottom:8px;display:flex;align-items:center;gap:6px}.wfdreh:empty{display:none}
+.wfdreh button{margin:0;min-width:46px;min-height:44px;padding:0 10px;font-size:18px}.wfdreh b{background:#fff;border-radius:9px;padding:2px 9px;font-size:15px}
+.wfladen{position:absolute;z-index:2;left:50%;top:45%;transform:translate(-50%,-50%);background:#fff;border-radius:10px;padding:6px 14px;margin:0;font-size:17px;text-align:center}.wfladen[hidden]{display:none}
+.wfnamen .wfziel{background:var(--pc);color:#fff;border-color:#fff;font-weight:700}
+@media (max-width:640px){
+  .wfsicht{justify-content:space-between;flex-wrap:nowrap;gap:4px}.wfsicht button{padding:2px 6px;font-size:13px;min-height:38px}
+  .wf3dan #storybox{display:none}.wfnamen span{font-size:12px;padding:0 5px}
+}
+
 /* Testdatei: oben die Form wählen, darunter das Spiel */
 .nurtest header a[href]{display:none}
 body.formwahl{margin:0;padding:0;overflow:hidden}
