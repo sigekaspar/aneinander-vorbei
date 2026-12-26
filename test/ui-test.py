@@ -625,7 +625,7 @@ def t_teilen(b, base):
 def t_dienst(b, base):
     dev = "Mehrspiel"; A = "Verkehrsdienst"
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/welt/leitung"); h.wait_for_timeout(1500)
-    v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stopp an der Haupt'));return o?o.value:null}")
+    v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Blaulicht'));return o?o.value:null}")
     lvpick(h, v); h.wait_for_timeout(1000)
     c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); errs = errs_of(pg)
     pg.goto(f"{base}/welt"); pg.wait_for_timeout(800); pg.fill("#joinname", "Pia"); pg.press("#joinname", "Enter"); pg.wait_for_timeout(1200)
@@ -633,7 +633,7 @@ def t_dienst(b, base):
     pid = h.eval_on_selector("#nadienst", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Pia'));return o?o.value:''}")
     h.select_option("#nadienst", pid); h.wait_for_timeout(300); h.click("#netstart"); h.wait_for_timeout(1000)
     check(dev, A, "Gerät sieht den Knopf «👮 Verkehrsdienst»", pg.is_visible("#dienstBtn") and "Verkehrsdienst" in pg.text_content("#netstatus"), pg.text_content("#netstatus"))
-    pg.tap("#dienstBtn"); pg.wait_for_timeout(200); svg_tap(pg, 2 * 150 + 100, 150 + 100, True); h.wait_for_timeout(1200)
+    pg.tap("#dienstBtn"); pg.wait_for_timeout(200); svg_tap(pg, 5 * 150 + 100, 3 * 150 + 100, True); h.wait_for_timeout(1200)
     check(dev, A, "Spielleitung sieht den Verkehrsdienst auf der Kreuzung", h.eval_on_selector_all("g.lotse", "e=>e.length") == 1 and pg.eval_on_selector_all("g.lotse", "e=>e.length") == 1, pg.text_content("#msg")[:120])
     check(dev, A, "keine Fehler im Browser", not He and not errs, (He + errs)[:3])
     c.close(); h.close()
@@ -784,7 +784,7 @@ def t_lock():
         check("Server", "Sperre", "falscher Code abgelehnt", "stimmt nicht" in st("/leitung-code", b"code=1111&back=/welt/leitung")[1])
         jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
         s, t = st("/leitung-code", b"code=2468&back=/welt/leitung", op)
-        check("Server", "Sperre", "richtiger Code öffnet die Leitung", s == 200 and "Sperre" not in t and "Leitungs-Code</b>" not in t)
+        check("Server", "Sperre", "richtiger Code öffnet die Leitung", s == 200 and 'action="/leitung-code"' not in t)
         check("Server", "Sperre", "Code nur für die Leitung sichtbar", st("/leitcode")[0] == 403 and "2468" in st("/leitcode", None, op)[1])
         got = []
         def listen(): 
@@ -944,6 +944,7 @@ def main():
                 except Exception as e: check("Server", "t_teilen", "Ablauf", False, repr(e)[:300])
                 try: t_dienst(b, base)
                 except Exception as e: check("Server", "t_dienst", "Ablauf", False, repr(e)[:300])
+                for c in list(b.contexts): c.close()  # bricht eine Prüfung ab, bleiben sonst ihre Geräte verbunden und bekommen Fahrzeuge zugeteilt
                 for mode in ["strasse", "welt"]:
                     for fn in [t_net, t_bau_group]:
                         try: fn(b, base, mode)
