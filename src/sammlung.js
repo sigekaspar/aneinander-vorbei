@@ -2,6 +2,7 @@
    Ohne Internet bleibt alles auf dem Gerät und wird später hochgeladen.
    Ändern und löschen kann nur das Gerät, das die Karte gemacht hat (geheimer Schlüssel pro Gerät). */
 import { trennen, zusammensetzen } from "./bildspeicher.js";
+import { wo } from "./adresse.js";
 const URL = "https://lnnxpkyzlhzrwubuojcs.supabase.co/rest/v1/karten";
 const BURL = URL.replace(/\/karten$/, "/bilder");
 const APIKEY = "sb_publishable_Xi0nudrre92CPCz_AvcHig__SfGfPvC";
@@ -68,7 +69,7 @@ const body = t =>
 export const autor = { get: () => ls.get("av-autor", ""), set: v => ls.set("av-autor", String(v || "").slice(0, 40)) };
 let OFF = false; /* für Tests: ?offline */
 try {
-  OFF = /[?&]offline\b/.test(location.search) || location.protocol === "about:";
+  OFF = /[?&]offline\b/.test(wo.search) || wo.protocol === "about:";
 } catch (e) {
   /* */
 }

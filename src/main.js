@@ -17,6 +17,7 @@ import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
 import { hash, geheZu } from "./adresse.js";
+import { huelle } from "./handy-huelle.js";
 
 const root = document.getElementById("app");
 const store = {
@@ -459,7 +460,27 @@ function hub() {
       : `<p class="meta">Gerade läuft kein gemeinsames Spiel. Es erscheint hier von selbst.</p>`;
   };
   el.onDraw = show;
-  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html">Spiel als Datei</a>`);
+  wahl(el, "mitspielen", true, ` · <a href="/" download="Aneinander-vorbei.html" data-spieldatei>Spiel als Datei</a>`);
+  /* mit Hülle speichern, damit die Datei auch auf dem Android-Handy läuft. Klappt das nicht, lädt der Link die Datei ohne Hülle */
+  document.querySelector(".hub").addEventListener("click", async e => {
+    const a = e.target.closest("[data-spieldatei]");
+    if (!a || a.dataset.roh) return;
+    e.preventDefault();
+    try {
+      const r = await fetch("/", { cache: "no-store" });
+      if (!r.ok) throw Error("HTTP " + r.status);
+      const u = URL.createObjectURL(new Blob([huelle(await r.text())], { type: "text/html" })),
+        d = document.createElement("a");
+      d.href = u;
+      d.download = a.download;
+      d.click();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (x) {
+      a.dataset.roh = "1";
+      a.click();
+      delete a.dataset.roh;
+    }
+  });
   const poll = () =>
     fetch(`/laufend?id=${encodeURIComponent(id)}&name=${encodeURIComponent(store.get("net-name", ""))}`, { cache: "no-store" })
       .then(r => r.json())
