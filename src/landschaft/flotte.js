@@ -43,6 +43,7 @@ export class Flotte {
     mSchatten ||= flach("#1a1f29", 0.22);
     mWahl ||= flach("#ff7a1a");
     this.W = W;
+    W.flotte = this;
     this.fz = new Map();
     this.g = new T.Group();
     this.wege = new T.Group();
