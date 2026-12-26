@@ -363,7 +363,8 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
   let view = store.get("sicht", "draufsicht"),
     locked = null;
   function applyView() {
-    const v = locked || view;
+    /* Karten ohne Cockpit: immer Draufsicht, auch wenn auf diesem Gerät zuletzt das Cockpit gewählt war (die Wahl bleibt für andere Karten gespeichert) */
+    const v = A.nurDrauf && A.nurDrauf() ? "draufsicht" : locked || view;
     document.body.classList.toggle("v-top", v === "draufsicht");
     document.body.classList.toggle("v-ck", v === "cockpit" || v === "welt");
     setFrei(v === "welt");
@@ -4519,6 +4520,7 @@ body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
     view: () => locked || view,
     onBuild() {
       builtKey = null;
+      applyView();
       setTimeout(() => {
         if (A.ready()) rebuild();
       }, 0);
