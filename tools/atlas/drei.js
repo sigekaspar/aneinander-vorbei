@@ -63,9 +63,11 @@ function baumformen() {
 
 export function starte(kasten, K, modus) {
   const AV = neueWelt(modus, Math.max(2, kasten.clientWidth), Math.max(2, kasten.clientHeight)), mat = AV.M.misch, BAUM = baumformen(), schoen = modus === "schoen",
-    WEIT = schoen ? 4 : 3, /* so viele Stücke rundum */
     welt = new T.Group(), oben = new T.Group(), unten = new T.Group(), boeden = new Map(), stuecke = new Map(), M = { stuecke: 0, zeit: 0, max: 0 };
   welt.add(oben, unten);
+  let WEIT = schoen ? 4 : 3, /* so viele Stücke rundum */
+    FEIN = 2.3, /* so weit sieht man Fenster und Striche */
+    offen = 1;
   let raster = null, ox = 0, oz = 0, wer = 0, sicht = "drei";
   const R = () => K.R, arme = (t, e, g) => t && t[g + e], hash = K.hash;
 
@@ -215,6 +217,15 @@ export function starte(kasten, K, modus) {
   const O = { w: new T.Group(), beweg: [], sicht: { x: 0, z: 0 }, P: { x0: -20, x1: 20, z0: -20, z1: 20, zurueck: (x, z) => [(x + ox) / F, (z + oz) / F] } };
   const wagen = (v, ich) => { const q = { farbe: v.farbe, ...(ich ? { ich: 1 } : {}) }, f = v.typ === "auto" ? AV.auto({ typ: "kombi", leute: 1, ...q }) : v.typ === "bus" ? AV.bus({ ...q, oben: v.farbe, linie: "1", ziel: v.name === "Beat" ? "Thun" : "" }) : AV.velo(q), s = (v.L * F) / f.laenge; f.g.scale.setScalar(s); return { f, s }; };
   const FZ = K.fahrzeuge.map(v => { const w = wagen(v), g = new T.Group(); g.add(w.f.g); O.beweg.push(g); return { v, g, ...w, werk: AV.fahrwerk(w.f), weg: 0, tempo: 0, alt: null, w: null }; });
+  /* graue Autos (Benchmark): Kopien von drei Formen */
+  const GRAU = [], grauG = new T.Group(); let muster = null; welt.add(grauG);
+  function graue() {
+    const L = K.verkehr; if (!L.length && !GRAU.length) return;
+    muster = muster || ["#a9adb5", "#c3c6cc", "#8e939d"].map(farbe => { const f = AV.auto({ typ: "kombi", leute: 1, farbe }); f.g.scale.setScalar((52 * F) / f.laenge); return f.g; });
+    while (GRAU.length < L.length) { const g = new T.Group(); g.add(muster[GRAU.length % 3].clone()); g.rotation.order = "YXZ"; grauG.add(g); GRAU.push(g); }
+    while (GRAU.length > L.length) GRAU.pop().removeFromParent();
+    L.forEach((v, i) => { const g = GRAU[i]; g.visible = !!v.K && v.E[v.i] !== -1; if (!g.visible) return; const q = K.lage(v), a = fahrhoehe(v, q.vorn.i, q.vorn.u), b = fahrhoehe(v, q.hinten.i, q.hinten.u); g.position.set(q.x * F - ox, (a + b) / 2 + 0.13, q.y * F - oz); g.rotation.y = -Math.atan2(q.ty, q.tx); g.rotation.z = Math.atan2(a - b, 52 * 0.64 * F); });
+  }
   let wegNetz = null, wegKey = ""; const wegGruppe = new T.Group(); welt.add(wegGruppe);
   /* gepunkteter Weg vor dem Fahrzeug, wie in der Draufsicht */
   function wegzeichen(v) {
@@ -250,7 +261,7 @@ export function starte(kasten, K, modus) {
       c.w = w; c.f.tick(c.weg / c.s);
     });
     const drin = sicht === "cockpit" && FZ[wer].drin; oben.visible = !drin; unten.visible = drin;
-    wegzeichen(v); fuelle(v, p, 7);
+    wegzeichen(v); offen = fuelle(v, p, 7); graue();
     if (A && sicht === "drei") { const g = FZ[wer].g.position; if (nah && nah.wer === wer) { const x = g.x - nah.x, z = g.z - nah.z; if (Math.hypot(x, z) < 60) { A.K.x += x; A.K.z += z; } } A.Z.x = g.x; A.Z.z = g.z; A.Z.y = g.y; nah = { wer, x: g.x, z: g.z }; } /* Kamera fährt ohne Verzug mit */
     if (see) { see.position.x = FZ[wer].g.position.x; see.position.z = FZ[wer].g.position.z; ring.position.copy(see.position); ring.position.y = 0; }
     void zeit;
@@ -268,7 +279,7 @@ export function starte(kasten, K, modus) {
     for (let a = -WEIT; a <= WEIT; a++) for (let b = -WEIT; b <= WEIT; b++) { const d = Math.hypot(a, b); if (d <= WEIT + 0.4 && ca + a >= 0 && cb + b >= 0) W.push([d - 0.3 * ((a * p.tx + b * p.ty) / (d || 1)), ca + a, cb + b]); }
     W.sort((x, y) => x[0] - y[0]); let offen = 0;
     for (const [, a, b] of W) { const k = a * 10000 + b; if (stuecke.has(k)) continue; if (performance.now() - t0 > ms || !bereit(a, b)) { offen++; continue; } stuecke.set(k, baue(a, b)); }
-    stuecke.forEach((s, k) => { const d = Math.hypot(s.a - ca, s.b - cb); if (d > WEIT + 1.6) { weg(s); stuecke.delete(k); } else if (s.fein) s.fein.visible = d < 2.3; });
+    stuecke.forEach((s, k) => { const d = Math.hypot(s.a - ca, s.b - cb); if (d > WEIT + 1.6) { weg(s); stuecke.delete(k); } else if (s.fein) s.fein.visible = d < FEIN; });
     return offen;
   }
   const da = (a, b) => { const q = K.blaetter.get(a * 1000 + b); return !K.gueltig(a, b) || (q && q.da); };
@@ -285,7 +296,7 @@ export function starte(kasten, K, modus) {
   A = macheAnsicht(T, AV, kasten, () => O, { sichtbar: () => sicht !== "oben", tipp: (x, y) => sicht === "drei" && K.tippe(x, y), test: K.test });
   A.S.add(welt); A.uebersicht(); /* ab hier bestimmt die Seite den Abstand */ A.Z.d = 95; A.Z.h = 0.7; A.K.d = 110;
   return {
-    A, AV, M, stuecke, boeden, FZ, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
+    A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit(w, fein = 2.3) { WEIT = w; FEIN = fein; }, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) wegKey = ""; wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
     mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: 95, h: 0.7 }); }

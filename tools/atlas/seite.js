@@ -36,11 +36,12 @@
   let spalten = 0, zeilen = 0;
   const gueltig = (a, b) => a >= 0 && b >= 0 && a < spalten && b < zeilen;
   function brauche(x0, y0, x1, y1, W) { for (let a = Math.floor(x0 / 150 / BL); a <= Math.floor(x1 / 150 / BL); a++) for (let b = Math.floor(y0 / R.RH / BL); b <= Math.floor(y1 / R.RH / BL); b++) if (gueltig(a, b)) W.add(nr(a, b)); }
+  let gewollt = 0; /* Blätter, die jetzt gebraucht werden und noch fehlen */
   function ladeBlaetter() {
     const W = new Set(), h = [ansicht.w / 2 / z, ansicht.h / 2 / z], v = akt();
     brauche(cam.x - h[0], cam.y - h[1], cam.x + h[0], cam.y + h[1], W);
     const p = punkt(v, v.s); brauche(p.x - 600, p.y - 600, p.x + 600, p.y + 600, W);
-    if (sicht !== "oben") brauche(p.x - 7200, p.y - 7200, p.x + 7200, p.y + 7200, W);
+    if (sicht !== "oben") { const w = 1200 * ((raum ? raum.weit : 3) + 3); brauche(p.x - w, p.y - w, p.x + w, p.y + w, W); }
     [12, 30, 48].forEach(n => { const k = v.K[Math.min(v.K.length - 1, v.i + n)]; W.add(blattVon(k)); });
     brauche(cam.x - h[0] - 1500, cam.y - h[1] - 1500, cam.x + h[0] + 1500, cam.y + h[1] + 1500, W);
     let offen = 0; blaetter.forEach(b => b.da || offen++);
@@ -53,6 +54,7 @@
       const q = { stand, wabe: form, m, sx, sy };
       if (arbeiter) arbeiter.postMessage(q); else setTimeout(() => q.stand === stand && haupt(q), 0);
     }
+    gewollt = 0; W.forEach(k => { const b = blaetter.get(k); if (gueltig(Math.floor(k / 1000), k % 1000) && !(b && b.da)) gewollt++; });
     if (blaetter.size > W.size + 3) [...blaetter].filter(([k, b]) => b.da && !W.has(k)).sort((a, b) => a[1].zuletzt - b[1].zuletzt).slice(0, blaetter.size - W.size - 3).forEach(([k]) => blaetter.delete(k));
   }
   /* ---------- Fahrzeuge ---------- */
@@ -250,10 +252,29 @@
     if (v.s >= v.ende - 0.5) {
       v.s = v.ende - 0.01;
       if (v.faehrt && !v.wartet && (v.ziel || !weiter(v))) {
-        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; zeige(); }
+        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; if (!v.grau) melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; if (!v.grau) zeige(); }
       }
     }
     v.i = bei(v, v.s);
+  }
+  /* ---------- graue Autos rundherum (nur im Benchmark): fahren ohne Ziel und ohne Regeln durch einander hindurch ---------- */
+  const verkehr = [];
+  let grauBild = null;
+  function verkehrZahl(n) {
+    if (!grauBild) { grauBild = new Image(); grauBild.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(FZBILD.auto.replaceAll(FZ[0].farbe, "#a9adb5")); }
+    verkehr.length = 0; for (let i = 0; i < n; i++) verkehr.push({ grau: true, name: "", typ: "auto", L: 52, max: 60, darf: 5, farbe: "#a9adb5", bild: grauBild, v: 0, i: 0, faehrt: true, lenk: null, ziel: null, K: null, nr: i });
+  }
+  function verkehrSchritt(dt) {
+    if (!verkehr.length) return;
+    const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? 2600 : 1200 * raum.weit; let neu = 0;
+    verkehr.forEach(v => {
+      if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * 1.25) { if (kachel(v.K[v.i]) !== undefined) schritt(v, dt); if (v.K.length > 60) { const n = v.i - 2; if (n > 20) { const h = v.s - v.C[v.i]; [v.K, v.E, v.Q].forEach(l => l.splice(0, n)); v.i -= n; v.C = null; messe(v); v.s = v.C[v.i] + h; } } return; } }
+      if (neu++ > 6) return;
+      for (let n = 0; n < 30; n++) {
+        const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k); if (!t || !t.s0 || !t.s0.some(x => x && klasse(x) > 0 && klasse(x) < 5)) continue;
+        Object.assign(v, { K: [k], E: [0], Q: [null], C: null, i: 0, s: 0, v: 30, faehrt: true, spur: undefined, lenk: [-1, 0, 1, null][Math.floor(Math.random() * 4)] }); messe(v); if (weiter(v)) return; v.K = null;
+      }
+    });
   }
   /* ---------- Karte zeichnen ---------- */
   const cv = $("karte"), g = cv.getContext("2d", { alpha: false }), dpr = Math.min(2, window.devicePixelRatio || 1), STUFEN = [12, 20, 34, 56, 90], ansicht = { w: 0, h: 0 }, SK = 512;
@@ -354,15 +375,16 @@
     const br = (q.spur = q.spur === undefined ? spur(q) : q.spur + Math.max(-0.6, Math.min(0.6, spur(q) - q.spur)));
     return { x: (a.x + b.x) / 2 - ty * br, y: (a.y + b.y) / 2 + tx * br, tx, ty, vorn: a, hinten: b };
   }
+  let luecken = 0; /* Bildstücke, die noch fehlen */
   function male() {
     const w = cv.width, h = cv.height, W = SK / z, x0 = Math.round(cam.x * z - w / 2), y0 = Math.round(cam.y * z - (h - unten) / 2 - 0), L = [];
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#eef6e6"; g.fillRect(0, 0, w, h);
     for (let b = Math.floor(y0 / SK); b <= Math.floor((y0 + h) / SK); b++) for (let a = Math.floor(x0 / SK); a <= Math.floor((x0 + w) / SK); a++) L.push([a, b, Math.hypot(a + 0.5 - (x0 + w / 2) / SK, b + 0.5 - (y0 + h / 2) / SK)]);
     L.sort((p, q) => p[2] - q[2]); let zeit = performance.now();
-    L.forEach(([a, b]) => {
+    luecken = 0; L.forEach(([a, b]) => {
       const k = `${stufe}/${a}/${b}`; let s = stuecke.get(k);
       if ((!s || s.alt) && performance.now() - zeit < 9) { s = bildstueck(a, b); stuecke.set(k, s); }
-      if (s) { s.zeit = zeit; g.drawImage(s.c, a * SK - x0, b * SK - y0); }
+      if (s) { s.zeit = zeit; g.drawImage(s.c, a * SK - x0, b * SK - y0); } else luecken++;
     });
     /* ein Stück in Fahrtrichtung vorbereiten */
     if (folgen && performance.now() - zeit < 4) { const v = akt(), q = punkt(v, Math.min(v.ende - 0.01, v.s + (0.5 * Math.max(w, h)) / z + W * 0.4)), a = Math.floor(q.x / W), b = Math.floor(q.y / W), k = `${stufe}/${a}/${b}`; if (!stuecke.has(k)) { const s = bildstueck(a, b); stuecke.set(k, s); } }
@@ -370,7 +392,7 @@
     /* Weg und Fahrzeuge */
     const v = akt(); g.setTransform(z, 0, 0, z, -x0, -y0);
     if (v.K.length > v.i + 1) { g.beginPath(); const p = punkt(v, v.s); g.moveTo(p.x, p.y); for (let s = v.s; s < Math.min(v.ende, v.s + 2600); s += 25) { const q = punkt(v, s); g.lineTo(q.x, q.y); } v.i = bei(v, v.s); g.setLineDash([2, 16]); g.lineCap = "round"; g.lineWidth = Math.max(7, 3 / z); g.strokeStyle = v.farbe; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1; g.setLineDash([]); }
-    FZ.forEach(q => {
+    [...verkehr.filter(q => q.K), ...FZ].forEach(q => {
       const p = lage(q), k = Math.max(1, 26 / (q.L * z)); /* aus der Ferne grösser */
       g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.ty, p.tx)); g.scale(k, k); if (q.bild.complete) g.drawImage(q.bild, -110, -40, 220, 80); g.restore();
     });
@@ -443,7 +465,7 @@
       try {
         packt = packt || (async () => {
           const z = Uint8Array.from(atob(DREI), c => c.charCodeAt(0)), code = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text(), t0 = performance.now(), D3 = new Function("KERN", code + ";return DREI3D;")(KERN);
-          raum = D3.starte($("raum"), { get R() { return R; }, kachel, boden, blaetter, gueltig, hash, striche, breite, punkt, lage, spur, fahrzeuge: FZ, stand: () => stand, masse: () => [spalten, zeilen], haeuser: hausIn, tippe: (x, y) => fahreZu(akt(), { x: x / f, y: y / f }), test: window.__test }, HAND ? "handy" : "schoen"); M.start3d = performance.now() - t0;
+          raum = D3.starte($("raum"), { get R() { return R; }, kachel, boden, blaetter, gueltig, hash, striche, breite, punkt, lage, spur, fahrzeuge: FZ, verkehr, stand: () => stand, masse: () => [spalten, zeilen], haeuser: hausIn, tippe: (x, y) => fahreZu(akt(), { x: x / f, y: y / f }), test: window.__test }, HAND ? "handy" : "schoen"); M.start3d = performance.now() - t0;
         })();
         await packt;
       } catch (e) { packt = null; $("raum").hidden = true; $("laedt").hidden = true; console.error(e); melde("3D geht auf diesem Gerät nicht."); rahmen("oben"); return; }
@@ -461,11 +483,12 @@
   let vor = performance.now(), takt = 0;
   const bild = jetzt => {
     const dt = Math.min(0.1, (jetzt - vor) / 1000); vor = jetzt;
-    FZ.forEach(v => schritt(v, dt));
+    FZ.forEach(v => schritt(v, dt)); verkehrSchritt(dt);
     if (folgen) { const p = punkt(akt(), akt().s), q = 1 - Math.exp(-dt * 7 * Math.sqrt(raffer)); if (Math.hypot(p.x - cam.x, p.y - cam.y) > 3000) cam = { x: p.x, y: p.y }; else { cam.x += (p.x - cam.x) * q; cam.y += (p.y - cam.y) * q; } }
     ladeBlaetter(); if (sicht === "oben") male(); if (++takt % 12 === 0) { schild(); if (!$("blatt").hidden) messung(); if (!$("ueber").hidden && takt % 36 === 0) uebersicht(); }
     requestAnimationFrame(bild);
   };
   requestAnimationFrame(bild);
-  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; } };
+  if (typeof BENCH === "function") setTimeout(BENCH, 0);
+  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
 })();

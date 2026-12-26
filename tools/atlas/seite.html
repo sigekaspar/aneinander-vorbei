@@ -43,6 +43,12 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 #ukarte{flex:1;min-height:0;position:relative}#ukarte canvas{position:absolute;inset:0;width:100%;height:100%}
 #meld{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:8px 14px;max-width:88vw;text-align:center;z-index:6}
 #quelle{position:fixed;left:4px;font-size:10px;color:#444;background:#ffffffb0;padding:0 4px;border-radius:3px;pointer-events:none}
+#bench{position:fixed;inset:0;background:#fff;overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px;z-index:7}#binhalt{max-width:560px;margin:0 auto}
+#bench h1{font:400 30px/1.1 var(--hand);margin:0 0 10px}#bench h2{font:400 23px/1.1 var(--hand);margin:20px 0 6px}#bench p{margin:6px 0 12px}#bench button{width:100%;margin:5px 0;font-family:var(--hand);font-size:21px}#bench button.los{background:var(--ink);color:#fff}
+#bench td{vertical-align:top}#bench td small{color:var(--muted);display:block}.wert{display:inline-block;border:1.5px solid var(--ink);border-radius:8px;padding:1px 8px;white-space:nowrap}.w0{background:#bfe3a2}.w1{background:#ffe9a8}.w2{background:#f4b9ae}.w3{background:#eee}
+#btext{width:100%;height:120px;font:12px/1.3 monospace;border:2px solid var(--ink);border-radius:8px;padding:6px}
+#blauf{position:fixed;inset:0;z-index:6;display:grid;align-content:end;gap:8px;padding:12px 12px max(12px,env(safe-area-inset-bottom))}#blauf>*{max-width:640px;width:100%;margin:0 auto}#blauf>div:first-child{background:#fff;border:2px solid var(--ink);border-radius:10px 14px 8px 12px;padding:6px 12px;font-family:var(--hand);font-size:20px;display:flex;justify-content:space-between;gap:10px}#blauf b{font-weight:400}#bzeit{white-space:nowrap;color:var(--muted)}
+.balken{height:12px;background:#fff;border:2px solid var(--ink);border-radius:8px;overflow:hidden}.balken i{display:block;height:100%;width:0;background:#ffd23a}
 @media(max-width:400px){#unten button,#unten select{min-width:0;padding:4px 6px}#fahr{font-size:21px}}
 @media(max-height:500px){#oben{grid-template-columns:1fr 1.1fr 1fr;align-items:start}.fz{font-size:16px}.fz,#sichten button{padding:2px 4px}#schild{padding:1px 10px}#strasse{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ziel{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#oben>*{min-width:0}#unten{grid-template-columns:1fr 1fr;padding-top:5px}#unten button,#unten select{min-width:0;min-height:42px;padding:2px 5px}#fahr{font-size:19px}#rechts{gap:3px}#rechts button{width:42px;height:42px;min-width:0;min-height:0}}
 </style>
@@ -62,13 +68,17 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
   <div class="kopf"><h2>Karte</h2><button id="bzu">Schliessen</button></div>
   <h2>Form</h2><div class="reihe"><button data-form="0">Kacheln</button><button data-form="1">Waben</button></div>
   <h2>Grösse einer Kachel in echt</h2><div class="reihe"><button data-m="13.05">13 m (echtes 1:87)</button><button data-m="25">25 m (wie Altstadt)</button></div>
+  <h2>Benchmark</h2><button id="zumbench">Benchmark öffnen</button>
   <h2>Messung auf diesem Gerät</h2><table id="mess"></table>
 </div></div>
+<div id="bench" hidden><div id="binhalt"></div></div>
+<div id="blauf" hidden><div><b id="btitel"></b><span id="bzeit"></span></div><div class="balken"><i id="bbalken"></i></div><button id="bstopp">Abbrechen</button></div>
 <div id="meld" role="status" hidden></div>
 <script id="kern">/*KERN*/</script>
 <script>const FZBILD = /*FAHRZEUGE*/0;
 const DATEN = "/*DATEN*/";
 const DREI = "/*DREI*/";</script>
+<script>/*BENCH*/</script>
 <script>/*SEITE*/</script>
 </body>
 </html>
