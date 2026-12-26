@@ -294,6 +294,7 @@ export function makeStrasseKarte(X) {
             X.lookImage(g2, OL, x + 50, y + 30, 64, 0);
             X.CK_PL.push({ g: g2, kind: "bild", url: OL, x, y, up: bt });
           } else X.ckPlace(map, kind, x, y, bt);
+          X.CK_PL[X.CK_PL.length - 1].name = label;
           if (label) {
             const ly = bt ? y + 74 : y - 4;
             X.txt(map, x + 50, ly, label, { size: 12 });

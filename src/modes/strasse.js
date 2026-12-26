@@ -53,7 +53,7 @@ import {
   MELDE
 } from "../ui.js";
 import { createNet } from "../net.js";
-import { createCockpit } from "../cockpit.js";
+import { createCockpit } from "../welt3d.js";
 import { attachStrasseBau, drawPics, PIC } from "../strassebau.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";

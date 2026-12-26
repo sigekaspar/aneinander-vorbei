@@ -4,7 +4,7 @@ import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
 import { makeFussBau } from "./fuss-bauen.js";
-import { makeFuss } from "./welt-fuss.js";
+import { makeFuss, gewaehlterChip, waehleChip } from "./welt-fuss.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeKarte } from "./welt-karte.js";
 import { makeStrassenBild } from "./welt-strassen.js";
@@ -848,6 +848,26 @@ export function start(root, OPTS) {
       },
       set dirty(q) {
         dirty = q;
+      },
+      /* für die 3D-Ansicht: Lage der eigenen und der grauen Fahrzeuge, Vorschau der Runde */
+      drei: {
+        farbe: i => pcol(Wd.vehicles[i].pi),
+        eigene(now) {
+          const ss = curPos(now),
+            ovs = curOv(now),
+            faehrt = i => anim && anim.sp && anim.sp[i];
+          return Wd.vehicles.map((v, i) => ((S[i].gone || S[i].lot) && !faehrt(i) ? null : bodyAt(v, ss[i], ovs[i])));
+        },
+        graue(now) {
+          const ns = curNpc(now);
+          return (Wd.traffic || []).map((v, i) => (npcActive(NST[i]) ? bodyAt(v, ns[i]) : null));
+        },
+        geister: () =>
+          Wd.vehicles.map((v, i) =>
+            S[i].gone || S[i].lot || !plan[i] ? null : { ...bodyAt(v, S[i].s + plan[i], planOv(i)), ok: pathOk(i, plan[i]) }
+          ),
+        gewaehlt: gewaehlterChip,
+        waehle: waehleChip
       },
       go: () => go(),
       netz: {
@@ -3189,7 +3209,7 @@ export function start(root, OPTS) {
   });
 
   /* Cockpit überall, auch in «Alles zusammen» (seit 18.12.2026 mit Führerstand, Schiffsbrücke und Flugzeug-Cockpit) */
-  /* zu Fuss vorerst nur Draufsicht: Das Cockpit kennt die Leute auf dem Trottoir noch nicht */
+  /* zu Fuss: eigene 3D-Ansicht mit den Leuten auf dem Trottoir, siehe welt-fuss-3d.js */
   const cockpitAnschluss = FUSS ? () => document.body.classList.add("v-top") : makeCockpitAnschluss;
   cockpitAnschluss({
     get drawPlace() {

@@ -34,6 +34,7 @@ const TEILE = [
   "formen",
   ":AV.WELTEN={};AV.WART={};AV.SCHAU={wasser:[0,[]],luft:[0,[]]};",
   "weltplan",
+  "weltspiel",
   "gesamtwelt",
   "weltbau",
   "platz",

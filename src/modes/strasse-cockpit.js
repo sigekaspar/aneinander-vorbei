@@ -2,6 +2,14 @@
 export function makeStrasseCockpit(X) {
   /* ---------- Cockpit-Anschluss ---------- */
   X.CK = X.createCockpit({
+    /* 3D-Welt (src/welt3d.js): Art der Welt, Zugang zum Spielzustand und Kennung der Karte */
+    art3d: "strecke",
+    quelle3d: () => X,
+    schluessel3d() {
+      const karte = { ...X.L, vehicles: X.L.vehicles.map(v => [v.key, v.dir, v.goal, v.pi, v.person, v.from, v.to, v.line, X.L.art === "hinueber" ? 0 : v.x]) };
+      ["bilder", "looks", "story", "outro", "hint", "target", "errors"].forEach(k => delete karte[k]);
+      return JSON.stringify(karte);
+    },
     ready: () => !!(X.L && X.S && X.plan && X.VB && X.$("card0")),
     key: () => X.CK_BUILD + "|" + X.lvl,
     svg: () => X.svg,

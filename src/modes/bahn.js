@@ -12,6 +12,8 @@ import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
+import * as CHAT from "../chat.js";
+import { makeMotorCockpit, taktDauer } from "./motor-cockpit.js";
 import { openBau } from "./netzbau.js";
 import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
@@ -80,7 +82,8 @@ export function start(root, OPTS = {}) {
     anim = null,
     zoom = matchMedia("(max-width: 700px)").matches ? 2.2 : 1,
     crashAt = null,
-    lastEv = [];
+    lastEv = [],
+    CK = null; /* 3D-Welt */
   let best = {};
   try {
     best = JSON.parse(localStorage.getItem(STORE) || "{}") || {};
@@ -158,7 +161,10 @@ export function start(root, OPTS = {}) {
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
     loadDefault: () => load(AW.erster),
-    onView() {},
+    onView(v, rolle) {
+      if (CK) CK.setView(v, rolle);
+    },
+    chat: (i, t) => CHAT.sayFrom(i, t),
     /* ein Stellwerk – oder mehrere, wenn das Level Bereiche hat (je Bereich eine Person) */
     hasZentrale: () => !mehrStw(),
     zentraleLabel: '🚦 Stellwerk <span class="meta">(stellt Weichen und Signale)</span>',
@@ -178,6 +184,41 @@ export function start(root, OPTS = {}) {
     }
   };
   const NET = createNet(G);
+  /* 3D-Welt (src/welt3d.js) */
+  CK = makeMotorCockpit({
+    art: "bahn",
+    E: B,
+    NET,
+    col,
+    fz: () => L.trains,
+    plan: i => (turnPlan[i] ? 0 : plan[i]),
+    tue: ([a, key]) => {
+      if (a === "S") stell("sig", key);
+      if (a === "W") stell("kn", key);
+      if (a === "U") $("turn" + key).click();
+    },
+    get L() {
+      return L;
+    },
+    get N() {
+      return N;
+    },
+    get g() {
+      return g;
+    },
+    get anim() {
+      return anim;
+    },
+    get finished() {
+      return finished;
+    },
+    get ev() {
+      return lastEv;
+    },
+    get lvl() {
+      return lvl;
+    }
+  });
   const MEINE = "av5-bahn-meine";
   let eigen = null; /* Daten des eigenen Netzes, das gerade läuft */
   const meine = () => {
@@ -292,6 +333,7 @@ export function start(root, OPTS = {}) {
     $("story").textContent = L.story || "";
     buildMap();
     buildCards();
+    CK.onBuild();
     if (typeof regelnText === "function") regelnText();
     fit();
     if (!quiet)
@@ -1067,6 +1109,7 @@ export function start(root, OPTS = {}) {
     $("go").disabled = !!anim || finished;
     $("undo").disabled = !!anim || !hist.length || NET.mode === "player";
     NET.update();
+    if (CK) CK.onUpdate();
   }
 
   /* ---------- Runde ---------- */
@@ -1102,14 +1145,15 @@ export function start(root, OPTS = {}) {
     for (let k = 1; k < res.snaps.length; k++)
       if (JSON.stringify(res.snaps[k]) !== JSON.stringify(res.snaps[k - 1])) frames.push(res.snaps[k]);
     if (sp.some(v => v > 0) && sound.on) brum();
-    anim = { k: 0 };
+    const takt = taktDauer(CK, frames.length, 130);
+    anim = { k: 0, vor: before, sp, t0: performance.now(), dur: Math.max(1, frames.length) * takt };
     update();
     drawTrains(start);
     const tick = () => {
       if (anim.k < frames.length) {
         drawTrains(frames[anim.k]);
         anim.k++;
-        anim.t = setTimeout(tick, 130);
+        anim.t = setTimeout(tick, takt);
         return;
       }
       anim = null;

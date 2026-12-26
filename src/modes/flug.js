@@ -14,6 +14,8 @@ import { flugzeugOben } from "../draw/flugzeuge.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { gelaende, istWasser, muster, FARBE } from "../draw/gelaende.js";
 import { createNet } from "../net.js";
+import * as CHAT from "../chat.js";
+import { makeMotorCockpit, taktDauer } from "./motor-cockpit.js";
 import { openBau } from "./netzbau.js";
 import { openFlugFormBau } from "./flug-formbau.js";
 import * as FFB from "../engine/flugformbau.js";
@@ -84,6 +86,7 @@ export function start(root, OPTS = {}) {
     crashAt = null,
     fest = 0,
     lastEv = [],
+    CK = null /* 3D-Welt */,
     pend = [];
   let best = {};
   try {
@@ -167,10 +170,85 @@ export function start(root, OPTS = {}) {
     update: () => update(),
     /* Startseite wählt die Form (Strecke, Kachel, Waben): mit deren erstem Level beginnen */
     loadDefault: () => load(AW.erster),
-    onView() {},
+    onView(v, rolle) {
+      if (CK) CK.setView(v, rolle);
+    },
+    chat: (i, t) => CHAT.sayFrom(i, t),
     hasZentrale: () => false
   };
   const NET = createNet(G);
+  /* 3D-Welt (src/welt3d.js) */
+  CK = makeMotorCockpit({
+    art: "flug",
+    E: K,
+    NET,
+    col,
+    fz: () => L.flugzeuge,
+    plan: i => (selbst[i] ? plan[i] : null),
+    tue: () => {},
+    taten: i => {
+      /* dieselben Knöpfe wie auf den Karten: Freigaben vom Tower und die nächste Teilstrecke */
+      const l = [...document.querySelectorAll('.ftw button[data-j="' + i + '"], #wahl' + i + " button[data-n]")];
+      return l.map(b => ({ t: b.textContent, zu: b.disabled, an: b.classList.contains("fon"), los: () => b.click() }));
+    },
+    get L() {
+      return L;
+    },
+    get N() {
+      return N;
+    },
+    get g() {
+      return g;
+    },
+    get anim() {
+      return anim;
+    },
+    get finished() {
+      return finished;
+    },
+    get ev() {
+      return lastEv;
+    },
+    get lvl() {
+      return lvl;
+    }
+  });
+  /* 3D-Welt (src/welt3d.js) */
+  CK = makeMotorCockpit({
+    art: "flug",
+    E: K,
+    NET,
+    col,
+    fz: () => L.flugzeuge,
+    plan: i => (selbst[i] ? plan[i] : null),
+    tue: () => {},
+    taten: i => {
+      /* dieselben Knöpfe wie auf den Karten: Freigaben vom Tower und die nächste Teilstrecke */
+      const l = [...document.querySelectorAll('.ftw button[data-j="' + i + '"], #wahl' + i + " button[data-n]")];
+      return l.map(b => ({ t: (b.dataset.n && b.dataset.n !== "↶" ? "Weiter: " : "") + b.textContent, zu: b.disabled, an: b.classList.contains("fon"), los: () => b.click() }));
+    },
+    get L() {
+      return L;
+    },
+    get N() {
+      return N;
+    },
+    get g() {
+      return g;
+    },
+    get anim() {
+      return anim;
+    },
+    get finished() {
+      return finished;
+    },
+    get ev() {
+      return lastEv;
+    },
+    get lvl() {
+      return lvl;
+    }
+  });
   const MEINE = "av5-flug-meine";
   let eigen = null;
   const meine = () => {
@@ -254,6 +332,7 @@ export function start(root, OPTS = {}) {
     $("story").textContent = L.story || "";
     buildMap();
     buildCards();
+    CK.onBuild();
     fit();
     durchsagen();
     if (!quiet) say(L.story);
@@ -1387,6 +1466,7 @@ export function start(root, OPTS = {}) {
     $("go").disabled = !!anim || finished || !!demo;
     $("undo").disabled = !!anim || !hist.length || NET.mode === "player";
     NET.update();
+    if (CK) CK.onUpdate();
   }
 
   /* ---------- Runde ---------- */
@@ -1415,13 +1495,14 @@ export function start(root, OPTS = {}) {
           return { k: kk, f: Math.min(K.STRICH - 1, x - kk * K.STRICH) };
         })
       );
-    anim = { k: 0 };
+    const takt = taktDauer(CK, frames.length, demo ? 45 : 60);
+    anim = { k: 0, vor: before, sp, t0: performance.now(), dur: Math.max(1, frames.length) * takt };
     update();
     const tick = () => {
       if (anim.k < frames.length) {
         drawPlanes(frames[anim.k]);
         anim.k++;
-        anim.t = setTimeout(tick, demo ? 45 : 60);
+        anim.t = setTimeout(tick, takt);
         return;
       }
       anim = null;

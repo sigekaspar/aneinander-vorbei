@@ -7,7 +7,7 @@ import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeFussBau } from "./fuss-bauen.js";
-import { makeFuss } from "./welt-fuss.js";
+import { makeFuss, gewaehlterChip, waehleChip } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
@@ -41,6 +41,8 @@ setBerg(drawBerg);
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
 import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum } from "../ui.js";
 import { createNet } from "../net.js";
+import * as CHAT from "../chat.js";
+import { makeWabenCockpit } from "./waben-cockpit.js";
 import TippWorker from "../waben.worker.js?worker&inline";
 import * as WB from "../wabenbau.js";
 
@@ -99,6 +101,7 @@ export function start(root, OPTS = {}) {
     zoom = 1,
     tipp = null,
     fx = [],
+    CK = null /* 3D-Welt */,
     trafficOn = FUSS || store.get("verkehr", "1") !== "0",
     trafficWenig = !FUSS && store.get("verkehr", "1") === "w",
     NST = [],
@@ -156,6 +159,26 @@ export function start(root, OPTS = {}) {
     },
     set dirty(q) {
       if (q && !anim) FU.render(performance.now());
+    },
+    /* für die 3D-Ansicht: Lage der eigenen und der grauen Fahrzeuge, Vorschau der Runde */
+    drei: {
+      farbe: i => col(i),
+      eigene(now) {
+        const P = posNow(zeitNow(now)),
+          faehrt = i => anim && anim.sp && anim.sp[i];
+        return Wd.vehicles.map((v, i) => ((S[i].gone || S[i].lot) && !faehrt(i) ? null : E.bodyAt(v, P.s[i], P.ln[i])));
+      },
+      graue(now) {
+        const ns = anim ? E.npcPos(NST, anim.nsp || [], zeitNow(now), anim.T) : NST.map(q => q.s);
+        return (Wd.traffic || []).map((v, i) => (E.npcActive(NST[i]) ? E.bodyAt(v, ns[i]) : null));
+      },
+      geister() {
+        const e1 = E.posAt(Wd, S, plan, 1, round),
+          o1 = E.lanesAt(Wd, S, plan, 1, round, planLn);
+        return Wd.vehicles.map((v, i) => (S[i].gone || S[i].arrived || !plan[i] ? null : E.bodyAt(v, e1[i], o1[i])));
+      },
+      gewaehlt: gewaehlterChip,
+      waehle: waehleChip
     },
     go: () => $("go").click(),
     netz: {
@@ -305,6 +328,7 @@ export function start(root, OPTS = {}) {
       );
     });
     setZoom(zoom);
+    if (CK) CK.onBuild();
   }
   /* Ausschnitt: die Welt, beim Bauen dazu die leeren Waben rundherum */
   let bauRand = null;
@@ -409,6 +433,7 @@ export function start(root, OPTS = {}) {
         .slice(0, 3);
     return `Verkehr: ${on} unterwegs${next.length ? " · kommt: " + next.map(o => `${o.v.label} ${o.v.from <= c ? "sobald Platz" : hm(o.v.from)}`).join(", ") : ""}`;
   }
+  const zeitNow = now => (!anim ? 0 : anim.dur ? Math.min(1, (now - anim.t0) / anim.dur) * anim.tEnd : anim.tEnd);
   function posNow(t) {
     if (!anim) return { s: S.map(s => s.s), ln: S.map(s => s.ln || 0) };
     return { s: E.posAt(Wd, S, anim.sp, t, round), ln: E.lanesAt(Wd, S, anim.sp, t, round, anim.lp, anim.lt) };
@@ -623,6 +648,7 @@ export function start(root, OPTS = {}) {
     const vb = $("verkehrinfo");
     if (vb) vb.textContent = verkehrInfo();
     NET.update();
+    if (CK) CK.onUpdate();
   }
 
   /* ---------- Aufträge (Strasse · Wabe · Aufträge) ---------- */
@@ -816,7 +842,7 @@ export function start(root, OPTS = {}) {
       Bs = ids.map(i => E.bodyAt(V[i], fp[i], fo[i]));
     const x = Bs.reduce((a, b) => a + b.cx, 0) / Bs.length,
       y = Bs.reduce((a, b) => a + b.cy, 0) / Bs.length;
-    fx.push({ type: "hup", x, y, t0: performance.now(), life: 2200 });
+    fx.push({ type: "hup", ids, x, y, t0: performance.now(), life: 2200 });
     honk();
     const p = n => V[n].person,
       f = res.fail;
@@ -1377,7 +1403,10 @@ ${
     say: (t, k) => say(t, k),
     update: () => update(),
     loadDefault: () => loadLevel(lvl),
-    onView() {},
+    onView(v, rolle) {
+      if (CK) CK.setView(v, rolle);
+    },
+    chat: (i, t) => CHAT.sayFrom(i, t),
     trafficOn: () => trafficOn,
     setTraffic(on) {
       setTraffic(on);
@@ -1407,6 +1436,47 @@ ${
   };
   const NET = createNet(G);
   void esc;
+  /* 3D-Welt (src/welt3d.js); «Zu Fuss» hat seine eigene 3D-Ansicht */
+  if (!FUSS) {
+    CK = makeWabenCockpit({
+      E,
+      NET,
+      col,
+      get Wd() {
+        return Wd;
+      },
+      get S() {
+        return S;
+      },
+      get plan() {
+        return plan;
+      },
+      get planLn() {
+        return planLn;
+      },
+      get round() {
+        return round;
+      },
+      get anim() {
+        return anim;
+      },
+      get finished() {
+        return finished;
+      },
+      get fx() {
+        return fx;
+      },
+      get NST() {
+        return NST;
+      },
+      get NP() {
+        return NP;
+      },
+      get lvl() {
+        return lvl;
+      }
+    });
+  }
   NET.boot();
   if (FUSS && OPTS.fussBauen) setTimeout(() => fussBau().oeffnen(), 50);
   if (OPTS.bauen) setTimeout(bauen, 50);

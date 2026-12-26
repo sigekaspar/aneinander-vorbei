@@ -4,6 +4,7 @@
    Eine Spielart anschliessen: dem Objekt für createCockpit zwei Felder mitgeben,
      art3d: "kachel"          → AV.EINBAU.kachel in src/welt3d/lib/einbau.js baut daraus die Welt
      quelle3d: () => X        → Zugang zum Spielzustand (Motor E, Welt Wd, Stände S, plan, curPos, …)
+     schluessel3d: () => Text → ändert er sich, wird die 3D-Welt neu gebaut (nur nötig ohne Kachelwelt Wd)
    Ohne diese Felder oder ohne WebGL 2 kommt wie bisher das Cockpit aus cockpit.js. */
 import * as CHAT from "./chat.js";
 import { createCockpit as altesCockpit } from "./cockpit.js";
@@ -28,6 +29,10 @@ const CSS = `
 .w3zettel .late{color:var(--alert)}.w3zettel .ok{color:var(--ok)}.w3zettel p{margin:0}.w3zettel p:empty{display:none}
 .w3rechts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
 .w3rechts button{min-height:44px;font-family:var(--hand);font-size:18px;background:#fff}
+.w3tat{position:absolute;left:10px;bottom:10px;right:230px;display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;pointer-events:none}
+.w3tat button{min-height:44px;font-family:var(--hand);font-size:17px;background:#fff;pointer-events:auto}
+.w3tat button.an{background:#7fd19d}.w3tat:empty{display:none}
+@media (max-width:700px){.w3tat{right:10px;bottom:62px}.w3tat button{font-size:15px;padding:0 8px;min-height:40px}}
 .w3hup{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-4deg);font-family:var(--hand);font-size:clamp(40px,9vw,90px);color:var(--alert);background:#fff;border:3px solid var(--alert);border-radius:50%;padding:6px 34px;pointer-events:none}
 .w3vorhang{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#eaf4fb;font-family:var(--hand);font-size:22px;z-index:3}
 .w3vorhang b{display:block;font-size:34px;font-weight:400;margin-bottom:8px}.w3vorhang button{font-family:var(--hand);font-size:22px;margin-top:14px}
@@ -76,7 +81,13 @@ const kannWebgl2 = () => {
 };
 
 export function createCockpit(A) {
-  if (!A.quelle3d || !A.art3d || !kannWebgl2()) return altesCockpit(A);
+  /* Spielarten ohne früheres Cockpit (nur3d) bleiben ohne WebGL 2 bei der Draufsicht */
+  const frueher = () => {
+    if (!A.nur3d) return altesCockpit(A);
+    document.body.classList.remove("v-ck", "v-top");
+    return { setView() {}, view: () => "draufsicht", onBuild() {}, onUpdate() {} };
+  };
+  if (!A.quelle3d || !A.art3d || !kannWebgl2()) return frueher();
   window.__avA = A;
   const $ = id => document.getElementById(id),
     style = document.createElement("style"),
@@ -106,6 +117,7 @@ export function createCockpit(A) {
     ["1", "Regen"]
   ])}</div></details></div>
 <div class="ckview box" id="ckView"><div class="w3zettel" id="w3Zettel"></div><div class="w3hup" id="w3Hup" hidden>HUP!</div>
+<div class="w3tat" id="w3Tat"></div>
 <div class="w3rechts"><button type="button" id="w3Weiter" hidden></button><button type="button" id="w3Hupe">Hupe</button><button type="button" id="w3Chat" aria-label="Sprechblase schicken">💬</button></div>
 <div class="w3vorhang" id="w3Vorhang" hidden></div></div>`;
   $("mapbox").parentNode.insertBefore(sec, $("mapbox"));
@@ -143,7 +155,16 @@ export function createCockpit(A) {
     ruheT = 0,
     letzteRunde = null,
     warAnim = false;
-  const jetzt = () => fest || sicht,
+  /* Beim Bauen gehört der Bildschirm der Karte. Wer will, schaltet die 3D-Welt trotzdem dazu (gilt nur beim Bauen) */
+  const slot = $("bauslot"),
+    amBauen = () => {
+      const k = slot && slot.firstElementChild;
+      if (document.body.classList.contains("formbau-test")) return false;
+      return document.body.classList.contains("bauen") || !!(k && k.tagName !== "DETAILS");
+    };
+  let bau = amBauen(),
+    bauSicht = "draufsicht";
+  const jetzt = () => fest || (bau ? bauSicht : sicht),
     offen = () => jetzt() !== "draufsicht",
     wahl = () => {
       const c = document.querySelector("#dchips .dchip[aria-pressed=true]");
@@ -158,6 +179,7 @@ export function createCockpit(A) {
     },
     /* dieselbe Karte mit denselben Fahrzeugen braucht keinen neuen Aufbau */
     schluessel = () => {
+      if (A.schluessel3d) return A.key().replace(/^\d+\|/, "") + "¦" + A.schluessel3d();
       const W = A.quelle3d().Wd;
       return [A.key().replace(/^\d+\|/, ""), JSON.stringify(W.tiles, (k, v) => (k === "busNb" || k === "stop" ? undefined : v)), JSON.stringify([W.places, W.blocks, W.dyn]), W.vehicles.map(v => v.key + v.L + v.pi + v.goal).join(), (W.traffic || []).length, (W.pics || []).length].join("¦");
     };
@@ -170,6 +192,7 @@ export function createCockpit(A) {
     quelle: A.quelle3d,
     wahl,
     waehle,
+    tue: A.tue,
     farbe: i => A.info(i).color,
     /* geplante Fahrt: im Mehrspieler nur die eigene, sonst alle */
     zeigt: i => A.netMode() !== "player" || A.mine().includes(i),
@@ -182,6 +205,7 @@ export function createCockpit(A) {
       draht = d;
       stelle();
       zeige();
+      zettel();
     },
     fehler(e) {
       console.error("3D-Welt:", e);
@@ -196,7 +220,7 @@ export function createCockpit(A) {
     sw.remove();
     lock.remove();
     style.remove();
-    alt = altesCockpit(A);
+    alt = frueher();
     if (fest) alt.setView(fest, "player");
     alt.onBuild();
   }
@@ -271,8 +295,8 @@ export function createCockpit(A) {
   sw.onclick = e => {
     const b = e.target.closest("button");
     if (!b) return;
-    sicht = b.dataset.v;
-    merke.set("sicht", sicht);
+    if (bau) bauSicht = b.dataset.v;
+    else merke.set("sicht", (sicht = b.dataset.v));
     anwenden();
     if (offen()) setTimeout(() => sec.scrollIntoView({ block: "nearest" }), 60);
   };
@@ -350,6 +374,21 @@ export function createCockpit(A) {
     CHAT.chatBox(e.currentTarget, t => A.chat && A.chat(i, t));
   };
 
+  /* ---------- Knöpfe zum gewählten Fahrzeug: Signal, Weiche, Schleuse, Freigabe … ---------- */
+  function taten() {
+    if (!A.tue && !A.taten) return;
+    const i = wahl(),
+      frei = !A.anim() && !A.finished() && A.vehs()[i],
+      l = !frei ? [] : A.taten ? A.taten(i) : draht && draht.knoepfe ? draht.knoepfe(i).map(k => ({ ...k, los: () => A.tue(k.f) })) : [],
+      box = $("w3Tat"),
+      k = l.map(x => [x.t, !!x.zu, !!x.an].join()).join("|");
+    if (box.dataset.k !== k) {
+      box.dataset.k = k;
+      box.innerHTML = l.map(x => `<button type="button"${x.an ? ' class="an"' : ""}${x.zu ? " disabled" : ""}>${esc(x.t)}</button>`).join("");
+    }
+    box.querySelectorAll("button").forEach((b, j) => (b.onclick = l[j].los));
+  }
+
   /* ---------- Zettel: wer, wohin, bis wann ---------- */
   function zettel() {
     if (alt || !offen() || !A.ready()) return;
@@ -376,11 +415,20 @@ export function createCockpit(A) {
       w = $("w3Weiter");
     w.hidden = !(reihum && A.netMode() !== "player" && k >= 0 && k < o.length - 1 && !A.anim() && !A.finished());
     if (!w.hidden) w.textContent = `Weiter: ${A.info(o[k + 1]).person} ▶`;
+    taten();
   }
   document.addEventListener("click", e => {
     if (!alt && e.target.closest && e.target.closest("#dock,.hit")) setTimeout(zettel, 0);
   });
   CHAT.onChange(() => zettel());
+  const bauWache = new MutationObserver(() => {
+    if (alt || bau === amBauen()) return;
+    bau = !bau;
+    bauSicht = "draufsicht";
+    anwenden();
+  });
+  bauWache.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  if (slot) bauWache.observe(slot, { childList: true, subtree: true });
 
   anwenden();
   return {
