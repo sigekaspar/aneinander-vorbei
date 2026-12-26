@@ -16,7 +16,7 @@ const drin = (q, r) =>
       ? Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 3
       : Math.abs(q) <= 3 && Math.abs(r) <= 2.5;
 const REIHE = reihe
-  ? ["ausweich", "eng", "zebra", "bank", "klapp", "bauT", "halt", "platz"]
+  ? ["ausweich", "eng", "parkiert", "bauS", "insel", "bank", "bauT", "halt", "zebra", "parkiert", "ausweich"]
   : ["ausweich", "eng", "kreisel", "bahnhof", "klapp", "platz", "zebra", "bank", "bauT", "hafen", "start"];
 let best = null,
   v = 0;
@@ -33,18 +33,12 @@ while (Date.now() - t0 < sek * 1000) {
     const [q, r] = P[0];
     const w = { arten: new Set(), welt: "", form: "", x: "", ort: z() < 0.22 };
     let L = [];
-    if (son.length && z() < 0.55) {
+    if (son.length && z() < (reihe ? 0.75 : 0.55)) {
       w.x = son[0];
       w.welt = T.SONDER[son[0]].welt;
       w.ort = false;
       L = R.vorschlaege(S, q, r, w).liste;
       w.x = w.welt = "";
-    }
-    if (!L.length && reihe && z() < 0.35) {
-      w.welt = ["schiene", "wasser", "fuss", "strasse"][Math.floor(z() * 4)];
-      w.ort = false;
-      L = R.vorschlaege(S, q, r, w).liste;
-      w.welt = "";
     }
     if (!L.length) L = R.vorschlaege(S, q, r, w).liste;
     if (!L.length) {
