@@ -358,6 +358,19 @@ function bauten(t, N) {
       b = A("S").w1 / 2;
     K(p, 0, b + 18, 28, 8, 0, 9, "#ffffff", { streif: 1, f: "#ff9a3a" });
   }
+  if (x === "parkiert") {
+    const p = mi("S"),
+      b = A("S").w1 / 2;
+    K(p, 0, b - 10, 40, 17, 0, 8, ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"][t.s % 4]);
+    K(p, -2, b - 10, 21, 14, 8, 14, "#4d6b80");
+  }
+  if (x === "bauS") {
+    const p = mi("S"),
+      b = A("S").w1 / 2;
+    K(p, 0, b - 9, 30, 11, 0, 3, "#b08d5b", { duenn: 1 });
+    K(p, 0, b - 17.5, 42, 3, 3, 10, "#ffffff", { streif: 1, f: "#ff9a3a" });
+    for (const v of [-20, 20]) K(p, v, b - 9, 3, 16, 3, 10, "#ffffff", { streif: 1, f: "#ff9a3a" });
+  }
   if (x === "platz") {
     Z.push([0, 0, 55]);
     o.push({ o: "beet", x: 0, y: 0, r: 13, a: 0, f: "#6db7ff" });

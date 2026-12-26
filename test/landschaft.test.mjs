@@ -36,7 +36,7 @@ for (const w of T.WELTEN) {
 }
 /* Jedes Sonderteil passt neben ein gerades Stück seiner eigenen Art, in jeder Form */
 for (const form of FORMEN)
-  for (const x of sonder) {
+  for (const x of form === "strecke" ? sonder.filter(R.aufStrecke) : sonder) {
     const S = R.neu(form),
       so = T.SONDER[x],
       frei = R.plaetze(S),
@@ -83,6 +83,13 @@ for (const form of FORMEN) {
       lege(S, ...wahl(P));
     }
     assert(passt(S), form + ": Kanten passen nicht");
+    if (form === "strecke")
+      for (const p of Object.values(S.teile)) {
+        const e = [0, 1, 2, 3].map(i => T.istNetz(R.kante(4, p.t, p.rot, i)));
+        assert.deepEqual(e, [true, false, true, false], "auf der Strecke geht jedes Teil von links nach rechts");
+        const [l, r] = [2, 0].map(i => R.luft(T.netz(R.kante(4, p.t, p.rot, i))));
+        assert.equal(l, r, "auf der Strecke bleibt der Weg links und rechts derselbe");
+      }
     G.gehnetz(S);
   }
   console.log(form, "Vorschläge:", felder, "Felder");
@@ -144,6 +151,44 @@ function spiele(S, hoechst) {
   }
   return { t: Z.t, fuss: Z.leute.filter(p => p.an !== null).length, fz: Z.fz.filter(v => v.an !== null).length, gewartet };
 }
+/* Hindernisse am Strassenrand: jedes Fahrzeug weicht aus, in beide Richtungen, ohne sie oder den Rand zu berühren */
+for (const x of Object.keys(T.HINDERNIS))
+  for (const k of "qsh")
+    for (const rot of [0, 2]) {
+      const S = R.neu("strecke", k);
+      for (const q of [1, 2, 3, 4])
+        S.teile[R.key(q, 0)] = { q, r: 0, rot: q === 2 ? rot : 0, t: { e: [k, "m", k, "m"], s: q, ...(q === 2 ? { x } : {}) } };
+      for (const art of Object.keys(F.FAHRZEUGE).filter(a => F.FAHRZEUGE[a].z === "S"))
+        for (const [von, zu] of [
+          ["0,0", "4,0"],
+          ["4,0", "0,0"]
+        ]) {
+          S.fz = [F.neuesFahrzeug(S, art, von, zu)];
+          S.leute = [];
+          const b = T.breite(k, 4) / 2,
+            oben = rot ? -1 : 1; // Seite ohne Hindernis
+          let Z = F.lauf(S);
+          while (Z.t < 60 && Z.fz[0].an === null) {
+            const E = F.minute(S, Z);
+            for (let u = 0; u <= 1; u += 0.05)
+              for (const c of E.bild(u)[0] || [])
+                for (const [l, w] of [
+                  [1, 1],
+                  [1, -1],
+                  [-1, 1],
+                  [-1, -1]
+                ]) {
+                  const X = c.x + (Math.cos(c.a) * l * c.l) / 2 - (Math.sin(c.a) * w * c.w) / 2,
+                    Y = c.y + (Math.sin(c.a) * l * c.l) / 2 + (Math.cos(c.a) * w * c.w) / 2;
+                  assert(Math.abs(Y) < b + 2.5, `${art} fährt neben die Strasse (${x} ${k} ${rot}): ${Y}`);
+                  if (Math.abs(X - 300) < 20)
+                    assert(Y * oben > -(b - T.HINDERNIS[x]) - 1.5, `${art} berührt ${x} (${k} ${rot} ${von}): ${Y * oben}`);
+                }
+            Z = E.Z;
+          }
+          assert(Z.fz[0].an !== null, art + " kommt nicht vorbei");
+        }
+    }
 for (const form of FORMEN) {
   const S = JSON.parse(JSON.stringify(BEISPIEL[form]));
   assert(passt(S), form + ": Beispiel passt nicht");
