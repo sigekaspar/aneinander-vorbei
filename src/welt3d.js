@@ -13,16 +13,12 @@ import rahmenText from "virtual:welt3d-rahmen";
 
 const CSS = `
 .ck{display:grid;gap:8px}
-.ckbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-.ckbar label{display:inline-flex;gap:6px;align-items:center;font-size:15px;white-space:nowrap}
-.ckbar details{flex:1 1 200px}.ckbar summary{font-family:var(--hand);font-size:18px;cursor:pointer}
-.w3opt{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0 2px}
 .ckview{position:relative;width:100%;aspect-ratio:16/8.6;max-height:78vh;min-height:300px;overflow:hidden;background:#fdfcf7}
 .ckview iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 @media (max-width:700px){.ckview{aspect-ratio:3/3.5;max-height:80vh}}
 @media (orientation:landscape) and (max-height:540px){body:not(.grossbild) .ckview{aspect-ratio:auto;max-height:none;min-height:220px;height:calc(100dvh - var(--ck-unten,72px))}}
-.w3zettel{position:absolute;left:10px;top:10px;max-width:min(62%,280px);background:#fff8c9;padding:5px 10px 6px;border:1.2px solid var(--ink);border-radius:3px 10px 4px 12px/12px 4px 10px 3px;font-size:13.5px;line-height:1.25;box-shadow:2px 3px 0 rgba(0,0,0,.12);pointer-events:none}
-@media (max-width:700px){.w3zettel{max-width:51%;font-size:12.5px;padding:3px 8px 4px}.ckbar{gap:6px 10px}.ckbar label{min-height:38px}}
+.w3zettel{position:absolute;left:10px;top:10px;max-width:min(50%,240px);background:#fff8c9;padding:2px 9px 3px;border:1.2px solid var(--ink);border-radius:3px 10px 4px 12px/12px 4px 10px 3px;font-size:13.5px;line-height:1.25;box-shadow:2px 3px 0 rgba(0,0,0,.12);pointer-events:none}
+@media (max-width:700px){.w3zettel{max-width:46%;font-size:12.5px;padding:2px 7px 3px}}
 @media (orientation:landscape) and (max-height:540px){.w3zettel{max-width:34%;font-size:12.5px}}
 .w3zettel b{font-family:var(--hand);font-size:19px;font-weight:400;display:flex;gap:6px;align-items:center;line-height:1.1}
 .w3zettel i{width:12px;height:12px;border-radius:50%;border:1px solid var(--ink);flex:none}
@@ -36,21 +32,17 @@ const CSS = `
 .w3hup{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-4deg);font-family:var(--hand);font-size:clamp(40px,9vw,90px);color:var(--alert);background:#fff;border:3px solid var(--alert);border-radius:50%;padding:6px 34px;pointer-events:none}
 .w3vorhang{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#eaf4fb;font-family:var(--hand);font-size:22px;z-index:3}
 .w3vorhang b{display:block;font-size:34px;font-weight:400;margin-bottom:8px}.w3vorhang button{font-family:var(--hand);font-size:22px;margin-top:14px}
-#ck .ckbar [hidden],.w3zettel[hidden],.w3hup[hidden],.w3vorhang[hidden],.w3rechts [hidden]{display:none}
-.viewsw{display:inline-flex;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
-.viewsw button{border:0;border-radius:0;margin:0;min-height:38px;padding:0 12px;font-family:var(--hand);font-size:17px;background:#fff}
-.viewsw button+button{border-left:1.5px solid var(--ink)}
-.viewsw button[aria-pressed=true]{background:var(--ink);color:#fff}
-.viewsw[hidden]{display:none}.viewlock{font-size:13px;color:var(--muted)}
+.w3zettel[hidden],.w3hup[hidden],.w3vorhang[hidden],.w3rechts [hidden]{display:none}
+.viewlock{font-size:13px;color:var(--muted)}
 body.v-top #ck{display:none!important}
-body.v-ck #mapbox,body.v-ck .toolbar .zoom{display:none!important}
+body.v-ck #mapbox,body.v-ck .toolbar #zoomOut,body.v-ck .toolbar #zoomIn{display:none!important}
 `;
 const SICHTEN = [
   ["draufsicht", "Oben"],
   ["welt", "3D"],
   ["cockpit", "Cockpit"]
 ];
-/* «beides» gab es früher: Wer es noch gespeichert hat, kommt ins Cockpit */
+/* «beides» gab es früher, eine Spielleitung kann es noch schicken: das ist das Cockpit */
 const gueltig = v => (SICHTEN.some(s => s[0] === v) ? v : v === "beides" ? "cockpit" : "draufsicht");
 const merke = {
   get(k, d) {
@@ -102,21 +94,7 @@ export function createCockpit(A) {
   sec.className = "ck";
   sec.id = "ck";
   sec.setAttribute("aria-label", "3D-Welt");
-  sec.innerHTML = `<div class="ckbar"><label id="w3FolgeL"><input type="checkbox" id="w3Folge"> 🎯 Folgen</label><button type="button" class="small" id="w3Ganz">⌂ Ganze Karte</button>
-<details><summary>Einstellungen</summary><div class="w3opt"><label id="w3ReihL"><input type="checkbox" id="w3Reih"> Reihum (ein Gerät)</label>${wahlfeld("w3Modus", "Qualität", [
-    ["handy", "Handy"],
-    ["schoen", "Schön"]
-  ])}${wahlfeld("w3Farben", "Farben", [
-    ["ruhig", "Ruhig"],
-    ["bunt", "Bunt"]
-  ])}${wahlfeld("w3Zeit", "Tageszeit", [
-    ["11", "Tag"],
-    ["22.5", "Nacht"]
-  ])}${wahlfeld("w3Wetter", "Wetter", [
-    ["0", "Sonne"],
-    ["1", "Regen"]
-  ])}</div></details></div>
-<div class="ckview box" id="ckView"><div class="w3zettel" id="w3Zettel"></div><div class="w3hup" id="w3Hup" hidden>HUP!</div>
+  sec.innerHTML = `<div class="ckview box" id="ckView"><div class="w3zettel" id="w3Zettel"></div><div class="w3hup" id="w3Hup" hidden>HUP!</div>
 <div class="w3tat" id="w3Tat"></div>
 <div class="w3rechts"><button type="button" id="w3Weiter" hidden></button><button type="button" id="w3Hupe">Hupe</button><button type="button" id="w3Chat" aria-label="Sprechblase schicken">💬</button></div>
 <div class="w3vorhang" id="w3Vorhang" hidden></div></div>`;
@@ -130,10 +108,24 @@ export function createCockpit(A) {
   lock.hidden = true;
   const tb = document.querySelector(".toolbar");
   if (tb) {
-    tb.insertBefore(lock, tb.firstChild);
-    tb.insertBefore(sw, tb.firstChild);
+    $("levels").after(sw, lock);
   }
-  const kasten = $("ckView");
+  const kasten = $("ckView"),
+    einst = $("menuansicht");
+  /* Einstellungen zur 3D-Welt stehen im Menü ☰ */
+  einst.innerHTML = `<label id="w3FolgeL"><input type="checkbox" id="w3Folge"> 🎯 Folgen</label><button type="button" class="small" id="w3Ganz">⌂ Ganze Karte</button><label id="w3ReihL"><input type="checkbox" id="w3Reih"> Reihum (ein Gerät)</label>${wahlfeld("w3Zeit", "Tageszeit", [
+    ["11", "Tag"],
+    ["22.5", "Nacht"]
+  ])}${wahlfeld("w3Wetter", "Wetter", [
+    ["0", "Sonne"],
+    ["1", "Regen"]
+  ])}${wahlfeld("w3Modus", "Qualität", [
+    ["handy", "Handy"],
+    ["schoen", "Schön"]
+  ])}${wahlfeld("w3Farben", "Farben", [
+    ["ruhig", "Ruhig"],
+    ["bunt", "Bunt"]
+  ])}`;
 
   /* ---------- Zustand ---------- */
   const klein = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900,
@@ -144,7 +136,7 @@ export function createCockpit(A) {
       regen: merke.get("3d-wetter", "0")
     };
   let alt = null /* nur Draufsicht, falls die 3D-Welt hier nicht läuft */,
-    sicht = gueltig(merke.get("sicht", "draufsicht")),
+    sicht = "draufsicht" /* jede Welt beginnt in der Draufsicht (Rückmeldung 26.12.2026) */,
     fest = null,
     reihum = merke.get("ck-turn", "0") === "1",
     folgen = merke.get("ck-folgen", "0") === "1",
@@ -219,6 +211,8 @@ export function createCockpit(A) {
     sec.remove();
     sw.remove();
     lock.remove();
+    einst.hidden = true;
+    einst.innerHTML = "";
     style.remove();
     alt = nurDraufsicht();
     if (fest) alt.setView(fest, "player");
@@ -286,6 +280,7 @@ export function createCockpit(A) {
     sw.hidden = !!fest;
     lock.hidden = !fest;
     lock.textContent = fest ? "Sicht: " + SICHTEN.find(x => x[0] === fest)[1] + " (Spielleitung)" : "";
+    einst.hidden = v === "draufsicht";
     $("w3FolgeL").hidden = $("w3Ganz").hidden = v !== "welt";
     setTimeout(() => quer(true), 200);
     zeige();
@@ -296,7 +291,7 @@ export function createCockpit(A) {
     const b = e.target.closest("button");
     if (!b) return;
     if (bau) bauSicht = b.dataset.v;
-    else merke.set("sicht", (sicht = b.dataset.v));
+    else sicht = b.dataset.v;
     anwenden();
     if (offen()) setTimeout(() => sec.scrollIntoView({ block: "nearest" }), 60);
   };
@@ -402,8 +397,7 @@ export function createCockpit(A) {
     } else if (!z.hidden) {
       const f = A.info(i),
         due = $("due" + i),
-        note = $("note" + i),
-        html = `<b><i style="background:${f.color}"></i>${esc(f.person)}</b><p>${esc(A.gone(i) ? "angekommen und weggefahren" : f.to && !/^\d+ \d+$/.test(f.to) ? "nach " + f.to : "fährt durch")}${A.plan(i) < 0 ? " · <span class='late'>rückwärts</span>" : ""}</p><p class="${due ? due.className.replace("due", "") : ""}">${esc(due ? due.textContent : "")}</p><p>${esc(note ? note.textContent : "")}</p>`;
+        html = `<b><i style="background:${f.color}"></i>${esc(f.person)}</b><p>${esc(A.gone(i) ? "angekommen" : f.to && !/^\d+ \d+$/.test(f.to) ? f.to : "")} <span class="${due ? due.className.replace("due", "") : ""}">${esc(due ? due.textContent.split(" · ")[0] : "")}</span>${A.plan(i) < 0 ? " <span class='late'>rückwärts</span>" : ""}</p>`;
       if (z.dataset.h !== html) {
         z.dataset.h = html;
         z.innerHTML = html;

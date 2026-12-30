@@ -1,6 +1,6 @@
 /* «Zu Fuss» in 3D: Knöpfe über der Karte und Verbindung zwischen dem laufenden Spiel und der gezeichneten 3D-Welt (src/welt3d/).
-   Karte = bisherige Draufsicht, 3D = drehbare Übersicht, Augenhöhe = mit den Augen der gesteuerten Person, Cockpit = aus dem Fahrzeug.
-   Das Spiel bleibt genau gleich: Gesteuert wird mit den gleichen Tasten, Knöpfen und Tempo-Reglern.
+   Oben = Draufsicht, 3D = drehbare Übersicht, POV = mit den Augen der gesteuerten Person, Cockpit = mitfahren in einem Fahrzeug.
+   Das Spiel bleibt genau gleich: Gesteuert wird mit den gleichen Tasten und Knöpfen. Wer in 3D wohin schaut und wohin POV zeigt, ist dieselbe Richtung.
    X = Brücke zu welt-fuss.js, X.S_ = Brücke zu welt.js oder waben.js */
 import { THREE, neueWelt } from "../welt3d/lade.js";
 import { baueSzene } from "../welt3d/fuss-szene.js";
@@ -9,23 +9,24 @@ import { WARTEN } from "../engine/welt-fuss.js";
 import { esc } from "../ui.js";
 
 const SICHTEN = [
-    ["karte", "Karte"],
+    ["karte", "Oben"],
     ["drei", "3D"],
-    ["auge", "Augenhöhe"],
+    ["auge", "POV"],
     ["cockpit", "Cockpit"]
   ],
-  MERK = "av4-fuss-3d-guete",
+  /* gleiche Speicherplätze wie die 3D-Welt der anderen Verkehrsmittel (src/welt3d.js) */
+  MERK = "av5-3d-",
   PI = Math.PI;
-const lies = () => {
+const lies = (k, d) => {
     try {
-      return localStorage.getItem(MERK);
+      return localStorage.getItem(MERK + k) || d;
     } catch (e) {
-      return null;
+      return d;
     }
   },
-  merke = q => {
+  merke = (k, v) => {
     try {
-      localStorage.setItem(MERK, q);
+      localStorage.setItem(MERK + k, v);
     } catch (e) {
       /* ohne Speicher gilt die Wahl nur jetzt */
     }
@@ -34,22 +35,27 @@ const lies = () => {
 export function macheFuss3D(X) {
   const { S_ } = X,
     box = document.getElementById("mapbox"),
-    leiste = document.createElement("div"),
+    leiste = document.createElement("span"),
+    einst = document.getElementById("menuansicht"),
     feld = document.createElement("div");
   let sicht = "karte",
-    guete = lies() || (matchMedia("(pointer: coarse)").matches ? "handy" : "schoen"),
+    guete = lies("modus", matchMedia("(pointer: coarse)").matches ? "handy" : "schoen"),
+    zeit = lies("zeit", "11"),
+    regen = lies("wetter", "0"),
     A = null,
     schluessel = "",
     wagen = 0,
     warten = 0,
-    kopf = [] /* Blickrichtung jeder Person auf Augenhöhe, im Bogenmass */,
+    kopf = [] /* in dieser Runde gewählte Blickrichtung (POV), im Bogenmass; sonst gilt die Richtung der Figur (X.blick) */,
     seit = { i: -1, r: -1, n: 0 };
-  leiste.className = "wfsicht";
+  leiste.className = "viewsw wfsicht";
+  leiste.setAttribute("role", "group");
+  leiste.setAttribute("aria-label", "Ansicht");
   leiste.hidden = true;
   feld.className = "wf3d";
   feld.hidden = true;
   feld.innerHTML = `<div class="wfnamen" aria-hidden="true"></div><div class="wfdreh"></div><p class="wfladen" role="status"></p>`;
-  box.before(leiste);
+  document.getElementById("levels").after(leiste);
   box.append(feld);
   const [namen, dreh, laden] = feld.children;
 
@@ -71,8 +77,9 @@ export function macheFuss3D(X) {
       return n;
     },
     /* am Anfang: dem Trottoir entlang, möglichst zum Ziel hin */
-    schau = i => {
-      if (kopf[i] !== undefined) return kopf[i];
+    schau = i => (kopf[i] !== undefined ? kopf[i] : naechsteWinkel(X.blick(i))),
+    naechsteWinkel = w => winkelVon(naechsteR(w)),
+    anfang = i => {
       const K = X.K,
         e = X.R.ende[i],
         [x, y] = K.mitte(i, e.x, e.y),
@@ -84,7 +91,7 @@ export function macheFuss3D(X) {
         const v = weit(i, e, r) * (1.3 + Math.cos(diff(winkelVon(r), w)));
         if (v > wert) ((wert = v), (best = r));
       });
-      return (kopf[i] = winkelVon(best));
+      return winkelVon(best);
     };
   /* Taste oder Knopf → Richtung auf der Karte, vom Blick der Person aus */
   function relativ(i, r) {
@@ -115,12 +122,11 @@ export function macheFuss3D(X) {
   const drehe = s => {
     const i = X.wahl;
     if (sicht === "cockpit") {
-      const da = S_.drei.eigene(performance.now()),
+      const da = S_.drei.graue(performance.now()),
         n = da.length;
       for (let k = 1; k <= n; k++) {
         const j = (wagen + s * k + n * k) % n;
         if (da[j]) {
-          S_.drei.waehle(j);
           wagen = j;
           break;
         }
@@ -130,11 +136,12 @@ export function macheFuss3D(X) {
     if (i < 0) return;
     kopf[i] = winkelVon(naechsteR(schau(i) + (s * 2 * PI) / X.K.RICHT.length));
     seit.n = 0;
+    if (!X.R.spur[i].length) X.blicke(i, kopf[i]);
     if (A) A.gradaus();
   };
 
   /* ---------- Was die Szene vom Spiel wissen will ---------- */
-  /* Augenhöhe: alle stehen dort, wo sie sind, wenn die gesteuerte Person ihren letzten Schritt gemacht hat */
+  /* POV: alle stehen dort, wo sie sind, wenn die gesteuerte Person ihren letzten Schritt gemacht hat */
   const planZeit = () => {
       const i = X.wahl;
       if (sicht !== "auge" || S_.anim || S_.finished || i < 0) return null;
@@ -148,14 +155,18 @@ export function macheFuss3D(X) {
     W: S_.Wd,
     E: S_.E,
     farbe: X.farbe,
-    farbeFz: i => S_.drei.farbe(i),
     leute: now =>
       X.lagen(now, planZeit()).map((p, i) => ({
         ...p,
-        w: sicht === "auge" && i === X.wahl && !p.geht ? schau(i) : (p.winkel * PI) / 180,
+        w: !S_.anim && (sicht === "auge" || !X.R.spur[i].length) && i === X.wahl ? schau(i) : (p.winkel * PI) / 180,
         ring: sicht === "drei" && !S_.anim && !S_.finished && i === X.wahl && !p.weg ? X.K.mitte(i, X.R.ende[i].x, X.R.ende[i].y) : null
       })),
-    fahrzeuge: now => ({ eigene: S_.drei.eigene(now).map(teile), graue: S_.drei.graue(now).map(teile) }),
+    fahrzeuge: now => ({ graue: S_.drei.graue(now).map(teile) }),
+    /* Verkehrsdienst: steht vor dem Zebrastreifen auf der Strasse und schaut zum Verkehr */
+    dienst() {
+      const z = S_.Wd.lotse && X.K.zebra[S_.Wd.lotse.zebra];
+      return z ? { p: [z.m[0] + z.u[0] * (z.l + 5), z.m[1] + z.u[1] * (z.l + 5)], w: Math.atan2(z.u[1], z.u[0]) } : null;
+    },
     zeichen() {
       const K = X.K,
         ruht = !S_.anim && !S_.finished,
@@ -170,22 +181,8 @@ export function macheFuss3D(X) {
           X.F[i].an != null
             ? []
             : f.halte.slice(X.F[i].h).map(z => ({ p: K.mitte(i, ...z), breit: f.breit, farbe: X.farbe(i), hell: farbeHell(X.farbe(i)) }))
-        ),
-        autos = ruht
-          ? S_.drei.geister().flatMap((B, i) =>
-              B
-                ? B.parts.map(q => ({
-                    cx: q.cx,
-                    cy: q.cy,
-                    ang: q.ang,
-                    l: q.Lp,
-                    b: S_.Wd.vehicles[i].W,
-                    farbe: B.ok ? S_.drei.farbe(i) : "#d3222a"
-                  }))
-                : []
-            )
-          : [];
-      return { key: JSON.stringify([wege, ziele, autos]), wege, ziele, autos };
+        );
+      return { key: JSON.stringify([wege, ziele]), wege, ziele };
     }
   });
 
@@ -235,7 +232,6 @@ export function macheFuss3D(X) {
       guete,
       S_.Wd.name,
       Object.values(S_.Wd.tiles).map(t => [t.x, t.y, t.type, t.kind, t.arms]),
-      S_.Wd.vehicles.map((v, i) => [v.key, v.L, S_.drei.farbe(i)]),
       (S_.Wd.traffic || []).map(v => [v.key, v.L]),
       X.K.L.map(f => [f.art, f.name]),
       X.K.zebra.map(z => z.m),
@@ -265,6 +261,7 @@ export function macheFuss3D(X) {
         A = macheAnsicht(THREE, AV, feld, () => baueSzene(THREE, AV, D()), {
           sichtbar: () => !feld.hidden && !document.hidden && (feld.isConnected || (abbauen(), false)),
           beschrifte,
+          wetter: { zeit: +zeit, regen: +regen },
           test: window.__wf3dTest,
           tipp
         });
@@ -301,18 +298,7 @@ export function macheFuss3D(X) {
       nah = K.L.map((f, i) => (X.F[i].an != null ? 1e9 : Math.hypot(...K.mitte(i, X.F[i].x, X.F[i].y).map((a, k) => a - [x, y][k])))),
       i = nah.indexOf(Math.min(...nah));
     if (nah[i] < 14) return X.waehle(i);
-    const a = S_.drei.eigene(performance.now()).findIndex(
-      B =>
-        B &&
-        B.parts.some(q => {
-          const dx = x - q.cx,
-            dy = y - q.cy,
-            c = Math.cos(q.ang),
-            s = Math.sin(q.ang);
-          return Math.abs(dx * c + dy * s) < q.Lp / 2 + 6 && Math.abs(-dx * s + dy * c) < 16;
-        })
-    );
-    if (a >= 0) S_.drei.waehle(a);
+    X.tippZebra(x, y);
   };
 
   /* Die Zeichnung endet dort, wo die Steuerleiste beginnt: So sieht man alles, ohne zu rollen */
@@ -335,23 +321,22 @@ export function macheFuss3D(X) {
     feld.hidden = !drei;
     document.body.classList.toggle("wf3dan", drei);
     if (!an) return hoehe();
-    leiste.innerHTML =
-      `<div role="group" aria-label="Ansicht">${SICHTEN.map(([k, t]) => `<button type="button" data-s="${k}" aria-pressed="${k === sicht}">${t}</button>`).join("")}</div>` +
-      (drei
-        ? `<div role="group" aria-label="Zeichnung">${[
-            ["handy", "Handy"],
-            ["schoen", "Schön"]
-          ]
-            .map(([k, t]) => `<button type="button" data-g="${k}" aria-pressed="${k === guete}">${t}</button>`)
-            .join("")}</div>`
-        : "");
+    leiste.innerHTML = SICHTEN.map(([k, t]) => `<button type="button" data-s="${k}" aria-pressed="${k === sicht}">${t}</button>`).join("");
+    einst.hidden = !drei;
+    const wahl = (k, name, jetzt, l) =>
+      `<span class="viewsw" role="group" aria-label="${name}">${l.map(([v, t]) => `<button type="button" data-k="${k}" data-v="${v}" aria-pressed="${v === jetzt}">${t}</button>`).join("")}</span>`;
+    einst.innerHTML =
+      wahl("zeit", "Tageszeit", zeit, [["11", "Tag"], ["22.5", "Nacht"]]) +
+      wahl("wetter", "Wetter", regen, [["0", "Sonne"], ["1", "Regen"]]) +
+      wahl("modus", "Zeichnung", guete, [["handy", "Handy"], ["schoen", "Schön"]]);
     const wer = X.K.L[X.wahl],
-      v = S_.Wd.vehicles[wagen];
+      v = (S_.Wd.traffic || [])[wagen];
+    if (sicht === "cockpit" && !S_.drei.graue(performance.now())[wagen]) wagen = Math.max(0, S_.drei.graue(performance.now()).findIndex(Boolean));
     dreh.innerHTML =
       sicht === "auge" && wer
         ? `<button type="button" data-d="-1" aria-label="nach links drehen">⟲</button><b>${esc(wer.name)}</b><button type="button" data-d="1" aria-label="nach rechts drehen">⟳</button>`
         : sicht === "cockpit" && v
-          ? `<button type="button" data-d="-1" aria-label="voriges Fahrzeug">◀</button><b>${esc(v.person || v.label)}</b><button type="button" data-d="1" aria-label="nächstes Fahrzeug">▶</button>`
+          ? `<button type="button" data-d="-1" aria-label="voriges Fahrzeug">◀</button><b>${esc(v.label || "Fahrzeug")} · fährt selbst</b><button type="button" data-d="1" aria-label="nächstes Fahrzeug">▶</button>`
           : sicht === "drei"
             ? `<button type="button" data-d="0">⤢ Alles</button>`
             : "";
@@ -359,11 +344,6 @@ export function macheFuss3D(X) {
     if (A && drei) A.setze(sicht, sicht === "cockpit" ? wagen : X.wahl);
   }
   function stelle(s) {
-    if (s === "cockpit") {
-      wagen = Math.max(0, S_.drei.gewaehlt());
-      const da = S_.drei.eigene(performance.now());
-      if (!da[wagen]) wagen = Math.max(0, da.findIndex(Boolean));
-    }
     sicht = s;
     zeige();
     X.neuesFeld();
@@ -371,15 +351,22 @@ export function macheFuss3D(X) {
     if (!warten) bauen();
   }
   leiste.addEventListener("click", ev => {
-    const s = ev.target.closest("[data-s]"),
-      g = ev.target.closest("[data-g]");
+    const s = ev.target.closest("[data-s]");
     if (s && s.dataset.s !== sicht) stelle(s.dataset.s);
-    if (g && g.dataset.g !== guete) {
-      merke((guete = g.dataset.g));
-      zeige();
-      if (!warten) bauen();
-    }
     if (ev.detail && document.activeElement) document.activeElement.blur();
+  });
+  einst.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-k]");
+    if (!b) return;
+    const { k, v } = b.dataset;
+    merke(k, v);
+    if (k === "zeit") zeit = v;
+    if (k === "wetter") regen = v;
+    const neu = k === "modus" && v !== guete;
+    if (neu) guete = v;
+    zeige();
+    if (neu && !warten) bauen();
+    else if (A) A.wetter({ zeit: +zeit, regen: +regen });
   });
   dreh.addEventListener("click", ev => {
     const b = ev.target.closest("[data-d]");
@@ -387,13 +374,6 @@ export function macheFuss3D(X) {
     if (b.dataset.d === "0") A && A.uebersicht();
     else drehe(+b.dataset.d);
     if (ev.detail && document.activeElement) document.activeElement.blur();
-  });
-  /* Fahrzeug unten in der Leiste gewählt → im Cockpit gleich umsteigen */
-  document.getElementById("dchips").addEventListener("click", ev => {
-    const c = ev.target.closest(".dchip");
-    if (!c || sicht !== "cockpit") return;
-    wagen = +c.dataset.i;
-    zeige();
   });
   new MutationObserver(() => {
     const bau = /(^| )(bauen|fussbau)( |$)/.test(document.body.className);
@@ -404,6 +384,13 @@ export function macheFuss3D(X) {
     relativ,
     gegangen,
     zeige,
+    anfang,
+    /* Runde vorbei: ab jetzt gilt wieder die Richtung, in die alle zuletzt gegangen sind */
+    runde() {
+      kopf.forEach((w, i) => w !== undefined && !X.R.spur[i].length && X.blicke(i, w));
+      kopf = [];
+      seit.n = 0;
+    },
     get auge() {
       return sicht === "auge";
     },
@@ -414,8 +401,5 @@ export function macheFuss3D(X) {
       zeige();
       if (sicht !== "karte" && !warten) bauen();
     },
-    schritt() {
-      seit.n = 0;
-    }
   };
 }

@@ -59,8 +59,8 @@ verkehr: Kleinbus | Post → Laden → Kita | 7:30 | alle 9 bis 8:10
 verkehr: Auto | Café → Post | 7:32 | alle 9 bis 8:10
 verkehr: Auto | Post → Spielplatz | 7:39 | alle 9 bis 8:10
 verkehr: Velo | Café → Zuhause Rosa | 7:42 | alle 9 bis 8:10
-zufuss: Rollator | Rosa | Zuhause Rosa → Café | 7:56 | Trifft ihre Freundin.
-zufuss: Kinderwagen | Lea | Kita → Post | 7:55 | Holt ein Paket.
+zufuss: Rollator | Rosa | Zuhause Rosa → Café | 7:55 | Trifft ihre Freundin.
+zufuss: Kinderwagen | Lea | Kita → Post | 7:54 | Holt ein Paket.
 zufuss: Kind | Mia | Post → Spielplatz | 7:54 | Will auf die Schaukel.`,
   `name: Normal 3: Die Baustelle
 stufe: mittel
@@ -94,7 +94,7 @@ verkehr: Auto | Werkstatt → Laden → Post | 7:37 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Zuhause Ott → Bibliothek | 7:50 | Bringt drei Bücher zurück.
 zufuss: Kinderwagen | Lea | Bibliothek → Apotheke → Zuhause Ott | 7:46 | Holt Hustensaft.
 zufuss: Kind | Mia | Post → Schule | 7:48 | Darf nicht zu spät kommen.
-zufuss: Rollator | Rosa | Laden → Werkstatt | 7:47 | Holt ihren Rollator-Korb.`,
+zufuss: Rollator | Rosa | Laden → Werkstatt | 7:46 | Holt ihren Rollator-Korb.`,
   `name: Normal 4: Grauer Morgenverkehr
 stufe: schwer
 start: 7:30
@@ -124,9 +124,9 @@ verkehr: Auto | Tor West → Tor Ost | 7:32 | alle 4 bis 7:50
 verkehr: Auto | Tor Ost → Tor West | 7:34 | alle 5 bis 7:50
 verkehr: Velo | Garage → Coiffeur | 7:37 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Bäckerei → Bank | 7:45 | Hebt Geld ab.
-zufuss: Kinderwagen | Lea | Bank → Coiffeur | 7:48 | Hat einen Termin.
+zufuss: Kinderwagen | Lea | Bank → Coiffeur | 7:46 | Hat einen Termin.
 zufuss: Kind | Mia | Coiffeur → Bäckerei → Schule | 7:50 | Holt ein Gipfeli für die Pause.
-zufuss: Rollator | Rosa | Schule → Kiosk | 7:40 | Kauft ein Los.`,
+zufuss: Rollator | Rosa | Schule → Kiosk | 7:41 | Kauft ein Los.`,
   `name: Normal 5: Samstagsmarkt
 stufe: schwer
 start: 9:00
@@ -162,10 +162,10 @@ verkehr: Auto | Post → Blumenstand → Käsestand | 9:02 | alle 9 bis 9:40
 verkehr: Velo | Brunnen → Schulhaus | 9:04 | alle 9 bis 9:40
 verkehr: Auto | Tor West → Tor Ost | 9:03 | alle 5 bis 9:25
 verkehr: Töff | Tor Ost → Tor West | 9:05 | alle 6 bis 9:25
-zufuss: Rollstuhl | Herr Ott | Kirche → Blumenstand | 9:21 | Kauft Tulpen.
+zufuss: Rollstuhl | Herr Ott | Kirche → Blumenstand | 9:20 | Kauft Tulpen.
 zufuss: Kinderwagen | Lea | Post → Käsestand | 9:18 | Nimmt ein Stück Bergkäse.
 zufuss: Kind | Mia | Schulhaus → Brunnen → Post | 9:19 | Füllt die Flasche.
-zufuss: Rollator | Rosa | Blumenstand → Kiosk | 9:12 | Kauft die Zeitung.
+zufuss: Rollator | Rosa | Blumenstand → Kiosk | 9:11 | Kauft die Zeitung.
 zufuss: Joggerin | Sara | Brunnen → Kirche | 9:15 | Dreht ihre Runde.`
 ];
 
@@ -210,10 +210,10 @@ verkehr: Velo | Turnhalle → Coiffeur Locke | 7:32 | alle 9 bis 8:10
 verkehr: Auto | Kirche → Schulhaus | 7:34 | alle 9 bis 8:10
 verkehr: Kleinbus | Turnhalle → Kirche | 7:35 | alle 9 bis 8:10
 verkehr: Auto | Grosi → Schulhaus | 7:36 | alle 9 bis 8:10
-zufuss: Kind | Mia | Post → Turnhalle | 7:45 | Hat Turnen.
-zufuss: Rollstuhl | Herr Ott | Kirche → Turnhalle | 7:44 | Schaut beim Training zu.
-zufuss: Kinderwagen | Lea | Turnhalle → Coiffeur Locke | 7:46 | Will zum Coiffeur.
-zufuss: Rollator | Rosa | Kiosk → Post | 7:42 | Bringt einen Brief zur Post.`,
+zufuss: Kind | Mia | Post → Turnhalle | 7:44 | Hat Turnen.
+zufuss: Rollstuhl | Herr Ott | Kirche → Turnhalle | 7:45 | Schaut beim Training zu.
+zufuss: Kinderwagen | Lea | Turnhalle → Coiffeur Locke | 7:45 | Will zum Coiffeur.
+zufuss: Rollator | Rosa | Kiosk → Post | 7:41 | Bringt einen Brief zur Post.`,
   `name: Kachel 2: Rund ums Viertel
 stufe: leicht
 start: 7:30
@@ -252,8 +252,8 @@ verkehr: Kleinbus | Post → Bäckerei → Kita → Laden | 7:30 | alle 9 bis 8:
 verkehr: Auto | Werkstatt → Schule | 7:32 | alle 9 bis 8:10
 verkehr: Velo | Werkstatt → Bäckerei → Schule | 7:36 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Post → Bäckerei → Zuhause Rosa | 7:48 | Bringt Rosa Kuchen.
-zufuss: Kinderwagen | Lea | Zuhause Rosa → Kita | 7:40 | Bringt Tim in die Kita.
-zufuss: Kind | Mia | Bäckerei → Schule | 7:45 | Hat um Viertel vor acht Schule.
+zufuss: Kinderwagen | Lea | Zuhause Rosa → Kita | 7:41 | Bringt Tim in die Kita.
+zufuss: Kind | Mia | Bäckerei → Schule | 7:44 | Hat um Viertel vor acht Schule.
 zufuss: Rollator | Rosa | Werkstatt → Bäckerei | 7:46 | Holt Brot.`,
   `name: Kachel 3: Die enge Gasse
 stufe: mittel
@@ -301,9 +301,9 @@ verkehr: Kleinbus | Museum → Rathaus | 7:34 | alle 9 bis 8:10
 verkehr: Velo | Schule → Mühle | 7:38 | alle 9 bis 8:10
 verkehr: Auto | Mühle → Rathaus | 7:40 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Mühle → Rathaus | 7:50 | Bringt dem Gemeinderat Brot.
-zufuss: Kinderwagen | Lea | Rathaus → Laden | 7:47 | Geht einkaufen.
+zufuss: Kinderwagen | Lea | Rathaus → Laden | 7:48 | Geht einkaufen.
 zufuss: Kind | Mia | Zuhause Mia → Käserei → Schule | 7:45 | Holt ein Joghurt.
-zufuss: Rollator | Rosa | Schule → Museum | 7:45 | Geht ins Museum.`,
+zufuss: Rollator | Rosa | Schule → Museum | 7:44 | Geht ins Museum.`,
   `name: Kachel 4: Schulbeginn
 stufe: schwer
 start: 7:40
@@ -351,8 +351,8 @@ verkehr: Velo | Zuhause Rosa → Schule | 7:42 | alle 9 bis 8:20
 verkehr: Auto | Tor West → Tor Ost | 7:42 | alle 4 bis 8:05
 verkehr: Auto | Tor Ost → Tor West | 7:43 | alle 5 bis 8:05
 zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:55 | Holt noch ein Gipfeli.
-zufuss: Rollstuhl | Herr Ott | Bäckerei → Kita | 7:57 | Liest in der Kita vor.
-zufuss: Kinderwagen | Lea | Kita → Post | 7:58 | Gibt ein Paket auf.
+zufuss: Rollstuhl | Herr Ott | Bäckerei → Kita | 7:56 | Liest in der Kita vor.
+zufuss: Kinderwagen | Lea | Kita → Post | 7:57 | Gibt ein Paket auf.
 zufuss: Rollator | Rosa | Zuhause Rosa → Turnhalle | 7:56 | Macht beim Seniorenturnen mit.`,
   `name: Kachel 5: Dorffest
 stufe: schwer
@@ -411,8 +411,8 @@ verkehr: Auto | Tor West → Tor Ost | 14:03 | alle 5 bis 14:30
 verkehr: Auto | Tor Ost → Tor West | 14:05 | alle 6 bis 14:30
 zufuss: Rollstuhl | Herr Ott | Bahnhof → Festzelt | 14:12 | Trifft alte Freunde.
 zufuss: Kinderwagen | Lea | Bühne → Glacewagen | 14:18 | Will ein Vanilleglace.
-zufuss: Kind | Mia | Schulhaus → Glacewagen → Bühne | 14:21 | Singt im Chor.
-zufuss: Rollator | Rosa | Kirche → Festzelt | 14:09 | Backt Waffeln.
+zufuss: Kind | Mia | Schulhaus → Glacewagen → Bühne | 14:22 | Singt im Chor.
+zufuss: Rollator | Rosa | Kirche → Festzelt | 14:08 | Backt Waffeln.
 zufuss: Joggerin | Sara | Käserei → Kirche | 14:15 | Sammelt für den Sponsorenlauf.`
 ];
 
@@ -499,10 +499,10 @@ verkehr: Kleinbus | Post → Laden → Zuhause Rosa | 7:30 | alle 9 bis 8:10
 verkehr: Auto | Zuhause Rosa → Museum | 7:32 | alle 9 bis 8:10
 verkehr: Velo | Schule → Post | 7:34 | alle 9 bis 8:10
 verkehr: Auto | Schule → Zuhause Rosa | 7:35 | alle 9 bis 8:10
-zufuss: Rollstuhl | Herr Ott | Post → Museum | 7:48 | Schaut sich Bilder an.
-zufuss: Kinderwagen | Lea | Schule → Laden | 7:43 | Kauft Windeln.
+zufuss: Rollstuhl | Herr Ott | Post → Museum | 7:45 | Schaut sich Bilder an.
+zufuss: Kinderwagen | Lea | Schule → Laden | 7:45 | Kauft Windeln.
 zufuss: Kind | Mia | Bäckerei → Schule | 7:42 | Kommt fast zu spät.
-zufuss: Rollator | Rosa | Zuhause Rosa → Bäckerei | 7:45 | Holt Kuchen.`,
+zufuss: Rollator | Rosa | Zuhause Rosa → Bäckerei | 7:44 | Holt Kuchen.`,
   `name: Wabe 3: Rund um den Weiher
 stufe: mittel
 start: 7:30
@@ -549,8 +549,8 @@ verkehr: Auto | Schule → Post | 7:32 | alle 9 bis 8:10
 verkehr: Velo | Laden → Post | 7:36 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Post → Laden | 7:46 | Kauft Brot für die Enten.
 zufuss: Kinderwagen | Lea | Laden → Mühle | 7:45 | Will die Enten sehen.
-zufuss: Kind | Mia | Mühle → Café → Schule | 7:49 | Holt den Znüni.
-zufuss: Rollator | Rosa | Café → Bootshaus | 7:45 | Setzt sich ans Wasser.`,
+zufuss: Kind | Mia | Mühle → Café → Schule | 7:51 | Holt den Znüni.
+zufuss: Rollator | Rosa | Café → Bootshaus | 7:44 | Setzt sich ans Wasser.`,
   `name: Wabe 4: Am Kreisel
 stufe: schwer
 start: 7:30
@@ -595,10 +595,10 @@ verkehr: Kleinbus | Rathaus → Post → Schule | 7:30 | alle 9 bis 8:10
 verkehr: Auto | Kita → Bäckerei → Zuhause Mia | 7:32 | alle 9 bis 8:10
 verkehr: Auto | Tor West → Tor Ost | 7:32 | alle 5 bis 7:55
 verkehr: Auto | Tor Ost → Tor West | 7:34 | alle 6 bis 7:55
-zufuss: Rollstuhl | Herr Ott | Rathaus → Schule | 7:45 | Erzählt in der Schule von früher.
+zufuss: Rollstuhl | Herr Ott | Rathaus → Schule | 7:43 | Erzählt in der Schule von früher.
 zufuss: Kinderwagen | Lea | Schule → Bäckerei | 7:40 | Holt Brot.
 zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:45 | Holt ein Gipfeli.
-zufuss: Rollator | Rosa | Kita → Post | 7:39 | Verschickt einen Schal.`,
+zufuss: Rollator | Rosa | Kita → Post | 7:38 | Verschickt einen Schal.`,
   `name: Wabe 5: Das ganze Tal
 stufe: schwer
 start: 9:00
@@ -655,10 +655,10 @@ verkehr: Velo | Schule → Mühle → Badi | 9:04 | alle 9 bis 9:40
 verkehr: Auto | Tor West → Tor Ost | 9:03 | alle 5 bis 9:30
 verkehr: Auto | Tor Ost → Tor West | 9:04 | alle 6 bis 9:30
 zufuss: Rollstuhl | Herr Ott | Kirche → Schule | 9:15 | Trifft seine Enkelin.
-zufuss: Kinderwagen | Lea | Schule → Käserei → Laden | 9:29 | Macht den Wocheneinkauf.
-zufuss: Kind | Mia | Post → Laden → Badi | 9:17 | Nimmt die Badehose mit.
+zufuss: Kinderwagen | Lea | Schule → Käserei → Laden | 9:17 | Macht den Wocheneinkauf.
+zufuss: Kind | Mia | Post → Laden → Badi | 9:21 | Nimmt die Badehose mit.
 zufuss: Rollator | Rosa | Badi → Mühle | 9:10 | Mahlt ihr eigenes Mehl.
-zufuss: Joggerin | Sara | Mühle → Badi → Kirche | 9:20 | Trainiert für den Lauf.`
+zufuss: Joggerin | Sara | Mühle → Badi → Kirche | 9:15 | Trainiert für den Lauf.`
 ];
 const ALLE = { strecke: NORMAL, kachel: KACHEL, waben: WABEN };
 export const fussLevels = form => ALLE[form] || KACHEL;

@@ -25,7 +25,9 @@ export const fmtDigi = m => fmt(m).padStart(5, "0");
 export function homeHref() {
   return hash() ? "#start" : "/";
 }
-/* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Karte · Knöpfe · Personen */
+/* Spielansicht in fester Reihenfolge: Kopf · (Mitspielen) · Geschichte · Meldung · Knöpfe · Karte · Personen.
+   Knöpfe über der Karte (Rückmeldung 26.12.2026): in allen Welten gleich und immer sichtbar sind «Karten», die Ansicht, ⛶ und ☰ Menü.
+   Alles andere steht im Menü (#menue): Bauen, Tipp, Wiederholung, Runde zurück, Verkehr, Zoom, Ton, Problem und die Einstellungen der Ansicht (#menuansicht) */
 /* Die gespielte Welt als Text, für «⚑ Problem» (jede Spielart setzt das) */
 export const MELDE = { text: () => "" };
 export function shell(root, title) {
@@ -34,20 +36,28 @@ export function shell(root, title) {
   <header class="bar">
     <a class="back" id="back" href="${homeHref()}">← Start</a>
     <h1>${esc(title)}</h1>
-    <nav class="levels" id="levels" aria-label="Level wählen"></nav>
     <div class="clockbox" id="clockbox"><span id="clockface"></span><b id="clocktxt" class="digi">07:30</b></div>
   </header>
   <div id="netslot"></div>
   <details class="story box" id="storybox"><summary><b id="lvname"></b> <span class="meta">Geschichte</span></summary><p id="story"></p></details>
   <div class="msg box" id="msg" role="status"></div>
-  <div class="mapbox" id="mapbox"><div class="mapwrap box" id="mapwrap"></div></div>
-  <div class="toolbar">
+  <div class="toolbar" id="toolbar">
+    <nav class="levels" id="levels" aria-label="Karten"></nav>
+    <span class="sp"></span>
+    <button id="menueBtn" type="button" aria-expanded="false" aria-controls="menue" aria-label="Menü" title="Menü">☰<span class="lb"> Menü</span></button>
+    <div class="menue box" id="menue" hidden>
+    <div class="mzeile" id="menulevel"></div>
+    <div class="mzeile"><button id="wiederBtn" type="button" hidden title="Alle bisherigen Runden im Zeitraffer">▶<span class="lb"> Wiederholung</span></button>
     <button id="undo" type="button" aria-label="Runde zurück" title="Runde zurück">↶<span class="lb"> Runde zurück</span></button><button id="restart" type="button" aria-label="Neu starten" title="Neu starten">⟲<span class="lb"> Neu starten</span></button>
-    <span class="sp"></span><span id="extra" class="extra"></span>
-    <button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
+    </div>
+    <div class="mzeile extra" id="extra"></div>
+    <div class="mzeile" id="menuansicht" hidden></div>
+    <div class="mzeile"><button id="zoomOut" type="button" aria-label="Karte verkleinern">−</button><button id="zoomIn" type="button" aria-label="Karte vergrössern">+</button>
     <button id="snd" type="button" aria-label="Ton an oder aus" title="Ton an oder aus">🔊<span class="lb"> Ton</span></button>
-    <button id="melden" type="button" aria-label="Problem melden" title="Problem melden">⚑<span class="lb"> Problem</span></button>
+    <button id="melden" type="button" aria-label="Problem melden" title="Problem melden">⚑<span class="lb"> Problem</span></button></div>
+    </div>
   </div>
+  <div class="mapbox" id="mapbox"><div class="mapwrap box" id="mapwrap"></div></div>
   <details class="box people" id="people"><summary class="hand">Personen und Pläne</summary><div class="players" id="players"></div></details>
   <div id="bauslot"></div>
   <div class="dock" id="dock" role="toolbar" aria-label="Fahrzeug steuern">
@@ -59,6 +69,7 @@ export function shell(root, title) {
   </div>`;
   const face = clockSvg(19);
   $("clockface").appendChild(face);
+  menue();
   grossbildKnopf(); /* Karte bzw. Cockpit bildschirmfüllend, auf allen Geräten; die Steuerleiste bleibt */
   attachMelden($("melden"), () => ({
     art: title,
@@ -91,26 +102,51 @@ export function shell(root, title) {
     }
   };
 }
+/* ☰ Menü: klappt über der Karte auf. Schalter lassen es offen, Knöpfe mit einer Wirkung auf der Karte schliessen es */
+const SCHLIESST = "#undo,#restart,#wiederBtn,#melden,#menulevel button,#kweiter,#fweiter,#demo,#bprintbtn,#dienstBtn";
+let wieder = null;
+function menue() {
+  const b = $("menueBtn"),
+    m = $("menue"),
+    setze = an => {
+      m.hidden = !an;
+      b.setAttribute("aria-expanded", String(an));
+      if (!an) return;
+      $("wiederBtn").hidden = !wieder;
+      $("wiederBtn").disabled = !wieder || !wieder.kann();
+    };
+  wieder = null;
+  b.onclick = () => setze(m.hidden);
+  $("wiederBtn").onclick = () => wieder && wieder.los();
+  m.addEventListener("click", e => {
+    if (e.target.closest(SCHLIESST)) setze(false);
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!m.hidden && b.isConnected && !e.target.closest("#menue,#menueBtn")) setze(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !m.hidden) setze(false);
+  });
+}
+/* «▶ Wiederholung» im Menü: los() startet, kann() sagt, ob es schon etwas zu zeigen gibt */
+export const wiederholungImMenue = (los, kann) => (wieder = { los, kann });
 /* Grossbild (Rückmeldung 11.12.2026): Draufsicht oder Cockpit füllen den Bildschirm, auch am Computer und Tablet.
    Kopfzeile, Geschichte, Fahrplan und Personenkarten treten zurück; die Uhr, die Meldung und die Steuerleiste
    mit «Los!» bzw. «Bereit?» bleiben sichtbar. Wo der Browser es kann, geht zusätzlich das echte Vollbild an (Esc beendet beides). */
 function grossbildKnopf() {
-  const tb = document.querySelector(".toolbar"),
-    zo = $("zoomOut");
+  const tb = $("toolbar");
   if (!tb) return;
-  const b = h("button", { type: "button", id: "grossbild", class: "grossbild", "aria-pressed": "false", title: "Karte gross" });
-  b.innerHTML = `⛶<span class="lb"> Gross</span>`;
-  tb.insertBefore(b, zo && zo.parentNode === tb ? zo : null);
+  const b = h("button", { type: "button", id: "grossbild", class: "grossbild", "aria-pressed": "false", title: "Karte gross", "aria-label": "Vollbild" });
+  b.innerHTML = `⛶<span class="lb"> Vollbild</span>`;
+  tb.insertBefore(b, $("menueBtn"));
   let durchVoll = false;
   const masse = () => {
     if (!document.body.classList.contains("grossbild")) return;
     const ziel = [$("mapbox"), document.querySelector("#ck .ckview")].find(e => e && e.offsetParent),
       top = ziel ? ziel.getBoundingClientRect().top + scrollY : 120,
       d = $("dock"),
-      tbh = tb.offsetHeight + 12,
       unten = d && !d.hidden && getComputedStyle(d).display !== "none" ? d.offsetHeight + 8 : 0 /* fest unten: offsetParent ist null */,
-      /* die Werkzeugleiste steht unter der Karte */
-      rest = Math.round(top + tbh + unten + 10);
+      rest = Math.round(top + unten + 10);
     document.body.style.setProperty("--gb-rest", rest + "px");
   };
   const setze = an => {
@@ -292,16 +328,16 @@ document.addEventListener(
   },
   { passive: false }
 );
-/* Level-Auswahl als Klappmenü, daneben Bauen/Neu/Zufall */
-/* opt.ordner: kein Klappmenü, nur die beiden Ordner «Hauptkarten» und «Eigene Karten» (Menü bleibt versteckt für Tastatur/Tests) */
-export function levelSelect(cur, items, onPick, actions, opt) {
+/* Knopf «Karten» und die Einträge dazu im Menü. Das Klappmenü bleibt versteckt (Tastatur, Tests, main.js).
+   actions: [["✎ Bauen", fn, "bauBtn"], …] kommen ins Menü. karten(): öffnet den Dialog mit den Haupt- und den eigenen Karten (levelcards.js) */
+export function levelSelect(cur, items, onPick, actions, karten) {
   const it = items.find(x => x.i === cur) || items[cur];
   SPUR.level(cur, it ? String(it.name || "").replace(/\s*★+$/, "") : "");
-  const nav = $("levels");
+  const nav = $("levels"),
+    ml = $("menulevel");
   nav.innerHTML = "";
-  nav.classList.toggle("ordner", !!(opt && opt.ordner));
-  const s = h("select", { id: "lvsel", "aria-label": "Level wählen" });
-  if (opt && opt.ordner) s.hidden = true;
+  ml.innerHTML = "";
+  const s = h("select", { id: "lvsel", "aria-label": "Level wählen", hidden: "" });
   const ST = ["leicht", "mittel", "schwer", "sehr schwer"],
     cap = t => t[0].toUpperCase() + t.slice(1);
   const kaps = [...new Set(items.filter(x => !x.own && x.kap).map(x => x.kap))],
@@ -331,8 +367,12 @@ export function levelSelect(cur, items, onPick, actions, opt) {
   s.value = String(cur);
   s.onchange = () => onPick(+s.value);
   nav.appendChild(s);
+  const kb = h("button", { type: "button", id: "kartenBtn", title: "Karte wählen" });
+  kb.innerHTML = `<span class="ic">🗂</span> Karten`;
+  kb.onclick = karten;
+  nav.appendChild(kb);
   (actions || []).forEach(([t, fn, id]) => {
-    const b = h("button", { type: "button", class: "small", "aria-label": t.replace(/^\S+\s/, ""), title: t.replace(/^\S+\s/, "") });
+    const b = h("button", { type: "button", "aria-label": t.replace(/^\S+\s/, ""), title: t.replace(/^\S+\s/, "") });
     if (id) b.id = id;
     const m = t.match(/^(\S+)\s(.+)$/);
     if (m) {
@@ -342,7 +382,7 @@ export function levelSelect(cur, items, onPick, actions, opt) {
       b.appendChild(l);
     } else b.textContent = t;
     b.onclick = fn;
-    nav.appendChild(b);
+    ml.appendChild(b);
   });
 }
 export function say(t, kind, btns) {
@@ -360,13 +400,6 @@ export function say(t, kind, btns) {
     m.appendChild(b);
   });
   m.hidden = !t && !(btns && btns.length);
-}
-export function levelNav(names, cur, onPick) {
-  levelSelect(
-    cur,
-    names.map((name, i) => ({ i, name })),
-    onPick
-  );
 }
 /* Mini-Fahrzeug fürs Kärtchen */
 export function miniVehicle(key, Lmm, Wmm, col, line) {

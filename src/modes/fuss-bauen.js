@@ -59,6 +59,14 @@ const ablage = {},
     }
   };
 
+/* gespeicherte eigene Karten dieser Form: [{ name, txt }] */
+export function fussKarten(form) {
+  try {
+    return JSON.parse(store.get("fuss-karten-" + form, "[]"));
+  } catch (e) {
+    return [];
+  }
+}
 export function makeFussBau(S_) {
   const { E, form, svg } = S_,
     B = makeBau(form, E),

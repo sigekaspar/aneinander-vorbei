@@ -60,6 +60,8 @@
     uAmb: { value: new T.Vector3(0.8, 0.82, 0.86) }, uDirF: { value: new T.Vector3(0.26, 0.23, 0.17) }, uDirekt: { value: 1 }, uSonne: { value: new T.Vector3(0.5, 0.62, 0.55).normalize() },
     uNacht: { value: 0 }, uNass: { value: 0 }, uDunst: { value: new T.Vector3(0.9, 0.95, 0.98) }, uNebel: { value: 1 / 900 }, uHimmel: { value: new T.Vector3(0.6, 0.8, 1) },
     uLn: { value: 0 }, 
+    /* Guckloch: Was in der Übersicht zwischen der Kamera und jemandem steht, wird dort nicht gezeichnet. xyz = Ort, w = Halbmesser */
+    uGuck: { value: [0, 1, 2, 3].map(() => new T.Vector4()) }, uGuckN: { value: 0 },
     nahWeg: { value: 0 }, uSchS: { value: null }, uSchD: { value: null }, uMS: { value: new T.Matrix4() }, uMD: { value: new T.Matrix4() },
     /* Lichtgitter: welche Lampe reicht in welches Feld (4 × 4 m)? So rechnet jeder Punkt nur mit den Lampen in seiner Nähe */
     uLm: { value: (() => { const t = new T.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32); t.needsUpdate = true; return t; })() }
@@ -74,6 +76,9 @@ uniform sampler2D uH, uR;
 uniform float uPx, uZeit, uDirekt, uNacht, uNass, uNebel, nahWeg;
 uniform vec3 uAmb, uDirF, uSonne, uDunst, uHimmel;
 uniform int uLn;
+#ifdef GUCK
+uniform vec4 uGuck[4]; uniform int uGuckN;
+#endif
 uniform sampler2D uLm;
 /* Lampen stehen in einem gemeinsamen Block (Ort+Reichweite, Richtung+Öffnung, Farbe): einmal pro Bild geladen statt für jedes Material neu */
 layout(std140) uniform Lampen { highp vec4 uLt[LICHTER * 3]; };
@@ -126,6 +131,15 @@ float ringe(vec2 p, float mass) {
   #ifdef NAHWEG
   float nahT = dist < nahWeg ? smoothstep(nahWeg * .72, nahWeg, dist) : 1.;
   if (nahT < 1. && fract((gl_FragCoord.x * .8 + gl_FragCoord.y) / 15. + (texture(uR, gl_FragCoord.xy / 300.).r - .5) * .5) > nahT * .98) discard;
+  #endif
+  #ifdef GUCK
+  float guT = 1.;
+  for (int i = 0; i < uGuckN; i++) {
+    vec3 gq = vW - uGuck[i].xyz, gd = cameraPosition - uGuck[i].xyz; float gl = length(gd); gd /= gl; float gt = dot(gq, gd);
+    if (gt > uGuck[i].w * .7 && gt < gl) guT = min(guT, smoothstep(uGuck[i].w * .7, uGuck[i].w, length(gq - gd * gt)));
+  }
+  guT = max(guT, 1. - smoothstep(.35, .6, vW.y));
+  if (guT < 1. && fract((gl_FragCoord.x * .8 + gl_FragCoord.y) / 15. + (texture(uR, gl_FragCoord.xy / 300.).r - .5) * .5) > guT * .98) discard;
   #endif
   vec3 af = pow(max(farbe, vec3(0.)), vec3(.4545));
   #if ART == 10
@@ -290,6 +304,9 @@ float ringe(vec2 p, float mass) {
   #ifdef NAHWEG
   tusche *= step(.999, nahT);
   #endif
+  #ifdef GUCK
+  tusche *= step(.999, guT);
+  #endif
   gInfo = vec4(normalize(normal).xy * .5 + .5, info, tusche * (1. - neb * .7 * NEBEL));
   #endif
 `;
@@ -315,6 +332,21 @@ float ringe(vec2 p, float mass) {
     };
     return m;
   };
+  /* Häuser, Bäume und andere hohe Dinge unter wurzel bekommen das Guckloch. Boden, Wasser und Gras nicht: dort kostet es nur Zeit.
+     guckt(liste) mit [{ x, y, z, r }] sagt jedes Bild, wen man sehen soll (höchstens vier) */
+  AV.guckloch = (wurzel, nicht = new Set()) => {
+    const neu = new Map(), k = new T.Box3();
+    const geh = o => {
+      if (nicht.has(o)) return;
+      o.children.forEach(geh);
+      const m = o.material; if (!o.isMesh || o.isSkinnedMesh || !m || !m.defines || m.defines.ART === undefined || m.defines.ART === 5 || m.defines.ART === 7 || m === AV.M.halm) return;
+      if (!o.isInstancedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); if (k.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y < 1.2) return; }
+      if (!neu.has(m)) { const c = m.clone(); c.defines = { ...m.defines, GUCK: 1 }; c.onBeforeCompile = m.onBeforeCompile; c.toneMapped = false; c.fog = false; neu.set(m, c); }
+      o.material = neu.get(m);
+    };
+    geh(wurzel);
+  };
+  AV.guckt = l => { U.uGuckN.value = Math.min(4, l.length); l.slice(0, 4).forEach((p, i) => U.uGuck.value[i].set(p.x, p.y, p.z, p.r)); };
   /* Eigene Shader schreiben ebenfalls in beide Blätter (Farbe und Angaben für die Tusche) */
   AV.eigen = (o, vert, frag) => new T.ShaderMaterial(Object.assign({ glslVersion: T.GLSL3, vertexShader: vert, fragmentShader: "layout(location = 0) out highp vec4 aus;\nlayout(location = 1) out highp vec4 gInfo;\n" + frag, toneMapped: false }, o));
 

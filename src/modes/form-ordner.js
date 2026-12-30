@@ -1,9 +1,9 @@
 /* Schiene, Wasser, Luft: Levelwahl und Schluss wie in der Strassenwelt (Wunsch 10.12.2026: «die Strasse ist das Vorbild»).
-   - Ordner «🗂 Hauptkarten» und «📁 Eigene Karten» mit Kärtchen (Mini-Karte, Sterne, Besonderes, Vorschau «Wer fährt?»)
+   - Knopf «🗂 Karten» mit den Reitern «Hauptkarten» und «Eigene Karten» als Kärtchen (Mini-Karte, Sterne, Besonderes, Vorschau «Wer fährt?»)
    - Schluss: «Nächstes Level», «Nochmals spielen», «▶ Wiederholung» (Zeitraffer mit Spur, src/wiederholung.js)
    Jede Welt liefert ihre Levels (fertig gebaut, mit tracks/wege und deco.namen) und ihre Zeichenfunktionen. */
-import { levelSelect } from "../ui.js";
-import { openCards } from "../levelcards.js";
+import { levelSelect, wiederholungImMenue } from "../ui.js";
+import { openKarten } from "../levelcards.js";
 import { createReplay } from "../wiederholung.js";
 import { el } from "../draw/pen.js";
 
@@ -134,47 +134,26 @@ export function formInfo(welt, L, name) {
   };
 }
 
-/* Kopfzeile wie bei Strasse · Kachel: Ordner statt Klappmenü.
+/* Levelwahl wie bei Strasse · Kachel: Knopf «Karten», «Bauen» im Menü.
    o: { welt, titel, lvl, haupt: [{i, name, L, stars}], eigene: [{i, name, L}], onPick(i), onBauen(), onNeu() } */
 export function formNav(o) {
   const items = o.haupt
     .map(x => ({ i: x.i, name: x.name + (x.stars ? " " + "★".repeat(x.stars) : ""), kap: x.kap }))
     .concat(o.eigene.map(x => ({ i: x.i, name: x.name, own: true })));
   const karte = (x, own) => ({ i: x.i, own, info: formInfo(o.welt, typeof x.L === "function" ? x.L() : x.L, x.name) });
-  levelSelect(
-    o.lvl,
-    items,
-    o.onPick,
-    [
-      [
-        "🗂 Hauptkarten",
-        () =>
-          openCards({
-            kind: o.welt,
-            title: o.titel + ": Hauptkarten",
-            cur: o.lvl,
-            items: o.haupt.map(x => karte(x, false)),
-            onPick: o.onPick
-          }),
-        "cardsBtn"
-      ],
-      ["✎ Bauen", () => o.onBauen(), "bauBtn"],
-      [
-        "📁 Eigene Karten",
-        () =>
-          openCards({
-            kind: o.welt,
-            title: o.titel + ": Eigene Karten",
-            cur: o.lvl,
-            items: o.eigene.map(x => karte(x, true)),
-            onPick: o.onPick,
-            leer: "Noch keine eigenen Karten. Mit «✎ Bauen» machst du eine.",
-            extra: [["✎ Neue Karte bauen", () => o.onNeu()]]
-          }),
-        "meineBtn"
-      ]
-    ],
-    { ordner: true }
+  levelSelect(o.lvl, items, o.onPick, [["✎ Bauen", () => o.onBauen(), "bauBtn"]], () =>
+    openKarten({
+      kind: o.welt,
+      title: o.titel + ": Karten",
+      cur: o.lvl,
+      onPick: o.onPick,
+      haupt: { items: o.haupt.map(x => karte(x, false)) },
+      eigene: {
+        items: o.eigene.map(x => karte(x, true)),
+        leer: "Noch keine eigenen Karten. Mit «✎ Neue Karte bauen» machst du eine.",
+        extra: [["✎ Neue Karte bauen", () => o.onNeu()]]
+      }
+    })
   );
 }
 
@@ -227,6 +206,7 @@ export function formReplay(o) {
       bild = null;
       o.setG(f);
       o.update();
+      o.say("");
       if (o.endMsg) o.endMsg();
     },
     say: (t, k, b) => o.say(t, k, b),
@@ -259,6 +239,10 @@ export function formReplay(o) {
       });
     }
   });
+  wiederholungImMenue(
+    () => R.start(),
+    () => o.hist().length > 0 && !o.busy() && !R.running && !document.body.classList.contains("net-player")
+  );
   return {
     start: () => R.start(),
     stop: () => R.stop(),

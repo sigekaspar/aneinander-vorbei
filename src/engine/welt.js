@@ -3647,11 +3647,14 @@ function npcPlan(W, S, N, r) {
       }
     }
     for (const b of BL)
-      if (touch(B, b.zone))
+      /* wer schon auf dem Zebrastreifen steht, darf ihn räumen */
+      if (touch(B, b.zone) && !(b.zebra != null && statB[i] && touch(statB[i], b.zone)))
         return b.art === "baustelle"
           ? "Baustelle"
           : b.art === "fuss"
             ? "Fussgänger"
+            : b.art === "zebra"
+              ? "Zebrastreifen"
             : b.art === "fels"
               ? "Felsbrocken"
               : b.art === "brücke"

@@ -416,7 +416,7 @@ export function createNet(G) {
                 ? G.rollenHint(meine)
                 : N.zentrale === N.id && G.zentraleHint
                   ? G.zentraleHint
-                  : "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
+                  : G.dienstHint || "Du bist der Verkehrsdienst: Tippe auf «👮», dann auf eine Kreuzung. Danach «Bereit?»."
             : mine
               ? N.ready[N.id]
                 ? "Du bist bereit. Die Runde startet, sobald alle bereit sind."

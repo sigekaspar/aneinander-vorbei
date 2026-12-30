@@ -670,7 +670,7 @@ function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=
     for(let j=0;j<TV.length;j++){if(j===i||!statB[j])continue;const Bj=decided[j]&&sp[j]>0?bodyAt(TV[j],posJ(j,tau)):statB[j];if(touch(B,Bj))return"Abstand";}
     if(TR.length){const ts=trainsAt(W,r,tau,1);for(let k=0;k<TR.length;k++){const tr=TR[k];if(trainOn(tr,ts[k],ts[k])&&touch(bodyAt(tr,ts[k]),B))return"Zug";
       for(const c of tr.cross)if(crossClosed(tr,c,ts[k])&&touch(B,c.zone))return"Schranke";}}
-    for(const b of BL)if(touch(B,b.zone))return b.art==="baustelle"?"Baustelle":b.art==="fuss"?"Fussgänger":b.art==="fels"?"Felsbrocken":b.art==="brücke"?"Klappbrücke offen":"Unfall";
+    for(const b of BL)if(touch(B,b.zone)&&!(b.zebra!=null&&statB[i]&&touch(statB[i],b.zone)))return b.art==="baustelle"?"Baustelle":b.art==="fuss"?"Fussgänger":b.art==="zebra"?"Zebrastreifen":b.art==="fels"?"Felsbrocken":b.art==="brücke"?"Klappbrücke offen":"Unfall";
     if(!B.ok)return"zu eng";
     return null;};
   const feasible=(i,k)=>{const v=TV[i],s=N[i].s;let Tm=k;for(let j=0;j<TV.length;j++)if(decided[j])Tm=Math.max(Tm,sp[j]);Tm=Math.max(Tm,trT);

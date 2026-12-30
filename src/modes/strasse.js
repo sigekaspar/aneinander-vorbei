@@ -7,7 +7,7 @@ import { makeStrasseSicht } from "./strasse-sicht.js";
 import { makeStrasseSperren } from "./strasse-sperren.js";
 import { makeStrasseCockpit } from "./strasse-cockpit.js";
 import { randomStreet } from "../zufall-strasse.js";
-import { openCards } from "../levelcards.js";
+import { openKarten } from "../levelcards.js";
 import * as E from "../engine/strasse.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
@@ -50,7 +50,8 @@ import {
   sound,
   pcol,
   zoomKeep,
-  MELDE
+  MELDE,
+  wiederholungImMenue
 } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../welt3d.js";
@@ -230,27 +231,27 @@ export function start(root, OPTS) {
       i => load(i),
       [
         [
-          "🗂 Hauptkarten",
-          () =>
-            openCards({
-              kind: "strasse",
-              title: (HIN ? "Hinüber" : "Eine Strasse") + ": Hauptkarten",
-              cur: lvl,
-              items: LEVELS.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
-              onPick: i => load(i)
-            }),
-          "cardsBtn"
-        ],
-        [
           "✎ Bauen",
           () => {
             if (BAU) BAU.toggle();
           },
           "bauBtn"
-        ],
-        ["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"]
-      ].concat(HIN ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]]),
-      { ordner: true }
+        ]
+      ],
+      () =>
+        openKarten({
+          kind: "strasse",
+          title: (HIN ? "Hinüber" : "Eine Strasse") + ": Karten",
+          cur: lvl,
+          onPick: i => load(i),
+          extra: HIN ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]],
+          haupt: { items: LEVELS.map((t, i) => ({ i, text: t, own: false })) },
+          eigene: {
+            items: customs.map((t, k) => ({ i: NB + k, text: t, own: true })),
+            leer: "Noch keine eigenen Karten.",
+            extra: [["📁 Verwalten und teilen", () => MEINE.toggle(), "meineBtn"]]
+          }
+        })
     );
     if (MEINE) MEINE.render();
   }
@@ -1456,10 +1457,11 @@ export function start(root, OPTS) {
       plan = f.plan;
       planLn = f.planLn;
       arrivedAt = f.arrivedAt;
-      finished = true;
+      finished = rpEnde;
       fx = [];
       update();
-      if (endMsg) endMsg();
+      if (finished && endMsg) endMsg();
+      else say("");
     },
     say: (t, k, b) => say(t, k, b),
     redraw: () => update(),
@@ -1487,7 +1489,15 @@ export function start(root, OPTS) {
       });
     }
   });
-  const replay = () => RP.start();
+  /* auch mitten im Spiel: Während der Wiederholung ist «Los!» gesperrt, danach geht es am gleichen Ort weiter */
+  let rpEnde = true;
+  const replay = () => {
+    if (anim || RP.running || !history.length) return;
+    rpEnde = finished;
+    finished = true;
+    RP.start();
+  };
+  wiederholungImMenue(replay, () => !anim && !RP.running && history.length > 0 && NET.mode !== "player");
   function undo() {
     if (anim || (RP && RP.running) || !history.length) return;
     const hh = history.pop();

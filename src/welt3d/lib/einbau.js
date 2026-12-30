@@ -9,15 +9,15 @@
 
   /* ================= Fahrersitze ================= */
   /* Raum im Fahrzeug verschieben, damit seine Front an der Front des Fahrzeugs liegt */
-  const schiebe = (c, dx, mehr) => { const h = new T.Group(), v = a => [a[0] + dx, a[1], a[2]]; c.g.position.x = dx; h.add(c.g); if (mehr) { mehr.position.x = dx; h.add(mehr); } return { ...c, g: h, augen: v(c.augen), spiegel: { ...c.spiegel, von: v(c.spiegel.von), nach: v(c.spiegel.nach) } }; };
-  /* Das eigene Fahrzeug braucht auch auf dem Handy die genaueste Stufe: Lenkrad, Hände und Spiegel gibt es nur dort */
+  const schiebe = (c, dx, mehr) => { const h = new T.Group(), v = a => [a[0] + dx, a[1], a[2]]; c.g.position.x = dx; h.add(c.g); if (mehr) { mehr.position.x = dx; h.add(mehr); } return { ...c, g: h, augen: v(c.augen), spiegel: { ...c.spiegel, von: v(c.spiegel.von), nach: v(c.spiegel.nach) }, mehr: (c.mehr || []).map(s => ({ ...s, von: v(s.von), nach: v(s.nach) })) }; };
+  /* Das eigene Fahrzeug braucht auch auf dem Handy die genaueste Stufe: Lenkrad und Spiegel gibt es nur dort */
   const genau = f => { const a = AV.ohneNah; AV.ohneNah = false; try { return f(); } finally { AV.ohneNah = a; } };
   const strassenSitz = (art, farbe, lang) => {
     const neu = { auto: () => AV.auto({ typ: "kombi", farbe, leute: 1, ich: 1 }), velo: () => AV.velo({ farbe, ich: 1 }), moto: () => AV.motorrad({ farbe, ich: 1 }), bus: () => AV.bus({ farbe, oben: farbe, ich: 1 }) }, f = genau(neu[art]), s = f.sp.innen, o = s.g.userData.ort, t = f.tacho; let weg = 0, lenk = 0, nadel = null;
     if (f.tausch) f.tausch(true);
     if (t) { nadel = new T.Mesh(new T.BoxGeometry(0.0015, 0.0035, 0.052).translate(0, 0, 0.022), AV.farbstift({ vertexColors: false, color: "#ff5a3a" }, 4, { tusche: 0 })); const n = new T.Group(); n.add(nadel); n.position.set(...t.p); n.rotation.z = t.neig; nadel.position.set(...(t.vor || [0, 0, 0])); nadel.scale.z = t.l / 0.052; f.g.add(n); }
     f.g.traverse(m => (m.castShadow = false));
-    const c = { g: f.g, augen: f.augen, tief: f.tief || (f.bus ? 0.36 : 0.14), frei: f.frei || 1.6, spiegel: { gr: s.g, b: s.b, h: s.h, p: o, hoch: o.map((v, k) => v + s.hoch[k]), von: s.von, nach: s.nach, fov: s.fov || 16 }, tick(dt, m) { weg += m.v * dt; f.tick(weg); const soll = m.v > 0.2 ? klemm((-m.dreh / m.v) * 30, -2.4, 2.4) : lenk; lenk += (soll - lenk) * Math.min(1, dt * 5); if (f.lenkrad) f.lenkrad.userData.dreh(art === "velo" || art === "moto" ? klemm(lenk * 0.2, -0.5, 0.5) : lenk); if (nadel) nadel.rotation.x = ((-225 + (270 * Math.min(t.max, m.v * 3.6)) / t.max) * PI) / 180 + 2 * PI; } };
+    const c = { g: f.g, augen: f.augen, tief: f.tief || (f.bus ? 0.36 : 0.14), frei: f.frei || 1.6, spiegel: { gr: s.g, b: s.b, h: s.h, p: o, hoch: o.map((v, k) => v + s.hoch[k]), von: s.von, nach: s.nach, fov: s.fov || 16 }, mehr: AV.aussenspiegel(f), tick(dt, m) { weg += m.v * dt; f.tick(weg); const soll = m.v > 0.2 ? klemm((-m.dreh / m.v) * 30, -2.4, 2.4) : lenk; lenk += (soll - lenk) * Math.min(1, dt * 5); if (f.lenkrad) f.lenkrad.userData.dreh(art === "velo" || art === "moto" ? klemm(lenk * 0.2, -0.5, 0.5) : lenk); if (nadel) nadel.rotation.x = ((-225 + (270 * Math.min(t.max, m.v * 3.6)) / t.max) * PI) / 180 + 2 * PI; } };
     return schiebe(c, (lang - f.laenge) / 2);
   };
   const SITZ = { velo: "velo", "töff": "moto", pizza: "moto", auto: "auto", polizei: "auto", ambulanz: "auto", "neunplätzer": "auto", kleinbus: "bus", bus: "bus", gelenkbus: "bus", lastwagen: "bus", feuerwehr: "bus" };
@@ -26,7 +26,11 @@
     /* Glieder werden in Metern des ganzen Fahrzeugs gesetzt: Länge des vordersten Glieds */
     const halb = f.glieder ? c.gl[0].u * f.laenge : vorn;
     AV[art] = () => (c.wk === "bahn" || c.v.key === "tram" ? schiebe(AV.raumLok(), halb - 7.7) : c.wk === "schiff" ? (() => { const s = genau(() => AV.salonschiff({ farbe: B.farbe(i), ich: 1 })); (Array.isArray(s.haus) ? s.haus : [s.haus]).forEach(x => x && (x.visible = false)); return schiebe(AV.raumSchiff(), (f.laenge - s.laenge) / 2, s.g); })() : c.wk === "flug" ? schiebe(AV.raumFlugzeug(), f.laenge / 2 - 10.9) : strassenSitz(SITZ[c.v.key] || "auto", B.farbe(i), 2 * halb));
+    /* Navi: eigener Weg auf der Karte */
+    if (AV.spielstand && AV.spielstand.strecke) { const roh = AV[art]; AV[art] = () => { const k = roh(), t = k.tick; let z = null; k.tick = (dt, m) => { t(dt, m); const G = AV.spielstand; z = z || G.ziel(i); AV.navi.zeig({ x: m.x, z: m.z, kurs: m.kurs, weg: rest(G.strecke(i).p, m), ziel: z }); }; return k; }; }
     return (fertig[i] = { art, g, weg: g.userData.huelle }); }; };
+  /* Teil des Weges, der noch vor dem Fahrzeug liegt */
+  const rest = (p, m) => { let k = 0, d = 1e9; p.forEach((q, i) => { const e = hyp(q[0] - m.x, q[1] - m.z); if (e < d) { d = e; k = i; } }); return p.slice(k + 1); };
 
   /* Aus dem Parkfeld heraus und hinein: Die Front fährt eine Kurve, der Rest rollt auf derselben Spur nach. So rutscht nichts seitwärts.
      vor = Weg, auf dem das Fahrzeug schon steht (von hinten nach vorne), dann Bogen von Punkt a (Richtung aw) nach b (Richtung bw) */
@@ -258,10 +262,12 @@
     /* Fahrzeug mit eingescannter Zeichnung */ G.bild = i => { const f = B.A.info(i); return f && f.look && f.look.url; };
     /* Mitspielende: Die Fahrt endet einen Augenblick, bevor der neue Stand der Spielleitung da ist. Bis dahin (höchstens 0,5 s) bleibt das letzte Bild stehen, sonst springt alles kurz zurück */
     { const roh = G.lage, r = { bild: null, runde: -1, t: 0 }; G.lage = () => { const X = B.quelle(), n = G.runde(), jetzt = performance.now(); if (B.A.netMode() !== "player") return roh(); if (X.anim) { r.runde = n; r.t = jetzt; return (r.bild = roh()); } if (r.bild && n === r.runde && jetzt - r.t < 500) return r.bild; r.bild = null; return roh(); }; }
-    const P = G.P, breit = P.x1 - P.x0, tief = P.z1 - P.z0, gross = klemm(Math.max(breit, tief * 1.1) * 0.95, 30, 74); AV.spielstand = G;
+    const P = G.P, breit = P.x1 - P.x0, tief = P.z1 - P.z0, gross = klemm(Math.max(breit, tief * 1.1) * 0.95, 30, 74); AV.spielstand = G; AV.navi.baender = P.baender || [];
     G.ansichten = O => { const s = sitze(O), wo = () => O.fz[G.wahl] || O.fz[0], klein = Math.max(breit, tief) < 110, c = wo(); if (!klein && c) Object.assign(O.ansichten.welt[1], { x: c.x, z: c.z }); O.ansichten.welt[1].d = gross; if (P.strecke) { O.ansichten.welt[1].a = 0.16; O.ansichten.welt[1].d = klemm(breit * 0.78, 40, 74); O.ansichten.welt[1].z = P.ort(0, 0)[1]; } O.ansichten.ganz = ["Ganze Karte", { a: 0, h: 1.0, d: Math.max(breit * 0.95, tief * 1.5) + 8, x: (P.x0 + P.x1) / 2, y: 0, z: (P.z0 + P.z1) / 2 }]; O.ansichten.folge = ["Folgen", { a: 0.42, h: 0.5, d: 30, y: 1 }, () => { const c = wo(); return [c.x, Math.max(0, c.y || 0), c.z]; }]; O.ansichten.sitz = ["Fahrersitz", null, () => s(O.fz[G.wahl] ? G.wahl : 0)]; };
     AV.PLAETZE.einbau = { form: 1, spiel: "einbau", welt: "gesamt", art: "kachel", name: G.P.titel, bau: AV.PLAETZE[Object.keys(AV.PLAETZE).find(k => AV.PLAETZE[k].welt)].bau, zStreif: 64, dmax: Math.max(170, breit * 1.2, tief * 1.8), rand: P.x1 + 24, nord: -P.z0 + 14, kuppe: P.kuppe, ruecken: P.ruecken, xm: P.x1 + 6, z: [P.z0 - 4, 20] };
     const l = AV.platz("einbau"), { O, cam, K } = l, p = new T.Vector3(); O.innen = l.sitzt;
+    /* Was ein Fahrzeug verdeckt, wird durchsichtig: das gewählte zuerst, dann die nächsten beim Bildmittelpunkt */
+    O.frei3 = () => { const L = O.fz.map((c, i) => ({ c, i })).filter(q => q.c && !G.S(q.i).gone && q.c.x != null), n = q => (q.i === G.wahl ? -1 : hyp(q.c.x - K.x, q.c.z - K.z)); return L.sort((a, b) => n(a) - n(b)).slice(0, 4).map(({ c }) => ({ x: c.x, y: (c.y || 0) + 1, z: c.z, r: 2.6 })); };
     O.tipp = (x, y) => { p.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(cam).sub(cam.position); if (p.y > -0.01) return; const t = (0.9 - cam.position.y) / p.y, r = Math.max(1.5, K.d * 0.03), i = G.naechstes(cam.position.x + p.x * t, cam.position.z + p.z * t, G.tippe ? 0.7 : r); if (i < 0 && G.tippe) { const k = cam.position.x + p.x * t, m = cam.position.z + p.z * t, j = G.tippe(k, m, r) ? -1 : G.naechstes(k, m, r); if (j >= 0) B.waehle(j); return; } if (i >= 0) B.waehle(i); };
     /* Namen mit Sprechblasen aus dem Spiel */
     const nam = [...document.querySelectorAll("#namen b")]; setInterval(() => { if (!O.ruht) nam.forEach((e, i) => { const t = B.name(i); if (e.textContent !== t) e.textContent = t; }); }, 400);

@@ -1,7 +1,9 @@
 /* Levelwahl als Kärtchen: Mini-Karte, Name, Schwierigkeit, Anzahl Fahrzeuge, Symbole für das Besondere,
    Vorschau vor dem Start und Filter. Für «Eine Strasse» und die Kachelwelt. */
 import * as S from "./engine/strasse.js";
-import * as W from "./engine/welt.js";
+import * as KACHEL from "./engine/welt.js";
+import * as WABE from "./engine/wabe.js";
+import { fmt } from "./ui.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 export const SYM = {
@@ -82,10 +84,13 @@ function strasseInfo(t) {
   };
 }
 
-/* ---------- Kachelwelt ---------- */
-function weltInfo(t) {
-  const P = W.parseWorld(t);
-  if (!P.cols) return null;
+/* ---------- Kachel- und Wabenwelt (W = Motor), auch «Zu Fuss» ---------- */
+const FUSSFARBEN = ["#a777ff", "#41c46a", "#e7b416", "#e754b8", "#2aa7b8", "#b5651d"];
+function weltInfo(t, W) {
+  const P = W.parseWorld(t),
+    hex = W === WABE;
+  if (!hex && !P.cols) return null;
+  if (hex && !Object.keys(P.tiles).length) return null;
   const sym = new Set(),
     tiles = Object.values(P.tiles);
   if ((P.trains && P.trains.length) || tiles.some(q => q.type === "gleis" || q.rail)) sym.add("zug");
@@ -99,9 +104,22 @@ function weltInfo(t) {
     if (["polizei", "ambulanz", "feuerwehr"].includes(v.key)) sym.add("blau");
     if (v.key === "pizza") sym.add("pizza");
   });
-  const T = Math.max(6, Math.min(260 / P.cols, 140 / P.rows)),
-    Wd = P.cols * T,
-    H = P.rows * T;
+  /* Mitte jeder Kachel in Bildpunkten, r = halbe Kachel, U = Richtung der Strassenarme */
+  const roh = tiles.map(q => (hex ? W.center(q) : [(q.x + 0.5) * W.TILE, (q.y + 0.5) * W.TILE])),
+    rund = hex ? W.TILE * 0.58 : W.TILE / 2,
+    x0 = hex ? Math.min(...roh.map(p => p[0])) - W.TILE / 2 : 0,
+    y0 = hex ? Math.min(...roh.map(p => p[1])) - rund : 0,
+    B0 = hex ? Math.max(...roh.map(p => p[0])) + W.TILE / 2 - x0 : P.cols * W.TILE,
+    H0 = hex ? Math.max(...roh.map(p => p[1])) + rund - y0 : P.rows * W.TILE,
+    k = Math.max(6 / W.TILE, Math.min(260 / B0, 140 / H0)),
+    T = W.TILE * k,
+    Wd = B0 * k,
+    H = H0 * k,
+    mitte = q => {
+      const p = hex ? W.center(q) : [(q.x + 0.5) * W.TILE, (q.y + 0.5) * W.TILE];
+      return [(p[0] - x0) * k, (p[1] - y0) * k];
+    },
+    U = d => (hex ? W.UV[d] : W.DIR[d]);
   const FILL = {
     wasser: "#9fd3f2",
     wald: "#7fbf7f",
@@ -114,24 +132,48 @@ function weltInfo(t) {
   };
   let g = `<rect width="${Wd}" height="${H}" fill="#f5f1e6"/>`;
   tiles.forEach(q => {
-    const x = q.x * T,
-      y = q.y * T;
-    if (q.type === "strasse") {
-      const w = Math.max(2, (((W.STREETS[q.kind] || {}).w || 60) / 150) * T),
-        c = T / 2;
-      (q.arms || []).forEach(d => {
-        const [dx, dy] = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[d];
-        g += `<line x1="${x + c}" y1="${y + c}" x2="${x + c + dx * c}" y2="${y + c + dy * c}" stroke="#bdbdbd" stroke-width="${w}" stroke-linecap="square"/>`;
-      });
-      g += `<rect x="${x + c - w / 2}" y="${y + c - w / 2}" width="${w}" height="${w}" fill="#bdbdbd"/>`;
-    } else if (FILL[q.type]) g += `<rect x="${x}" y="${y}" width="${T}" height="${T}" fill="${FILL[q.type]}"/>`;
+    const [x, y] = mitte(q),
+      fl = FILL[q.type] || (hex && q.type === "strasse" ? FILL.wiese : null);
+    if (hex && fl) {
+      const a = T / 2,
+        c = T * 0.2887;
+      g += `<path d="M${x - a} ${y - c}L${x} ${y - 2 * c}L${x + a} ${y - c}V${y + c}L${x} ${y + 2 * c}L${x - a} ${y + c}Z" fill="${fl}"/>`;
+    } else if (fl) g += `<rect x="${x - T / 2}" y="${y - T / 2}" width="${T}" height="${T}" fill="${fl}"/>`;
   });
-  const pl = P.places || {};
-  P.vehicles.forEach((v, i) => {
+  tiles.forEach(q => {
+    if (q.type !== "strasse") return;
+    const [x, y] = mitte(q),
+      w = Math.max(2, (((W.STREETS[q.kind] || {}).w || 60) / 150) * T);
+    (q.arms || []).forEach(d => {
+      const [dx, dy] = U(d);
+      g += `<line x1="${x}" y1="${y}" x2="${x + (dx * T) / 2}" y2="${y + (dy * T) / 2}" stroke="#bdbdbd" stroke-width="${w}" stroke-linecap="${hex ? "round" : "square"}"/>`;
+    });
+    g += `<circle cx="${x}" cy="${y}" r="${q.kreisel ? w : w / 2}" fill="#bdbdbd"/>`;
+    if (q.kreisel) g += `<circle cx="${x}" cy="${y}" r="${w * 0.4}" fill="#b8e2b0"/>`;
+  });
+  const pl = P.places || {},
+    leute = P.fuss ? P.fuss.leute : null;
+  (leute ? leute.map(f => ({ from: f.weg[0] })) : P.vehicles).forEach((v, i) => {
     const p = pl[v.from];
     if (!p) return;
-    g += `<circle cx="${(p.x + 0.5) * T}" cy="${(p.y + 0.5) * T}" r="${Math.max(2.5, T * 0.16)}" fill="${COL[i % COL.length]}" stroke="#222" stroke-width=".6"/>`;
+    const [x, y] = mitte(p),
+      f = leute ? FUSSFARBEN : COL;
+    g += `<circle cx="${x + (leute ? (i % 3) * 4 - 4 : 0)}" cy="${y}" r="${Math.max(2.5, T * 0.16)}" fill="${f[i % f.length]}" stroke="#222" stroke-width=".6"/>`;
   });
+  if (leute)
+    return {
+      name: P.name,
+      stufe: P.stufe || "",
+      story: P.story || "",
+      n: leute.length,
+      persons: leute.length,
+      fz: ["Person", "Personen"],
+      art: "fuss",
+      veh: leute.map(f => ({ label: f.n, person: f.name, from: f.weg[0], to: f.weg.slice(1).join(" → "), bis: f.bis != null ? fmt(f.bis) : "" })),
+      sym: [...sym],
+      svg: `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Mini-Karte">${g}</svg>`,
+      kap: ""
+    };
   return {
     name: P.name,
     stufe: P.stufe || "",
@@ -143,7 +185,7 @@ function weltInfo(t) {
       person: v.person,
       from: v.from,
       to: v.to,
-      bis: v.deadline != null ? W.fmtTime(v.deadline) : ""
+      bis: v.deadline != null ? fmt(v.deadline) : ""
     })),
     sym: [...sym],
     svg: `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Mini-Karte">${g}</svg>`,
@@ -157,7 +199,7 @@ export function levelInfo(kind, t) {
   if (!cache.has(k)) {
     let r = null;
     try {
-      r = kind === "strasse" ? strasseInfo(t) : weltInfo(t);
+      r = kind === "strasse" ? strasseInfo(t) : weltInfo(t, kind === "waben" ? WABE : KACHEL);
     } catch (e) {
       r = null;
     }
@@ -166,8 +208,27 @@ export function levelInfo(kind, t) {
   return cache.get(k);
 }
 
+/* Dialog «Karten» mit zwei Reitern: haupt und eigene, je { items: [{i, text, own}], leer, extra: [[Text, fn, id]] }. extra: Knöpfe für beide.
+   So ist die Wahl in allen Welten gleich (Rückmeldung 26.12.2026) */
+export function openKarten({ haupt, eigene, extra, cur, ...o }) {
+  const auf = t => {
+    const s = t === "eigene" ? eigene : haupt;
+    openCards({
+      ...o,
+      cur,
+      items: s.items,
+      leer: s.leer,
+      extra: (extra || []).concat(s.extra || []),
+      reiter: [
+        ["haupt", "Hauptkarten", haupt.items.length],
+        ["eigene", "Eigene Karten", eigene.items.length]
+      ].map(([k, n, z]) => ({ id: "reiter-" + k, n: `${n} (${z})`, an: k === t, los: () => auf(k) }))
+    });
+  };
+  auf(eigene.items.some(x => x.i === cur) ? "eigene" : "haupt");
+}
 /* Dialog mit Kärtchen. items: [{i, text, own}] in der Reihenfolge der Liste. */
-export function openCards({ kind, items, cur, onPick, title, leer, extra }) {
+export function openCards({ kind, items, cur, onPick, title, leer, extra, reiter }) {
   const old = document.getElementById("lvcards");
   if (old) old.remove();
   const d = document.createElement("dialog");
@@ -183,7 +244,8 @@ export function openCards({ kind, items, cur, onPick, title, leer, extra }) {
     fSym = "",
     sel = null;
   d.innerHTML = `<div class="lchead"><h2>${esc(title || "Level wählen")}</h2><span class="lcextra"></span><button type="button" class="small" id="lcX" aria-label="Schliessen">✕</button></div>
-    <div class="lcfilter"><label>Schwierigkeit <select id="lcSt"><option value="">alle</option>${STUFEN.map(s => `<option>${s}</option>`).join("")}<option value="eigen">eigene</option></select></label>
+    ${reiter ? `<div class="lcreiter" role="tablist">${reiter.map(r => `<button type="button" role="tab" id="${r.id}" aria-selected="${r.an}">${esc(r.n)}</button>`).join("")}</div>` : ""}
+    <div class="lcfilter"${infos.length > 8 ? "" : " hidden"}><label>Schwierigkeit <select id="lcSt"><option value="">alle</option>${STUFEN.map(s => `<option>${s}</option>`).join("")}<option value="eigen">eigene</option></select></label>
       <label>Spielende <select id="lcN"><option value="">alle</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 und mehr</option></select></label>
       <label>Besonderheit <select id="lcSym"><option value="">alle</option>${allSym.map(k => `<option value="${k}">${SY[k][0]} ${SY[k][1]}</option>`).join("")}</select></label></div>
     <div class="lcbody"><div class="lcgrid" id="lcGrid"></div><aside class="lcprev" id="lcPrev" hidden></aside></div>`;
@@ -229,7 +291,7 @@ export function openCards({ kind, items, cur, onPick, title, leer, extra }) {
     d.classList.add("haspre");
     prev.innerHTML = `<button type="button" class="small lcback" id="lcBack">← Zurück zur Übersicht</button><h3>${esc(f.name)} ${stars(f.stufe)}</h3><div class="big">${f.svg}</div>
       ${f.story ? `<p>${esc(f.story)}</p>` : ""}${neu.length ? `<p class="neu"><b>Neu in diesem Level:</b> ${neu.map(s => SY[s][0] + " " + SY[s][1]).join(", ")}</p>` : ""}
-      <h4>Wer ${f.fz ? (f.art === "flug" ? "fliegt" : "fährt") : "fährt"}?</h4><ul class="lcveh">${f.veh.map(v => `<li><b>${esc(v.person)}</b> <span class="meta">${esc(v.label)}</span> ${f.art === "hinueber" ? (v.dir > 0 ? "links → rechts" : "rechts → links") : `${esc(v.from)}${v.to ? " → " + esc(v.to) : ""}${v.bis ? ` <span class="meta">bis ${v.bis}</span>` : ""}`}</li>`).join("")}</ul>
+      <h4>Wer ${{ flug: "fliegt", fuss: "geht" }[f.art] || "fährt"}?</h4><ul class="lcveh">${f.veh.map(v => `<li><b>${esc(v.person)}</b> <span class="meta">${esc(v.label)}</span> ${f.art === "hinueber" ? (v.dir > 0 ? "links → rechts" : "rechts → links") : `${esc(v.from)}${v.to ? " → " + esc(v.to) : ""}${v.bis ? ` <span class="meta">bis ${v.bis}</span>` : ""}`}</li>`).join("")}</ul>
       <div class="opts"><button type="button" id="lcGo" class="big">▶ Spielen</button></div>`;
     prev.querySelector("#lcGo").onclick = () => {
       d.close();
@@ -261,8 +323,10 @@ export function openCards({ kind, items, cur, onPick, title, leer, extra }) {
     d.remove();
   };
   d.addEventListener("cancel", () => d.remove());
-  (extra || []).forEach(([t, fn]) => {
+  (reiter || []).forEach(r => (d.querySelector("#" + r.id).onclick = () => r.an || r.los()));
+  (extra || []).forEach(([t, fn, id]) => {
     const b = document.createElement("button");
+    if (id) b.id = id;
     b.type = "button";
     b.className = "small";
     b.textContent = t;

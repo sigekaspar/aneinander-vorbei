@@ -449,9 +449,10 @@ const beruehrt = (K, i, a, j, b) => {
   const B = K.felder(j, b.x, b.y);
   return K.felder(i, a.x, a.y).some(([x, y]) => B.some(([u, v]) => u === x && v === y));
 };
-/* Zebrastreifen als Sperrfläche für die Fahrzeuge (mm) */
-export function zebraZone(K, k) {
+/* Zebrastreifen als Sperrfläche für die Fahrzeuge (mm), mehr = auf beiden Seiten länger */
+export function zebraZone(K, k, mehr = 0) {
   const z = K.zebra[k],
+    L = z.l + mehr,
     P = (l, q) => [z.m[0] + z.u[0] * l + z.n[0] * q, z.m[1] + z.u[1] * l + z.n[1] * q];
   return {
     art: "zebra",
@@ -459,7 +460,7 @@ export function zebraZone(K, k) {
     zebra: k,
     x: z.x,
     y: z.y,
-    zone: { cx: z.m[0], cy: z.m[1], ax: z.u[0], ay: z.u[1], poly: [P(-z.l, -z.h), P(z.l, -z.h), P(z.l, z.h), P(-z.l, z.h)] }
+    zone: { cx: z.m[0], cy: z.m[1], ax: z.u[0], ay: z.u[1], poly: [P(-L, -z.h), P(L, -z.h), P(L, z.h), P(-L, z.h)] }
   };
 }
 /* Zebrastreifen, vor denen der graue Verkehr in dieser Runde hält: Es geht jemand darauf, oder es wartet jemand daneben (F[i].w).
