@@ -11,6 +11,14 @@ Echte Linien statt Kacheln speichern, Kacheln und Waben erst auf dem Gerät bild
 
 Übergänge: Jede Strasse und jedes Gleis wechselt genau in der Seitenmitte zur nächsten Kachel oder Wabe. Nur die Richtung dort ist gerade, halb schräg oder schräg (`weg` → `Q`). `schraeg` ordnet die Schritte so, dass Schrägen entstehen; `zuege` macht daraus die Kurven einer Kachel samt Abbiegeecken. Zeichnung, 3D und Fahrzeuge benutzen dieselben Kurven.
 
-`bench.js`: Benchmark mit acht Stufen und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
+Dinge und Regeln (30.12.2026):
 
-Noch nicht dabei: Zusammenstösse, Runden, Züge, Ampeln, Vortritt, Leute, Gelände mit echten Höhen. Nahe parallele Strassen können sich auf den Kacheln noch berühren.
+- `dinge.py` holt Fussgängerstreifen, Ampeln, Tafeln, Haltestellen, Laternen, Bänke, Brunnen und Bäume aus OpenStreetMap (`thun-spiez-dinge.json.gz`). `seite.js` hängt sie beim Laden eines Blatts an die richtige Kachel (`setzDing`).
+- `verkehr.js`: eine Auswertung pro Zeitschritt für alle Fahrzeuge (`grenze`: wie weit darf es fahren und warum nicht weiter). Rechtsvortritt, Kein Vortritt, Stopp, Ampel, Fussgängerstreifen, Schranke, Engstelle, Ausweichen. Am Schluss zählt die echte Form der anderen («Kein Platz»).
+- «In Runden»: dieselbe Rechnung, sie hält nach jeder Runde an. 1 Runde = 1 Minute = 1 Feld (30 Einheiten) pro 10 km/h.
+- Züge fahren Thun–Spiez auf den Gleisbändern, links (`bahn`, `zugWagen`). Grauer Verkehr, Leute und Züge sind Hintergrund und fahren selbst.
+- 3D: `dinge` (feste Teile pro Stück), `graue`, `personen`, `zuege`, `regelbild` (Ampellichter, Schranken), `schaerfe` (Ausgangsschärfe, das Bild regelt bei Bedarf selbst zurück).
+
+`bench.js`: Benchmark mit acht Stufen (alle mit Regeln) und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
+
+Noch nicht dabei: Aufträge und Fristen, Mehrspieler, Gelände mit echten Höhen. Bei sehr dichtem Verkehr berühren sich graue Fahrzeuge selten kurz. Nahe parallele Strassen können sich auf den Kacheln noch berühren.
