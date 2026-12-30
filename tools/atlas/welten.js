@@ -16,10 +16,10 @@
     /* Fortsetzungen, wenn man die Strecke s am Ende z verlässt: [Strecke, Ende, Winkel], von links nach rechts */
     function wahl(s, z) {
       const n = z ? s.B : s.A, o = hinaus(s, z), h = [-o[0], -o[1]], L = [];
-      for (const [t, y] of n.an) { if (t === s && y === z) continue; if (t.ein && y === 1) continue; const d = hinaus(t, y), c = h[0] * d[0] + h[1] * d[1], w = (Math.atan2(h[0] * d[1] - h[1] * d[0], c) * 180) / Math.PI; if (s.netz === "bahn" && c < 0.3) continue; if (t === s && s.A !== s.B) continue; L.push([t, y, w]); }
+      for (const [t, y] of n.an) { if (t === s && y === z) continue; if (t.ein && y === 1) continue; const d = hinaus(t, y), c = h[0] * d[0] + h[1] * d[1], w = (Math.atan2(h[0] * d[1] - h[1] * d[0], c) * 180) / Math.PI; if (s.netz === "bahn" && c < 0.3) continue; if (t === s && s.A !== s.B) continue; L.push([t, y, w, s.netz === "bahn" && t.e === s.e ? 14 : 0]); }
       return L.sort((a, b) => a[2] - b[2]);
     }
-    const gerade = L => L.reduce((b, o, i) => (Math.abs(o[2]) < Math.abs(L[b][2]) ? i : b), 0);
+    const winkel = o => Math.abs(o[2]) - o[3], gerade = L => L.reduce((b, o, i) => (winkel(o) < winkel(L[b]) ? i : b), 0); /* die durchgehende Strecke gilt als geradeaus */
     /* ---- Bahn: die echten Gleise, an Berührungen geteilt ---- */
     {
       const G = D.L.filter(e => e.k === 7 && !e.zusatz), S = new Map(G.map(e => [e, [0, e.len]]));

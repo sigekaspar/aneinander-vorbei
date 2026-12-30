@@ -397,6 +397,22 @@ export function starte(kasten, K, modus) {
   }
   const abst = i => ({ fuss: 34, wasser: 105, flug: 110 })[FZ[i].v.w] || 95; /* Abstand der Kamera je nach Fahrzeug */
   O.mitte = () => { const g = FZ[wer].g.position; return [g.x, g.z]; };
+  /* Navi im Cockpit: echte Karte rund um das Fahrzeug, eigener Weg und Ziel. Nur neu gesammelt, wenn man ein Stück weiter ist */
+  let naviOrt = null;
+  function naviKarte(p) {
+    if (naviOrt && naviOrt[2] === ox && naviOrt[3] === oz && naviOrt[4] === raster && naviOrt[5] === K.blaetter.size && Math.hypot(p.x - naviOrt[0], p.y - naviOrt[1]) < 260) return; naviOrt = [p.x, p.y, ox, oz, raster, K.blaetter.size];
+    const r = R(), B = [], zu = (P, art, b) => B.push({ art, p: P.map(q => [q[0] * F - ox, q[1] * F - oz, (b * F) / 2, (b * F) / 2]) });
+    for (let z = Math.floor(p.y / r.RH) - 8; z <= p.y / r.RH + 8; z++) for (let s = Math.floor(p.x / 150) - 8; s <= p.x / 150 + 8; s++) {
+      if (s < 0 || z < 0) continue; const k = r.key(s, z), t = K.kachel(k), [x, y] = r.mitte(k), G = K.boden(k); if (G === 1) zu([[x - 70, y], [x + 70, y]], "wasser", 158); if (!t) continue;
+      const linie = (A, Q, art, b) => { const L = []; K.striche(t, A, L, Q); L.forEach(q => { if (art === "strasse" && q.k > 5) return; const n = q.kv.gerade ? 1 : 4; zu(Array.from({ length: n + 1 }, (_, i) => { const w = q.kv.g(i / n); return [x + w[0], y + w[1]]; }), art, b || K.breite(q)); }); };
+      [0, 1].forEach(e => { if (t["s" + e]) linie(t["s" + e], t["q" + e], "strasse"); if (t["g" + e]) linie(t["g" + e].map(w => (w ? 1 : 0)), t["r" + e], "gleis", 20); });
+    }
+    AV.navi.baender = B;
+  }
+  O.navi = i => {
+    const v = FZ[i].v, p = K.lage(v), W = []; naviKarte(p); if (v.K && v.C) for (let s = v.s; s < Math.min(v.ende, v.s + 1300); s += 45) { const q = K.punkt(v, s); W.push([q.x * F - ox, q.y * F - oz]); }
+    let ziel = null; if (v.ziel && v.K) { const q = K.punkt(v, v.ende - 0.01); ziel = { x: q.x * F - ox, z: q.y * F - oz, name: v.ziel.n || "" }; } return { weg: W, ziel };
+  };
   O.ducke = () => {};
   O.auge = () => null;
   let A = null, nah = null;

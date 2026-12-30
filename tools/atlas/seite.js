@@ -339,9 +339,12 @@
     while (zuege.length < z && bahn()) zuege.push(neuerZug(zuege.length));
   }
   /* graues Fahrzeug oder Person irgendwo in der Nähe auf die Strasse setzen */
+  const nahVoll = p => verkehr.filter(o => o.K && Math.hypot(R.mitte(o.K[o.i])[0] - p.x, R.mitte(o.K[o.i])[1] - p.y) < 900).length >= 4;
   function setz(v, p, W) {
+    const duenn = akt().w === "fuss"; /* zu Fuss: nie zu viele Fahrzeuge in der Nähe, damit Lücken bleiben (W.maxGrau im Spiel) */
     for (let n = 0; n < 24; n++) {
       const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k), A = t && t.s0; if (!A || (v.person && !t.s0) || V.belegt.has(V.key(k, 0))) continue;
+      if (duenn && !v.person && d < 900 && nahVoll(p)) continue;
       let gut = false, eng = false; A.forEach(x => { if (!x) return; const q = klasse(x); if (v.person ? q === 6 || (q > 0 && q < 5) : q > 0 && q < 5 && q <= v.darf) gut = true; if (q > 3) eng = true; }); if (!gut || (v.person && Math.random() < 0.6 && !A.some(x => x && klasse(x) === 6)) || (!v.person && (V.kreuzung(k, 0) || (eng && n < 16)))) continue;
       Object.assign(v, { K: [k], E: [0], Q: [null], C: null, i: 0, s: 0, v: v.person ? 4 : 20, faehrt: true, spur: undefined, eng: null, gehalten: 0, aus: 0, ausSoll: 0, wartet2: 0, hielt: 0, haltet: 0, lenk: [-1, 0, 1, null][Math.floor(Math.random() * 4)] }); messe(v);
       for (let j = 0; j < 4 && weiter(v); j++); if (v.K.length > 2 && (v.person || !v.K.some(q => V.belegt.has(V.key(q, 0))))) { if (!v.person) v.K.forEach((q, j) => { if (j < 3) V.belegt.set(V.key(q, 0), []); }); v.s = Math.min(v.ende - 1, v.L / 2 + 1); return true; } v.K = null;
@@ -402,6 +405,12 @@
     for (let j = v.i; j < Math.min(v.K.length, v.i + 3); j++) { const F = V.anlage.get(v.K[j]); if (!F || !F.halt || v.hielt === v.K[j] || v.E[j]) continue; const d = v.C[j] + 75 - v.s, p = punkt(v, Math.min(v.ende - 0.01, v.C[j] + 75)), H = F.halt.find(h => -p.ty * h.qx + p.tx * h.qy > 0); if (!H || d < -20) continue; if (d < 3) { v.hielt = v.K[j]; v.haltet = 5; v.haltName = H.name; } return Math.max(0, d); }
     return 1e9;
   }
+  /* In Runden: eine Strasse wird in derselben Runde ganz überquert. Reicht es nicht mehr, wartet man am Rand */
+  function hinueber(v) {
+    if (!runden || !v.faehrt) return 1e9; const weit = v.s + (rundeRest * Math.min(v.max, v.tempo * 5) * f) / 3.6;
+    for (let j = v.i + 1; j < v.K.length && v.C[j] < weit; j++) { const ende = j + 1 < v.C.length ? v.C[j + 1] : v.ende; if (ende > weit && (V.kreuzung(v.K[j], v.E[j]) || V.anlage.get(v.K[j])?.streifen) && (j + 1 < v.C.length || !v.ziel)) { v.warum = "In der nächsten Runde ganz hinüber"; return Math.max(0, v.C[j] - v.s - 6); } }
+    return 1e9;
+  }
   function welt(dt) {
     const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? Math.max(2600, Math.min(5200, (0.75 * ansicht.w) / z)) : 1200 * raum.weit; a.i = bei(a, a.s); let neu = 0; spielzeit += dt;
     for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * (v.person ? 0.6 : 1.3) && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, v.person ? W * 0.4 : W); }
@@ -417,7 +426,7 @@
       V.ausweichen(v, dt); schritt(v, dt, platz ? 0 : v.halt0 > 0 ? 0 : frei); if (v.halt0 > 0) v.halt0 -= dt;
       if (v.v < 1.5 && v.faehrt && frei < 26) { v.wartet2 = (v.wartet2 || 0) + dt; v.gewartet = (v.gewartet || 0) + dt; } else if (v.v > 4) v.wartet2 = 0;
     }
-    P.forEach(v => { v.weg += (v.v / 3.6) * f * dt; schritt(v, dt, v.grau ? 1e9 : WELT.fussFrei(v)); const q = lage(v); v.x = q.x; v.y = q.y; });
+    P.forEach(v => { v.weg += (v.v / 3.6) * f * dt; schritt(v, dt, v.grau ? 1e9 : Math.min(WELT.fussFrei(v), hinueber(v))); const q = lage(v); v.x = q.x; v.y = q.y; });
     FZ.forEach(v => { if (!v.in) return; const w = v.in, p = lage(w); v.x = p.x; v.y = p.y; v.tx = p.tx; v.ty = p.ty; v.v = w.v; });
     zuege.forEach(z => zugSchritt(z, dt)); WELT.tick(dt);
   }

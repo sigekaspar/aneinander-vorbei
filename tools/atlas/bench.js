@@ -1,7 +1,7 @@
 /* Benchmark: zehn Stufen von leicht bis extrem durch alle Welten, dazu reine Rechenaufgaben. Misst auf dem Gerät, sendet nichts.
    Ergebnis: eine Textdatei, oben lesbar, unten dieselben Zahlen als JSON. Während des Laufs ist die Bildschärfe fest, damit die Stufen vergleichbar sind. */
 async function BENCH() {
-  const $ = id => document.getElementById(id), A = window.__atlas, TEST = window.__benchTest || {}, SEK = TEST.sek || 10, MERK = "atlas-bench-3", VERSION = "Atlas-Benchmark 3 (30.12.2026)";
+  const $ = id => document.getElementById(id), A = window.__atlas, TEST = window.__benchTest || {}, SEK = TEST.sek || 10, MERK = "atlas-bench-4", VERSION = "Atlas-Benchmark 4 (30.12.2026)";
   /* sicht, Wabe, Meter pro Kachel, Zeitraffer, Fahrzeuge, Leute, Züge, Sichtweite in Stücken (8 Kacheln), feine Teile bis, Schärfe (0 normal, 1 schärfer, 2 voll), Figuren höchstens.
      Alle Stufen laufen mit Verkehrsregeln. */
   const F = n => A.FZ.find(v => v.name === n), W = A.WELT;
@@ -78,7 +78,7 @@ async function BENCH() {
     }
     /* Verkehrsregeln allein, ohne Zeichnen */
     o.regeln = [];
-    A.neuAnfang(false, 25); for (const [n, alle] of [[30], [200], [200, true]]) { anzeige("Rechnen: Verkehrsregeln", `${n} Fahrzeuge${alle ? " und alle Welten" : ""}`, 0.5); A.setzStufe(3); A.verkehrZahl(n, n / 2, 4); if (alle) { A.setzSchiffe(12); W.alleLos(); } await warte(400); for (let i = 0; i < 40; i++) A.welt(0.07); const T = []; for (let i = 0; i < 80 && !stopp; i++) { const t = performance.now(); for (let q = 0; q < 3; q++) A.welt(0.07); T.push((performance.now() - t) / 3); if (i % 10 === 9) await warte(5); } if (T.length) o.regeln.push({ fahrzeuge: A.akteure()[0], alleWelten: !!alle, mittel_ms: rund(T.reduce((a, b) => a + b, 0) / T.length, 2), hoechstens_ms: rund(Math.max(...T), 2) }); }
+    A.neuAnfang(false, 25); for (const [n, alle] of [[30], [200], [200, true]]) { anzeige("Rechnen: Verkehrsregeln", `${n} Fahrzeuge${alle ? " und alle Welten" : ""}`, 0.5); A.setzStufe(3); A.verkehrZahl(n, n / 2, 4); if (alle) { A.setzSchiffe(12); W.alleLos(); } for (let i = 0, da = 0; i < 100 && da < 3 && !stopp; i++) { await warte(80); da = A.offen() === 0 ? da + 1 : 0; } for (let i = 0; i < 200 && (i < 40 || A.akteure()[0] < n * 0.9); i++) A.welt(0.07); const T = []; for (let i = 0; i < 80 && !stopp; i++) { const t = performance.now(); for (let q = 0; q < 3; q++) A.welt(0.07); T.push((performance.now() - t) / 3); if (i % 10 === 9) await warte(5); } if (T.length) o.regeln.push({ fahrzeuge: A.akteure()[0], alleWelten: !!alle, mittel_ms: rund(T.reduce((a, b) => a + b, 0) / T.length, 2), hoechstens_ms: rund(Math.max(...T), 2) }); }
     A.verkehrZahl(0);
     anzeige("Rechnen: Wege suchen", "", 0.5); await warte(30); const Z = [], v = A.FZ[0];
     for (let i = 1; i < 11 && !stopp; i++) { const a = A.naechste(v, A.ORTE[i - 1].x, A.ORTE[i - 1].y), b = A.naechste(v, A.ORTE[i].x, A.ORTE[i].y); if (!a || !b) continue; const t = performance.now(); A.route(v, [a], b); Z.push(performance.now() - t); await warte(5); }
@@ -125,7 +125,7 @@ async function BENCH() {
     if (E.abgestuerztBei.length) L.push(`Abgestürzt bei Stufe ${E.abgestuerztBei.join(", ")}`); if (E.abgebrochen) L.push("Von Hand abgebrochen"); if (E.fehler) L.push("Fehler: " + E.fehler);
     return L.join("\n") + "\n\n--- Zahlen für Claude ---\n" + JSON.stringify(E, null, 1) + "\n";
   }
-  const name = () => `Atlas-Benchmark 3 ${E.datum.slice(0, 16).replace("T", " ").replace(":", "-")}.txt`;
+  const name = () => `Atlas-Benchmark 4 ${E.datum.slice(0, 16).replace("T", " ").replace(":", "-")}.txt`;
   function ergebnis() {
     const T = text(), datei = () => new File([T], name(), { type: "text/plain" }); let teilbar = false; try { teilbar = !!navigator.canShare && navigator.canShare({ files: [datei()] }); } catch (e) { /* geht hier nicht */ }
     $("binhalt").innerHTML = `<h1>${E.abgebrochen ? "Benchmark abgebrochen" : "Benchmark fertig"}</h1><p>Speichere die Datei und lade sie im Chat hoch.</p><button class="los" id="bspeichern">Datei speichern</button>${teilbar ? '<button id="bteilen">Datei teilen</button>' : ""}<button id="bkopie">Text kopieren</button><p id="bhinweis" role="status"></p>
@@ -140,7 +140,7 @@ ${E.rechnen ? `<h2>Rechnen</h2><table>${E.rechnen.blatt.map(b => `<tr><td>Ein Bl
   }
   function anfang() {
     const g = gemerkt(), tot = g && g.laeuft != null;
-    $("binhalt").innerHTML = `<h1>Benchmark 3: Was schafft dein Gerät?</h1><p>Neu mit allen Welten: Strasse, Bahn, Schiffe mit Schleusen, Flugplatz und zu Fuss. Zehn Stufen von leicht bis extrem, danach ein paar Rechenaufgaben. Es dauert etwa vier Minuten und läuft von allein.</p><p>Lass den Bildschirm an und wechsle nicht zu einer anderen App. Am besten ist der Akku über 30 % und der Stromsparmodus aus. In den letzten Stufen darf es ruckeln.</p>
+    $("binhalt").innerHTML = `<h1>Benchmark 4: Was schafft dein Gerät?</h1><p>Neu mit allen Welten: Strasse, Bahn, Schiffe mit Schleusen, Flugplatz und zu Fuss. Zehn Stufen von leicht bis extrem, danach ein paar Rechenaufgaben. Es dauert etwa vier Minuten und läuft von allein.</p><p>Lass den Bildschirm an und wechsle nicht zu einer anderen App. Am besten ist der Akku über 30 % und der Stromsparmodus aus. In den letzten Stufen darf es ruckeln.</p>
 ${tot ? `<p><b>Der letzte Lauf brach ${g.laeuft < STUFEN.length ? `bei Stufe ${g.laeuft + 1} («${STUFEN[g.laeuft].n}»)` : "beim Rechnen"} ab.</b> Auch das ist ein Ergebnis.</p><button class="los" id="bweiter">Ergebnis bis dahin zeigen</button>` : ""}<button class="${tot ? "" : "los"}" id="blos">Benchmark starten</button>${g && !tot ? '<button id="balt">Letztes Ergebnis zeigen</button>' : ""}<button id="bfrei">Frei spielen</button>
 <h2>Die Stufen</h2><table>${STUFEN.map((s, i) => `<tr><td>${i + 1}. ${s.n}<small>${s.t}</small></td><td></td></tr>`).join("")}</table><p><small>Alles bleibt auf dem Gerät. In der Datei stehen die Messwerte und Angaben zum Gerät (Modell, Browser, Grafik, Bildschirm), sonst nichts.</small></p>`;
     $("bench").hidden = false; $("blos").onclick = () => lauf(false); $("bfrei").onclick = () => ($("bench").hidden = true);

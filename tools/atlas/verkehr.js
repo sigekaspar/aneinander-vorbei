@@ -114,6 +114,16 @@ function VERKEHR(K) {
         if (grund) halt(davor - 5, grund, wem);
       }
     }
+    /* Grauer Verkehr bleibt nicht auf einem Zebrastreifen stehen, wenn es anders geht (wie in src/engine/welt.js). Wer schon darauf ist, darf ihn räumen */
+    if (v.grau && frei < weit && warum !== "Stopp" && (v.wartet2 || 0) < 9) for (let j = v.i; j < v.K.length && v.C[j] < vorn + frei; j++) {
+      const F = anlage.get(v.K[j]); if (!F || !F.streifen || v.E[j]) continue; const d = v.C[j] + 75 - 24 - vorn;
+      if (d > 0 && frei > d + 1 && frei - v.L < d + 48) { halt(d, "Der Zebrastreifen bleibt frei", wer); break; }
+    }
+    /* und nie auf den Gleisen */
+    if (v.grau && frei < weit && (v.wartet2 || 0) < 20) for (let j = v.i + 1; j < v.K.length && v.C[j] < vorn + frei; j++) {
+      if (!gleis(v.K[j], v.E[j])) continue; const a = v.C[j] - vorn; while (j + 1 < v.K.length && gleis(v.K[j + 1], v.E[j + 1])) j++; const z = (j + 1 < v.C.length ? v.C[j + 1] : v.ende) - vorn;
+      if (a > 2 && frei > a && frei - v.L < z + 4) { halt(a - 6, "Der Bahnübergang bleibt frei", wer); break; }
+    }
     /* Zum Schluss die echte Form: Steht vor der eigenen Nase irgendein Fahrzeug, zum Beispiel ein Heck, das noch in die Kreuzung ragt? */
     v.sperrt = null;
     if (frei > 0.5 && v.faehrt) {
@@ -157,7 +167,7 @@ function VERKEHR(K) {
     zu.forEach((t, k) => (t - dt <= 0 ? zu.delete(k) : zu.set(k, t - dt)));
     for (const z of zuege) {
       const vorn = z.s + z.L / 2; let i = z.i; while (i > 0 && z.C[i] > z.s - z.L / 2) i--; z.frei = 1e9;
-      for (; i < z.K.length && z.C[i] < vorn + 160 + z.v * (z.grau ? 9 : 15); i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person) z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
+      for (; i < z.K.length && z.C[i] < vorn + 160 + z.v * (z.grau ? 9 : 15); i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person && (L[n].v < 5 || z.C[i] - vorn < 60 + z.v * 5)) /* wer noch rollt, ist weg, bevor der Zug da ist */ z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
     }
   }
   return { neu: () => rang.clear(), belege, grenze, ausweichen, streifen, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
