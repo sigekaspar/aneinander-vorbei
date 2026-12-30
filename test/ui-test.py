@@ -88,7 +88,17 @@ def layout_issues(pg, touch):
         if(touch&&e.tagName!=="INPUT"&&(r.height<30||r.width<30)&&!e.closest(".frow,.step,.ilist,.insp,.vcard,.row,#ed,#bau,.bgrid,.palette,.netassign,.saves"))out.push("klein ("+Math.round(r.width)+"×"+Math.round(r.height)+"): "+name.slice(0,30));
         if(e.tagName==="BUTTON"&&e.scrollWidth>e.clientWidth+2&&e.clientWidth>0)out.push("Text abgeschnitten: "+name.slice(0,30));});
       return out;}""", touch)
+def knopf_da(pg, sel):
+    """Macht einen Knopf erreichbar: ☰ Menü aufklappen oder «🗂 Karten» öffnen, wenn er dort drin liegt"""
+    tipp = pg.click if not pg.evaluate("navigator.maxTouchPoints") else pg.tap
+    if sel == "#meineBtn":
+        if not pg.query_selector("#reiter-eigene"): tipp("#kartenBtn"); pg.wait_for_timeout(250)
+        tipp("#reiter-eigene"); pg.wait_for_timeout(250)
+    elif pg.evaluate("s=>{const m=document.getElementById('menue'),e=document.querySelector(s);return !!(m&&m.hidden&&e&&m.contains(e))}", sel) if not re.search(r"has-text|text=", sel) else False:
+        tipp("#menueBtn"); pg.wait_for_timeout(120)
+    return pg.is_visible(sel)
 def tap_el(pg, sel, touch):
+    knopf_da(pg, sel)
     if touch: pg.tap(sel)
     else: pg.click(sel)
 def svg_client(pg, x, y):
@@ -131,6 +141,7 @@ def alt_bauen(pg): pg.evaluate("document.getElementById('bauBtn').onclick()")
 def clock(pg): return pg.text_content("#clocktxt")
 def lvpick(pg, *a, **kw):  # Klappmenü ist in Kachel/Strasse versteckt (Levelwahl über die zwei Ordner)
     pg.evaluate("document.getElementById('lvsel').hidden=false"); pg.select_option("#lvsel", *a, **kw)
+    pg.evaluate("e=>{e=document.getElementById('lvsel');if(e)e.hidden=true}")
 def sel_label(pg): return pg.eval_on_selector("#lvsel", "e=>e.options[e.selectedIndex].textContent")
 
 # ---------- Teile des Tests ----------
@@ -214,7 +225,7 @@ def t_wiederholung(dev, pg, base, touch):
         pg.goto(f"{base}/"); pg.evaluate("t=>localStorage.setItem('av4-custom-auf',JSON.stringify([t]))", TA)
         pg.goto(f"{base}/auftrag/allein"); pg.wait_for_timeout(1200)
         if pg.is_visible("#audlg"): tap_el(pg, '#audlg .aucard[data-k="pizza"]', touch); tap_el(pg, '#audlg .austufe [data-st="1"]', touch); tap_el(pg, "#auGo", touch); pg.wait_for_timeout(600)
-        check(dev, A, "Aufträge: «🗂 Levels» und «📁 Meine» wie in der Kachelwelt", pg.is_visible("#cardsBtn") and pg.is_visible("#meineBtn"))
+        check(dev, A, "Aufträge: Knopf «🗂 Karten» mit Reiter «Eigene Karten» wie in der Kachelwelt", pg.is_visible("#kartenBtn") and knopf_da(pg, "#meineBtn")); pg.click("#lcX")
         v = pg.eval_on_selector("#lvsel", "e=>([...e.options].find(o=>o.textContent.includes('Kurz'))||{}).value")
         if v is not None: lvpick(pg, v); pg.wait_for_timeout(1000)
         for _ in range(20):
@@ -239,17 +250,17 @@ def t_mode(dev, pg, base, mode, touch):
         check(dev, A, "nach der Wahl: nur Taxi, leicht", not pg.is_visible("#audlg") and "Taxi" in pg.text_content("#msg") and "leicht" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
     check(dev, A, "lädt ohne Fehler", not E, E[:3])
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
-    if mode in ("strasse", "welt") and pg.query_selector("#cardsBtn"):
-        tap_el(pg, "#cardsBtn", touch); pg.wait_for_timeout(500); n0 = len(pg.query_selector_all(".lccard"))
-        pg.select_option("#lcSt", "leicht"); pg.wait_for_timeout(200); n1 = len(pg.query_selector_all(".lccard"))
-        check(dev, A, "🗂 Levels: Kärtchen mit Mini-Karte und Filter, nur die eingebauten", n0 >= 20 and 0 < n1 < n0 and not pg.query_selector(".lccard.own") and pg.query_selector(".lccard .lcmini svg") is not None, f"{n0} → {n1}")
-        pg.select_option("#lcSt", ""); pg.wait_for_timeout(150); cards = pg.query_selector_all(".lccard"); cards[3].click(); pg.wait_for_timeout(300)
+    if mode in ("strasse", "welt"):
+        tap_el(pg, "#kartenBtn", touch); pg.wait_for_timeout(500); cards = pg.query_selector_all(".lccard")
+        check(dev, A, "🗂 Karten: Kärtchen mit Mini-Karte, nur die eingebauten", 5 <= len(cards) <= 6 and not pg.query_selector(".lccard.own") and pg.query_selector(".lccard .lcmini svg") is not None, len(cards))
+        check(dev, A, "🗂 Karten: Reiter «Hauptkarten» und «Eigene Karten», Knopf «Zufall»", all(pg.is_visible(q) for q in ["#reiter-haupt", "#reiter-eigene", "#zufallBtn"]))
+        cards[3].click(); pg.wait_for_timeout(300)
         ok = pg.is_visible("#lcGo") and len(pg.query_selector_all(".lcveh li")) > 0; nm = pg.text_content("#lcPrev h3")
         if pg.is_visible("#lcGo"): pg.click("#lcGo"); pg.wait_for_timeout(600)
         check(dev, A, "Vorschau mit Fahrzeugen, «Spielen» lädt das Level", ok and not pg.is_visible("#lvcards") and sel_label(pg).split("·")[-1].strip()[:8] in nm, (nm, sel_label(pg)))
         lvpick(pg, index=0); pg.wait_for_timeout(300)
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:8])
-    check(dev, A, "Kopfzeile: Start, Titel, Levelwahl, Uhr sichtbar", all(pg.is_visible(s) for s in ["#back", "h1", "#clockbox"]) and (pg.is_visible("#lvsel") or pg.is_visible("#cardsBtn")))
+    check(dev, A, "Kopfzeile: Start, Titel, Levelwahl, Uhr sichtbar", all(pg.is_visible(s) for s in ["#back", "h1", "#clockbox"]) and pg.is_visible("#kartenBtn") and pg.is_visible("#menueBtn") and pg.is_visible("#grossbild"))
     dock = pg.eval_on_selector("#dock", "e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom,innerHeight]}")
     check(dev, A, "Steuerleiste unten fest und ganz sichtbar", dock[1] <= dock[2] + 1 and dock[0] > dock[2] * .55, dock)
     if mode == "welt":  # ⚑ Problem melden: kleines Feld, Spiel läuft weiter, schickt Karte und Welt
@@ -309,7 +320,7 @@ def t_mode(dev, pg, base, mode, touch):
     if st: st.click(); check(dev, A, "Geschichte auf- und zuklappen", True)
     if mode != "strasse":
         tb = pg.query_selector("#extra button:has-text('Verkehr')")
-        if tb: t0 = tb.text_content(); tb.click(); pg.wait_for_timeout(400); tb = pg.query_selector("#extra button:has-text('Verkehr')"); check(dev, A, "Verkehr an/aus", tb and tb.text_content() != t0); tb and tb.click(); pg.wait_for_timeout(300)
+        if tb: knopf_da(pg, "#trafficBtn"); t0 = tb.text_content(); tb.click(); pg.wait_for_timeout(400); tb = pg.query_selector("#extra button:has-text('Verkehr')"); check(dev, A, "Verkehr an/aus", tb and tb.text_content() != t0); knopf_da(pg, "#trafficBtn"); tb and tb.click(); pg.wait_for_timeout(300)
     # Sicht und Cockpit
     tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_timeout(1500)
     check(dev, A, "Sicht «Cockpit»: Cockpit da, Karte weg", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
@@ -328,7 +339,7 @@ def t_mode(dev, pg, base, mode, touch):
     tap_el(pg, '#viewsw button[data-v="welt"]', touch); pg.wait_for_timeout(500); check(dev, A, "Sicht «3D»", pg.is_visible("#ck") and not pg.is_visible("#mapbox"))
     tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(300); check(dev, A, "Sicht «Draufsicht»", not pg.is_visible("#ck") and pg.is_visible("#mapbox"))
     # Speichern und Laden als Datei
-    if pg.query_selector("#meineBtn"):
+    if pg.query_selector("#kartenBtn"):
         tap_el(pg, "#meineBtn", touch); pg.wait_for_timeout(200); check(dev, A, "«📁 Meine» zeigt eigene Levels und angefangene Spiele", pg.is_visible("#meine") and "Angefangene Spiele" in pg.text_content("#meine"))
         with pg.expect_download() as dl: tap_el(pg, '#meine [data-m="file"]', touch)
     else:
@@ -612,7 +623,7 @@ def t_teilen(b, base):
     c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); E = errs_of(pg)
     pg.goto(f"{base}/welt/allein?level={code}"); pg.wait_for_timeout(1800)
     check(dev, A, "geteiltes Level startet auf dem anderen Gerät", "Geteilte Testwelt" in pg.text_content("#lvname") and "level=" not in pg.url, pg.text_content("#lvname"))
-    pg.tap("#meineBtn"); pg.wait_for_timeout(400)
+    tap_el(pg, "#meineBtn", True); pg.wait_for_timeout(400)
     row = pg.query_selector("#meine .mrow:has-text('Geteilte Testwelt') [data-m=qr]")
     check(dev, A, "liegt bei «Meine» mit Knopf «QR teilen»", row is not None)
     if row: row.tap(); pg.wait_for_timeout(1200)
@@ -632,8 +643,8 @@ def t_dienst(b, base):
     check(dev, A, "Spielleitung kann den Verkehrsdienst zuteilen", h.query_selector("#nadienst") is not None)
     pid = h.eval_on_selector("#nadienst", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Pia'));return o?o.value:''}")
     h.select_option("#nadienst", pid); h.wait_for_timeout(300); h.click("#netstart"); h.wait_for_timeout(1000)
-    check(dev, A, "Gerät sieht den Knopf «👮 Verkehrsdienst»", pg.is_visible("#dienstBtn") and "Verkehrsdienst" in pg.text_content("#netstatus"), pg.text_content("#netstatus"))
-    pg.tap("#dienstBtn"); pg.wait_for_timeout(200); svg_tap(pg, 5 * 150 + 100, 3 * 150 + 100, True); h.wait_for_timeout(1200)
+    check(dev, A, "Gerät sieht den Knopf «👮 Verkehrsdienst»", knopf_da(pg, "#dienstBtn") and "Verkehrsdienst" in pg.text_content("#netstatus"), pg.text_content("#netstatus"))
+    tap_el(pg, "#dienstBtn", True); pg.wait_for_timeout(200); svg_tap(pg, 5 * 150 + 100, 3 * 150 + 100, True); h.wait_for_timeout(1200)
     check(dev, A, "Spielleitung sieht den Verkehrsdienst auf der Kreuzung", h.eval_on_selector_all("g.lotse", "e=>e.length") == 1 and pg.eval_on_selector_all("g.lotse", "e=>e.length") == 1, pg.text_content("#msg")[:120])
     check(dev, A, "keine Fehler im Browser", not He and not errs, (He + errs)[:3])
     c.close(); h.close()
@@ -764,7 +775,7 @@ def t_platz(b, base):
     check(dev, A, "3D: kein Haus auf Strasse, Gleis oder Wasser", hs["n"] > 0 and not hs["auf"], hs)
     pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1000)
     for k in range(3):
-        pg.click("text=⚄ Zufall"); pg.wait_for_timeout(3000); pl = pg.evaluate("window.__avA.platz()")
+        tap_el(pg, "#kartenBtn", False); pg.wait_for_timeout(250); pg.click("#zufallBtn"); pg.wait_for_timeout(3000); pl = pg.evaluate("window.__avA.platz()")
         check(dev, A, f"Strasse Zufall {k + 1}: kein Baum auf Strasse oder Bach", pl["left"] == 0, pl)
     check(dev, A, "keine Fehler im Browser", not E, E[:3]); c.close()
 

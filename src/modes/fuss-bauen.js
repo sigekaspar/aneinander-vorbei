@@ -386,7 +386,7 @@ export function makeFussBau(S_) {
     if (M.orte.length < 2)
       return `<p class="fbhin">Zuerst braucht es mindestens zwei Häuser: Tippe auf der Karte eine Strasse an und wähle «🏠 Haus».</p>`;
     return `<div class="fbreihe"><span>Zu Fuss dazu:</span>${LEUTE.map(a => knopf(`data-neu="leute|${a}"`, BILD[a] + " " + a)).join("")}</div>
-      <div class="fbreihe"><span>Fahrzeug dazu:</span>${FAHRZEUGE.map(a => knopf(`data-neu="fz|${a}"`, BILD[a] + " " + a)).join("")}</div>
+      <div class="fbreihe"><span>Fahrzeug dazu (fährt von selbst):</span>${FAHRZEUGE.map(a => knopf(`data-neu="fz|${a}"`, BILD[a] + " " + a)).join("")}</div>
       <div class="fbpersonen">${M.leute.map((p, i) => eine("leute", p, i)).join("")}${M.fz.map((p, i) => eine("fz", p, i)).join("")}</div>
       <div class="fbreihe"><span>Graue Autos:</span>${Object.entries(VERKEHR)
         .map(([k, n]) => knopf(`data-verkehr="${k}"`, n, M.verkehr === k))
