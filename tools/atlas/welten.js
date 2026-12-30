@@ -23,8 +23,8 @@
     /* ---- Bahn: die echten Gleise, an Berührungen geteilt ---- */
     {
       const G = D.L.filter(e => e.k === 7 && !e.zusatz), S = new Map(G.map(e => [e, [0, e.len]]));
-      G.forEach(e => [0, 1].forEach(z => { const n = e.p.length, x = z ? e.p[n - 2] : e.p[0], y = z ? e.p[n - 1] : e.p[1]; G.forEach(o => { if (o === e) return; const [d, s] = naheM(o.p, x, y); if (d < 75 && s > 90 && s < o.len - 90 && !S.get(o).some(q => Math.abs(q - s) < 90)) S.get(o).push(s); }); }));
-      G.forEach(e => { const L = S.get(e).sort((a, b) => a - b); for (let i = 1; i < L.length; i++) strecke("bahn", "gleis", e, L[i - 1], L[i], 80); });
+      G.forEach(e => [0, 1].forEach(z => { const n = e.p.length, x = z ? e.p[n - 2] : e.p[0], y = z ? e.p[n - 1] : e.p[1]; G.forEach(o => { if (o === e) return; const [d, s] = naheM(o.p, x, y); if (d < 3 && s > 90 && s < o.len - 90 && !S.get(o).some(q => Math.abs(q - s) < 90)) S.get(o).push(s); }); }));
+      G.forEach(e => { const L = S.get(e).sort((a, b) => a - b); for (let i = 1; i < L.length; i++) strecke("bahn", "gleis", e, L[i - 1], L[i], 30); });
       ROH.bahnhof.forEach(([x, y, n]) => { if (!n) return; let b = null; SEG.forEach(s => { if (s.netz !== "bahn") return; const [d, m] = naheM(s.e.p, x, y); if (d < 90 && (!b || d < b[0]) && m >= s.a - 1 && m <= s.b + 1) b = [d, s, m]; }); if (b) { const o = { art: "halt", name: n, seg: b[1], m: Math.max(b[1].a + 40, Math.min(b[1].b - 40, b[2])), x, y }; b[1].marken.push(o); PLATZ.push(o); } });
       /* Signale vor jedem Ende einer längeren Strecke und dazwischen alle 1500 m, je Richtung */
       SEG.forEach(s => { if (s.len < 170) return; const n = Math.max(1, Math.round(s.len / 1500)); [1, 0].forEach(hin => { for (let i = 1; i <= n; i++) { const d = (s.len * i) / n - 45; s.marken.push({ art: "signal", id: `${s.nr}/${hin}/${i}`, hin, seg: s, m: hin ? s.a + d : s.b - d, rot: false }); } }); });
