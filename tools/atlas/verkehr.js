@@ -17,7 +17,7 @@ function VERKEHR(K) {
   function belege(fahrzeuge, personen, z) {
     alle = fahrzeuge; leute = personen; zuege = z; belegt.clear(); naht.clear(); engste.length = 0;
     for (const v of alle) {
-      if (!v.K) continue; const vorn = v.s + v.L / 2, hinten = v.s - v.L / 2; let i = v.i; while (i > 0 && v.C[i] > hinten) i--;
+      if (!v.K) continue; v.form = null; const vorn = v.s + v.L / 2, hinten = v.s - v.L / 2; let i = v.i; while (i > 0 && v.C[i] > hinten) i--;
       for (; i < v.K.length && v.C[i] < vorn; i++) { const q = key(v.K[i], v.E[i]), L = belegt.get(q); L ? L.push(v, i) : belegt.set(q, [v, i]); if (kreuzung(v.K[i], v.E[i])) an(q, v, i, v.C[i] - vorn); }
       for (let n = 0; i < v.K.length && n < 3 && v.C[i] - vorn < 260; i++, n++) if (kreuzung(v.K[i], v.E[i])) an(key(v.K[i], v.E[i]), v, i, v.C[i] - vorn);
       if (v.eng) { if (v.i > v.engBis || !v.K[v.engBis]) v.eng = null; else engste.push(v); }
@@ -108,6 +108,16 @@ function VERKEHR(K) {
         if (grund && grund !== "Die Kreuzung ist besetzt" && (v.wartet2 || 0) > 4 && N.every(([o, , d]) => o === v || d < -3 || o.v > 3 || d > 20 || (o.wartet2 || 0) < v.wartet2 || (o.wartet2 === v.wartet2 && o.nr > v.nr)) && !N.some(([o, , d]) => o !== v && o.v > 8 && d > -3 && d < 60)) grund = null;
         if (grund) halt(davor - 5, grund, wem);
       }
+    }
+    /* Zum Schluss die echte Form: Steht vor der eigenen Nase irgendein Fahrzeug, zum Beispiel ein Heck, das noch in die Kreuzung ragt? */
+    v.sperrt = null;
+    if (frei > 0.5 && v.faehrt) {
+      const i = v.i, nah = []; for (let j = Math.max(0, i - 1); j < v.K.length && v.C[j] < vorn + 34; j++) { const L = belegt.get(key(v.K[j], v.E[j])); if (L) for (let n = 0; n < L.length; n += 2) if (L[n] !== v && !L[n].person && !nah.includes(L[n])) nah.push(L[n]); }
+      for (const o of nah) {
+        if (o.sperrt === v && v.nr < o.nr) continue; const q = o.form || (o.form = K.form(o)), W = (v.W + o.W) / 2 - 3;
+        for (const s of [4, 14, 24]) { if (vorn + s > v.ende || s - 6 > frei) break; const p = K.nase(v, vorn + s - v.W / 2), jetzt = K.nase(v, vorn - v.W / 2); let hit = false; for (const c of q) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < W && d < Math.hypot(c[0] - jetzt[0], c[1] - jetzt[1]) - 0.5) hit = true; } if (hit) { halt(Math.max(0, s - 6), "Kein Platz", o); v.sperrt = o; break; } }
+      }
+      v.i = i;
     }
     return { frei, warum, wer };
   }

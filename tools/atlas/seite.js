@@ -320,7 +320,7 @@
       const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k), A = t && t.s0; if (!A || (v.person && !t.s0) || V.belegt.has(V.key(k, 0))) continue;
       let gut = false, eng = false; A.forEach(x => { if (!x) return; const q = klasse(x); if (v.person ? q === 6 || (q > 0 && q < 5) : q > 0 && q < 5 && q <= v.darf) gut = true; if (q > 3) eng = true; }); if (!gut || (v.person && Math.random() < 0.6 && !A.some(x => x && klasse(x) === 6)) || (!v.person && (V.kreuzung(k, 0) || (eng && n < 16)))) continue;
       Object.assign(v, { K: [k], E: [0], Q: [null], C: null, i: 0, s: 0, v: v.person ? 4 : 20, faehrt: true, spur: undefined, eng: null, gehalten: 0, aus: 0, ausSoll: 0, wartet2: 0, hielt: 0, haltet: 0, lenk: [-1, 0, 1, null][Math.floor(Math.random() * 4)] }); messe(v);
-      for (let j = 0; j < 4 && weiter(v); j++); if (v.K.length > 2) { v.s = Math.min(v.ende - 1, v.L / 2 + 1); return true; } v.K = null;
+      for (let j = 0; j < 4 && weiter(v); j++); if (v.K.length > 2 && (v.person || !v.K.some(q => V.belegt.has(V.key(q, 0))))) { if (!v.person) v.K.forEach((q, j) => { if (j < 3) V.belegt.set(V.key(q, 0), []); }); v.s = Math.min(v.ende - 1, v.L / 2 + 1); return true; } v.K = null;
     }
     return false;
   }
@@ -367,7 +367,7 @@
   function zugWagen(z) { let s = z.s + z.L / 2; return z.teile.map(([art, l]) => { const a = zugPunkt(z, s - l * 0.18), b = zugPunkt(z, s - l * 0.82); s -= l; const x = a.x - b.x, y = a.y - b.y, h = Math.hypot(x, y) || 1; return { art, l, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tx: x / h, ty: y / h, vorn: a, hinten: b }; }); }
 
   /* ---------- Regeln: eine Auswertung pro Zeitschritt für alle ---------- */
-  const V = VERKEHR({ get R() { return R; }, kachel, punkt, tafel: (k, a) => tafeln.get(k * 6 + a), schritt: () => (4.6 / 3.6) * f });
+  const V = VERKEHR({ get R() { return R; }, kachel, punkt, tafel: (k, a) => tafeln.get(k * 6 + a), form: v => { const q = lage(v), h = v.L / 2 - v.W / 2, n = Math.max(1, Math.ceil(h / 14)); return Array.from({ length: 2 * n + 1 }, (_, i) => { const u = ((i - n) / n) * h; return [q.x + q.tx * u, q.y + q.ty * u]; }); }, nase: (v, s) => { const i = v.i, p = punkt(v, Math.max(0, Math.min(v.ende - 0.01, s))), w = spur(v) + (v.aus || 0) * 17; v.i = i; return [p.x - p.ty * w, p.y + p.tx * w]; }, schritt: () => (4.6 / 3.6) * f });
   let streifenNah = [], streifenTakt = 0;
   /* Busse halten an der Haltestelle auf ihrer Seite */
   function haltestelle(v, dt) {
