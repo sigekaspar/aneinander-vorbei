@@ -3,7 +3,8 @@ import * as R from "./regeln.js";
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
 import * as V from "./verkehr.js";
-import { pruefe, mitLuft } from "./loesung.js";
+import { pruefe, mitLuft, verspaetung } from "./loesung.js";
+import * as Ev from "./ereignis.js";
 import { Flotte } from "./flotte.js";
 import { Leute } from "./figuren.js";
 import { $ } from "./dom.js";
@@ -18,6 +19,7 @@ export function fahrspiel(h) {
     marken = new Map();
   let S,
     Z = null,
+    holt = "", // wo die Lieferung geholt wird, solange das Ziel dafür gesucht ist
     alt = [],
     wahl = 0,
     laeuft = false,
@@ -76,15 +78,24 @@ export function fahrspiel(h) {
   };
   // Auftrag in einem Satz
   function auftrag(x) {
-    const V = (x.via || []).map((k, i) => (ortVon(k, x) ? `«${ortVon(k, x)}»` : x.via.length > 1 ? `Halt ${i + 1}` : "den Halt")),
+    const V = (x.via || []).map((k, i) => {
+        const o = ortVon(k, x) ? `«${ortVon(k, x)}»` : x.via.length > 1 ? `Halt ${i + 1}` : "den Halt";
+        const wo = ortVon(k, x),
+          w = { h: wo ? `holt bei ${o}` : "holt etwas ab", b: wo ? `bringt es zu ${o}` : "liefert es ab", e: "muss zum Einsatz" }[
+            x.was?.[k]
+          ];
+        return (w || o) + (x.bis?.[k] ? " bis " + uhr(x.bis[k]) : "");
+      }),
       z = ortVon(x.zu, x),
       T = [artVon(x).n];
     if (x.linie)
       return `${x.name}: Linie ${x.linie} mit ${x.via?.length ? x.via.length + 2 : 2} Haltestellen${x.frist ? ", bis " + uhr(x.frist) : ""}`;
     if (x.text) T.push(x.text);
     if (S.hin) T.push(parseInt(x.zu) > parseInt(x.von) ? "will nach rechts hinüber" : "will nach links hinüber");
+    else if (x.was) T.push(...V.map((t, i) => (x.was[x.via[i]] ? t : `über ${t}`)), z ? `dann zu «${z}»` : "dann ans Ziel");
     else if (V.length) T.push(`über ${V.join(", ")} ${z ? `zu «${z}»` : "ans Ziel"}`);
     else if (z) T.push(`will zu «${z}»`);
+    if (x.ab) T.push("startet um " + uhr(x.ab));
     if (x.frist) T.push("bis " + uhr(x.frist));
     return `${x.name}: ${T.join(", ")}`;
   }
@@ -92,6 +103,9 @@ export function fahrspiel(h) {
     const x = kf(f.nr);
     return x.frist && f.an > x.frist ? f.an - x.frist : 0;
   };
+  // Was am Halt geschieht: holen, bringen oder nur halten
+  const WAS = { h: "Holen", b: "Bringen", e: "Einsatz" },
+    haltName = (x, k, i, n) => (WAS[x.was?.[k]] || "Halt" + (n > 1 ? " " + (i + 1) : "")) + (x.bis?.[k] ? " bis " + uhr(x.bis[k]) : "");
   function marke(id, text, x, y, z, klasse, farbe, tun) {
     const e = tun ? knopf(text, tun, "marke " + klasse) : el("div", "marke " + klasse, text);
     if (farbe) e.style.setProperty("--f", farbe);
@@ -128,6 +142,7 @@ export function fahrspiel(h) {
   function lageZeigen() {
     Z.fz.forEach(f => B.stelle(S, f.nr, f.an === null ? F.koerper(S, f) : null));
     Z.leute.forEach(p => M.stelle(S.n, p.nr, p.an === null ? p : null));
+    h.W.ereignis.zeige(S, laeuft ? Z : null);
   }
   function flotteDazu() {
     S.fz.forEach(x => B.dazu(x));
@@ -150,7 +165,9 @@ export function fahrspiel(h) {
   // ---------- Karte: Namen, Ziel, Pfeile, geplante Wege
   // Schild am Halt (i < n) oder am Ziel (i = n)
   function zielMarke(x, i, n, a, b) {
-    const text = i < n ? `Halt${n > 1 ? " " + (i + 1) : ""}` : `Ziel ${x.name}${x.frist ? " bis " + uhr(x.frist) : ""}`;
+    const alleH = x.via || [],
+      j = alleH.length - n + i,
+      text = i < n ? haltName(x, alleH[j], j, alleH.length) : `Ziel ${x.name}${x.frist ? " bis " + uhr(x.frist) : ""}`;
     marke("ziel" + i, text, a, 7, b, "ziel", x.farbe);
     marken.get("ziel" + i).rand = true;
   }
@@ -186,6 +203,18 @@ export function fahrspiel(h) {
         hier = g ? F.etappen(g) : [];
       for (const [k, L] of H) if (!hier.includes(k)) marke("h" + k, "H " + [...L].sort().join(", "), ...hoch3(k), "hs");
     }
+    // Unfall, Steinschlag …: was es ist und wann es wechselt
+    if (!ziele)
+      for (const k of Ev.liste(S)) {
+        if (laeuft && Z.frei?.[k]) continue;
+        const e = S.teile[k].ev,
+          E = Ev.EREIGNIS[e.art],
+          zu = Ev.zuUm(S, k, Z.t, Z.frei),
+          w = laeuft && !E.braucht ? Ev.wechsel(S, k, Z.t) : 0,
+          [a, b] = R.mitte(S.n, S.teile[k].q, S.teile[k].r);
+        if (w === null) continue;
+        marke("e" + k, E.n + (w ? (zu ? `, noch ${w} Min.` : ` in ${w} Min.`) : ""), a, 0, b + 48, "hs" + (zu ? " zu" : ""));
+      }
     S.fz.forEach((x, i) => {
       const f = Z.fz[i];
       if (f.an !== null) return;
@@ -303,6 +332,7 @@ export function fahrspiel(h) {
         b.disabled = f.an !== null;
         let t;
         if (f.an !== null) t = "da um " + uhr(f.an) + (spaet(f) ? ", zu spät" : "");
+        else if (laeuft && f.wart) t = "startet " + uhr(x.ab);
         else if (!laeuft) t = artVon(x).n + (x.frist ? " bis " + uhr(x.frist) : "");
         else if (fuss) t = G.amZiel(S.n, f, x) ? dort(f, x) : "noch " + schritte(G.rest(f));
         else {
@@ -337,7 +367,7 @@ export function fahrspiel(h) {
       T = $("#fahrtun");
     D.replaceChildren();
     T.replaceChildren();
-    D.classList.toggle("hoch", !!soll && !laeuft);
+    D.classList.toggle("hoch", !laeuft && (!!soll || offen) && !waehlt && !start);
     $("#uhr").textContent = laeuft ? uhr(Z.t) : "";
     if (start) aufstellen(D, T);
     else if (!laeuft && waehlt) aussuchen(D, T);
@@ -381,14 +411,30 @@ export function fahrspiel(h) {
         !gross && knopf("Beispiel", h.beispiel)
       )
     );
+    for (const a of S.fz.length < 8 ? Ev.fehlt(S) : [])
+      D.append(
+        feld(
+          knopf("＋ " + FAHRZEUGE[a].n + " aufstellen", () => {
+            const y = Ev.raeumer(S, a);
+            if (!y) return h.sage(`Für die ${FAHRZEUGE[a].n} hat es keinen freien Weg dorthin.`, "nein");
+            S.fz.push(y);
+            wahl = y.nr;
+            delete S.hin;
+            geaendert();
+            h.sage(`${y.name} fährt die ${FAHRZEUGE[a].n} und hält neben ${dem(a)}.`, "gut");
+          })
+        )
+      );
     if (probe?.best) {
       const { an, spaet } = probe.best,
-        ohne = alle().some(y => !y.frist);
+        ohne = alle().some(y => !y.frist),
+        hz = probe.best.hz;
       if (spaet || ohne)
         D.append(
           feld(
             knopf(spaet ? "Zeiten anpassen" : "Allen eine Zeit geben", () => {
               for (const y of alle()) if (y.frist ? an.get(y.nr) > y.frist : !spaet) y.frist = mitLuft(an.get(y.nr));
+              for (const y of alle()) for (const k in y.bis || {}) y.bis[k] = Math.max(y.bis[k], mitLuft(hz.get(y.nr)?.[k] || 0));
               geaendert();
               h.sage("Die Zeiten sind gesetzt, und es geht auf.", "gut");
             })
@@ -401,6 +447,8 @@ export function fahrspiel(h) {
     T.append(frage, los);
     if (sicher) return h.sage("Eure Aufgaben gehen verloren. Nochmals antippen?", "nein");
     if (probe) return h.sage(probe.text, probe.wie);
+    const braucht = Ev.fehlt(S)[0];
+    if (braucht && alle().length) return h.sage(`Neben ${dem(braucht)} muss die ${FAHRZEUGE[braucht].n} halten. Noch fehlt sie.`, "nein");
     h.sage(
       alle().length
         ? "Tippe auf ein Stück, wenn noch jemand starten soll."
@@ -409,6 +457,7 @@ export function fahrspiel(h) {
           : "Baue zuerst eine Landschaft oder nimm das Beispiel."
     );
   }
+  const dem = a => "dem " + Ev.EREIGNIS[S.teile[Ev.liste(S).find(k => Ev.EREIGNIS[S.teile[k].ev.art].braucht === a)].ev.art].wem;
   function zaehler(n, wort, tief, hoch, tun, text = n + " " + wort) {
     const z = el("div", "zahl"),
       a = knopf("−", () => {
@@ -448,7 +497,7 @@ export function fahrspiel(h) {
   // ---------- Aufgabe ändern: Name, Auftrag, Halte, Ankunftszeit
   let merkMin = ["", 1];
   const mindest = x => {
-    const k = JSON.stringify([x.nr, x.art, x.von, x.zu, x.via]);
+    const k = JSON.stringify([x.nr, x.art, x.von, x.zu, x.via, x.ab]);
     if (merkMin[0] !== k) merkMin = [k, Math.max(1, (FAHRZEUGE[x.art] ? F.allein(S, x) : G.alleinP(x)) || 1)];
     return merkMin[1];
   };
@@ -466,7 +515,8 @@ export function fahrspiel(h) {
     const vorher = mindest(x),
       y = mitHalten(x, via, zu);
     if (!y) return false;
-    if (y.wo) y.wo = Object.fromEntries(Object.entries(y.wo).filter(([k]) => k === zu || via.includes(k)));
+    for (const f of R.JE_HALT)
+      if (y[f]) y[f] = Object.fromEntries(Object.entries(y[f]).filter(([k]) => via.includes(k) || (f === "wo" && k === zu)));
     if (zu !== x.zu) delete S.hin;
     const L = FAHRZEUGE[x.art] ? S.fz : S.leute;
     L[L.indexOf(x)] = y;
@@ -520,11 +570,18 @@ export function fahrspiel(h) {
     D.append(eingabe("Name", "name", 14, ""), eingabe("Auftrag", "text", 40, "zum Beispiel Pizza holen"));
     const dazu = knopf("＋ Halte", () => sucheAus("halt"));
     dazu.disabled = H.length >= HALTE;
+    const bringen = knopf("＋ Lieferung", () => sucheAus("holen"));
+    bringen.disabled = H.length + 2 > HALTE;
+    const heim = knopf("＋ Wieder zurück", () => {
+      if (setzeHalte(x, [...H, x.zu], x.von)) h.sage(`${x.name} kommt am Schluss wieder an den Start.`, "gut");
+      else h.sage(`Von dort kommt ${x.name} nicht zurück. Es braucht einen Kreisel oder Wendeplatz.`, "nein");
+    });
     D.append(
-      feld(...halteKnoepfe(x), dazu),
+      feld(...halteKnoepfe(x), dazu, !x.linie && !S.hin && bringen),
       feld(
         el("span", "wort", "Ziel"),
-        knopf((ortVon(x.zu, x) || "auf der Karte") + " ändern", () => sucheAus("ziel"))
+        knopf((x.zu === x.von ? "wieder am Start" : ortVon(x.zu, x) || "auf der Karte") + " ändern", () => sucheAus("ziel")),
+        !x.linie && !S.hin && x.zu !== x.von && H.length < HALTE && heim
       )
     );
     // Mehrere Orte im gleichen Haus: welcher ist gemeint?
@@ -546,6 +603,34 @@ export function fahrspiel(h) {
         )
       );
     }
+    // Zeit für jede Lieferung
+    for (const k of H)
+      if (x.was?.[k] === "b") {
+        const n = ortVon(k, x) || "Lieferung",
+          b = x.bis?.[k];
+        D.append(
+          feld(
+            b &&
+              zaehler(
+                b,
+                "Zeit für " + n,
+                1,
+                120,
+                m => {
+                  x.bis = { ...x.bis, [k]: m };
+                  probe = null;
+                  h.sichere();
+                },
+                `${n} bis ${uhr(b)}`
+              ),
+            knopf(b ? "Ohne Zeit" : `＋ Zeit für ${n}`, () => {
+              x.bis = { ...x.bis, [k]: m };
+              if (b) delete x.bis[k];
+              geaendert();
+            })
+          )
+        );
+      }
     if (x.linie && S.fz.length < 8 && !S.fz.some(y => y !== x && y.linie === x.linie))
       D.append(feld(knopf("＋ Bus in Gegenrichtung", () => busDazu([x.zu, ...[...H].reverse(), x.von], x.linie))));
     const zeit = knopf(x.frist ? "Ohne Zeit" : "＋ Ankunftszeit", () => {
@@ -569,6 +654,28 @@ export function fahrspiel(h) {
             "bis " + uhr(x.frist)
           ),
         zeit
+      ),
+      feld(
+        x.ab &&
+          zaehler(
+            x.ab,
+            "Startzeit",
+            1,
+            60,
+            n => {
+              if (x.frist) x.frist += n - x.ab;
+              x.ab = n;
+              probe = null;
+              h.sichere();
+            },
+            "ab " + uhr(x.ab)
+          ),
+        knopf(x.ab ? "Sofort los" : "＋ Startzeit", () => {
+          if (x.frist) x.frist += x.ab ? -x.ab : 5;
+          if (x.ab) delete x.ab;
+          else x.ab = 5;
+          geaendert();
+        })
       )
     );
     T.append(
@@ -589,13 +696,13 @@ export function fahrspiel(h) {
         "haupt"
       )
     );
-    h.sage(`${x.name} braucht allein mindestens ${min(m)}.`);
+    h.sage(`${x.name} braucht allein mindestens ${min(m - (x.ab || 0))}.`);
   }
   // ---------- Auf der Karte aussuchen: Halte, Ziel oder Haltestellen einer Buslinie
   const HALTE = 8;
   const halteKnoepfe = x =>
     (x.via || []).map((k, i) => {
-      const wo = ortVon(k, x) || "Halt",
+      const wo = [WAS[x.was?.[k]], ortVon(k, x)].filter(Boolean).join(" ") || "Halt",
         b = knopf(`${i + 1} ${wo} ✕`, () => {
           const w = waehlt,
             L = x.via.filter((_, j) => j !== i);
@@ -609,7 +716,7 @@ export function fahrspiel(h) {
   function neueLinie() {
     if (S.fz.length >= 8) return h.sage("Mehr Fahrzeuge haben nicht Platz. Nimm zuerst eines weg.", "nein");
     if (haltestellen().length < 2)
-      return h.sage("Es braucht zwei Bushaltestellen: Bauen, Strasse antippen, «＋ Hindernis, Haltestelle».", "nein");
+      return h.sage("Es braucht zwei Bushaltestellen: Bauen, Strasse antippen, «＋ Hindernis, Haltestelle, Unfall».", "nein");
     linie = [];
     sucheAus("linie");
   }
@@ -626,7 +733,8 @@ export function fahrspiel(h) {
         return !!y && F.platzFrei(S, y);
       };
       L = H.filter(k => (O ? O.has(k) && frei(von, via, k) : H.some(b => b !== k && frei(k, [], b))));
-    } else L = was === "ziel" && FAHRZEUGE[x.art] ? F.halteFuer(S, { ...x, zu: null }) : haltOrte(x);
+    } else if (was === "bringen") L = haltOrte({ ...x, via: [...(x.via || []), holt] });
+    else L = was === "ziel" && FAHRZEUGE[x.art] ? F.halteFuer(S, { ...x, zu: null }) : haltOrte(x);
     waehlt = was;
     ziele = new Map([...L].map(k => [k, 1]));
     zeige();
@@ -679,7 +787,16 @@ export function fahrspiel(h) {
     }
     const V = x.via || [];
     if (waehlt === "halt" && V.length) D.append(feld(...halteKnoepfe(x)));
-    T.append(knopf(waehlt === "ziel" ? "Abbrechen" : "Fertig", zu, waehlt === "halt" && "haupt"));
+    T.append(knopf(waehlt === "halt" ? "Fertig" : "Abbrechen", zu, waehlt === "halt" && "haupt"));
+    if (WAS[waehlt[0]])
+      return h.sage(
+        ziele.size
+          ? waehlt === "holen"
+            ? `Wo holt ${x.name} etwas ab? Tippe ein ＋ an.`
+            : "Und wohin bringen? Tippe ein ＋ an."
+          : "Dafür hat es auf diesem Weg keinen Platz.",
+        ziele.size ? "" : "nein"
+      );
     h.sage(
       !ziele.size
         ? V.length
@@ -709,6 +826,7 @@ export function fahrspiel(h) {
     if (k === x.von) return `Hier startet ${x.name}.`;
     if (k === x.zu) return `Das ist schon das Ziel von ${x.name}.`;
     if (x.via?.includes(k)) return `Hier hält ${x.name} schon.`;
+    if (waehlt === "bringen" && k === holt) return "Hier wird es geholt.";
     if (z && !F.netzeAuf(S, k).includes(z)) return `Hier hat es für ${x.name} keinen Weg (${NETZNAME[z]}).`;
     return z && waehlt === "halt" ? `Von dort käme ${x.name} nicht mehr zum Ziel.` : `Dorthin kommt ${x.name} nicht.`;
   }
@@ -863,6 +981,7 @@ export function fahrspiel(h) {
     const FZ = FAHRZEUGE[f.art],
       e = F.erlaubt(S, f, f.w),
       hoechst = F.erlaubt(S, f, GAS),
+      hilft = Ev.liste(S).filter(k => Ev.EREIGNIS[S.teile[k].ev.art].braucht === f.art && !Z.frei?.[k]),
       setze = w => {
         f.w = w;
         zeige();
@@ -962,7 +1081,11 @@ export function fahrspiel(h) {
       h.sage(
         A && A.jetzt === undefined
           ? `Wohin fährt ${kf(wahl).name}?`
-          : `Du steuerst ${kf(wahl).name}${kf(wahl).text ? ": " + kf(wahl).text : ""}.`
+          : f.wart
+            ? `${kf(wahl).name} startet um ${uhr(kf(wahl).ab)}.`
+            : hilft.length
+              ? `${Ev.EREIGNIS[S.teile[hilft[0]].ev.art].satz}: eine Minute direkt daneben halten.`
+              : `Du steuerst ${kf(wahl).name}${kf(wahl).text ? ": " + kf(wahl).text : ""}.`
       );
   }
   function minutenKnoepfe(T) {
@@ -1018,11 +1141,13 @@ export function fahrspiel(h) {
     h.sage(
       p.an === null && G.amZiel(S.n, p, x)
         ? `${x.name} ist ${dort(p, x)}.`
-        : !Z.t && x.text && !p.zug.length
-          ? `${x.name}: ${x.text}. Geh mit den Pfeilen.`
-          : G.rest(p)
-            ? `${x.name} geht mit den Pfeilen.`
-            : `${x.name} wartet auf die nächste Minute.`
+        : p.wart
+          ? `${x.name} startet um ${uhr(x.ab)}.`
+          : !Z.t && x.text && !p.zug.length
+            ? `${x.name}: ${x.text}. Geh mit den Pfeilen.`
+            : G.rest(p)
+              ? `${x.name} geht mit den Pfeilen.`
+              : `${x.name} wartet auf die nächste Minute.`
     );
   }
   function zuFuss(D, T) {
@@ -1090,6 +1215,7 @@ export function fahrspiel(h) {
     for (const k of $(".pad").children) k.classList.toggle("leer", !n || am);
   }
   const aufZone = z => {
+    if (z.art === "b" && Ev.sperren(S, Z).some(q => q.k === z.k)) return -1;
     const f = Z.fz.find(q => q.an === null && F.trifftZone(F.koerper(S, q), z));
     return f ? f.nr : null;
   };
@@ -1103,6 +1229,7 @@ export function fahrspiel(h) {
     if (g) {
       if (g.art === "fertig") h.sage(`${x.name} hat für diese Minute keine Schritte mehr.`);
       else if (g.art === "person") h.sage(`Zu eng: Hier steht ${kf(g.nr).name}.`, "nein");
+      else if (g.nr === -1) h.sage(`Die Brücke ist offen. ${x.name} muss warten.`, "nein");
       else if (g.art === "fahrzeug") h.sage(`${nameVon(g.nr)} steht auf dem Übergang. ${x.name} muss warten.`, "nein");
       else h.sage("Dort kann man nicht gehen.");
       return false;
@@ -1214,15 +1341,25 @@ export function fahrspiel(h) {
   }
   function ende(D, T) {
     D.append(el("p", "satz", `Alle sind da. Ihr habt ${min(Z.t)} gebraucht. Ohne die anderen auf dem Weg wären es ${min(ideal)}.`));
-    const mit = [...Z.leute, ...eigene()].filter(f => kf(f.nr).frist),
-      zu = mit.filter(spaet);
+    // Jede Zeit zählt einzeln, am Ziel und bei jeder Lieferung
+    const mit = [...Z.leute, ...eigene()].flatMap(f => {
+        const x = kf(f.nr);
+        return [
+          ...(x.frist ? [{ n: x.name, um: spaet(f) }] : []),
+          ...Object.entries(x.bis || {}).map(([k, b]) => ({
+            n: `${x.name} bei ${ortVon(k, x) || "der Lieferung"}`,
+            um: Math.max(0, (f.hz?.[k] ?? 0) - b)
+          }))
+        ];
+      }),
+      zu = mit.filter(q => q.um);
     if (mit.length)
       D.append(
         el(
           "p",
           "satz",
           `Pünktlich: ${mit.length - zu.length} von ${mit.length}.` +
-            (zu.length ? ` Zu spät: ${zu.map(f => `${kf(f.nr).name} (${min(spaet(f))})`).join(", ")}.` : "")
+            (zu.length ? ` Zu spät: ${zu.map(q => `${q.n} (${min(q.um)})`).join(", ")}.` : "")
         )
       );
     T.append(
@@ -1299,7 +1436,9 @@ export function fahrspiel(h) {
             ...Z.leute.filter((f, i) => f.an !== null && vorher.leute[i].an === null)
           ].map(f => kf(f.nr).name),
           i = E.grund.findIndex((g, j) => g && g.nr !== undefined && !g.fuss && Z.fz[j].nr < 100),
-          zu = E.grund.findIndex((g, j) => g && g.fuss && !Z.fz[j].grau),
+          zu = E.grund.findIndex((g, j) => g && g.fuss && g.nr !== undefined && !Z.fz[j].grau),
+          sperr = E.grund.findIndex((g, j) => g?.ev && !E.e[j] && !Z.fz[j].grau),
+          frei = E.geraeumt[0],
           w = E.grund.findIndex((g, j) => g === "wohin" && !Z.fz[j].grau),
           halte = [
             ...E0.map((f, i) => (f.via || []).length < (vorher.fz[i].via || []).length && [kf(f.nr), vorher.fz[i].via[0]]),
@@ -1308,11 +1447,15 @@ export function fahrspiel(h) {
           vergessen = E0.find((f, i) => f.an === null && f.via?.length && E.e[i] && F.koerper(S, f)[0].seg[0] === f.zu);
         const wie = [...Z.leute].find(q => q.an === null);
         if (wie) wahl = wie.nr; // zuerst gehen die Leute
-        if (i >= 0) {
+        if (frei) {
+          stand = `${Ev.EREIGNIS[S.teile[frei.k].ev.art].satz}. Die Strasse ist frei.`;
+          h.sage(stand, "gut");
+        } else if (i >= 0) {
           if (!wie) wahl = Z.fz[i].nr;
           const g = E.grund[i].nr < 200 ? kf(E.grund[i].nr).name : "das graue Auto";
-          stand = `Hup! Hier ist es zu eng für ${kf(Z.fz[i].nr).name} und ${g}.`;
-          h.sage(stand, "nein");
+          const vor = E.grund[i].vor;
+          stand = vor ? `${kf(Z.fz[i].nr).name} lässt ${g} zuerst fahren.` : `Hup! Hier ist es zu eng für ${kf(Z.fz[i].nr).name} und ${g}.`;
+          h.sage(stand, vor ? "" : "nein");
         } else if (w >= 0) {
           if (!wie) wahl = Z.fz[w].nr;
           stand = `${kf(Z.fz[w].nr).name} steht an einer Abzweigung. Wohin?`;
@@ -1320,8 +1463,18 @@ export function fahrspiel(h) {
         } else if (zu >= 0) {
           stand = `${kf(Z.fz[zu].nr).name} wartet, bis ${kf(E.grund[zu].nr).name} drüben ist.`;
           h.sage(stand);
+        } else if (sperr >= 0 && !halte.length && !neu.length) {
+          const k = E.grund[sperr].ev;
+          stand = `${kf(Z.fz[sperr].nr).name} wartet: ${Ev.EREIGNIS[S.teile[k].ev.art].n}.`;
+          h.sage(stand);
         } else if (halte.length && !neu.length) {
-          stand = halte.map(([x, k]) => `${x.name} war ${ortVon(k, x) ? `bei «${ortVon(k, x)}»` : "am Halt"}.`).join(" ");
+          stand = halte
+            .map(([x, k]) =>
+              x.was?.[k] === "e"
+                ? `${x.name} war beim Einsatz.`
+                : `${x.name} ${{ h: "holt etwas ab", b: "hat geliefert" }[x.was?.[k]] || "war"} ${ortVon(k, x) ? `bei «${ortVon(k, x)}»` : "am Halt"}.`
+            )
+            .join(" ");
           h.sage(stand, "gut");
         } else if (vergessen && !neu.length) {
           stand = `${kf(vergessen.nr).name} ist am Ziel, war aber noch nicht am Halt.`;
@@ -1414,6 +1567,10 @@ export function fahrspiel(h) {
     raeume();
     rechne(F.verteile(S, zahl, Math.random), "Einen Moment, alle werden verteilt …", () => {
       S.leute = G.verteileLeute(S, K, zahlP, Math.random);
+      for (const a of Ev.fehlt(S)) {
+        const y = S.fz.length < 8 && Ev.raeumer(S, a);
+        if (y) S.fz.push(y);
+      }
       wahl = alle()[0]?.nr ?? 0;
       geaendert();
       if (!alle().length) h.sage("Noch kein Weg lang genug. Baue weiter.", "nein");
@@ -1438,13 +1595,24 @@ export function fahrspiel(h) {
   function loesbar() {
     if (sucht) return;
     sicher = "";
-    const fall = JSON.stringify([S.teile, ...alle().map(x => [x.nr, x.art, x.von, x.zu, x.via, x.start])]),
-      klar = beweis?.fall === fall && alle().every(x => x.frist >= beweis.best.an.get(x.nr));
+    const fall = JSON.stringify([
+        S.teile,
+        ...alle().map(x => [x.nr, x.art, x.von, x.zu, x.via, x.start, x.ab]),
+        ...Object.values(S.teile).map(p => [p.ev, p.stop])
+      ]),
+      klar = beweis?.fall === fall && alle().every(x => x.frist && !verspaetung(x, beweis.best.an.get(x.nr), beweis.best.hz.get(x.nr)));
     const zeig = best => {
       if (best) beweis = { fall, best };
       const mit = alle().some(x => x.frist);
       probe = !best
-        ? { text: "Kein Weg gefunden. Baue Platz zum Ausweichen.", wie: "nein" }
+        ? {
+            text: Ev.fehlt(S).length
+              ? `Es fehlt noch: ${Ev.fehlt(S)
+                  .map(a => FAHRZEUGE[a].n)
+                  .join(", ")}.`
+              : "Kein Weg gefunden. Baue Platz zum Ausweichen.",
+            wie: "nein"
+          }
         : best.spaet
           ? { best, text: `${min(best.spaet)} zu spät. Zeiten anpassen?`, wie: "nein" }
           : { best, text: `Es geht auf: Alle sind ${mit ? "pünktlich" : "in " + min(best.t)} am Ziel.`, wie: "gut" };
@@ -1465,6 +1633,20 @@ export function fahrspiel(h) {
       const o = kf(wahl),
         w = waehlt,
         da = o.via || [];
+      if (w === "holen") {
+        holt = k;
+        sucheAus("bringen");
+        if (!ziele.size) h.sage("Von dort geht es auf diesem Weg nirgends mehr hin.", "nein");
+        return;
+      }
+      if (w === "bringen") {
+        if (!setzeHalte(o, [...da, holt, k])) return h.sage("So hat es am Start keinen Platz.", "nein");
+        const y = kf(wahl);
+        y.was = { ...y.was, [holt]: "h", [k]: "b" };
+        h.sichere();
+        zeige();
+        return h.sage(`${y.name} holt und bringt. Soll es bis zu einer Zeit da sein?`, "gut");
+      }
       if (!(w === "ziel" ? setzeHalte(o, da, k) : setzeHalte(o, [...da, k]))) return h.sage("So hat es am Start keinen Platz.", "nein");
       if (w === "halt" && da.length + 1 < HALTE) sucheAus("halt");
       return;
@@ -1566,6 +1748,9 @@ export function fahrspiel(h) {
     },
     get Z() {
       return Z;
+    },
+    get ziele() {
+      return ziele;
     },
     get wahl() {
       return wahl;

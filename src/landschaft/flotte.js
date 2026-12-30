@@ -8,6 +8,11 @@ const MODELL = {
   velo: ["velo"],
   toeff: ["töff"],
   auto: ["auto"],
+  taxi: ["auto"],
+  pizza: ["pizza"],
+  polizei: ["polizei"],
+  ambulanz: ["ambulanz"],
+  feuerwehr: ["feuerwehr"],
   kleinbus: ["kleinbus"],
   lastwagen: ["lastwagen"],
   bus: ["bus"],
@@ -16,6 +21,8 @@ const MODELL = {
   jet: ["flugzeug", "jet"],
   propeller: ["flugzeug", "propeller"]
 };
+// Einsatzfahrzeuge und Taxi haben ihre eigene Farbe, nicht die der Person
+const DIENST = { polizei: "#2f6fd8", feuerwehr: "#e8352b", ambulanz: "#e5372a", taxi: "#ffd23a" };
 const HOCH = 95; // Flughöhe in der 3D-Ansicht
 const flach = (farbe, opacity = 1) =>
   new T.MeshBasicMaterial({ color: farbe, transparent: opacity < 1, opacity, side: T.DoubleSide, depthWrite: false });
@@ -53,6 +60,7 @@ export class Flotte {
     W.s.add(l, new T.AmbientLight("#ffffff", 2.15));
     W.r.localClippingEnabled = true;
     W.vorBild = h => {
+      if (W.ereignis) for (const f of W.ereignis.da.values()) f.m.scale.y = 0.35 + 0.65 * h; // von oben gesehen flacher
       for (const f of this.fz.values())
         for (const w of f.wagen) {
           w.m.scale.y = w.sy * (0.3 + 0.7 * h);
@@ -87,7 +95,7 @@ export class Flotte {
           ? fahrzeugTeil3d("gelenkbus", { W: F.W, line: String(x.linie || x.nr + 1) }, x.farbe, l, i === 0, i === n - 1)
           : F.z === "G"
             ? fahrzeugTeil3d("zug", { W: F.W, label: x.art === "gueterzug" ? "güter" : "" }, x.farbe, l - 2, i === 0, i === n - 1)
-            : fahrzeug3d(MODELL[x.art][0], { L: F.L, W: F.W, label: MODELL[x.art][1], line: "" }, x.farbe, x.nr);
+            : fahrzeug3d(MODELL[x.art][0], { L: F.L, W: F.W, label: MODELL[x.art][1], line: "" }, DIENST[x.art] || x.farbe, x.nr);
       const b = new T.Box3().setFromObject(roh),
         sx = Math.min(1.1, (l - (n > 1 ? 1 : 0)) / (b.max.x - b.min.x)),
         sz = Math.min(1.1, F.W / (b.max.z - b.min.z)),

@@ -13,6 +13,12 @@ export const FAHRZEUGE = {
   velo: { n: "Velo", z: "S", W: 7, L: 21, max: 2, rv: 1 },
   toeff: { n: "Töff", z: "S", W: 9, L: 24, max: 8, rv: 1 },
   auto: { n: "Auto", z: "S", W: 21, L: 52, max: 8, rv: 2 },
+  // selten: kommt beim zufälligen Verteilen nicht vor
+  taxi: { n: "Taxi", z: "S", W: 21, L: 52, max: 8, rv: 2 },
+  pizza: { n: "Pizzakurier", z: "S", W: 9, L: 26, max: 7, rv: 1 },
+  polizei: { n: "Polizei", z: "S", W: 21, L: 52, max: 8, rv: 2, selten: 1 },
+  ambulanz: { n: "Ambulanz", z: "S", W: 24, L: 62, max: 8, rv: 2, selten: 1 },
+  feuerwehr: { n: "Feuerwehr", z: "S", W: 28, L: 88, max: 7, rv: 1, selten: 1 },
   kleinbus: { n: "Kleinbus", z: "S", W: 24, L: 62, max: 7, rv: 2 },
   lastwagen: { n: "Lastwagen", z: "S", W: 28, L: 88, max: 6, rv: 1 },
   bus: { n: "Gelenkbus", z: "S", W: 28, L: 116, max: 6, rv: 1, wagen: 2 },
@@ -693,6 +699,38 @@ function haltVor(S, v) {
     }
   return null;
 }
+// Feld, auf dem die nächste Stopplinie liegt. Wer dort steht, hat gehalten und darf in der nächsten Minute weiter
+function stoppVor(S, v) {
+  let f = 0;
+  for (const g of v.weg) {
+    if (f > v.f && g.a >= 0 && teil(S, g.k).stop?.includes(g.a)) return f;
+    f += segInfo(S, g).felder;
+  }
+  return 1e9;
+}
+// Vortritt auf einer Kreuzung: liefert 1, wenn A warten muss, 2, wenn B warten muss, sonst 0.
+// Zuerst gilt die Stopptafel, sonst Rechtsvortritt. Im Kreisel hat Vortritt, wer schon darin ist
+function wartet(S, A, B, a, b) {
+  for (const k of new Set([...a[0].seg, ...b[0].seg])) {
+    const N = wege(teil(S, k).t).S;
+    if (!N || N.weg.length < 3) continue;
+    const i = A.weg.findIndex(g => g.k === k),
+      j = B.weg.findIndex(g => g.k === k);
+    if (i < 0 || j < 0) continue;
+    const x = A.weg[i].a,
+      y = B.weg[j].a;
+    if (x < 0 || y < 0 || x === y) continue;
+    const drinA = A.f > felderBis(S, A, i),
+      drinB = B.f > felderBis(S, B, j);
+    if (N.kreisel) return drinA === drinB ? 0 : drinA ? 2 : 1;
+    if (drinA !== drinB) return drinA ? 2 : 1;
+    const s = teil(S, k).stop || [];
+    if (s.includes(x) !== s.includes(y)) return s.includes(x) ? 1 : 2;
+    const d = mod(y - x - S.n / 2, S.n); // 1 bis unter die Hälfte: B kommt von rechts
+    return !d || d === S.n / 2 ? 0 : d < S.n / 2 ? 1 : 2;
+  }
+  return 0;
+}
 // Was nach dem schon gewählten Weg (bis Segment bis) noch zu besuchen bleibt
 function offen(S, v, bis) {
   const Z = etappen(v);
@@ -703,6 +741,7 @@ export const zNetz = (S, v) => segInfo(S, v.weg[segBei(S, v, v.f)]).z;
 // So viele Felder darf das Fahrzeug in dieser Minute höchstens fahren (Tempostab)
 export function erlaubt(S, v, wunsch = GAS) {
   const F = FAHRZEUGE[v.art];
+  if (v.wart) return 0; // noch nicht Startzeit
   if (wunsch < 0) {
     verlaengereHinten(S, v, F.rv);
     const r = Math.max(0, Math.floor(v.f - F.L / FELD + (v.weg[0].a < 0 ? 1 : 0.4)));
@@ -722,7 +761,7 @@ export function erlaubt(S, v, wunsch = GAS) {
       }
       f += w.felder;
     }
-    if (ok) return Math.min(T, Math.max(0, ende - v.f), (haltVor(S, v) ?? 1e9) - v.f); // am Halt bleibt es für diese Minute stehen
+    if (ok) return Math.min(T, Math.max(0, ende - v.f), (haltVor(S, v) ?? 1e9) - v.f, stoppVor(S, v) - v.f); // am Halt bleibt es für diese Minute stehen
   }
   return 0;
 }
@@ -777,6 +816,7 @@ export function lauf(S) {
         art: x.art,
         zu: x.zu,
         ...(x.via ? { via: [...x.via] } : {}),
+        ...(x.ab ? { wart: x.ab } : {}),
         weg: [x.start, ...(x.mit || [])].map(g => ({ ...g })),
         f: x.f0,
         ov: 0,
@@ -818,6 +858,13 @@ export function minute(S, Z0, sperren = []) {
   });
   // Wer jemanden berühren würde, fährt weniger weit
   const nah = (i, s) => koerper(S, Z.fz[i], Z.fz[i].f + (e[i] * s) / TEILE, Z.fz[i].ov + (l1[i] - Z.fz[i].ov) * weich(s / TEILE));
+  const M = new Map(),
+    // Wer schon in der Sperre steht (etwa beim Start), darf hinausfahren
+    steht0 = (i, q) => {
+      const k = i + q.ev;
+      if (!M.has(k)) M.set(k, trifftZone(koerper(S, Z.fz[i]), q));
+      return M.get(k);
+    };
   let schutz = 0;
   aussen: while (schutz++ < 400) {
     for (let s = 1; s <= TEILE; s++) {
@@ -825,10 +872,10 @@ export function minute(S, Z0, sperren = []) {
       for (let i = 0; i < n; i++)
         if (K[i] && e[i])
           for (const q of sperren)
-            if ((!q.grau || Z.fz[i].grau) && trifftZone(K[i], q)) {
+            if ((!q.grau || Z.fz[i].grau) && trifftZone(K[i], q) && !(q.ev && steht0(i, q))) {
               e[i] -= Math.sign(e[i]);
               if (Math.abs(e[i]) < 2) l1[i] = Z.fz[i].ov;
-              grund[i] = { nr: q.nr, fuss: 1 };
+              grund[i] = q.ev ? { ev: q.ev, fuss: 1 } : { nr: q.nr, fuss: 1 };
               continue aussen;
             }
       for (let i = 0; i < n; i++)
@@ -860,8 +907,10 @@ export function minute(S, Z0, sperren = []) {
             if (vorn === e[i] > 0) kuerzer(i, j);
             else kuerzer(j, i);
           } else {
-            kuerzer(i, j);
-            kuerzer(j, i);
+            const w = e[i] > 0 && e[j] > 0 ? wartet(S, Z.fz[i], Z.fz[j], K[i], K[j]) : 0;
+            if (w !== 2) kuerzer(i, j);
+            if (w !== 1) kuerzer(j, i);
+            if (w) grund[w === 1 ? i : j].vor = 1;
           }
           continue aussen;
         }
@@ -876,6 +925,7 @@ export function minute(S, Z0, sperren = []) {
   Z1.t++;
   Z1.fz.forEach((v, i) => {
     if (v.an !== null) return;
+    if (v.wart) v.wart--;
     v.f += e[i];
     v.ov = l1[i];
     if (v.w < 0) v.w = 0;
@@ -885,7 +935,10 @@ export function minute(S, Z0, sperren = []) {
       const m = felderBis(S, v, g) + segInfo(S, x).mitte;
       if (!(v.f >= m && (v.f - e[i] < m || !e[i]))) return;
       if (!halt) v.an = Z1.t;
-      else if (v.via.length === halt) v.via.shift();
+      else if (v.via.length === halt) {
+        v.hz = { ...v.hz, [x.k]: Z1.t };
+        v.via.shift();
+      }
     });
     if (v.ov && FAHRZEUGE[v.art].z === "G" && koerper(S, v).every(b => b.seg.every(k => !S.teile[k].t.e.includes("z")))) v.ov = v.l = 0;
     if (e[i]) {
@@ -1026,7 +1079,7 @@ export function* verteile(S, zahl, zz) {
     const k = wahl(T),
       z = wahl(netzeAuf(S, k).concat(netzeAuf(S, k).includes("S") ? ["S"] : []));
     if (!z) continue;
-    const art = () => wahl(Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z)),
+    const art = () => wahl(Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z && !FAHRZEUGE[a].selten)),
       a = art(),
       { M, ziele } = erreichbar(S, a, k);
     if (!ziele.size) continue;
@@ -1096,7 +1149,7 @@ export function* hinueber(S, zahl, zz) {
   const Q = Object.keys(S.teile).sort((a, b) => parseInt(a) - parseInt(b)),
     n = Q.length,
     z = netzeAuf(S, Q[0])[0],
-    arten = Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z),
+    arten = Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z && !FAHRZEUGE[a].selten),
     ab = Date.now();
   let wieviel = Math.min(zahl, 2 * Math.floor((n - 1) / 2));
   for (let v = 1; wieviel > 1 && Date.now() - ab < 8000; v++) {
@@ -1142,15 +1195,7 @@ export function reihenfolge(S, x, d, nur) {
   if (!nur) S.fz = fz.map(f => neu.fz.find(g => g.nr === f.nr));
   return true;
 }
-// Was beim Neuaufstellen gleich bleibt: Name, Farbe, Zeit und Auftrag
-export const behalte = x => {
-  const o = { nr: x.nr, name: x.name, farbe: x.farbe };
-  if (x.frist) o.frist = x.frist;
-  if (x.text) o.text = x.text;
-  if (x.linie) o.linie = x.linie;
-  if (x.wo) o.wo = x.wo;
-  return o;
-};
+export const behalte = R.behalte;
 export const pruefeFz = S => {
   const alle = S.fz || [];
   S.fz = [];

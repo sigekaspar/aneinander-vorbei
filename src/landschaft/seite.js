@@ -35,8 +35,8 @@ header{justify-content:space-between}
 #fahrtun{display:flex;gap:8px}#fahrtun button{flex:1;font-family:var(--hand);font-size:21px;min-height:50px;padding:2px 8px}#fahrtun .haupt{flex:1.5;background:#ffd23a}
 #heim{min-width:46px;font-size:24px;line-height:1}#titel{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .paar{flex:none}
 .zeile{display:flex;gap:7px;align-items:center;width:100%}.zeile input{flex:1;min-width:0;width:100%;font:18px var(--hand);color:var(--ink);background:#fff;padding:4px 9px;min-height:42px;border:2.2px solid var(--ink);border-radius:8px}.zeile button{flex:none;min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}.zeile label{flex:none;width:58px;font:18px var(--hand)}
-.namen{flex-wrap:wrap}.namen input{flex:1 1 130px}
-.plus{background:#ffd23a;border:2px solid var(--ink);border-radius:14px;min-width:26px;height:26px;line-height:21px;padding:0 5px;text-align:center;font-size:17px;z-index:2}.hs{background:#fff;border:2px solid var(--ink);border-radius:5px;padding:0 4px;font-size:14px}
+.namen{flex-wrap:wrap;color:var(--ink)}.namen span{font:18px var(--hand)}.zeile .ab i{font:20px/1 var(--body);display:inline-block}.namen input{flex:1 1 130px}
+.plus{background:#ffd23a;border:2px solid var(--ink);border-radius:14px;min-width:26px;height:26px;line-height:21px;padding:0 5px;text-align:center;font-size:17px;z-index:2}.hs.zu{background:#ffe1da;border-color:#cf2059}.hs{background:#fff;border:2px solid var(--ink);border-radius:5px;padding:0 4px;font-size:14px}
 .viele{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px!important}.viele .zahl{min-width:0;gap:5px}.viele .zahl button{width:38px;flex:none}.viele .zahl span{text-align:left;font-size:17px;white-space:normal;line-height:1.05}.reihe .wort{font:18px var(--hand);min-width:58px}
 #steuer.hoch{max-height:46vh;overflow-y:auto}
 #tun.vier{grid-template-columns:repeat(2,1fr)}#tun.vier button{min-height:42px;font-size:18px}
@@ -55,7 +55,7 @@ export const HTML = `<div id="app">
 <div id="bau"><div class="reihe" id="welten" role="group" aria-label="Welt"><button data-welt="land">Land</button><button data-welt="strasse">Strasse</button><button data-welt="fuss">Zu Fuss</button><button data-welt="schiene">Schiene</button><button data-welt="wasser">Wasser</button><button data-welt="luft">Luft</button><button id="ort" aria-pressed="false">Name</button></div>
 <div class="reihe" id="arten" role="group" aria-label="Art"></div>
 <div class="reihe" id="form" role="group" aria-label="Form und Sonderteile"></div>
-<div id="kopf"><span id="zahl"></span><button id="zusatz" hidden>＋ Hindernis, Haltestelle</button><button id="benenne" hidden>＋ Ort</button><button id="leeren">Wünsche weg</button></div>
+<div id="kopf"><span id="zahl"></span><button id="zusatz" hidden>＋ Hindernis, Haltestelle, Unfall</button><button id="benenne" hidden>＋ Ort</button><button id="leeren">Wünsche weg</button></div>
 <div id="liste"></div>
 <div id="tun"><button id="davor" hidden>＋ davor</button><button id="danach" hidden>danach ＋</button><button id="drehen">↻ Drehen</button><button id="weg">Wegnehmen</button></div></div>
 <div id="fahr" hidden><div id="wer" role="group" aria-label="Fahrzeuge"></div><div id="steuer"></div><div id="fahrtun"></div></div></div>
