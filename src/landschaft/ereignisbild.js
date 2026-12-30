@@ -3,6 +3,7 @@
 // 3D-Welt (gezeichnet.js) bauen beide daraus ihre Modelle.
 import * as T from "three";
 import { fahrzeug3d } from "../fahrzeuge3d.js";
+import * as Anl from "./anlagen.js";
 import * as Ev from "./ereignis.js";
 import { mitte } from "./regeln.js";
 import { wege } from "./zeichnen.js";
@@ -61,7 +62,59 @@ export function stuecke(art, l, w) {
       ...latte(-l / 2 + 4, w),
       ...latte(l / 2 - 4, w),
       ...[-1, 1].map(s => ({ f: "klappe", c: "#b98a5a", x: s * (l / 2 - 9), z: 0, l: l / 2 - 12, w: w - 3, s }))
-    ]
+    ],
+    // Baum auf dem Gleis
+    gleis: () => [
+      { f: "kiste", c: "#7a4a2a", x: 0, y: 4, z: -6, l: 6, h: 6, w: w + 14 },
+      ...[
+        [0, 1, 11],
+        [-8, 0.75, 9],
+        [8, 0.7, 9],
+        [1, 0.45, 8]
+      ].map(([x, z, r]) => ({ f: "stein", laub: 1, c: "#5f9a4c", x, z: (z * w) / 2, r }))
+    ],
+    treibholz: () =>
+      [
+        [-12, -0.7, 26, 4],
+        [6, -0.35, 5, 18],
+        [-5, 0.05, 24, 5],
+        [10, 0.4, 4, 17],
+        [-10, 0.7, 22, 4]
+      ].map(([x, z, l, b]) => ({ f: "kiste", c: "#8a5a34", x, y: 2, z: (z * w) / 2, l, h: 4, w: b })),
+    niedrig: () =>
+      [
+        [-34, -0.75, 13],
+        [-10, 0.8, 15],
+        [14, -0.8, 14],
+        [36, 0.7, 12],
+        [2, 0.1, 6]
+      ].map(([x, z, r]) => ({ f: "stein", c: "#dcc48e", x, z: (z * w) / 2, r })),
+    schnee: () => [
+      { f: "platte", c: WEISS, x: 0, z: 0, l, w: w - 6 },
+      { f: "auto", c: "#ff8a1a", x: 4, z: -q * 0.6, a: 0 },
+      { f: "kiste", c: "#ffd23a", x: 30, y: 5, z: -q * 0.6, l: 4, h: 9, w: 30 },
+      ...ecken
+    ],
+    gewitter: () => [
+      ...[
+        [-34, -24, 26],
+        [2, -34, 30],
+        [34, -14, 26],
+        [-20, 18, 30],
+        [18, 24, 32]
+      ].map(([x, z, r], i) => ({ f: "wolke", c: i % 2 ? "#6b7380" : "#565e6b", x, y: 88, z, r, dicht: 0.72 })),
+      { f: "kegel", c: "#ffd23a", x: -4, y: 34, z: 0, r: 5, h: 36, hell: 1 },
+      { f: "kegel", c: "#ffd23a", x: 26, y: 36, z: 30, r: 4, h: 32, hell: 1 }
+    ],
+    nebel: () =>
+      [
+        [-42, -26, 28],
+        [-6, -34, 32],
+        [38, -20, 28],
+        [-30, 24, 32],
+        [14, 20, 34],
+        [46, 28, 24]
+      ].map(([x, z, r]) => ({ f: "wolke", c: "#eef2f4", x, y: 16, z, r, dicht: 0.5 }))
   }[art]();
 }
 // Stopptafel an einem Arm: Linie auf der rechten Spur und Tafel am rechten Rand (x zeigt vom Rand zur Mitte)
@@ -122,6 +175,10 @@ function modell(liste, drehung) {
         k = rein(new T.PlaneGeometry(19, 19), m, o, 14, 0);
       // liegt flach, damit man sie von oben lesen kann, und immer aufrecht
       k.rotation.set(-Math.PI / 2, 0, drehung);
+    } else if (o.f === "wolke") {
+      const m = new T.MeshBasicMaterial({ color: o.c, transparent: true, opacity: o.dicht * 0.8, depthWrite: false }),
+        k = rein(new T.SphereGeometry(o.r, 16, 10).scale(1, 0.4, 1), m, o, o.y, 0);
+      k.renderOrder = 12;
     } else if (o.f === "mensch" || o.f === "liegt") {
       const p = new T.Group(),
         leib = new T.Mesh(new T.CylinderGeometry(3.4, 4, 13, 10), L(o.c)),
@@ -152,6 +209,10 @@ export class Ereignisse {
     const soll = new Map();
     for (const [k, p] of Object.entries(S.teile)) {
       if (p.ev) soll.set("e" + k + JSON.stringify([p.ev.art, p.rot, p.t.e, p.t.x]), { k, p });
+      if (/schleuse/.test(p.t.x || "")) {
+        const tor = Z?.tor && [Z.tor[k], Z.tor[k + "+"]];
+        soll.set("t" + k + JSON.stringify([p.rot, p.t.e, tor && tor.map(t => t && [t.a, !!t.chg])]), { k, p, tor: Z || {} });
+      }
       for (const a of p.stop || []) soll.set("s" + k + a + p.t.e + p.rot, { k, p, a });
     }
     for (const [q, f] of this.da)
@@ -163,13 +224,14 @@ export class Ereignisse {
     for (const [q, o] of soll) {
       let f = this.da.get(q);
       if (!f) this.da.set(q, (f = this.neu(S, o)));
-      f.m.visible = !f.art || !Z || Ev.sperren(S, Z).some(z => z.ev === f.k);
+      f.m.visible = !f.art || !Z || (f.art === "nebel" ? Ev.zuUm(S, f.k, Z.t) : Ev.sperren(S, Z).some(z => z.ev === f.k));
     }
     this.W.neu();
   }
-  neu(S, { k, p, a }) {
+  neu(S, { k, p, a, tor }) {
     let x, y, w, l;
-    if (a === undefined) {
+    if (tor) ({ x, y, a: w, liste: l } = Anl.schleusenBild(S, k, tor));
+    else if (a === undefined) {
       const z = Ev.zone(S, k);
       [x, y, w] = [z.x, z.y, z.a];
       l = stuecke(p.ev.art, z.l, z.w);
@@ -187,6 +249,6 @@ export class Ereignisse {
     m.position.set(x, 0, y);
     m.rotation.y = -w;
     this.W.s.add(m);
-    return { m, k, liste: l, art: p.ev && a === undefined ? p.ev.art : "" };
+    return { m, k, liste: l, art: p.ev && a === undefined && !tor ? p.ev.art : "" };
   }
 }

@@ -2,6 +2,7 @@
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
 import * as V from "./verkehr.js";
+import * as Anl from "./anlagen.js";
 import * as Ev from "./ereignis.js";
 const { LEUTE } = G;
 // Zeiten, die jemand allein mindestens braucht: nr → Minuten
@@ -16,6 +17,7 @@ export const verspaetung = (x, an, hz = {}) =>
 export function* pruefe(S0, K, zz, zeit = 5000, hoechst = 90) {
   const S = Ev.mitRaeumern(S0);
   if (!S) return null;
+  if (S.anl) S.anl = 2; // der Computer bedient Schleusen und Tower
   const ende = Date.now() + zeit,
     rest = F.restMerker(S),
     alle = [...S.leute, ...S.fz],
@@ -29,6 +31,7 @@ export function* pruefe(S0, K, zz, zeit = 5000, hoechst = 90) {
     let Z = F.lauf(S);
     Z.leute = G.stand(S.leute);
     V.dazu(S, Z, zz);
+    Anl.start(S, Z);
     const eigene = () => [...Z.fz.slice(0, S.fz.length), ...Z.leute];
     const f = F.fahrer(S, Z, zz, rest),
       stau = new Map();
@@ -43,6 +46,7 @@ export function* pruefe(S0, K, zz, zeit = 5000, hoechst = 90) {
       const E = V.minute(S, K, Z, rest, zz);
       f.nach(Z, E);
       G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);
+      Anl.anschluss(E.Z);
       Z = E.Z;
       yield;
     }

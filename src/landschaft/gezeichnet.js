@@ -376,10 +376,10 @@ export class Gezeichnet {
     for (const o of f.liste) {
       const x = o.x * M,
         z = o.z * M;
-      if (o.f === "kiste") b.kiste("lack", o.c, x, o.y * M, z, o.l * M, o.h * M, o.w * M);
+      if (o.f === "kiste") b.kiste(o.hell ? "licht" : "lack", o.c, x, o.y * M, z, o.l * M, o.h * M, o.w * M);
       else if (o.f === "platte") b.kiste("licht", o.c, x, 0.05, z, o.l * M, 0.06, o.w * M);
       else if (o.f === "kegel") b.zyl(o.hell ? "licht" : "lack", o.c, [x, o.y * M, z], [x, (o.y + o.h) * M, z], o.r * M, 0.02, 10);
-      else if (o.f === "stein") b.kugel("matt", o.c, x, o.r * 0.55 * M, z, o.r * M, o.r * 0.8 * M, o.r * 0.9 * M, 7);
+      else if (o.f === "stein") b.kugel(o.laub ? "laub" : "matt", o.c, x, o.r * 0.55 * M, z, o.r * M, o.r * 0.8 * M, o.r * 0.9 * M, 7);
       else if (o.f === "klappe")
         b.bei(x, 0.3, z, 0, 0, -o.s * 0.75, 1, () => b.kiste("matt", o.c, (-o.s * o.l * M) / 2, 0, 0, o.l * M, 0.25, o.w * M));
       else if (o.f === "tafel") {
@@ -393,6 +393,14 @@ export class Gezeichnet {
         m.userData.eigen = true;
         m.position.set(x - 0.07, 2.7, z);
         m.rotation.y = -Math.PI / 2;
+        g.add(m);
+      } else if (o.f === "wolke") {
+        const m = new T.Mesh(
+          new T.SphereGeometry(o.r * M, 14, 10).scale(1, 0.5, 1),
+          AV.farbstift({ vertexColors: false, color: o.c, transparent: true, opacity: o.dicht, depthWrite: false }, 0, { tusche: 0 })
+        );
+        m.userData.eigen = true;
+        m.position.set(x, o.y * M, z);
         g.add(m);
       } else if (o.f === "mensch") stell(AV.person({ jacke: o.c }), o, 1);
       else if (o.f === "liegt") {
@@ -419,7 +427,15 @@ export class Gezeichnet {
         zug: i => (i ? AV.personenwagen({ ...o, nr: 1, klasse: "2", ende: 1 }) : AV.lok(o)),
         gueterzug: i => (i ? AV.gueterwagen({ ...o, typ: 0, ende: 1 }) : AV.lok(o)),
         boot: () => AV.salonschiff(o),
+        ic: i => (i ? AV.personenwagen({ ...o, nr: 1, klasse: "1", ende: 1 }) : AV.lok(o)),
         frachter: () => AV.kiesschiff(o),
+        faehre: () => AV.faehre(o),
+        container: () => AV.containerschiff(o),
+        segelboot: () => AV.segelschiff(o),
+        paddelboot: () => AV.paddelboot(o),
+        gross: () => AV.grossflugzeug({ ...o, typ: "Beluga" }),
+        helikopter: () => AV.helikopter({ ...o, flug: 1 }),
+        zeppelin: () => AV.zeppelin(o),
         jet: () => AV.duesenflugzeug(o),
         propeller: () => AV.propellerflugzeug({ ...o, flug: 1 })
       }[f.x.art],

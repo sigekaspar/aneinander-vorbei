@@ -64,7 +64,11 @@ function knoepfe() {
   $("#benenne").hidden = !p;
   const kreuzung = p && Ev.arme(S.n, p).length;
   $("#zusatz").hidden = !p || !(kreuzung || Ev.moeglich(p).length || R.zusaetze(S, p).length);
-  $("#zusatz").textContent = kreuzung ? "＋ Stopptafel" : "＋ Hindernis, Haltestelle, Unfall";
+  $("#zusatz").textContent = kreuzung
+    ? "＋ Stopptafel"
+    : p && Ev.moeglich(p).some(a => a !== "nebel" && !Ev.EREIGNIS[a].z)
+      ? "＋ Hindernis, Haltestelle, Unfall"
+      : "＋ Störung";
 }
 // Eigene Namen für den gewählten Platz, auch mehrere im gleichen Haus
 function benennen() {
@@ -157,8 +161,20 @@ function geschehen(p) {
       return E.braucht
         ? `${E.satz}, wenn sie direkt daneben hält.`
         : p.ev.bis
-          ? `Hier ist bis ${uhr(p.ev.bis)} gesperrt.`
+          ? (p.ev.art === "nebel"
+              ? "Im Nebel fahren alle höchstens 2 Felder pro Minute"
+              : E.nur
+                ? "Hier kommen Fracht- und Containerschiffe nicht durch"
+                : E.z === "L"
+                  ? "Hier fliegt niemand durch"
+                  : "Hier ist gesperrt") + `, von ${uhr(p.ev.von || 0)} bis ${uhr(p.ev.bis)}.`
           : `Alle ${p.ev.alle} Minuten ist hier ${E.dauer} Minuten zu.`;
+    },
+    // Minus, Text und Plus bleiben beisammen
+    paar = (...k) => {
+      const d = el("span", "minusplus");
+      d.append(...k);
+      return d;
     },
     zahl = (feld, d, tief, hoch) => {
       const b = kn(d < 0 ? "−" : "+", () => tu(() => (p.ev[feld] += d), satz));
@@ -174,7 +190,11 @@ function geschehen(p) {
       });
       if (p.ev?.alle)
         o.push(zahl("alle", -1, Ev.EREIGNIS[p.ev.art].dauer + 2, 0), el("span", "", `alle ${p.ev.alle} Min.`), zahl("alle", 1, 0, 30));
-      if (p.ev?.bis) o.push(zahl("bis", -1, 2, 0), el("span", "", "bis " + uhr(p.ev.bis)), zahl("bis", 1, 0, 90));
+      if (p.ev?.bis) {
+        p.ev.von ||= 0;
+        o.push(paar(zahl("von", -1, 0, 0), el("span", "", "ab " + uhr(p.ev.von)), zahl("von", 1, 0, p.ev.bis - 1)));
+      }
+      if (p.ev?.bis) o.push(paar(zahl("bis", -1, p.ev.von + 1, 0), el("span", "", "bis " + uhr(p.ev.bis)), zahl("bis", 1, 0, 90)));
       for (const a of Ev.arme(S.n, p)) {
         const an = p.stop?.includes(a),
           b = kn("", () =>
