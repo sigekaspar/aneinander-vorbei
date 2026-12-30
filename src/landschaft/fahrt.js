@@ -1044,7 +1044,7 @@ export function* hinueber(S, zahl, zz) {
         x = neuesFahrzeug(S, arten[Math.floor(zz() * arten.length)], Q[rechts ? n - 1 - j : j], Q[rechts ? 0 : n - 1]);
       if (x && platzFrei(S, x)) S.fz.push(x);
     }
-    if (S.fz.length === wieviel && loese(S, zz, 250, 90)) return wieviel;
+    if (S.fz.length === wieviel && loese(S, zz, 250, 45)) return wieviel;
     if (v % 7 === 0) wieviel--;
     yield wieviel;
   }
@@ -1064,7 +1064,13 @@ export function reihenfolge(S, x, d, nur) {
     [x, y.von],
     [y, x.von]
   ]) {
-    const g = neuesFahrzeug(neu, f.art, von, f.zu);
+    const g = neuesFahrzeug(
+      neu,
+      f.art,
+      von,
+      f.zu,
+      (f.via || []).filter(k => k !== von)
+    );
     if (!g) return false;
     Object.assign(g, behalte(f));
     if (!platzFrei(neu, g)) return false;

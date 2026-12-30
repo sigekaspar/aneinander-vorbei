@@ -369,6 +369,9 @@ function suche(S, q, r, wunsch, weich) {
       return { t: g.t, rots: [g.rot, ...R.filter(z => z !== g.rot)] };
     });
 }
+// ort: eigener Name des Platzes, bleibt beim Austauschen des Teils
 export const setze = (S, q, r, t, rot) => {
-  S.teile[key(q, r)] = { q, r, rot, t };
+  const ort = S.teile[key(q, r)]?.ort;
+  S.teile[key(q, r)] = { q, r, rot, t, ...(ort ? { ort } : {}) };
 };
+export const ortsname = p => p?.ort || p?.t.a?.name || "";

@@ -1,5 +1,5 @@
 // Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
-// Kartenformat S = { n: 6 | 4, form?: "strecke", teile: { "q,r": { q, r, rot, t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+// Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, ort?: eigener Name, t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
 import { Welt } from "./welt3d.js";
@@ -56,6 +56,41 @@ function knoepfe() {
   $("#drehen").disabled = !(g && g.rots.length > 1);
   $("#weg").disabled = !p || Object.keys(S.teile).length < 2;
   $("#davor").disabled = $("#danach").disabled = !p;
+  $("#benenne").hidden = !p;
+  $("#benenne").textContent = p && R.ortsname(p) ? "Ort umbenennen" : "Ort benennen";
+}
+// Eigener Name für den gewählten Platz. Leer heisst: kein eigener Name
+function benennen() {
+  const p = da();
+  if (!p) return;
+  const z = el("div", "zeile"),
+    e = el("input");
+  e.value = R.ortsname(p);
+  e.maxLength = 24;
+  e.setAttribute("aria-label", "Name des Ortes");
+  const fertig = () => {
+    const n = e.value.trim();
+    z.remove();
+    if (S.teile[R.key(p.q, p.r)] !== p || n === R.ortsname(p) || (!n && !p.ort)) return;
+    merke();
+    if (n && n !== p.t.a?.name) p.ort = n;
+    else delete p.ort;
+    gelaende();
+    sichere();
+    knoepfe();
+    sage(n ? `Dieser Ort heisst jetzt «${n}».` : "Der eigene Name ist weg.", "gut");
+  };
+  e.onkeydown = v => {
+    if (v.key === "Escape") return z.remove();
+    if (v.key !== "Enter") return;
+    v.preventDefault();
+    fertig();
+  };
+  $("#kopf .zeile")?.remove();
+  z.append(e, kn("Fertig", fertig));
+  $("#kopf").append(z);
+  e.focus();
+  e.select();
 }
 // Zu einem gelegten Teil: alle Drehungen, die an seinem Platz passen
 function gruppe(p) {
@@ -74,6 +109,7 @@ function anderesNetz() {
 function suche() {
   const L = $("#liste");
   lauf++;
+  $("#kopf .zeile")?.remove();
   L.replaceChildren();
   L.scrollTop = L.scrollLeft = 0;
   liste = [];
@@ -385,15 +421,15 @@ function welt(id) {
 let schildEl = new Map();
 function schilder() {
   for (const [k, e] of schildEl)
-    if (S.teile[k]?.t.a?.name !== e.textContent) {
+    if (R.ortsname(S.teile[k]) !== e.textContent) {
       e.remove();
       schildEl.delete(k);
     }
   for (const [k, p] of Object.entries(S.teile))
-    if (p.t.a && !schildEl.has(k)) {
+    if (R.ortsname(p) && !schildEl.has(k)) {
       const e = document.createElement("div");
       e.className = "schild";
-      e.textContent = p.t.a.name;
+      e.textContent = R.ortsname(p);
       $("#schilder").append(e);
       schildEl.set(k, e);
     }
@@ -811,6 +847,7 @@ export function start(root, o = {}) {
   $("#rueck").onclick = zurueckholen;
   $("#ganz").onclick = () => einpassen();
   $("#leeren").onclick = leereWuensche;
+  $("#benenne").onclick = benennen;
   $("#titel").onclick = () => ordner();
   $("#davor").onclick = () => einfuegen(true);
   $("#danach").onclick = () => einfuegen(false);

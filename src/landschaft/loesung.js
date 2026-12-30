@@ -4,6 +4,8 @@ import * as G from "./gehen.js";
 const { LEUTE } = G;
 // Zeiten, die jemand allein mindestens braucht: nr → Minuten
 export const mindestens = S => new Map([...S.leute.map(x => [x.nr, G.alleinP(x)]), ...S.fz.map(x => [x.nr, F.allein(S, x) ?? 0])]);
+// Zeit zum Vorgeben, wenn der gefundene Weg m Minuten braucht: etwas Luft, weil Menschen nicht rechnen wie der Computer
+export const mitLuft = m => m + Math.max(2, Math.ceil(m / 5));
 // Als Schrittfolge, damit das Handy dazwischen zeichnen kann.
 // Ergebnis: null (niemand fand einen Weg) oder { spaet: Minuten zu spät (0 = alle pünktlich), t, an: Map nr → Minute }
 export function* pruefe(S, K, zz, zeit = 5000, hoechst = 90) {
@@ -11,7 +13,10 @@ export function* pruefe(S, K, zz, zeit = 5000, hoechst = 90) {
     rest = F.restMerker(S),
     alle = [...S.leute, ...S.fz],
     wege = new Map(S.leute.map(x => [x.nr, [...(x.halte || []), x.ziel].map(z => G.flut(K, LEUTE[x.art].breit, ...z))]));
-  let best = null;
+  // Haben alle eine Zeit, genügt der erste pünktliche Weg. Sonst noch etwas weitersuchen, damit die Zeiten nicht zu lang werden
+  const fest = alle.every(x => x.frist);
+  let best = null,
+    bis = ende;
   do {
     let Z = F.lauf(S);
     Z.leute = G.stand(S.leute);
@@ -30,8 +35,9 @@ export function* pruefe(S, K, zz, zeit = 5000, hoechst = 90) {
     if ([...Z.fz, ...Z.leute].some(x => x.an === null)) continue;
     const an = new Map([...Z.fz, ...Z.leute].map(x => [x.nr, x.an])),
       spaet = alle.reduce((s, x) => s + (x.frist ? Math.max(0, an.get(x.nr) - x.frist) : 0), 0);
-    if (!best || spaet < best.spaet) best = { spaet, t: Z.t, an };
-  } while (Date.now() < ende && !(best && !best.spaet));
+    if (!best) bis = Math.min(ende, Date.now() + zeit / 3);
+    if (!best || spaet < best.spaet || (spaet === best.spaet && Z.t < best.t)) best = { spaet, t: Z.t, an };
+  } while (Date.now() < (best && !best.spaet ? bis : ende) && !(best && !best.spaet && fest));
   return best;
 }
 // Eine Person geht ihre Minute: möglichst direkt, und wenn es klemmt auch einmal zur Seite

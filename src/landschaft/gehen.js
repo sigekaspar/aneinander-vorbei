@@ -479,7 +479,7 @@ export function minuteVorbei(n, L, P, t) {
     p.zonen = [];
   }
 }
-export const alleinP = x => (x.lang || [x.d]).reduce((s, d) => s + Math.max(1, Math.ceil((d - 1) / LEUTE[x.art].schritte)), 0);
+export const alleinP = x => (x.lang || [x.d]).reduce((s, d, i) => s + Math.max(1, Math.ceil((d - (i ? 2 : 1)) / LEUTE[x.art].schritte)), 0); // am Halt genügt das Feld daneben
 // Kommen zwei aneinander vorbei? Sucht alle gemeinsamen Stellungen ab, bis beide am Ziel sind
 export function paarGeht(K, p, q, hoechst = 150000) {
   const X = [p, q].map(x => {

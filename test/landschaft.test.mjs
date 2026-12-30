@@ -4,6 +4,7 @@ import * as R from "../src/landschaft/regeln.js";
 import * as F from "../src/landschaft/fahrt.js";
 import * as G from "../src/landschaft/gehen.js";
 import * as T from "../src/landschaft/teile.js";
+import { pruefe, mindestens, mitLuft } from "../src/landschaft/loesung.js";
 import { BEISPIEL } from "../src/landschaft/beispiel.js";
 
 const FORMEN = process.argv[2] ? [process.argv[2]] : ["strecke", "kachel", "waben"],
@@ -215,5 +216,94 @@ for (const form of FORMEN) {
     spiele(S, 25);
   }
   console.log(form, "Spiele:", runden, "Beispiel,", "vor Fahrzeugen gewartet:", gewartet, "· verteilt im Schnitt", leute / 8);
+}
+/* 3. Eigene Aufgaben: Halte, Ankunftszeit, «Lösbar?», Ortsnamen */
+const zuEnde = g => {
+  let q;
+  do q = g.next();
+  while (!q.done);
+  return q.value;
+};
+for (const form of FORMEN) {
+  const S = JSON.parse(JSON.stringify(BEISPIEL[form])),
+    K = G.gehnetz(S);
+  let mitHalt = 0;
+  for (const x of [...S.fz]) {
+    const H = [...F.halteFuer(S, x)];
+    assert(!H.includes(x.von) && !H.includes(x.zu), "Start und Ziel sind keine Halte");
+    for (const k of H.slice(0, 6)) {
+      const y = F.neuesFahrzeug({ ...S, fz: [] }, x.art, x.von, x.zu, [k]);
+      assert(y, `${form}: ${x.name} kann bei ${k} halten`);
+      const T = { ...S, fz: [y], leute: [] },
+        r = F.restMerker(T);
+      let Z = F.lauf(T),
+        halt = null;
+      const f = F.fahrer(T, Z, () => 0.99, r);
+      while (Z.t < 150 && Z.fz[0].an === null) {
+        f.lenke(Z);
+        const E = F.minute(T, Z),
+          vor = Z.fz[0].via.length;
+        f.nach(Z, E);
+        Z = E.Z;
+        if (vor && !Z.fz[0].via.length) {
+          halt = Z.t;
+          assert(
+            F.koerper(T, Z.fz[0]).some(b => b.seg.includes(k)),
+            `${form}: ${x.art} steht beim Abhaken am Halt ${k}`
+          );
+        }
+      }
+      assert(halt && Z.fz[0].an > halt, `${form}: ${x.art} kommt über ${k} ans Ziel`);
+      assert.equal(F.allein(T, y), Z.fz[0].an);
+      mitHalt++;
+    }
+  }
+  for (const x of S.leute) {
+    const k = [...G.ziele(K, x.art, x.von).ziele.keys()].find(q => q !== x.zu);
+    if (!k) continue;
+    const y = G.neuePerson(K, [], x.art, x.von, x.zu, [k]),
+      b = zuEnde(pruefe({ ...S, fz: [], leute: [y] }, K, z, 3000));
+    assert(b && b.an.get(y.nr) >= G.alleinP(y), form + ": zu Fuss über einen Halt");
+    mitHalt++;
+  }
+  assert(mitHalt || form === "strecke", form + ": kein Halt geprüft");
+  /* zu knappe Zeiten erkennt «Lösbar?», angepasste gehen auf */
+  const frei = zuEnde(pruefe(S, K, z, 8000));
+  assert(frei && !frei.spaet && frei.an.size === S.fz.length + S.leute.length, form + ": Beispiel geht auf");
+  for (const [nr, m] of mindestens(S)) assert(frei.an.get(nr) >= m, "niemand ist schneller als allein");
+  const alle = [...S.fz, ...S.leute];
+  alle.forEach(x => (x.frist = 1));
+  assert(zuEnde(pruefe(S, K, z, 300)).spaet > 0, form + ": zu knapp wird erkannt");
+  alle.forEach(x => (x.frist = mitLuft(frei.an.get(x.nr))));
+  assert.equal(zuEnde(pruefe(S, K, z, 15000)).spaet, 0, form + ": angepasste Zeiten gehen auf");
+  /* Zeit, Auftrag und Ortsname bleiben beim Umbauen */
+  alle[0].text = "Pizza holen";
+  F.pruefeFz(S);
+  G.pruefeLeute(S, K);
+  assert(S.fz.every(x => x.frist) && S.leute.every(x => x.frist) && S.fz[0].text === "Pizza holen");
+  const p = Object.values(S.teile)[0];
+  p.ort = "Pizzeria";
+  R.setze(S, p.q, p.r, p.t, p.rot);
+  assert.equal(R.ortsname(S.teile[R.key(p.q, p.r)]), "Pizzeria");
+}
+/* 4. Hinüber: zwei Gruppen an den Enden, lösbar, Reihenfolge lässt sich tauschen */
+if (FORMEN.includes("strecke")) {
+  const S = JSON.parse(JSON.stringify(BEISPIEL.strecke)),
+    Q = Object.values(S.teile).map(p => p.q),
+    enden = [R.key(Math.min(...Q), 0), R.key(Math.max(...Q), 0)];
+  const n = zuEnde(F.hinueber(S, 4, z));
+  assert(n >= 2 && S.fz.length === n, "Hinüber stellt auf");
+  assert(S.fz.every(x => enden.includes(x.zu)) && enden.every(k => S.fz.some(x => x.zu === k)), "beide Gruppen wollen ans andere Ende");
+  let getauscht = 0;
+  for (const x of [...S.fz])
+    for (const d of [1, -1]) {
+      const vorher = S.fz.find(y => y.nr === x.nr).von,
+        y = S.fz.find(q => q.nr === x.nr);
+      if (!F.reihenfolge(S, y, d)) continue;
+      getauscht++;
+      assert.notEqual(S.fz.find(q => q.nr === x.nr).von, vorher);
+      assert.equal(new Set(S.fz.map(q => q.nr)).size, n);
+    }
+  console.log("Hinüber:", n, "Fahrzeuge, getauscht:", getauscht);
 }
 console.log("Landschaft: alles gut");
