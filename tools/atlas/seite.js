@@ -7,6 +7,7 @@
   const zip = Uint8Array.from(atob(DATEN), c => c.charCodeAt(0));
   const roh = new Uint8Array(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   const D = KERN.gitter(KERN.lies(roh));
+  const DINGE_ROH = JSON.parse(await new Response(new Blob([Uint8Array.from(atob(DINGE), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
   M.lesen = performance.now() - M.start;
   document.fonts && document.fonts.load('20px "Patrick Hand"').then(() => stuecke.clear());
   /* ---------- Raster und Blätter ---------- */
@@ -26,7 +27,7 @@
     if (b.stand !== stand) return;
     M.blaetter++; M.zeit += b.zeit; M.max = Math.max(M.max, b.zeit);
     b.T = new Map(b.kacheln.map(t => [t.k, t])); b.da = true; b.zuletzt = performance.now();
-    blaetter.set(nr(b.sx, b.sy), b);
+    blaetter.set(nr(b.sx, b.sy), b); anlagen(b);
     /* Bildstücke, die auf dieses Blatt gewartet haben, neu zeichnen */
     stuecke.forEach(s => { if (s.fehlt && s.fehlt.has(nr(b.sx, b.sy))) s.alt = true; });
   }
@@ -57,6 +58,47 @@
     gewollt = 0; W.forEach(k => { const b = blaetter.get(k); if (gueltig(Math.floor(k / 1000), k % 1000) && !(b && b.da)) gewollt++; });
     if (blaetter.size > W.size + 3) [...blaetter].filter(([k, b]) => b.da && !W.has(k)).sort((a, b) => a[1].zuletzt - b[1].zuletzt).slice(0, blaetter.size - W.size - 3).forEach(([k]) => blaetter.delete(k));
   }
+  /* ---------- Dinge an der Strasse (echte Orte aus OpenStreetMap): jedes sucht sich einmal seine Strasse, danach seine Kachel ---------- */
+  const DING = new Map(), RASTER = 300;
+  for (const art of ["zebra", "ampel", "kein", "stopp", "halt", "lampe", "bank", "brunnen", "baum"]) { const L = DINGE_ROH[art], n = art === "halt" ? 3 : 2; for (let i = 0; i < L.length; i += n) { const o = { art, x: L[i], y: L[i + 1], name: n > 2 ? DINGE_ROH.namen[L[i + 2] >> 1] : "", dach: n > 2 ? L[i + 2] & 1 : 0 }, k = Math.floor(o.x / RASTER) * 1000 + Math.floor(o.y / RASTER); DING.has(k) ? DING.get(k).push(o) : DING.set(k, [o]); } }
+  const tafeln = new Map(), lose = new Map(); let spaeter = [];
+  /* nächste Strasse eines Punkts: Linie, Meter ab Anfang, Abstand, Seite (+1 rechts in Zeichenrichtung) */
+  function anLinie(x, y, weit, gut) {
+    let b = null, bd = weit;
+    D.linien(x - weit, y - weit, x + weit, y + weit).forEach(e => { if (!gut(e)) return; let s = 0; for (let j = 2; j < e.p.length; j += 2) { const ax = e.p[j - 2], ay = e.p[j - 1], dx = e.p[j] - ax, dy = e.p[j + 1] - ay, l = Math.hypot(dx, dy) || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (l * l))), d = Math.hypot(ax + t * dx - x, ay + t * dy - y); if (d < bd) { bd = d; b = { e, s: s + t * l, d, seite: dx * (y - ay) - dy * (x - ax) >= 0 ? 1 : -1 }; } s += l; } });
+    return b;
+  }
+  const armZahl = t => (t && t.s0 ? t.s0.reduce((n, w) => n + (w && (w & 15) < 7 ? 1 : 0), 0) : 0);
+  const anlage = k => { let F = V.anlage.get(k); if (!F) V.anlage.set(k, (F = { k })); return F; };
+  /* true = erledigt, false = das Nachbarblatt fehlt noch */
+  function setzDing(o) {
+    if (o.art === "bank" || o.art === "baum" || o.art === "brunnen") { const x = o.x * f, y = o.y * f, k = R.bei(x, y); lose.has(k) ? lose.get(k).push([o.art, x, y]) : lose.set(k, [[o.art, x, y]]); return true; }
+    if (o.an === undefined) o.an = anLinie(o.x, o.y, o.art === "halt" ? 28 : o.art === "lampe" ? 16 : 12, e => e.k > 0 && e.k < (o.art === "halt" ? 4 : 6));
+    if (!o.an) return true;
+    const { e, s, seite } = o.an, w = KERN.weg(R, f, e), n = w.K.length; if (n < 2) return true;
+    if (o.art === "ampel" || o.art === "kein" || o.art === "stopp") {
+      const ende = s > e.len / 2, weit = ende ? e.len - s : s; if (weit > (o.art === "ampel" ? 60 : 45)) return true;
+      const k = ende ? w.K[n - 1] : w.K[0], t = kachel(k); if (t === undefined) return false; if (armZahl(t) < 3) return true;
+      if (o.art === "ampel") anlage(k).ampel = true; else tafeln.set(k * 6 + R.richtung(k, ende ? w.K[n - 2] : w.K[1]), o.art); V.neu(); return true;
+    }
+    const i0 = stelle(e, w, s);
+    for (const d of o.art === "lampe" ? [0] : [0, 1, -1, 2, -2]) {
+      const i = i0 + d, k = w.K[i]; if (k === undefined || i < 1 || i > n - 2 || w.E[i]) continue; const t = kachel(k); if (t === undefined) return false; if (!t || !t.s0 || t.g0 || t.g1 || t.s1) continue;
+      const a = R.richtung(k, w.K[i - 1]), b = R.richtung(k, w.K[i + 1]), kv = KERN.kurve(R, a, b, t.q0), c = R.mitte(k);
+      if (o.art === "lampe") { const L = (anlage(k).lampen = anlage(k).lampen || []); if (L.length < 2 && !L.some(q => q[4] === seite)) { const g = kv.g(0.3 + 0.4 * hash(o.x, o.y)), h = KERN.BREITE[e.k] / 2 + 9; L.push([c[0] + g[0] - g[3] * h * seite, c[1] + g[1] + g[2] * h * seite, g[3] * seite, -g[2] * seite, seite]); } return true; }
+      if (armZahl(t) !== 2) continue; const g = kv.g(0.5), h = KERN.BREITE[e.k] / 2, F = anlage(k);
+      if (o.art === "zebra") { if (F.streifen || F.halt) continue; Object.assign(F, { streifen: true, x: c[0] + g[0], y: c[1] + g[1], qx: -g[3], qy: g[2], halb: h }); return true; }
+      if (F.streifen) continue; F.halt = F.halt || []; if (!F.halt.some(q => q.seite === seite)) F.halt.push({ seite, name: o.name, dach: o.dach, x: c[0] + g[0] - g[3] * (h + 12) * seite, y: c[1] + g[1] + g[2] * (h + 12) * seite, qx: -g[3] * seite, qy: g[2] * seite, halb: h }); return true;
+    }
+    return true;
+  }
+  function anlagen(b) {
+    const x0 = (b.sx * BL * 150) / f, y0 = (b.sy * BL * R.RH) / f, x1 = x0 + (BL * 150) / f, y1 = y0 + (BL * R.RH) / f, alt = spaeter; spaeter = [];
+    if (alt.length) { alt.forEach(o => setzDing(o) || spaeter.push(o)); if (spaeter.length < alt.length) stuecke.forEach(s => (s.alt = true)); }
+    if (gesetzt.has(nr(b.sx, b.sy))) return; gesetzt.add(nr(b.sx, b.sy));
+    for (let a = Math.floor(x0 / RASTER); a <= x1 / RASTER; a++) for (let c = Math.floor(y0 / RASTER); c <= y1 / RASTER; c++) (DING.get(a * 1000 + c) || []).forEach(o => { if (o.x >= x0 && o.x < x1 && o.y >= y0 && o.y < y1 && !setzDing(o)) spaeter.push(o); });
+  }
+  const gesetzt = new Set();
   /* ---------- Fahrzeuge ---------- */
   const ORTE = [["Thun Bahnhof", 7.6297, 46.7549], ["Spiez Bahnhof", 7.68, 46.6864], ["Thun Altstadt", 7.6281, 46.7598], ["Steffisburg", 7.6354, 46.7775], ["Hünibach", 7.6484, 46.7471], ["Oberhofen", 7.6687, 46.7314], ["Gunten", 7.7016, 46.7135], ["Heiligenschwendi", 7.6846, 46.7504], ["Goldiwil", 7.664, 46.7632], ["Thierachern", 7.575, 46.7543], ["Amsoldingen", 7.5815, 46.7281], ["Einigen", 7.6466, 46.7107], ["Faulensee", 7.6994, 46.6779], ["Wimmis", 7.6368, 46.6734], ["Reutigen", 7.6237, 46.6943]].map(([n, l, b]) => {
     const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4;
@@ -64,13 +106,13 @@
   });
   const ort = n => ORTE.find(o => o.n === n);
   const FZ = [
-    { name: "Anna", typ: "auto", L: 52, max: 120, darf: 5, start: "Thun Bahnhof", ziel: ort("Spiez Bahnhof"), farbe: "#ff5a4e" },
-    { name: "Beat", typ: "bus", L: 115, max: 80, darf: 4, start: "Spiez Bahnhof", ziel: ort("Thun Bahnhof"), farbe: "#3aa0ff" },
-    { name: "Lia", typ: "velo", L: 21, max: 20, darf: 6, start: "Oberhofen", ziel: ort("Thun Altstadt"), farbe: "#41c46a" }
+    { name: "Anna", typ: "auto", L: 52, W: 21, nr: 1, tempo: 12, max: 120, darf: 5, start: "Thun Bahnhof", ziel: ort("Spiez Bahnhof"), farbe: "#ff5a4e" },
+    { name: "Beat", typ: "bus", L: 115, W: 29, nr: 2, tempo: 8, max: 80, darf: 4, start: "Spiez Bahnhof", ziel: ort("Thun Bahnhof"), farbe: "#3aa0ff" },
+    { name: "Lia", typ: "velo", L: 21, W: 7, nr: 3, tempo: 2, max: 20, darf: 6, start: "Oberhofen", ziel: ort("Thun Altstadt"), farbe: "#41c46a" }
   ];
   FZ.forEach(v => { v.bild = new Image(); v.bild.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(FZBILD[v.typ]); v.v = 0; v.faehrt = false; v.lenk = null; });
   let nun = 0; const akt = () => FZ[nun], RAFFER = [1, 5, 20]; let raffer = 1;
-  const erlaubt = (v, k) => k <= v.darf && !(k === 0 && v.typ === "velo");
+  const erlaubt = (v, k) => k <= v.darf && !(k === 0 && (v.typ === "velo" || v.person));
   /* Netz der echten Strassen */
   const knoten = new Map(), kn = (x, y) => x * 100000 + y, enden = D.L.map(e => { const p = e.p, n = p.length; return [kn(p[0], p[1]), kn(p[n - 2], p[n - 1])]; });
   D.L.forEach(e => { if (e.k < 7) enden[e.nr].forEach(k => (knoten.get(k) || knoten.set(k, []).get(k)).push(e)); });
@@ -229,12 +271,14 @@
   }
   function neuesRaster(w, mm) {
     const wo = FZ.map(v => { if (!v.K) return ort(v.start); const p = punkt(v, v.s); return { x: p.x / f, y: p.y / f }; });
-    form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
+    form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; V.leer(); tafeln.clear(); lose.clear(); gesetzt.clear(); spaeter = []; streifenNah = []; verkehr.forEach(v => (v.K = null)); fussvolk.forEach(v => (v.K = null)); { const n = zuege.length; zuege.length = 0; bahnStand = -1; zugNeu = n; } blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
     Object.assign(M, { blaetter: 0, zeit: 0, max: 0, warten: 0, wartezeit: 0, stueck: 0, stueckZeit: 0, stueckMax: 0 });
     FZ.forEach((v, i) => { v.K = null; v.ort = wo[i]; const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
+    FZ.forEach(v => Object.assign(v, { eng: null, aus: 0, ausSoll: 0, wartet2: 0, warum: null })); while (zuege.length < zugNeu && bahn()) zuege.push(neuerZug(zuege.length));
     folgen = true; const p = punkt(akt(), akt().s); cam = { x: p.x, y: p.y }; zeige();
   }
-  function schritt(v, dt) {
+  /* dt in Spielsekunden. frei = so weit darf das Fahrzeug nach den Regeln fahren (verkehr.js) */
+  function schritt(v, dt, frei = 1e9) {
     v.i = bei(v, v.s);
     let ziel = 0;
     if (v.faehrt) {
@@ -243,38 +287,109 @@
       if (voraus === undefined) { if (!v.wartet) { v.wartet = true; M.warten++; } M.wartezeit += dt; }
       else {
         v.wartet = false; let k = 9; A && A.forEach(w => w && erlaubt(v, klasse(w)) && (k = Math.min(k, klasse(w)))); if (k === 9) k = 2;
-        ziel = Math.min(v.max, KERN.TEMPO[k]); v.kl = k;
+        ziel = Math.min(v.max, KERN.TEMPO[k]); if (v.nr && !v.grau) ziel = Math.min(ziel, v.tempo * 10); if (v.aus > 0.2) ziel = Math.min(ziel, 15); v.kl = k;
       }
-      const rest = v.ende - v.s; if (rest < 60 && raffer === 1) ziel = Math.min(ziel, 8 + rest * 0.5);
+      const rest = v.ende - v.s; if (rest < 60 && raffer === 1 && !runden) ziel = Math.min(ziel, 8 + rest * 0.5);
+      if (frei < 1) ziel = 0; else if (!runden) ziel = Math.min(ziel, 6 + frei * 0.75);
     }
-    v.v += Math.max(-60 * dt * 2, Math.min(18 * dt * Math.sqrt(raffer), ziel - v.v)); if (v.wartet) v.v = 0;
-    v.s += (v.v / 3.6) * f * dt * raffer;
+    if (runden) v.v = ziel; else v.v += Math.max(-240 * dt, Math.min(18 * dt, ziel - v.v)); if (v.wartet || frei < 0.5) v.v = 0;
+    v.s += Math.min((v.v / 3.6) * f * dt, Math.max(0, frei));
     if (v.s >= v.ende - 0.5) {
       v.s = v.ende - 0.01;
       if (v.faehrt && !v.wartet && (v.ziel || !weiter(v))) {
-        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; if (!v.grau) melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; if (!v.grau) zeige(); }
+        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; if (!v.grau) melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.${(v.gewartet || 0) * f > 5.4 ? ` Unterwegs ${Math.round((v.gewartet * f) / 10.8)} Min. gewartet.` : ""}` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; if (!v.grau) zeige(); }
       }
     }
     v.i = bei(v, v.s);
   }
-  /* ---------- graue Autos rundherum (nur im Benchmark): fahren ohne Ziel und ohne Regeln durch einander hindurch ---------- */
-  const verkehr = [];
-  let grauBild = null;
-  function verkehrZahl(n) {
-    if (!grauBild) { grauBild = new Image(); grauBild.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(FZBILD.auto.replaceAll(FZ[0].farbe, "#a9adb5")); }
-    verkehr.length = 0; for (let i = 0; i < n; i++) verkehr.push({ grau: true, name: "", typ: "auto", L: 52, max: 60, darf: 5, farbe: "#a9adb5", bild: grauBild, v: 0, i: 0, faehrt: true, lenk: null, ziel: null, K: null, nr: i });
+  /* ---------- grauer Verkehr, Leute und Züge rundherum: fahren von selbst, halten sich aber an dieselben Regeln ---------- */
+  let zugNeu = 0;
+  const verkehr = [], fussvolk = [], zuege = [], GRAU = "#c3c6cc";
+  let regeln = true, runden = false, rundeRest = 0, spielzeit = 0;
+  const TYPEN = [["auto", 52, 21, 80, 5, 10], ["neunplätzer", 58, 22, 80, 5, 3], ["lastwagen", 115, 29, 80, 3, 2], ["bus", 115, 29, 80, 3, 2], ["töff", 24, 9, 80, 5, 2], ["velo", 21, 7, 20, 5, 4]], WAHL = TYPEN.flatMap(t => Array(t[5]).fill(t));
+  const bildVon = {}; const grauBild = t => bildVon[t] || (bildVon[t] = Object.assign(new Image(), { src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(FZBILD[t].replaceAll(/#ff5a4e|#3aa0ff|#41c46a|#8e939d|#e8eaee/g, GRAU)) }));
+  function verkehrZahl(n, leute = 0, z = 0) {
+    verkehr.length = Math.min(verkehr.length, n); fussvolk.length = Math.min(fussvolk.length, leute); zuege.length = Math.min(zuege.length, z);
+    while (verkehr.length < n) { const i = verkehr.length, t = WAHL[(i * 7) % WAHL.length]; verkehr.push({ grau: true, name: "", typ: t[0], L: t[1], W: t[2], max: t[3], darf: t[4], farbe: GRAU, bild: grauBild(t[0]), v: 0, i: 0, faehrt: true, lenk: null, ziel: null, K: null, nr: 10 + i }); }
+    while (fussvolk.length < leute) fussvolk.push({ grau: true, person: true, typ: "person", art: fussvolk.length, L: 6, W: 6, max: 5, darf: 6, v: 0, i: 0, faehrt: true, lenk: null, ziel: null, K: null, nr: 1000 + fussvolk.length, weg: 0 });
+    while (zuege.length < z && bahn()) zuege.push(neuerZug(zuege.length));
   }
-  function verkehrSchritt(dt) {
-    if (!verkehr.length) return;
-    const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? 2600 : 1200 * raum.weit; let neu = 0;
-    verkehr.forEach(v => {
-      if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * 1.25) { if (kachel(v.K[v.i]) !== undefined) schritt(v, dt); if (v.K.length > 60) { const n = v.i - 2; if (n > 20) { const h = v.s - v.C[v.i]; [v.K, v.E, v.Q].forEach(l => l.splice(0, n)); v.i -= n; v.C = null; messe(v); v.s = v.C[v.i] + h; } } return; } }
-      if (neu++ > 6) return;
-      for (let n = 0; n < 30; n++) {
-        const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k); if (!t || !t.s0 || !t.s0.some(x => x && klasse(x) > 0 && klasse(x) < 5)) continue;
-        Object.assign(v, { K: [k], E: [0], Q: [null], C: null, i: 0, s: 0, v: 30, faehrt: true, spur: undefined, lenk: [-1, 0, 1, null][Math.floor(Math.random() * 4)] }); messe(v); if (weiter(v)) return; v.K = null;
+  /* graues Fahrzeug oder Person irgendwo in der Nähe auf die Strasse setzen */
+  function setz(v, p, W) {
+    for (let n = 0; n < 24; n++) {
+      const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k), A = t && t.s0; if (!A || (v.person && !t.s0) || V.belegt.has(V.key(k, 0))) continue;
+      let gut = false, eng = false; A.forEach(x => { if (!x) return; const q = klasse(x); if (v.person ? q === 6 || (q > 0 && q < 5) : q > 0 && q < 5 && q <= v.darf) gut = true; if (q > 3) eng = true; }); if (!gut || (v.person && Math.random() < 0.6 && !A.some(x => x && klasse(x) === 6)) || (!v.person && (V.kreuzung(k, 0) || (eng && n < 16)))) continue;
+      Object.assign(v, { K: [k], E: [0], Q: [null], C: null, i: 0, s: 0, v: v.person ? 4 : 20, faehrt: true, spur: undefined, eng: null, gehalten: 0, aus: 0, ausSoll: 0, wartet2: 0, hielt: 0, haltet: 0, lenk: [-1, 0, 1, null][Math.floor(Math.random() * 4)] }); messe(v);
+      for (let j = 0; j < 4 && weiter(v); j++); if (v.K.length > 2) { v.s = Math.min(v.ende - 1, v.L / 2 + 1); return true; } v.K = null;
+    }
+    return false;
+  }
+  /* zurückgelegte Kacheln vergessen, damit der Weg nicht endlos wächst */
+  function kuerze(v) { if (v.K.length < 60 || v.i < 24) return; const n = v.i - 3, h = v.s - v.C[v.i]; [v.K, v.E, v.Q].forEach(l => l.splice(0, n)); v.i -= n; if (v.eng) v.engBis -= n; v.C = null; messe(v); v.s = v.C[v.i] + h; }
+  /* ---------- Bahn: der Weg Thun–Spiez auf den echten Gleisen, an beiden Enden etwas verlängert ---------- */
+  let bahnTeile, bahnWeg = null, bahnStand = -1;
+  function bahn() {
+    if (bahnTeile === undefined) {
+      bahnTeile = null; const KN = new Map(); D.L.forEach(e => { if (e.k === 7) enden[e.nr].forEach(k => (KN.get(k) || KN.set(k, []).get(k)).push(e)); });
+      const nah = o => anLinie(o.x, o.y, 400, e => e.k === 7), A = nah(ort("Thun Bahnhof")), B = nah(ort("Spiez Bahnhof"));
+      if (A && B) {
+        const best = new Map(), vor = new Map(), offen = new Set(), z = enden[B.e.nr]; enden[A.e.nr].forEach((k, i) => { best.set(k, i ? A.e.len - A.s : A.s); vor.set(k, null); offen.add(k); });
+        while (offen.size) { let k = null, c = 1e18; offen.forEach(x => { if (best.get(x) < c) { c = best.get(x); k = x; } }); offen.delete(k); for (const e of KN.get(k) || []) { if (e === A.e) continue; const [a, b] = enden[e.nr], n = a === k ? b : a, d = c + e.len; if (d < (best.get(n) ?? 1e18)) { best.set(n, d); vor.set(n, [e, k]); offen.add(n); } } }
+        const kEnde = (best.get(z[0]) ?? 1e18) < (best.get(z[1]) ?? 1e18) ? z[0] : z[1];
+        if (best.has(kEnde)) {
+          const L = [[B.e, z[0] === kEnde ? 1 : 0]]; let k = kEnde; while (vor.get(k)) { const [e, a] = vor.get(k); L.unshift([e, enden[e.nr][0] === a ? 1 : 0]); k = a; } L.unshift([A.e, enden[A.e.nr][1] === k ? 1 : 0]);
+          for (const vorn of [1, 0]) for (let m = 0, n = 0; m < 2500 && n < 30; n++) { const [e, hin] = vorn ? L[L.length - 1] : L[0], g = e.geht[vorn ? hin : 1 - hin]; if (!g || L.some(q => q[0] === g[0])) break; vorn ? L.push([g[0], g[1] ? 0 : 1]) : L.unshift([g[0], g[1] ? 1 : 0]); m += g[0].len; }
+          bahnTeile = L;
+        }
       }
-    });
+    }
+    if (!bahnTeile) return null; if (bahnStand === stand) return bahnWeg; bahnStand = stand;
+    const K = [], E = [], Q = [], N = [];
+    bahnTeile.forEach(([e, hin]) => { const w = KERN.weg(R, f, e), n = w.K.length; for (let j = 0; j < n; j++) { const q = hin ? j : n - 1 - j, k = w.K[q]; let c = -1; for (let u = K.length - 1; u >= Math.max(0, K.length - 5); u--) if (K[u] === k) { c = u; break; } if (c >= 0) { K.length = E.length = Q.length = N.length = c + 1; continue; } if (K.length && R.richtung(K[K.length - 1], k) < 0) continue; const x = hin ? w.Q[q] : w.Q[q + 1] && [-w.Q[q + 1][0], -w.Q[q + 1][1]]; K.push(k); E.push(w.E[q]); Q.push(x || null); N.push((hin ? w.N[q] : w.N[q + 1]) || w.N[q] || 1); } });
+    const zurueck = { K: [...K].reverse(), E: [...E].reverse(), Q: [null, ...Q.slice(1).reverse().map(q => q && [-q[0], -q[1]])], N: [N[N.length - 1], ...N.slice(1).reverse()] }, hin = { K, E, Q, N };
+    const perron = (w, o) => { let b = 0, bd = 1e18; w.K.forEach((k, i) => { const c = R.mitte(k), d = Math.hypot(c[0] - o.x * f, c[1] - o.y * f); if (d < bd) { bd = d; b = i; } }); return b; };
+    [hin, zurueck].forEach(w => { messe(w); w.halt = ["Thun Bahnhof", "Spiez Bahnhof"].map(n => w.C[perron(w, ort(n))] + 75).sort((a, b) => a - b); }); return (bahnWeg = [hin, zurueck]);
+  }
+  /* Wagenlängen in Einheiten, Zug etwas kleiner als in echt, damit zwei nebeneinander Platz haben */
+  const WAGEN = [["lok", 158], ["wagen", 196], ["wagen", 196], ["wagen", 196]], GUETER = [["lok", 158], ["gueter", 143], ["gueter", 143], ["gueter", 143], ["gueter", 143]];
+  function neuerZug(i) { const r = i % 2, w = bahn()[r], T = i % 3 === 2 ? GUETER : WAGEN, L = T.reduce((s, t) => s + t[1], 0), z = { zug: true, grau: true, nr: 5000 + i, farbe: i % 3 === 2 ? "#41c46a" : "#ff5a4e", teile: T, L, W: 34, r, K: w.K, E: w.E, Q: w.Q, N: w.N, C: w.C, ende: w.ende, halte: w.halt, i: 0, v: 0, warte: 0, max: i % 3 === 2 ? 80 : 110 }; z.s = Math.max(L / 2 + 1, Math.min(z.ende - L, z.halte[0] + (i < 2 ? -900 + i * 700 : ((z.halte[1] - z.halte[0]) * i) / 5))); z.naechster = z.halte.findIndex(h => h > z.s); return z; }
+  function zugSchritt(z, dt) {
+    if (z.warte > 0) { z.warte -= dt; z.v = 0; return; }
+    let h = z.naechster >= 0 ? z.halte[z.naechster] - z.s : 1e9, frei = Math.min(z.frei ?? 1e9, z.ende - z.L / 2 - 2 - z.s); zuege.forEach(o => { if (o !== z && o.r === z.r && o.s > z.s) frei = Math.min(frei, o.s - o.L / 2 - z.s - z.L / 2 - 200); }); if (h < 0) h = 0; frei = Math.min(frei, h);
+    const ziel = frei < 1 ? 0 : Math.min(z.max, 8 + frei * 0.11); z.v += Math.max(-60 * dt, Math.min(9 * dt, ziel - z.v)); z.s += Math.min((z.v / 3.6) * f * dt, Math.max(0, frei)); z.i = bei(z, z.s);
+    if (z.naechster >= 0 && h < 1.5) { z.warte = 14; z.v = 0; z.naechster = z.naechster + 1 < z.halte.length ? z.naechster + 1 : -1; }
+    else if (z.ende - z.L / 2 - z.s < 3) { z.r = 1 - z.r; const w = bahn()[z.r]; Object.assign(z, { K: w.K, E: w.E, Q: w.Q, N: w.N, C: w.C, ende: w.ende, halte: w.halt, s: z.L / 2 + 1, i: 0, v: 0, warte: 12, naechster: 0 }); }
+  }
+  /* Punkt auf dem linken Gleis (Züge fahren in der Schweiz links) */
+  const gleisLage = n => (n < 2 ? 0 : n === 3 ? -30 : -15);
+  function zugPunkt(z, s) { const i = z.i, p = punkt(z, Math.max(0, Math.min(z.ende - 0.01, s))), u = Math.max(0, Math.min(1, p.u)), a = gleisLage(z.N[p.i]), b = gleisLage(z.N[p.i + 1] ?? z.N[p.i]), o = a + (b - a) * u * u * (3 - 2 * u); z.i = i; return { ...p, x: p.x - p.ty * o, y: p.y + p.tx * o }; }
+  /* Wagen eines Zugs: Mitte, Richtung, Punkte über den Drehgestellen */
+  function zugWagen(z) { let s = z.s + z.L / 2; return z.teile.map(([art, l]) => { const a = zugPunkt(z, s - l * 0.18), b = zugPunkt(z, s - l * 0.82); s -= l; const x = a.x - b.x, y = a.y - b.y, h = Math.hypot(x, y) || 1; return { art, l, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tx: x / h, ty: y / h, vorn: a, hinten: b }; }); }
+
+  /* ---------- Regeln: eine Auswertung pro Zeitschritt für alle ---------- */
+  const V = VERKEHR({ get R() { return R; }, kachel, punkt, tafel: (k, a) => tafeln.get(k * 6 + a), schritt: () => (4.6 / 3.6) * f });
+  let streifenNah = [], streifenTakt = 0;
+  /* Busse halten an der Haltestelle auf ihrer Seite */
+  function haltestelle(v, dt) {
+    if (v.typ !== "bus") return 1e9; if (v.haltet > 0) { v.haltet -= dt; v.warum = "Haltestelle " + v.haltName; return 0; }
+    for (let j = v.i; j < Math.min(v.K.length, v.i + 3); j++) { const F = V.anlage.get(v.K[j]); if (!F || !F.halt || v.hielt === v.K[j] || v.E[j]) continue; const d = v.C[j] + 75 - v.s, p = punkt(v, Math.min(v.ende - 0.01, v.C[j] + 75)), H = F.halt.find(h => -p.ty * h.qx + p.tx * h.qy > 0); if (!H || d < -20) continue; if (d < 3) { v.hielt = v.K[j]; v.haltet = 5; v.haltName = H.name; } return Math.max(0, d); }
+    return 1e9;
+  }
+  function welt(dt) {
+    const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? Math.max(2600, Math.min(5200, (0.75 * ansicht.w) / z)) : 1200 * raum.weit; a.i = bei(a, a.s); let neu = 0; spielzeit += dt;
+    for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * 1.3 && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, W); }
+    if (--streifenTakt < 0) { streifenTakt = 40; streifenNah = []; V.anlage.forEach(F => { if (F.streifen && Math.hypot(F.x - p.x, F.y - p.y) < W) streifenNah.push(F); }); }
+    const L = [...FZ, ...verkehr.filter(v => v.K)], P = fussvolk.filter(v => v.K);
+    if (!regeln) { L.forEach(v => schritt(v, dt)); P.forEach(v => schritt(v, dt)); zuege.forEach(z => zugSchritt(z, dt)); return; }
+    V.tick(dt); V.streifen(fussvolk.length ? dt : 0, fussvolk.length ? streifenNah : [], Math.random); if (!fussvolk.length) streifenNah.forEach(F => { F.leute = []; F.wartet = false; });
+    V.belege(L, [...P, ...streifenNah.flatMap(F => F.leute || [])], zuege); V.schranken(dt);
+    for (const v of L) {
+      if (!v.faehrt && !v.grau) { v.warum = null; schritt(v, dt); continue; }
+      const g = V.grenze(v), h = haltestelle(v, dt), frei = Math.min(g.frei, h); if (h > g.frei || h > 1e8) v.warum = frei < 26 ? g.warum : null; V.ausweichen(v, dt); schritt(v, dt, frei);
+      if (v.v < 1.5 && v.faehrt && frei < 26) { v.wartet2 = (v.wartet2 || 0) + dt; v.gewartet = (v.gewartet || 0) + dt; } else if (v.v > 4) v.wartet2 = 0;
+    }
+    P.forEach(v => { v.weg += (v.v / 3.6) * f * dt; schritt(v, dt); const q = lage(v); v.x = q.x; v.y = q.y; });
+    zuege.forEach(z => zugSchritt(z, dt));
   }
   /* ---------- Karte zeichnen ---------- */
   const cv = $("karte"), g = cv.getContext("2d", { alpha: false }), dpr = Math.min(2, window.devicePixelRatio || 1), STUFEN = [12, 20, 34, 56, 90], ansicht = { w: 0, h: 0 }, SK = 512;
@@ -349,6 +464,7 @@
     const S0 = hoehe(0), S1 = hoehe(1), SU = hoehe(-1), GU = []; T.forEach(t => t["g-1"] && striche(t, t["g-1"].map(w => (w ? 1 : 0)), GU, t["r-1"]));
     if (SU.length + GU.length) { c.setLineDash([14, 12]); c.lineWidth = 3; c.strokeStyle = "#8d8d8d"; c.beginPath(); SU.concat(GU).forEach(q => q.p(c)); c.stroke(); c.setLineDash([]); }
     strassen(c, S0); gleise(c, T, 0);
+    K.forEach(k => dinge(c, k, kachel(k)));
     const H = []; blaetter.forEach(b => b.da && b.haus.forEach(h => { if (h.x + h.r > X && h.x - h.r < X + W && h.y + h.r > Y && h.y - h.r < Y + W) H.push(h); })); haeuser(c, H);
     if (S1.length) { c.lineCap = "butt"; c.strokeStyle = "#00000028"; S1.forEach(q => { if (q.k > 5) return; c.beginPath(); q.p(c); c.lineWidth = breite(q) + 20; c.stroke(); }); strassen(c, S1); }
     gleise(c, T, 1);
@@ -366,14 +482,15 @@
     return { c: c0, fehlt: fehlt.size ? fehlt : null, alt: false, zeit: performance.now() };
   }
   /* rechte Spur: Abstand von der Strassenmitte */
-  const spur = q => (q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 4);
+  const spur = q => (q.person ? (q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 2 + 8) : q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 4);
   /* Lage eines Fahrzeugs auf der Karte: Mitte, Richtung, Punkte vorn und hinten auf dem Weg */
   function lage(q) {
     const i = q.i, p = punkt(q, q.s), l = q.L * 0.32, a = punkt(q, Math.min(q.ende - 0.01, q.s + l)), b = punkt(q, Math.max(0, q.s - l)); q.i = i;
     let tx = a.x - b.x, ty = a.y - b.y, h = Math.hypot(tx, ty); if (h < 1) { tx = p.tx; ty = p.ty; h = 1; } tx /= h; ty /= h;
     /* breitere und schmalere Strassen: Spur weich wechseln */
     const br = (q.spur = q.spur === undefined ? spur(q) : q.spur + Math.max(-0.6, Math.min(0.6, spur(q) - q.spur)));
-    return { x: (a.x + b.x) / 2 - ty * br, y: (a.y + b.y) / 2 + tx * br, tx, ty, vorn: a, hinten: b };
+    const w = br + (q.aus || 0) * 17; /* Ausweichen auf die Wiese */
+    return { x: (a.x + b.x) / 2 - ty * w, y: (a.y + b.y) / 2 + tx * w, tx, ty, vorn: a, hinten: b };
   }
   let luecken = 0; /* Bildstücke, die noch fehlen */
   function male() {
@@ -392,10 +509,36 @@
     /* Weg und Fahrzeuge */
     const v = akt(); g.setTransform(z, 0, 0, z, -x0, -y0);
     if (v.K.length > v.i + 1) { g.beginPath(); const p = punkt(v, v.s); g.moveTo(p.x, p.y); for (let s = v.s; s < Math.min(v.ende, v.s + 2600); s += 25) { const q = punkt(v, s); g.lineTo(q.x, q.y); } v.i = bei(v, v.s); g.setLineDash([2, 16]); g.lineCap = "round"; g.lineWidth = Math.max(7, 3 / z); g.strokeStyle = v.farbe; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1; g.setLineDash([]); }
-    [...verkehr.filter(q => q.K), ...FZ].forEach(q => {
-      const p = lage(q), k = Math.max(1, 26 / (q.L * z)); /* aus der Ferne grösser */
-      g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.ty, p.tx)); g.scale(k, k); if (q.bild.complete) g.drawImage(q.bild, -110, -40, 220, 80); g.restore();
+    const X0 = x0 / z - 200, Y0 = y0 / z - 200, X1 = (x0 + w) / z + 200, Y1 = (y0 + h) / z + 200, da = q => q.x > X0 && q.x < X1 && q.y > Y0 && q.y < Y1;
+    beweglich(g, X0, Y0, X1, Y1);
+    /* Leute: Kreis von oben mit Schultern */
+    if (STUFEN[stufe] >= 20) [...fussvolk.filter(q => q.K && q.x !== undefined), ...streifenNah.flatMap(F => F.leute || [])].forEach(q => { if (!da(q)) return; const k = Math.max(1, 7 / (13 * z)); g.save(); g.translate(q.x, q.y); g.rotate(Math.atan2(q.ty || 0, q.tx || 1)); g.scale(k, k); g.beginPath(); g.ellipse(0, 0, 3.6, 6.4, 0, 0, 7); g.fillStyle = JACKE[(q.art || 0) % JACKE.length]; g.fill(); g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); g.beginPath(); g.arc(0.6, 0, 3, 0, 7); g.fillStyle = HAAR[(q.art || 0) % HAAR.length]; g.fill(); g.stroke(); g.restore(); });
+    zuege.forEach(q => { if (q.E[q.i] === -1) return; zugWagen(q).forEach((o, i) => { if (!da(o)) return; g.save(); g.translate(o.x, o.y); g.rotate(Math.atan2(o.ty, o.tx)); const l = o.l - 7; g.lineWidth = Math.max(1.6, 1 / z); g.strokeStyle = INK; g.fillStyle = o.art === "gueter" ? ["#2f7fc1", "#e9ecec", "#8a5bb5", "#e0762e"][i % 4] : q.farbe; g.beginPath(); g.roundRect(-l / 2, -13, l, 26, o.art === "lok" ? 7 : 3); g.fill(); g.stroke(); if (o.art !== "gueter") { g.fillStyle = "#fbfbf8"; g.fillRect(-l / 2 + 12, -6, l - 24, 12); } if (o.art === "lok") { g.fillStyle = "#d6ecf5"; g.fillRect(l / 2 - 14, -9, 7, 18); g.fillRect(-l / 2 + 7, -9, 7, 18); } g.restore(); }); });
+    [...verkehr.filter(q => q.K && q.E[q.i] !== -1), ...FZ].forEach(q => {
+      const p = lage(q); if (!da(p)) return; const k = Math.max(1, (q.grau ? 16 : 26) / (q.L * z)), S = sprite(q.bild, k * z); /* aus der Ferne grösser */
+      if (!S) return; g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.ty, p.tx)); g.scale(1 / z, 1 / z); g.drawImage(S, -S.width / 2, -S.height / 2); g.restore();
     });
+  }
+  const JACKE = ["#d8432f", "#3aa0ff", "#41c46a", "#ffd23a", "#a777ff", "#ff9a3a", "#2f8f8a", "#e78fa8"], HAAR = ["#3a2618", "#c9a05a", "#1d1410", "#a8492a", "#d9d9d9"];
+  /* Fahrzeugbild einmal in der richtigen Grösse zeichnen, danach nur noch kopieren (das SVG jedes Mal neu zu zeichnen ist auf Computern teuer) */
+  const SPR = new Map();
+  function sprite(bild, k) { if (!bild.complete || !bild.naturalWidth) return null; const q = Math.round(k * 50) / 50; let m = SPR.get(bild); if (!m) SPR.set(bild, (m = new Map())); let c = m.get(q); if (!c) { c = document.createElement("canvas"); c.width = Math.ceil(220 * q); c.height = Math.ceil(80 * q); c.getContext("2d").drawImage(bild, 0, 0, c.width, c.height); if (m.size > 6) m.clear(); m.set(q, c); } return c; }
+  /* Platz einer Tafel oder Ampel an der Zufahrt d: rechts neben der Strasse, wo man anhält */
+  function ampelOrt(k, e, d) { const t = kachel(k), c = R.mitte(k), q = (t["q" + e] && t["q" + e][d]) || R.ri[d], b = KERN.BREITE[(t["s" + e][d] & 15) - 1] / 2 + 9, h = 72; return [c[0] + R.ri[d][0] * h + q[1] * b, c[1] + R.ri[d][1] * h - q[0] * b, q]; }
+  /* Ampeln und Schranken: ändern sich, darum nicht im Kartenbild */
+  function beweglich(c, X0, Y0, X1, Y1) {
+    if (!regeln || STUFEN[stufe] < 20) return;
+    V.anlage.forEach(F => { if (!F.ampel) return; const [x, y] = R.mitte(F.k), t = kachel(F.k); if (x < X0 || x > X1 || y < Y0 || y > Y1 || !t || !t.s0) return; t.s0.forEach((w, d) => { if (!w || (w & 15) > 6) return; const o = ampelOrt(F.k, 0, d), l = V.ampel(F.k, 0, d); c.beginPath(); c.arc(o[0], o[1], 9, 0, 7); c.fillStyle = { rot: "#e2261c", gelb: "#ffc42e", gruen: "#2fb35a" }[l]; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke(); }); });
+    V.zu.forEach((_, k) => { const [x, y] = R.mitte(k), t = kachel(k); if (x < X0 || x > X1 || y < Y0 || y > Y1 || !t) return; t.s0 && t.g0 && t.s0.forEach((w, d) => { if (!w || (w & 15) > 6 || (kachel(R.nb(k, d)) || {}).g0) return; const b = KERN.BREITE[(w & 15) - 1] / 2 + 6, [u, v] = R.ri[d], h = 70; c.beginPath(); c.moveTo(x + u * h - v * b, y + v * h + u * b); c.lineTo(x + u * h + v * b, y + v * h - u * b); c.lineCap = "butt"; c.lineWidth = 7; c.strokeStyle = INK; c.stroke(); c.lineWidth = 4.6; c.strokeStyle = "#fff"; c.stroke(); c.setLineDash([9, 9]); c.strokeStyle = "#e2261c"; c.stroke(); c.setLineDash([]); }); });
+  }
+  /* Feste Dinge einer Kachel: Fussgängerstreifen, Haltestelle, Tafeln, Bäume, Bänke */
+  function dinge(c, k, t) {
+    const F = V.anlage.get(k), fein = STUFEN[stufe] >= 34;
+    if (F && F.streifen) { const n = Math.max(3, Math.round((2 * F.halb) / 9)); c.save(); c.translate(F.x, F.y); c.rotate(Math.atan2(F.qy, F.qx)); c.fillStyle = "#ffd23a"; for (let i = 0; i < n; i++) c.fillRect(-F.halb + 2 + (i * (2 * F.halb - 4)) / n, -15, (2 * F.halb - 4) / n - 3.4, 30); c.restore(); }
+    if (F && F.halt && fein) F.halt.forEach(h => { c.save(); c.translate(h.x, h.y); c.rotate(Math.atan2(h.qy, h.qx)); if (h.dach) { c.fillStyle = "#b9d3e6"; c.strokeStyle = INK; c.lineWidth = 1.6; c.fillRect(2, -18, 13, 36); c.strokeRect(2, -18, 13, 36); } c.beginPath(); c.arc(-4, h.dach ? -26 : 0, 6.5, 0, 7); c.fillStyle = "#ffd23a"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(); c.restore(); });
+    if (F && F.lampen && fein) F.lampen.forEach(l => { c.beginPath(); c.arc(l[0], l[1], 3.4, 0, 7); c.fillStyle = "#fff6cf"; c.fill(); c.lineWidth = 1.4; c.strokeStyle = INK; c.stroke(); });
+    if (t && t.s0 && fein) t.s0.forEach((w, d) => { const a = tafeln.get(k * 6 + d); if (!a || !w) return; const [x, y, q] = ampelOrt(k, 0, d), b = KERN.BREITE[(w & 15) - 1] / 2, [mx, my] = R.mitte(k), X = mx + R.ri[d][0] * 73, Y = my + R.ri[d][1] * 73; c.save(); c.translate(X, Y); c.rotate(Math.atan2(q[1], q[0])); c.fillStyle = "#fff"; if (a === "stopp") c.fillRect(0, -b + 2, 5, b - 3); else for (let i = 0; i < 4; i++) { const v = -b + 3 + (i * (b - 3)) / 4; c.beginPath(); c.moveTo(6, v); c.lineTo(6, v + (b - 3) / 4 - 2); c.lineTo(-2, v + (b - 3) / 8 - 1); c.fill(); } c.restore(); c.beginPath(); if (a === "stopp") for (let i = 0; i < 8; i++) c.lineTo(x + 8 * Math.cos((i + 0.5) * 0.7854), y + 8 * Math.sin((i + 0.5) * 0.7854)); else { c.moveTo(x - 8, y - 6); c.lineTo(x + 8, y - 6); c.lineTo(x, y + 8); } c.closePath(); c.fillStyle = a === "stopp" ? "#e2261c" : "#fff"; c.fill(); c.lineWidth = 2.4; c.strokeStyle = a === "stopp" ? "#fff" : "#e2261c"; c.stroke(); });
+    const L = lose.get(k); if (L && STUFEN[stufe] >= 20) L.forEach(([a, x, y]) => { if (a === "baum") baum(c, x, y, 17, false); else if (!fein) return; else if (a === "bank") { c.fillStyle = "#b98a55"; c.strokeStyle = INK; c.lineWidth = 1.2; c.fillRect(x - 9, y - 3.5, 18, 7); c.strokeRect(x - 9, y - 3.5, 18, 7); } else { c.beginPath(); c.arc(x, y, 14, 0, 7); c.fillStyle = "#d6cfc4"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(); c.beginPath(); c.arc(x, y, 9.5, 0, 7); c.fillStyle = "#8fd0ff"; c.fill(); c.stroke(); } });
   }
   /* ---------- Bedienung ---------- */
   let unten = 0, meldT = 0; const melde = t => { $("meld").textContent = t; $("meld").hidden = false; clearTimeout(meldT); meldT = setTimeout(() => ($("meld").hidden = true), 3800); };
@@ -405,20 +548,30 @@
   $("wahl").innerHTML = '<option value="-1">Ziel wählen</option>' + ORTE.map((o, i) => `<option value="${i}">${o.n}</option>`).join("");
   function zeige() {
     const v = akt(); $("leute").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("an", i === nun); b.setAttribute("aria-pressed", i === nun); });
-    $("fahr").textContent = v.faehrt ? "Halt" : "Fahren"; $("raffer").textContent = raffer + "×"; $("wahl").value = v.ziel ? ORTE.indexOf(v.ziel) : -1;
+    $("fahr").textContent = runden ? "Runde" : v.faehrt ? "Halt" : "Fahren"; $("fahr").disabled = runden && rundeRest > 0; $("raffer").textContent = runden ? "Runden" : raffer + "×"; $("raffer").classList.toggle("an", runden); $("tempo").textContent = v.tempo ? `${v.tempo} ${v.tempo === 1 ? "Feld" : "Felder"} · ${v.tempo * 10} km/h` : "Halt"; document.querySelectorAll("[data-spiel]").forEach(b => b.classList.toggle("an", !!+b.dataset.spiel === runden)); document.querySelectorAll("[data-verkehr]").forEach(b => b.classList.toggle("an", +b.dataset.verkehr === dichte)); document.querySelectorAll("[data-schaerfe]").forEach(b => b.classList.toggle("an", +b.dataset.schaerfe === schaerfe)); $("wahl").value = v.ziel ? ORTE.indexOf(v.ziel) : -1;
     document.querySelectorAll("[data-form]").forEach(b => b.classList.toggle("an", !!+b.dataset.form === form)); document.querySelectorAll("[data-m]").forEach(b => b.classList.toggle("an", +b.dataset.m === m)); schild();
   }
   function schild() {
     const v = akt(), t = kachel(v.K[v.i]), rest = (((v.ende - v.s) * (v.real || 1 / f)) / 1000).toFixed(1).replace(".", ",");
     $("strasse").textContent = v.wartet ? "Nächstes Blatt wird gebaut …" : (t && t.n && D.namen[t.n]) || (v.kl === 0 ? "Autobahn" : v.kl === 6 ? "Weg" : "Strasse ohne Namen");
-    $("ziel").textContent = `${Math.round(v.v)} km/h · ` + (v.ziel ? `noch ${rest} km bis ${v.ziel.n || "zum Ziel"}` : v.faehrt ? "freie Fahrt" : "steht");
+    const uhr = 450 + (spielzeit * f) / 10.8, zeit = `${Math.floor(uhr / 60) % 24}:${String(Math.floor(uhr % 60)).padStart(2, "0")}`, spaet = Math.round(((v.gewartet || 0) * f) / 10.8);
+    $("grund").textContent = v.warum || ""; $("grund").hidden = !v.warum;
+    $("ziel").textContent = `${zeit} · ${spaet ? spaet + " Min. gewartet · " : ""}${Math.round(v.v)} km/h · ` + (v.ziel ? `noch ${rest} km bis ${v.ziel.n || "zum Ziel"}` : v.faehrt ? "freie Fahrt" : "steht");
   }
   $("leute").onclick = e => { const b = e.target.closest("button"); if (!b) return; nun = +b.dataset.i; folgen = true; if (raum) raum.setze(sicht, nun); zeige(); };
-  $("fahr").onclick = () => { const v = akt(); v.faehrt = !v.faehrt; if (v.faehrt) { folgen = true; if (!v.ziel && v.K.length - v.i < 3) weiter(v); } zeige(); };
+  /* Tempo in Feldern pro Runde: 1 Feld = 3 cm = 10 km/h, wie auf dem Boden */
+  const tempo = d => { const v = akt(); v.tempo = Math.max(0, Math.min(v.max / 10, v.tempo + d)); if (!runden && !v.tempo) v.faehrt = false; zeige(); };
+  $("langsamer").onclick = () => tempo(-1); $("schneller").onclick = () => tempo(1);
+  let dichte = 1, schaerfe = 1; const DICHTE = [[0, 0, 0], [30, 14, 3], [70, 30, 4]];
+  const setzVerkehr = i => { dichte = i; verkehrZahl(...DICHTE[i]); };
+  document.querySelectorAll("[data-spiel]").forEach(b => (b.onclick = () => { runden = !!+b.dataset.spiel; raffer = 1; rundeRest = 0; FZ.forEach(v => { v.faehrt = false; v.v = 0; }); $("blatt").hidden = true; zeige(); }));
+  document.querySelectorAll("[data-verkehr]").forEach(b => (b.onclick = () => { setzVerkehr(+b.dataset.verkehr); zeige(); }));
+  document.querySelectorAll("[data-schaerfe]").forEach(b => (b.onclick = () => { schaerfe = +b.dataset.schaerfe; if (raum) raum.schaerfe(schaerfe); zeige(); }));
+  $("fahr").onclick = () => { if (runden) return runde(); const v = akt(); if (!v.faehrt && !v.tempo) v.tempo = 1; v.faehrt = !v.faehrt; if (v.faehrt) { folgen = true; if (!v.ziel && v.K.length - v.i < 3) weiter(v); } zeige(); };
   $("links").onclick = () => lenke(-1); $("gerade").onclick = () => lenke(0); $("rechtsab").onclick = () => lenke(1);
   $("wenden").onclick = () => { const v = akt(); v.ziel = null; v.lenk = null; wende(v); v.faehrt = true; zeige(); };
   $("wahl").onchange = e => { const o = ORTE[+e.target.value]; if (o) { folgen = true; fahreZu(akt(), o); } };
-  $("raffer").onclick = () => { raffer = RAFFER[(RAFFER.indexOf(raffer) + 1) % 3]; zeige(); };
+  $("raffer").onclick = () => { if (runden) { runden = false; raffer = 1; FZ.forEach(v => { v.faehrt = false; v.v = 0; }); return zeige(); } raffer = RAFFER[(RAFFER.indexOf(raffer) + 1) % 3]; zeige(); };
   $("plus").onclick = () => (sicht === "oben" ? setzStufe(stufe + 1) : raum.zoom(0.75)); $("minus").onclick = () => (sicht === "oben" ? setzStufe(stufe - 1) : raum.zoom(1.33)); $("mitte").onclick = () => { folgen = true; if (sicht !== "oben" && raum) raum.mitte(); };
   /* Schieben und Tippen auf der Karte */
   const F = new Map(); let weitF = 0, bewegt = 0;
@@ -465,7 +618,7 @@
       try {
         packt = packt || (async () => {
           const z = Uint8Array.from(atob(DREI), c => c.charCodeAt(0)), code = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text(), t0 = performance.now(), D3 = new Function("KERN", code + ";return DREI3D;")(KERN);
-          raum = D3.starte($("raum"), { get R() { return R; }, kachel, boden, blaetter, gueltig, hash, striche, breite, punkt, lage, spur, fahrzeuge: FZ, verkehr, stand: () => stand, masse: () => [spalten, zeilen], haeuser: hausIn, tippe: (x, y) => fahreZu(akt(), { x: x / f, y: y / f }), test: window.__test }, HAND ? "handy" : "schoen"); M.start3d = performance.now() - t0;
+          raum = D3.starte($("raum"), { get R() { return R; }, kachel, boden, blaetter, gueltig, hash, striche, breite, punkt, lage, spur, fahrzeuge: FZ, verkehr, fussvolk, zuege, zugWagen, V, tafeln, lose, streifen: () => streifenNah, stand: () => stand, masse: () => [spalten, zeilen], haeuser: hausIn, tippe: (x, y) => fahreZu(akt(), { x: x / f, y: y / f }), test: window.__test }, HAND ? "handy" : "schoen"); raum.schaerfe(schaerfe); M.start3d = performance.now() - t0;
         })();
         await packt;
       } catch (e) { packt = null; $("raum").hidden = true; $("laedt").hidden = true; console.error(e); melde("3D geht auf diesem Gerät nicht."); rahmen("oben"); return; }
@@ -479,16 +632,20 @@
   addEventListener("resize", () => rahmen(sicht));
   document.querySelectorAll("[data-sicht]").forEach(b => (b.onclick = () => setzSicht(b.dataset.sicht)));
   /* ---------- Los ---------- */
-  setzStufe(3); groesse(); neuesRaster(false, 13.05);
+  setzStufe(3); groesse(); neuesRaster(false, 25); setzVerkehr(1); zeige();
+  function rundeFertig() { zeige(); }
+  function runde() { if (rundeRest > 0) return; FZ.forEach(v => { v.faehrt = v.tempo > 0; if (v.faehrt && !v.ziel && v.K.length - v.i < 3) weiter(v); }); rundeRest = 10.8 / f; folgen = true; zeige(); }
   let vor = performance.now(), takt = 0;
   const bild = jetzt => {
     const dt = Math.min(0.1, (jetzt - vor) / 1000); vor = jetzt;
-    FZ.forEach(v => schritt(v, dt)); verkehrSchritt(dt);
+    /* Spielzeit: im Fluss läuft sie mit, bei Runden nur, solange eine Runde fährt. 1 Runde = 1 Minute = 1 Feld (3 cm) pro 10 km/h */
+    let sek = dt * raffer; if (runden) { const T = 10.8 / f; sek = Math.min(rundeRest, (dt * T) / 1.6); rundeRest -= sek; if (sek > 0 && rundeRest < 1e-6) { rundeRest = 0; rundeFertig(); } }
+    for (let r = sek, n = Math.max(1, Math.min(5, Math.ceil(sek / 0.07))), h = sek / n; r > 1e-9 && n--; r -= h) welt(h);
     if (folgen) { const p = punkt(akt(), akt().s), q = 1 - Math.exp(-dt * 7 * Math.sqrt(raffer)); if (Math.hypot(p.x - cam.x, p.y - cam.y) > 3000) cam = { x: p.x, y: p.y }; else { cam.x += (p.x - cam.x) * q; cam.y += (p.y - cam.y) * q; } }
     ladeBlaetter(); if (sicht === "oben") male(); if (++takt % 12 === 0) { schild(); if (!$("blatt").hidden) messung(); if (!$("ueber").hidden && takt % 36 === 0) uebersicht(); }
     requestAnimationFrame(bild);
   };
   requestAnimationFrame(bild);
   if (typeof BENCH === "function") setTimeout(BENCH, 0);
-  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
+  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), setRunden: n => { runden = n; rundeRest = 0; }, runde, get rundeRest() { return rundeRest; }, setRegeln: n => (regeln = n), fussvolk, zuege, V, tafeln, lose, bahn, zugPunkt, setzVerkehr, akteure: () => [verkehr.filter(v => v.K).length, fussvolk.filter(v => v.K).length, zuege.length], neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
 })();

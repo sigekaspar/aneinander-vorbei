@@ -24,7 +24,8 @@ button:focus-visible,select:focus-visible{outline:3px solid #ffd23a;outline-offs
 .fz{font-family:var(--hand);font-size:19px}.fz i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink);margin-right:6px}
 #schild{background:#ffffffee;border:2px solid var(--ink);border-radius:10px 14px 8px 12px;padding:5px 12px}
 #strasse{font-family:var(--hand);font-size:23px;line-height:1.1}
-#ziel{color:var(--muted);font-size:15px}
+#ziel{color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}#grund{font-family:var(--hand);font-size:18px;line-height:1.2;color:#a8301f}
+#tempo{flex:3 1 0;text-align:center;font-family:var(--hand);font-size:21px}#gang button{flex:1 1 0;font-size:24px;padding:0;min-height:40px}
 #rechts{position:fixed;right:8px;top:50%;transform:translateY(-60%);display:grid;gap:6px}
 #rechts button{font-size:22px;padding:0;width:48px;height:48px}
 #unten{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--ink);padding:8px 8px max(8px,env(safe-area-inset-bottom));display:grid;gap:8px}
@@ -50,22 +51,26 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 #blauf{position:fixed;inset:0;z-index:6;display:grid;align-content:end;gap:8px;padding:12px 12px max(12px,env(safe-area-inset-bottom))}#blauf>*{max-width:640px;width:100%;margin:0 auto}#blauf>div:first-child{background:#fff;border:2px solid var(--ink);border-radius:10px 14px 8px 12px;padding:6px 12px;font-family:var(--hand);font-size:20px;display:flex;justify-content:space-between;gap:10px}#blauf b{font-weight:400}#bzeit{white-space:nowrap;color:var(--muted)}
 .balken{height:12px;background:#fff;border:2px solid var(--ink);border-radius:8px;overflow:hidden}.balken i{display:block;height:100%;width:0;background:#ffd23a}
 @media(max-width:400px){#unten button,#unten select{min-width:0;padding:4px 6px}#fahr{font-size:21px}}
-@media(max-height:500px){#oben{grid-template-columns:1fr 1.1fr 1fr;align-items:start}.fz{font-size:16px}.fz,#sichten button{padding:2px 4px}#schild{padding:1px 10px}#strasse{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ziel{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#oben>*{min-width:0}#unten{grid-template-columns:1fr 1fr;padding-top:5px}#unten button,#unten select{min-width:0;min-height:42px;padding:2px 5px}#fahr{font-size:19px}#rechts{gap:3px}#rechts button{width:42px;height:42px;min-width:0;min-height:0}}
+@media(max-height:500px){#oben{grid-template-columns:1fr 1.1fr 1fr;align-items:start}.fz{font-size:16px}.fz,#sichten button{padding:2px 4px}#schild{padding:1px 10px}#strasse{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ziel{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#oben>*{min-width:0}#unten{grid-template-columns:1.1fr .8fr 1.1fr;padding-top:5px}#unten button,#unten select{min-width:0;min-height:42px;padding:2px 5px}#fahr{font-size:19px}#rechts{gap:3px}#rechts button{width:42px;height:42px;min-width:0;min-height:0}}
 </style>
 </head>
 <body>
 <canvas id="karte" aria-label="Karte"></canvas>
 <div id="raum" hidden><div id="laedt" hidden>3D wird gezeichnet …</div></div>
-<div id="oben"><div class="reihe" id="leute"></div><div id="schild" role="status"><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div></div>
+<div id="oben"><div class="reihe" id="leute"></div><div id="schild" role="status"><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div><div id="grund" hidden></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div></div>
 <div id="rechts"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="mitte" aria-label="Zum Fahrzeug">◎</button></div>
 <div id="quelle">© OpenStreetMap-Mitwirkende, Overture Maps</div>
 <div id="unten">
   <div class="reihe"><button class="pf" id="links" aria-label="Nächste Strasse links">↰</button><button class="pf" id="gerade" aria-label="Geradeaus">↑</button><button class="pf" id="rechtsab" aria-label="Nächste Strasse rechts">↱</button><button class="pf" id="wenden" aria-label="Wenden">↶</button><button id="fahr">Fahren</button></div>
+  <div class="reihe" id="gang"><button id="langsamer" aria-label="Langsamer">−</button><span id="tempo" aria-live="polite"></span><button id="schneller" aria-label="Schneller">+</button></div>
   <div class="reihe"><select id="wahl" aria-label="Ziel"></select><button id="raffer" aria-label="Zeitraffer">1×</button><button id="uebersicht">Übersicht</button><button id="mehr" aria-label="Einstellungen">⚙</button></div>
 </div>
 <div id="ueber" hidden><div class="kopf"><span>Tippe auf ein Ziel</span><button id="uzu">Schliessen</button></div><div id="ukarte"><canvas></canvas></div></div>
 <div id="blatt" hidden><div>
   <div class="kopf"><h2>Karte</h2><button id="bzu">Schliessen</button></div>
+  <h2>Spielart</h2><div class="reihe"><button data-spiel="0">Fliessend</button><button data-spiel="1">In Runden</button></div><p><small>1 Runde ist 1 Minute. 1 Feld ist 3 cm und bedeutet 10 km/h, wie auf dem Boden.</small></p>
+  <h2>Verkehr rundherum</h2><div class="reihe"><button data-verkehr="0">Keiner</button><button data-verkehr="1">Normal</button><button data-verkehr="2">Viel</button></div>
+  <h2>Bild in 3D</h2><div class="reihe"><button data-schaerfe="0">Sparsam</button><button data-schaerfe="1">Schärfer</button><button data-schaerfe="2">Voll</button></div>
   <h2>Form</h2><div class="reihe"><button data-form="0">Kacheln</button><button data-form="1">Waben</button></div>
   <h2>Grösse einer Kachel in echt</h2><div class="reihe"><button data-m="13.05">13 m (echtes 1:87)</button><button data-m="25">25 m (wie Altstadt)</button></div>
   <h2>Benchmark</h2><button id="zumbench">Benchmark öffnen</button>
@@ -77,7 +82,9 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 <script id="kern">/*KERN*/</script>
 <script>const FZBILD = /*FAHRZEUGE*/0;
 const DATEN = "/*DATEN*/";
-const DREI = "/*DREI*/";</script>
+const DREI = "/*DREI*/";
+const DINGE = "/*DINGE*/";</script>
+<script>/*VERKEHR*/</script>
 <script>/*BENCH*/</script>
 <script>/*SEITE*/</script>
 </body>

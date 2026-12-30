@@ -296,7 +296,7 @@ export function starte(kasten, K, modus) {
   A = macheAnsicht(T, AV, kasten, () => O, { sichtbar: () => sicht !== "oben", tipp: (x, y) => sicht === "drei" && K.tippe(x, y), test: K.test });
   A.S.add(welt); A.uebersicht(); /* ab hier bestimmt die Seite den Abstand */ A.Z.d = 95; A.Z.h = 0.7; A.K.d = 110;
   return {
-    A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit(w, fein = 2.3) { WEIT = w; FEIN = fein; }, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
+    A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit(w, fein = 2.3) { WEIT = w; FEIN = fein; }, schaerfe() {}, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) wegKey = ""; wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
     mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: 95, h: 0.7 }); }
