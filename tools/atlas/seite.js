@@ -274,12 +274,25 @@
     if (!still) { v.faehrt = true; zeige(); }
     return true;
   }
+  /* Parkplatz ohne Haus und ohne anderes parkiertes Fahrzeug: rund um den gewünschten Ort suchen */
+  function parkPlatz(v, o) {
+    const hier = FZ.filter(q => q !== v && q.parkt && q.K && q.platzStand === stand).map(q => ({ q, p: punkt(q, q.s) })); let erst = null;
+    for (let n = 0; n < 60; n++) {
+      const r = 9 * Math.sqrt(n) * (1 + v.L / 200), q = naechste(v, o.x + r * Math.cos(n * 2.4), o.y + r * Math.sin(n * 2.4)); if (!q) continue; const t = KERN.weg(R, f, q.e), j = Math.max(0, Math.min(t.K.length - 2, stelle(q.e, t, q.s)));
+      Object.assign(v, { K: t.K.slice(j), E: t.E.slice(j), Q: t.Q.slice(j), C: null, i: 0, s: 0, kl: q.e.k }); v.Q[0] = null; messe(v); v.s = Math.min(v.ende - 1, v.L * 0.5 + 4); if (!erst) erst = [v.K, v.E, v.Q, v.kl, v.s]; if (v.ende < v.L + 6) continue;
+      const p = punkt(v, v.s), a = punkt(v, v.s - v.L * 0.48), b = punkt(v, v.s + v.L * 0.48), w = spur(v), P = [a, p, b].map(c => [(c.x - c.ty * w) / f, (c.y + c.tx * w) / f]), rand = (v.W / 2 + 7) / f;
+      if (a.tx * b.tx + a.ty * b.ty < 0.9 || v.E.slice(0, 5).some(e => e !== 0)) continue; if (hier.some(h => Math.hypot(h.p.x - p.x, h.p.y - p.y) < (h.q.L + v.L) / 2 + 14)) continue; const m = 60 + v.L / f; let zu = false;
+      D.haeuser(P[1][0] - m, P[1][1] - m, P[1][0] + m, P[1][1] + m).forEach(([hx, hy, hw, ht, hq]) => { const c = Math.cos((hq * Math.PI) / 30), s = Math.sin((hq * Math.PI) / 30); for (let k = 0; k <= 6 && !zu; k++) { const u = k / 3, g = Math.min(1, Math.floor(u)), z = u - g, x = P[g][0] + (P[g + 1][0] - P[g][0]) * z - hx, y = P[g][1] + (P[g + 1][1] - P[g][1]) * z - hy; if (Math.abs(x * c + y * s) < hw / 2 + rand && Math.abs(-x * s + y * c) < ht / 2 + rand) zu = true; } });
+      if (!zu) { v.platzStand = stand; return; }
+    }
+    if (erst) { [v.K, v.E, v.Q, v.kl, v.s] = erst; v.C = null; v.i = 0; messe(v); } v.platzStand = stand;
+  }
   let sch = 0; /* graue Schiffe */
   function neuesRaster(w, mm) {
     const alt = R && WELT.merkeOrte(), wo = FZ.map((v, i) => { if (!strassenFz(v)) return null; if (!v.K) { const o = ort(v.start), q = v.parkt ? 55 * (i % 7) : 0; return { x: o.x + q * Math.cos(i * 2.4), y: o.y + q * Math.sin(i * 2.4) }; } const p = punkt(v, v.s); return { x: p.x / f, y: p.y / f }; });
     form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; BAHN.clear(); V.leer(); tafeln.clear(); lose.clear(); gesetzt.clear(); spaeter = []; streifenNah = []; verkehr.forEach(v => (v.K = null)); fussvolk.forEach(v => (v.K = null)); { const n = zuege.length; zuege.length = 0; bahnStand = -1; zugNeu = n; } blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
     Object.assign(M, { blaetter: 0, zeit: 0, max: 0, warten: 0, wartezeit: 0, stueck: 0, stueckZeit: 0, stueckMax: 0 });
-    FZ.forEach((v, i) => { if (!strassenFz(v)) return; v.K = null; v.ort = wo[i]; if (v.parkt || v.in) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e), j = Math.max(0, Math.min(t.K.length - 2, stelle(q.e, t, q.s))); Object.assign(v, { K: t.K.slice(j), E: t.E.slice(j), Q: t.Q.slice(j), C: null, i: 0, s: 0, kl: q.e.k }); v.Q[0] = null; messe(v); v.s = Math.min(v.ende - 1, v.L * 0.35); return; } const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
+    FZ.forEach((v, i) => { if (!strassenFz(v)) return; v.K = null; v.ort = wo[i]; if (v.parkt || v.in) { parkPlatz(v, wo[i]); return; } const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
     WELT.aufstellen(alt); if (sch) WELT.graue(sch);
     FZ.forEach(v => Object.assign(v, { ueber: null, eng: null, aus: 0, ausSoll: 0, wartet2: 0, warum: null })); while (zuege.length < zugNeu && bahn()) zuege.push(neuerZug(zuege.length));
     folgen = true; const p = punkt(akt(), akt().s); cam = { x: p.x, y: p.y }; zeige();

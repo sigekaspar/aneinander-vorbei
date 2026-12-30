@@ -133,6 +133,8 @@
     const bruecke = (v, j) => { const k = v.K[j], t = kachel(k), a = j > 0 ? R.richtung(k, v.K[j - 1]) : -1, b = j + 1 < v.K.length ? R.richtung(k, v.K[j + 1]) : -1; if (!t || j < 1) return -9; for (const e of [1, 0]) { const A = t["s" + e]; if (!A) continue; const L = []; A.forEach((w, d) => { if (w && (w & 15) < 7) L.push(d); }); if (L.length > 1 && !L.includes(a) && !L.includes(b)) return e; } return -9; };
     let wasserBelegt = new Map();
     function belegeWasser() { wasserBelegt.clear(); for (const v of alleSchiffe()) { if (!v.K || v.rampe) continue; let i = v.i; while (i > 0 && v.C[i] > v.s - v.L / 2) i--; for (; i < v.K.length && v.C[i] < v.s + v.L / 2; i++) { const L = wasserBelegt.get(v.K[i]); L ? L.push([v, i]) : wasserBelegt.set(v.K[i], [[v, i]]); } } }
+    /* Am Ufer anlegen, aber nicht auf der Strasse daneben: ist dort kein Wasser mehr, bleibt das Schiff in der Mitte */
+    const amUfer = (v, z, q) => { if (v.uferBei !== v.s || v.uferStand !== stand) { const p = punkt(v, v.s), b = boden(R.bei(p.x - p.ty * z * (q + v.b / 2 - 6), p.y + p.tx * z * (q + v.b / 2 - 6))); if (b === undefined) return q; v.uferBei = v.s; v.uferStand = stand; v.ufer = b === 1 ? q : -8; } return v.ufer; };
     function wasserGrenze(v) {
       let frei = 1e9, warum = null; const vorn = v.s + v.L / 2, halt = (d, w) => { if (d < frei) { frei = Math.max(0, d); warum = w; } }, g = v.kette[gliedBei(v, v.i)], art = g.s.art; let lim = GRENZE[art]; if (art === "fluss" && !g.hin) lim = 8;
       if (HOCHW.nebel) lim = Math.min(lim, 2);
@@ -143,7 +145,7 @@
       }
       for (const m of v.marken) { const d = v.C[m.i] + 75 - vorn, o = m.o; if (o.art === "hafen" && Math.abs(v.C[m.i] + 75 - v.s) < 260) lim = Math.min(lim, 2); if (o.art === "tor" && v.typ !== "Kontrollschiff") { if (d > -20 && o.zu) halt(d - 12, "Das Schleusentor ist zu"); if (Math.abs(v.C[m.i] + 75 - v.s) < v.L / 2 + 160) lim = Math.min(lim, 2); } }
       if (v.haltBei) { const m = v.marken.find(q => q.o === v.haltBei); m ? halt(Math.max(0, v.C[m.i] + 75 - v.s), "Anlegen in " + v.haltBei.name) : (v.haltBei = null); }
-      v.quer = v.v < 1 && !v.faehrt ? (g.hin ? 1 : -1) * { kanal: 58, fluss: 40, see: 58 }[art] : v.vorbei > spielzeit ? (g.hin ? -1 : 1) * { kanal: 30, fluss: 30, see: 62 }[art] : { kanal: 10, fluss: 18, see: 42 }[art];
+      v.quer = v.v < 1 && !v.faehrt ? (g.hin ? 1 : -1) * amUfer(v, g.hin ? 1 : -1, { kanal: 42, fluss: 40, see: 58 }[art]) : v.vorbei > spielzeit ? (g.hin ? -1 : 1) * { kanal: 34, fluss: 30, see: 62 }[art] : { kanal: 10, fluss: 18, see: 42 }[art];
       halt(v.ende - vorn - 8, "Hier endet der Wasserweg"); return { frei, warum: frei < 200 ? warum : null, lim: lim * 5 };
     }
     /* Schleuse: Ein Tor geht nur auf, wenn das Wasser auf beiden Seiten gleich hoch steht. Zu nur, wenn kein Schiff darin ist. */
@@ -161,7 +163,7 @@
     function flugGrenze(v, dt) {
       const g = v.kette[gliedBei(v, v.i)], art = g.s.art, F1 = FLUG[v.typ], vorn = v.s + v.L / 2; let frei = 1e9, warum = null, lim = 40, soll = Math.min(40, v.tempo * 10); const halt = (d, w) => { if (d < frei) { frei = Math.max(0, d); warum = w; } };
       const ende = n => { const h = v.kette[n + 1]; return h ? v.C[Math.min(h.i0, v.C.length - 1)] : v.ende; }, n = gliedBei(v, v.i), rest = ende(n) - v.s;
-      if (v.netz === "heli") { const a = v.s - v.C[g.i0], b = rest, k = Math.max(0, Math.min(a, b)); v.hoch = Math.min(HOCHW.nebel ? 200 : 300, k / f * 0.9); halt(v.ende - v.s - 1, "Landeplatz"); lim = F1[0] * 100; soll = Math.min(lim, v.tempo * 100, 30 + frei / f * 1.2, 40 + a / f * 2); return { frei, warum: frei < 80 ? warum : null, lim, soll }; }
+      if (v.netz === "heli") { const a = v.s - v.C[g.i0], b = rest, k = Math.max(0, Math.min(a, b)); v.hoch = k < 8 ? 0 : Math.min(HOCHW.nebel ? 200 : 300, k / f * 0.9); halt(v.ende - v.s - 1, "Landeplatz"); lim = F1[0] * 100; soll = Math.min(lim, v.tempo * 100, 30 + frei / f * 1.2, 40 + a / f * 2); return { frei, warum: frei < 80 ? warum : null, lim, soll }; }
       if (art === "stand" || art === "rollweg") {
         v.hoch = 0; v.gelandet = v.gelandet && art !== "stand"; if (art === "rollweg") { if (v.schlepp) { v.schlepp = false; melde("Der Schlepper hängt ab."); } } else if (!v.schlepp) { halt(0, F1[4] > 1 ? "Braucht zwei Schlepper" : "Braucht einen Schlepper"); }
         if (v.schlepp) soll = Math.min(50, v.tempo * 10);
@@ -299,7 +301,7 @@
       setzeTore(); graueSchiffe.length = 0; KLAPP.clear(); [...EREIGNIS].forEach(ereignisWeg);
       FZ.forEach((v, i) => {
         if (v.w === "strasse" || v.w === "fuss") return; const a = alt && alt[i]; v.haltBei = v.zielM = null; v.plan = null;
-        if (a && a.s) return stelleAuf(v, a.s, a.m, a.hin);
+        if (a && a.s) { if (v.netz !== "heli" || v.hoch > 0) return stelleAuf(v, a.s, a.m, a.hin); const h = a.m < (a.s.a + a.s.b) / 2; stelleAuf(v, a.s, h ? a.s.a : a.s.b, h); v.s = 5; v.i = 0; return; }
         if (v.w === "bahn") { const o = PLATZ.find(p => p.art === "halt" && p.name === v.ort); return stelleAuf(v, o.seg, o.m, !!v.hin); }
         if (v.w === "wasser") { const o = v.ort && PLATZ.find(p => p.art === "hafen" && p.name === v.ort); if (o) return stelleAuf(v, o.seg, o.m, o.m < o.seg.len / 2); const q = SCHLEUSE[0]; return stelleAuf(v, q.seg, Math.max(20, q.tore[0].m - 70), true); }
         if (v.netz === "heli") { const s = SEG.filter(q => q.netz === "heli")[v.platz - 1]; stelleAuf(v, s, s.b, false); v.s = 5; v.i = 0; return; }

@@ -78,6 +78,12 @@ export function starte(kasten, K, modus) {
 
   /* ---------- Höhe einer Strasse oder eines Gleises: Brücken über etwas hinweg steigen vorher an und fallen nachher ab ---------- */
   let hoehen = new Map();
+  /* Kreuzt hier eine Strasse oder ein Weg einen Wasserweg? Dann ist es eine Brücke, unter der Schiffe durchfahren. */
+  let querStand = null, QUER = new Map();
+  function ueberSchiff(k, t, e) {
+    const F = K.WELT.flaechen(); if (querStand !== F) { querStand = F; QUER = new Map(); K.WELT.SEG.forEach(s => { if (s.netz !== "wasser") return; const w = KERN.weg(R(), R().f || K.f(), s.e); w.K.forEach((q, i) => { const L = [i > 0 ? R().richtung(q, w.K[i - 1]) : -1, i + 1 < w.K.length ? R().richtung(q, w.K[i + 1]) : -1]; QUER.has(q) ? QUER.get(q).push(...L) : QUER.set(q, L); }); }); }
+    const W = QUER.get(k); if (!W) return false; const D = []; ["s", "g"].forEach(g => t[g + e] && t[g + e].forEach((w, d) => w && D.push(d))); return D.length > 1 && !D.some(d => W.includes(d));
+  }
   function hoehe(k, e, g) {
     const s = k * 6 + (e + 1) * 2 + (g === "g" ? 1 : 0); let h = hoehen.get(s); if (h !== undefined) return h;
     h = 0; let sicher = true; const N = RAMPE[g], hol = q => { const t = K.kachel(q); if (t === undefined) sicher = false; return t; }; let L = [[k, e]]; const da = new Set([s]);
@@ -85,7 +91,7 @@ export function starte(kasten, K, modus) {
       const W = [];
       for (const [q, f] of L) {
         const t = hol(q); if (!t) continue;
-        if (f === 1 && (t.s0 || t.g0)) { h = HOCH * (1 - n / N); break; }
+        if ((f === 1 && (t.s0 || t.g0)) || (f >= 0 && ueberSchiff(q, t, f))) { h = HOCH * (1 - n / N); break; }
         if (f < 0) continue;
         const A = t[g + f]; if (A) A.forEach((w, d) => { if (!w) return; const m = R().nb(q, d), u = hol(m); if (!u) return; const o = (d + R().n / 2) % R().n, gibt = (T, i) => [0, 1].filter(x => T[g + x] && T[g + x][i]), X = gibt(t, d), Y = gibt(u, o); (X.join() === Y.join() ? [f] : Y).forEach(x => { const y = m * 6 + (x + 1) * 2 + (g === "g" ? 1 : 0); if (!da.has(y)) { da.add(y); W.push([m, x]); } }); });
       }
@@ -150,11 +156,11 @@ export function starte(kasten, K, modus) {
       band(U, P, -br, br, 0.05, "#d8d0c0", 200); band(U, P, -br + 0.9, br - 0.9, 0.1, STRASSE[q.k], 200); [-br, br].forEach(s => { mauer(U, P, s, 3.6, 0, "#e6dfd0", 200); mauer(U, P, s * 0.985, 2.6, 2.4, "#fff2c0", 80); }); band(U, P, -br, br, 3.6, "#cfc8ba", 160); band(U, P, -0.25, 0.25, 3.5, "#fff6cf", 60);
     });
     t["s-1"].forEach((w, d) => {
-      if (!w || (w & 15) > 6) return; const u = K.kachel(R().nb(t.k, d)), o = (d + R().n / 2) % R().n; if (!u || (u["s-1"] && u["s-1"][o])) return;
+      if (!w || (w & 15) > 6) return; const u = K.kachel(R().nb(t.k, d)), o = (d + R().n / 2) % R().n; if (!u || (u["s-1"] && u["s-1"][o]) || (t.g0 && t.g0[d])) return;
       const [a, b] = R().ri[d], br = (KERN.BREITE[(w & 15) - 1] / 2) * F + 0.9, x = (X + 74 * a) * F, z = (Z + 74 * b) * F, e = (s, y, v = 0) => [x - b * s + a * v, y, z + a * s + b * v];
       G.eck([e(-br, 0, 0.05), e(br, 0, 0.05), e(br, 3.7, 0.05), e(-br, 3.7, 0.05)], "#5b5852", 200); [-1, 1].forEach(s => G.eck([e(s * br, 0, 0.1), e(s * (br + 1), 0, 0.1), e(s * (br + 1), 4.9, 0.1), e(s * br, 4.9, 0.1)], STEIN, 220)); G.eck([e(-br, 3.7, 0.1), e(br, 3.7, 0.1), e(br, 4.9, 0.1), e(-br, 4.9, 0.1)], STEIN, 220);
       /* Hügel hinter dem Portal */
-      const h = br + 1, T1 = [e(-h, 4.9, 0.1), e(h, 4.9, 0.1)], T2 = [e(h - 0.6, 0, -8), e(-h + 0.6, 0, -8)]; G.eck([T1[0], T1[1], T2[0], T2[1]], BODEN[2], 200, true); G.eck([e(-h, 0, 0.1), T1[0], T2[1]], BODEN[2], 200); G.eck([e(h, 0, 0.1), T1[1], T2[0]], BODEN[2], 200);
+      const h = br + 1, T1 = [e(-h, 4.9, 0.1), e(h, 4.9, 0.1)], tief = t.g0 || t.s0 ? -2.4 : -8, T2 = [e(h - 0.6, 0, tief), e(-h + 0.6, 0, tief)]; /* über dem Tunnel fährt etwas: nur eine kurze Böschung */ G.eck([T1[0], T1[1], T2[0], T2[1]], BODEN[2], 200, true); G.eck([e(-h, 0, 0.1), T1[0], T2[1]], BODEN[2], 200); G.eck([e(h, 0, 0.1), T1[1], T2[0]], BODEN[2], 200);
       U.eck([e(-br, 0), e(br, 0), e(br, 3.6), e(-br, 3.6)], "#f4fbff", 200, false, true);
     });
   }
@@ -219,7 +225,7 @@ export function starte(kasten, K, modus) {
       if (amp) { H.kiste(x, y, z, 0.12, 2.5, 0.12, "#5b646b", 150); H.kiste(x, y + 2.4, z, 0.36, 1.15, 0.36, "#2b2e33", 200); G.eck([P(ran + 0.1, -0.1, y + 0.165), P(ran + b, -0.1, y + 0.165), P(ran + b, 0.3, y + 0.165), P(ran + 0.1, 0.3, y + 0.165)], WEISS, 90, true); st.ampeln.push({ k, d, x: px, y: py, h: y, q }); }
       if (bahn) { H.kiste(x, y, z, 0.42, 1.25, 0.42, "#e9e6de", 200); H.kiste(x, y + 1.25, z, 0.08, 1.6, 0.08, "#8d949a", 150); [[-1, 1], [1, -1]].forEach(([e, f]) => { const c = [[-0.6, 2.3 + 0.28 * e], [-0.6, 2.46 + 0.28 * e], [0.6, 2.46 + 0.28 * f], [0.6, 2.3 + 0.28 * f]].map(([u, v]) => P(u, 0.08, y + v)); beidseitig(H, c, "#ffffff", 220); }); st.schranken.push({ k, x: px, y: py, h: y, l, lang: 2 * b + ran }); }
     });
-    const L = K.lose.get(k); if (L && K.boden(k) !== 1 && !(t && t.g0)) L.forEach(([a, u, v]) => {
+    const L = K.lose.get(k); if (L && K.boden(k) !== 1 && !(t && t.g0) && !amWasserweg(k)) L.forEach(([a, u, v]) => {
       const x = (u - X0) * F, z = (v - Z0) * F, w = hash(u, v) * 6.28;
       if (a === "baum") G.form(BAUM.laub[hash(v, u) < 0.5 ? 0 : 1], x, 0, z, 0.95 + 0.45 * hash(u + 3, v), w);
       else if (a === "bank") { const q = [Math.cos(w), Math.sin(w)], P = eben(x, z, q, [-q[1], q[0]]), B = (u0, u1, v0, v1, y0) => H.eck([P(u0, v0, y0), P(u1, v0, y0), P(u1, v1, y0), P(u0, v1, y0)], "#b5533a", 230, true); B(-0.9, 0.9, 0, 0.2, 0.47); B(-0.9, 0.9, 0.24, 0.45, 0.47); beidseitig(H, [P(-0.9, -0.04, 0.58), P(0.9, -0.04, 0.58), P(0.9, -0.14, 0.95), P(-0.9, -0.14, 0.95)], "#b5533a", 230); [-0.7, 0.7].forEach(e => { const c = P(e, 0.2, 0); H.kiste(c[0], 0, c[2], 0.07, 0.46, 0.07, "#2d3338", 160); }); }
@@ -244,6 +250,9 @@ export function starte(kasten, K, modus) {
     W.signale.forEach(o => { const q = W.ortVon(o); if (!drin(q.x, q.y) || q.e < 0) return; const a = (q.n * 30) / 2 + 16, x = q.x + q.ty * a, y = q.y - q.tx * a, h = hoehe(q.k, q.e, "g"), u = (x - X0) * F, v = (y - Z0) * F; H.kiste(u, h, v, 0.16, 3, 0.16, "#5b646b", 150); H.kiste(u, h + 2.35, v, 0.5, 1.4, 0.5, "#2b2e33", 200); st.signale.push({ o, x, y, h: h + 0.12, w: Math.atan2(-q.tx, q.ty) + Math.PI, tx: q.tx, ty: q.ty }); });
   }
   const f1 = () => R().f || K.f();
+  /* Kacheln am Wasserweg: dort stehen keine Bäume im Schiff */
+  let wegStand = null, WEG = new Set();
+  const amWasserweg = k => { const L = K.WELT.flaechen(); if (wegStand !== L) { wegStand = L; WEG = new Set(); L.forEach(q => q.netz === "wasser" && q.P.forEach(([x, y, tx, ty]) => [-95, -45, 0, 45, 95].forEach(s => WEG.add(R().bei(x - ty * s, y + tx * s))))); } return WEG.has(k); };
 
   /* ---------- Ein Stück: 8 × 8 Kacheln ---------- */
   const lege = m => { m.updateMatrix(); m.matrixWorldNeedsUpdate = true; };
@@ -253,7 +262,7 @@ export function starte(kasten, K, modus) {
       const k = r.key(s, z), t = K.kachel(k), m = r.mitte(k), X = m[0] - X0, Z = m[1] - Z0, bo = K.boden(k);
       if (t) { [0, 1].forEach(e => { if (t["g" + e]) gleis(G, H, t, e, X, Z); if (t["s" + e]) strasse(G, H, t, e, X, Z); }); if (t["s-1"]) tunnel(U, G, t, X, Z); }
       dinge(G, H, k, t, X0, Z0, st);
-      if (bo > 1 && !(t && (t.s0 || t.g0 || t.s1))) { const n = bo === 2 ? (schoen ? 4 : 3) : hash(k, 9) < 0.4 ? 1 : 0; for (let j = 0; j < n; j++) { const L = hash(k, j + 50) < 0.55 && bo === 2 ? BAUM.tanne : BAUM.laub; G.form(L[Math.floor(hash(k, j + 60) * L.length)], (X + (hash(k, j + 20) - 0.5) * 115) * F, -0.05, (Z + (hash(k, j + 30) - 0.5) * 115) * F, 0.85 + 0.55 * hash(k, j + 40), hash(k, j + 70) * 6, 0.9 + 0.1 * hash(k, j + 80)); } }
+      if (bo > 1 && !(t && (t.s0 || t.g0 || t.s1)) && !amWasserweg(k)) { const n = bo === 2 ? (schoen ? 4 : 3) : hash(k, 9) < 0.4 ? 1 : 0; for (let j = 0; j < n; j++) { const L = hash(k, j + 50) < 0.55 && bo === 2 ? BAUM.tanne : BAUM.laub; G.form(L[Math.floor(hash(k, j + 60) * L.length)], (X + (hash(k, j + 20) - 0.5) * 115) * F, -0.05, (Z + (hash(k, j + 30) - 0.5) * 115) * F, 0.85 + 0.55 * hash(k, j + 40), hash(k, j + 70) * 6, 0.9 + 0.1 * hash(k, j + 80)); } }
     }
     const x1 = X0 - 75, z1 = Z0 - 75, x2 = x1 + ST * 150, z2 = z1 + ST * r.RH; weltdinge(G, H, X0, Z0, x1, z1, x2, z2, st); K.haeuser(x1, z1, x2, z2).forEach(h => haus(G, H, h, X0, Z0));
     [[G, oben, 1], [H, oben, 0], [U, unten, 0]].forEach(([g, ort, s], i) => { const n = g.fertig(mat, s); if (!n) return; n.position.set(X0 * F - ox, 0, Z0 * F - oz); lege(n); ort.add(n); st.netze.push(n); if (i === 1) st.fein = n; });
@@ -386,6 +395,7 @@ export function starte(kasten, K, modus) {
     if (!c.lampen) { c.lampen = [BLAU, BLAU, GELBL, GELBL].map(g => { const m = new T.Mesh(g, mat); c.g.add(m); return m; }); } const t = performance.now(), L = v.L * F, B = v.W * F, h = { ambulanz: 2.6, feuerwehr: 3.2 }[v.typ] || 1.6;
     c.lampen.forEach((m, i) => { if (i < 2) { m.visible = !!v.sirene && Math.floor(t / 260) % 2 === i; m.position.set(L * 0.06, h, (i ? 1 : -1) * B * 0.28); } else { m.visible = !!bl && Math.floor(t / 380) % 2 === 0; m.position.set((i === 2 ? 1 : -1) * L * 0.47, 0.75, bl * B * 0.46); } });
   }
+  const abst = i => ({ fuss: 34, wasser: 105, flug: 110 })[FZ[i].v.w] || 95; /* Abstand der Kamera je nach Fahrzeug */
   O.mitte = () => { const g = FZ[wer].g.position; return [g.x, g.z]; };
   O.ducke = () => {};
   O.auge = () => null;
@@ -450,9 +460,9 @@ export function starte(kasten, K, modus) {
   const stelleWeit = (w, fein = 2.3) => { WEIT = w; FEIN = fein; };
   return {
     A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit, schaerfe(n) { const d = devicePixelRatio || 1; stufe0 = Math.min(d, [AV.QU.dichte, schoen ? 2 : 1.6, 3][n]); fest = 0; stelleWeit(schoen ? [4, 5, 6][n] : [3, 4, 5][n], [2.3, 2.7, 3.3][n]); setzDichte(grund); },
-    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, seite, hoeheBei: hoehe,
-    setze(s, i) { if (i !== wer) wegKey = ""; wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
+    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, regelG, extra, seite, hoeheBei: hoehe,
+    setze(s, i) { if (i !== wer) { wegKey = ""; A.Z.d = abst(i); A.Z.h = FZ[i].v.w === "fuss" ? 1.05 : 0.7; } wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
-    mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: 95, h: 0.7 }); }
+    mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: abst(wer), h: 0.7 }); }
   };
 }
