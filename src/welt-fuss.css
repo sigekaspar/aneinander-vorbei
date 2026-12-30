@@ -1,4 +1,7 @@
-/* Welt «Zu Fuss»: Leiste mit den Leuten und den Pfeilen */
+/* Welt «Zu Fuss»: Pfeile, darunter die Leute dort, wo sonst die Fahrzeuge sind. Fahrzeuge fahren selbst: keine Tempowahl */
+.zufuss #dchips,.zufuss .dock .dctl,.zufuss #dnote,.zufuss #daufg,.zufuss #people,.zufuss #verkehrinfo,.zufuss #trafficBtn,.zufuss #dienstBtn,.zufuss #nettrafficbtn,.zufuss .regelbox{display:none!important}
+.wfleute[hidden],.wfdienst[hidden]{display:none!important}
+.wfdienst{min-height:44px;padding:2px 12px;font-size:16px}.wfdienst[aria-pressed=true]{background:#ffe11a}
 .wfpad{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border-bottom:1.5px dashed #bbb;padding-bottom:5px;margin-bottom:2px}
 .wfpad[hidden]{display:none}
 .wfleute{display:flex;gap:6px;flex:1 1 auto}
@@ -8,26 +11,23 @@
 .wftasten{display:flex;gap:5px;touch-action:none}.wftasten button{min-width:44px;padding:0;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}
 .wfnote{flex:1 1 100%;margin:0;font-size:15px;line-height:1.3;min-height:1.3em}.wfnote.warn{color:#9a5a00}.wfnote.bad{color:var(--alert);font-weight:700}
 @media (max-width:640px){
-  .wfleute{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:1 1 100%;gap:4px}
+  .wfleute{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);flex:1 1 0;min-width:0;gap:4px}
   .wfp{padding:2px 3px 2px 5px;border-left-width:5px;font-size:11px}.wfp b{font-size:13px;white-space:nowrap;overflow:hidden}.wfp span{white-space:normal}.wfp i{letter-spacing:-.5px;font-size:9px;overflow-wrap:anywhere;line-height:1.1}
-  .wftasten{flex:1 1 100%}.wftasten button{flex:1;min-height:44px}.wfnote{font-size:13.5px}
+  .wftasten{flex:1 1 0;min-width:0;gap:4px}.wftasten button{flex:1;min-width:0;min-height:44px}.wfdienst{flex:0 0 46px;min-width:46px;padding:0;font-size:20px}.wfdienst>span:not(.hicw){display:none}.wfnote{font-size:13.5px}
 }
 .wftasten.hex{display:grid;grid-template-columns:repeat(4,44px)}
 .wfpad:empty{display:none}
 /* Handy: die Karte rollt im eigenen Fenster, der Ausschnitt folgt der gesteuerten Person */
 @media (max-width:640px){
   .wftasten.hex{grid-template-columns:repeat(4,1fr)}
-  .zufuss:not(.grossbild):not(.bauen) .mapwrap{height:max(230px,calc(100dvh - 420px));overflow:auto}
+  .zufuss:not(.grossbild):not(.bauen) .mapwrap{height:max(230px,calc(100dvh - 330px));overflow:auto}
   .zufuss .dock .wobtn{display:none}
 }
 /* breiter Bildschirm: Karte in der Mitte */
 .zufuss #map{margin:0 auto}
 
-/* 3D-Ansicht: Umschalter über der Karte, die Zeichnung deckt die Karte zu */
-.wfsicht{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0}.wfsicht[hidden]{display:none}
-.wfsicht>div{display:flex}.wfsicht button{margin:0;min-height:36px;padding:2px 12px;font-size:15px;border-radius:0;box-shadow:none;margin-left:-2px}
-.wfsicht button:first-child{border-radius:10px 0 0 10px;margin-left:0}.wfsicht button:last-child{border-radius:0 10px 10px 0}
-.wfsicht button[aria-pressed=true]{background:var(--ink);color:#fff}
+/* 3D-Ansicht: Die Zeichnung deckt die Karte zu */
+.wfsicht[hidden]{display:none}
 .wf3d{position:absolute;inset:0;z-index:5;overflow:hidden;background:#dff1fb;border:2.5px solid var(--ink);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none}
 .wf3d[hidden]{display:none}.wf3d canvas{position:absolute;inset:0;display:block}
 .wf3dan .mapbox{overflow:hidden}.wf3dan .mapwrap{visibility:hidden}
@@ -38,7 +38,6 @@
 .wfladen{position:absolute;z-index:2;left:50%;top:45%;transform:translate(-50%,-50%);background:#fff;border-radius:10px;padding:6px 14px;margin:0;font-size:17px;text-align:center}.wfladen[hidden]{display:none}
 .wfnamen .wfziel{background:var(--pc);color:#fff;border-color:#fff;font-weight:700}
 @media (max-width:640px){
-  .wfsicht{justify-content:space-between;flex-wrap:nowrap;gap:4px}.wfsicht button{padding:2px 6px;font-size:13px;min-height:38px}
   .wf3dan #storybox{display:none}.wfnamen span{font-size:12px;padding:0 5px}
 }
 

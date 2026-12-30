@@ -1,5 +1,6 @@
 /* Leute zu Fuss in der Kachel- und der Wabenwelt (ab 25.12.2026): Bedienung und Zeichnung. Regeln: src/engine/welt-fuss.js.
-   Jede Runde: Person wählen, mit den Pfeiltasten ihre Schritte machen, bei den Fahrzeugen das Tempo wählen, dann «Los!» (Enter).
+   Jede Runde: Person wählen, mit den Pfeiltasten ihre Schritte machen, dann «Los!» (Enter). Die Fahrzeuge fahren von selbst.
+   Verkehrsdienst (ab 30.12.2026): Wd.lotse = { zebra: k }. Er steht auf der Strasse, der Verkehr hält vor diesem Zebrastreifen.
    S_ = Brücke zu welt.js oder waben.js: E, Wd, S, anim, finished, round, svg, dirty, go, netz (Mehrspieler: Wer steuert wen?) */
 import * as P from "../engine/welt-fuss.js";
 import { el, txt, shape, INK, C } from "../draw/pen.js";
@@ -23,7 +24,7 @@ const FARBEN = ["#a777ff", "#41c46a", "#e7b416", "#e754b8", "#2aa7b8", "#b5651d"
     z: ["↶", "Schritt zurück"]
   };
 
-/* auf Augenhöhe gelten die Pfeile vom Blick der Person aus */
+/* in der Ansicht POV gelten die Pfeile vom Blick der Person aus */
 const AUGE = {
   0: ["▶", "einen Schritt nach rechts"],
   1: ["◀", "einen Schritt nach links"],
@@ -86,16 +87,28 @@ export function zeichneZebras(g0, K) {
     } else shape(a, "rectangle", [-13.5, -t / 2 + 1, 27, t - 2], C.org, { sw: 0.9 });
   });
 }
-
-/* Fahrzeug, das unten in der Leiste gewählt ist */
-export const gewaehlterChip = () => {
-  const b = document.querySelector("#dchips .dchip[aria-pressed=true]");
-  return b ? +b.dataset.i : 0;
-};
-export const waehleChip = i => {
-  const b = document.querySelector(`#dchips .dchip[data-i="${i}"]`);
-  if (b) b.click();
-};
+/* Verkehrsdienst von oben: steht mitten auf der Strasse vor dem Zebrastreifen z, Arme ausgebreitet, auf beiden Seiten eine Haltelinie */
+export function zeichneDienst(g0, z) {
+  const w = (Math.atan2(z.u[1], z.u[0]) * 180) / Math.PI,
+    g = el("g", { class: "lotse", transform: `translate(${z.m[0].toFixed(1)} ${z.m[1].toFixed(1)}) rotate(${w.toFixed(1)})` }, g0),
+    S = { stroke: INK, "stroke-width": 1.1, "stroke-linejoin": "round", "stroke-linecap": "round" };
+  [-1, 1].forEach(q =>
+    el(
+      "path",
+      { d: `M${q * (z.l + 14)} ${2 - z.h}V${z.h - 2}`, stroke: "#d22", "stroke-width": 3.4, "stroke-dasharray": "6 4", "stroke-linecap": "round" },
+      g
+    )
+  );
+  const a = el("g", { transform: `translate(${z.l + 5} 0) scale(1.15)` }, g);
+  el("path", { d: "M0 -4L2 -13M0 4L2 13", stroke: INK, "stroke-width": 5, "stroke-linecap": "round" }, a);
+  el("path", { d: "M0 -4L2 -12M0 4L2 12", stroke: "#ffe11a", "stroke-width": 3, "stroke-linecap": "round" }, a);
+  [-13.5, 13.5].forEach(y => el("circle", { cx: 2.2, cy: y, r: 2.1, fill: "#fff", ...S, "stroke-width": 0.9 }, a));
+  el("ellipse", { cx: 0, cy: 0, rx: 4.6, ry: 7.4, fill: "#ffe11a", ...S }, a);
+  el("path", { d: "M-3.4 -4.6V4.6", stroke: "#fff", "stroke-width": 1.8 }, a);
+  el("circle", { cx: 0.8, cy: 0, r: 4.2, fill: "#1f3a63", ...S }, a);
+  el("path", { d: "M3.4 -3.2A4.2 4.2 0 0 1 3.4 3.2L5.6 2.4V-2.4Z", fill: INK }, a);
+  txt(g0, z.m[0] + z.u[0] * (z.l + 5), z.m[1] + z.u[1] * (z.l + 5) + 24, "Halt", { size: 9.5, halo: 3, fill: "#b11" });
+}
 
 export function makeFuss(S_) {
   let K = null,
@@ -111,14 +124,14 @@ export function makeFuss(S_) {
     gO = null,
     figuren = [],
     winkel = [],
-    D3 = null; /* 3D, Augenhöhe, Cockpit: erst anlegen, wenn eine Karte da ist */
+    D3 = null; /* 3D, POV, Cockpit: erst anlegen, wenn eine Karte da ist */
   const tippen = matchMedia("(pointer: coarse)").matches,
     an = () => !!K,
     kopie = () => F.map(f => ({ ...f })),
     rechne = () => (R = P.runde(K, F, plan)),
     leer = () => (plan = K.L.map(() => [])),
     darf = () => an() && !S_.anim && !S_.finished,
-    rest = i => K.L[i].schritte - plan[i].length,
+    rest = i => K.L[i].schritte - R.braucht[i],
     da = i => F[i].an != null,
     meine = i => !S_.netz || S_.netz.eigen(i),
     allein = () => !S_.netz || S_.netz.modus === "solo",
@@ -138,8 +151,14 @@ export function makeFuss(S_) {
   feld.className = "wfpad";
   feld.hidden = true;
   document.getElementById("dock").prepend(feld);
+  /* Leute dort, wo in den anderen Welten die Fahrzeuge sind */
+  const leute = document.createElement("div");
+  leute.className = "wfleute";
+  leute.id = "wfleute";
+  leute.hidden = true;
+  document.getElementById("dchips").before(leute);
   const tastenfeld = () =>
-    (feld.innerHTML = `<div class="wfleute" id="wfleute"></div><div class="wftasten${K.hex ? " hex" : ""}">${(!K.hex
+    (feld.innerHTML = `<div class="wftasten${K.hex ? " hex" : ""}">${(!K.hex
       ? [1, "o", "u", 0, P.WARTEN, "z"]
       : D3 && D3.auge
         ? [3, "o", 4, P.WARTEN, 5, "u", 2, "z"]
@@ -149,7 +168,7 @@ export function makeFuss(S_) {
         const [zeichen, text] = (D3 && D3.auge && AUGE[r]) || KNOPF[r];
         return `<button type="button" data-r="${r}" aria-label="${text}">${zeichen}</button>`;
       })
-      .join("")}</div><p class="wfnote" id="wfnote" role="status"></p>`);
+      .join("")}</div><button type="button" class="wfdienst" id="wfdienst" aria-pressed="false" hidden>👮 <span>Verkehrsdienst</span></button><p class="wfnote" id="wfnote" role="status"></p>`);
   const note = (t, art) => {
     const n = document.getElementById("wfnote");
     n.textContent = t;
@@ -163,7 +182,7 @@ export function makeFuss(S_) {
           ? "Alle zu Fuss sind da."
           : !S_.netz.laeuft
             ? S_.netz.modus === "host"
-              ? "Teilt zuerst die Leute und Fahrzeuge zu, dann «Spiel starten»."
+              ? "Teilt zuerst die Leute zu, dann «Spiel starten»."
               : "Gleich geht es los. Die Spielleitung teilt gerade zu."
             : K.L.some((f, i) => meine(i))
               ? "Deine Leute sind da. Schaut, dass auch die anderen durchkommen."
@@ -172,7 +191,7 @@ export function makeFuss(S_) {
     }
     const f = K.L[wahl],
       r = rest(wahl);
-    if (R.gemacht[wahl] < plan[wahl].length)
+    if (R.gemacht[wahl] < plan[wahl].length && R.halt[wahl] >= 0)
       return note(
         `${(K.L[R.halt[wahl]] || { name: "Jemand" }).name} ist ${f.name} jetzt im Weg. Mit ↶ zurück und neu gehen, oder absprechen.`,
         "warn"
@@ -183,7 +202,7 @@ export function makeFuss(S_) {
         : r
           ? `${f.name}: noch ${r} ${r === 1 ? "Schritt" : "Schritte"} in dieser Runde.`
           : allein()
-            ? `${f.name} ist bereit. Wenn alle bereit sind: Tempo der Fahrzeuge wählen, dann «Los!».`
+            ? `${f.name} ist bereit. Wenn alle bereit sind: «Los!».`
             : `${f.name} ist bereit. Dann «${S_.netz.modus === "host" ? "Los!" : "Bereit?"}».`
     );
   };
@@ -198,7 +217,7 @@ export function makeFuss(S_) {
       W.errors.push(...K.fehler);
       K = null;
     }
-    feld.hidden = !K;
+    feld.hidden = leute.hidden = !K;
     document.body.classList.toggle("zufuss", !!K);
     if (!K) {
       if (D3) D3.zeige();
@@ -208,9 +227,10 @@ export function makeFuss(S_) {
     F = P.neu(K);
     leer();
     wahl = naechste();
-    winkel = K.L.map(() => -90);
     gleiten = null;
     rechne();
+    winkel = K.L.map(() => 0);
+    K.L.forEach((f, i) => (winkel[i] = (drei().anfang(i) * 180) / Math.PI));
     if (K.n) hinweis();
     drei().neu();
   }
@@ -232,6 +252,13 @@ export function makeFuss(S_) {
       },
       farbe: i => FARBEN[i % 6],
       lagen,
+      /* Richtung, in die jemand schaut (Bogenmass) */
+      blick: i => (winkel[i] * Math.PI) / 180,
+      blicke: (i, w) => (winkel[i] = (w * 180) / Math.PI),
+      tippZebra(x, y) {
+        const k = zebraBei(x, y);
+        if (k >= 0 && dienst() >= 0) stelle(k);
+      },
       waehle: i => darf() && waehle(i),
       neuesFeld() {
         tastenfeld();
@@ -275,11 +302,6 @@ export function makeFuss(S_) {
       })
     );
   }
-  /* Fahrzeug, das am Anfang der Runde auf dem Zebrastreifen steht */
-  const fahrzeugAuf = k => {
-    const z = P.zebraZone(K, k).zone;
-    return S_.Wd.vehicles.findIndex((v, i) => !S_.S[i].gone && !S_.S[i].lot && S_.E.touch(S_.E.bodyAt(v, S_.S[i].s, S_.S[i].ln || 0), z));
-  };
   /* Graues Auto, das in dieser Runde auf dem Zebrastreifen steht oder darüber fährt */
   const grauAuf = k => {
     const z = P.zebraZone(K, k).zone;
@@ -290,6 +312,63 @@ export function makeFuss(S_) {
       for (let q = 0; q <= sp + 1e-6; q += 0.25) if (S_.E.touch(S_.E.bodyAt(v, st.s + q), z)) return true;
       return false;
     });
+  };
+  /* ---------- Verkehrsdienst ---------- */
+  const dienst = () => (S_.Wd.lotse && K.zebra[S_.Wd.lotse.zebra] ? S_.Wd.lotse.zebra : -1);
+  /* Sperre für die Fahrzeuge: etwas länger als der Zebrastreifen, damit sie vor dem Verkehrsdienst halten.
+     Steht schon eines so nah, gilt nur der Zebrastreifen */
+  const dienstZone = () => {
+    const k = dienst();
+    if (k < 0) return [];
+    const b = P.zebraZone(K, k),
+      lang = P.zebraZone(K, k, 13),
+      nah = (S_.Wd.traffic || []).some((v, i) => {
+        const st = S_.NST[i];
+        return st && S_.E.npcActive(st) && S_.E.touch(S_.E.bodyAt(v, st.s), lang.zone);
+      });
+    return [nah ? b : lang];
+  };
+  /* k = Zebrastreifen oder null. Wer nach der Änderung einem Auto vor die Räder liefe, plant neu */
+  function setzeDienst(k) {
+    if (!darf()) return;
+    S_.Wd.lotse = k == null || !K.zebra[k] ? null : { zebra: k };
+    S_.refreshNpc();
+    plan.forEach((p, i) => {
+      const s = R.spur[i].find(q => q.k >= 0 && grauAuf(q.k));
+      if (!s || da(i)) return;
+      let n = 0;
+      while (n < p.length && !P.runde(K, F, plan.map((q, j) => (j === i ? p.slice(0, n + 1) : q))).spur[i].some(q => q.k === s.k)) n++;
+      plan[i] = p.slice(0, n);
+      if (allein() || S_.netz.modus === "host") melde(i);
+    });
+    rechne();
+  }
+  const darfDienst = () => an() && K.zebra.length && (S_.Wd.traffic || []).length && (!S_.netz || S_.netz.dienst());
+  function stelle(k) {
+    if (!darf() || !darfDienst()) return;
+    const weg = k === dienst(),
+      l = weg ? null : { zebra: k };
+    if (S_.netz) S_.netz.lotse(l);
+    if (!S_.netz || S_.netz.modus !== "player") S_.setLotse(l);
+    zeige();
+    tick();
+    note(
+      weg
+        ? "Der Verkehrsdienst geht von der Strasse. Der Verkehr fährt wieder."
+        : "Der Verkehrsdienst steht vor dem Zebrastreifen und hält den Verkehr an. Einen anderen Zebrastreifen antippen: Er geht dorthin."
+    );
+  }
+  const zebraBei = (x, y) =>
+    K.zebra.findIndex((z, k) => {
+      const [l, q] = K.lokal(k, [x, y]);
+      return Math.abs(l) < z.l + 8 && Math.abs(q) < z.h;
+    });
+  /* Zebrastreifen, der am nächsten bei der gewählten Person liegt */
+  const naechstesZebra = () => {
+    const i = wahl < 0 ? 0 : wahl,
+      [x, y] = ort(i, R.ende[i]),
+      d = K.zebra.map(z => Math.hypot(z.m[0] - x, z.m[1] - y));
+    return d.indexOf(Math.min(...d));
   };
   /* ▲ und ▼: im Quadratraster gerade, auf Waben schräg dorthin, wo der Weg länger weitergeht */
   function richtung(i, p, r) {
@@ -323,28 +402,25 @@ export function makeFuss(S_) {
     if (r !== P.WARTEN) {
       neigung = r % 2 ? -1 : 1;
       if (r === 2 || r === 4) neigung = 1;
-      const x = p.x + K.RICHT[r][0],
-        y = p.y + K.RICHT[r][1];
-      if (!K.passt(i, x, y))
+      const s = P.schritt(K, i, p.x, p.y, r);
+      if (!s)
         return note(
           f.breit > 1 ? `Hier geht es nicht durch: ${f.name} ist 2 Felder breit.` : "Hier ist kein Trottoir und kein Zebrastreifen.",
           "warn"
         );
-      const jetzt = K.zebras(i, p.x, p.y);
-      for (const k of K.zebras(i, x, y)) {
-        if (jetzt.includes(k)) continue;
-        const v = fahrzeugAuf(k);
-        if (v >= 0) {
-          honk();
-          return note(`${S_.Wd.vehicles[v].person} steht noch auf dem Zebrastreifen. ${f.name} muss warten.`, "bad");
-        }
-        if (grauAuf(k)) {
+      if (s.k >= 0) {
+        if (grauAuf(s.k)) {
           honk();
           return note(
-            `Halt, ein graues Auto ist schon zu nah! ${f.name} wartet am Zebrastreifen. Wer am Rand wartet, wird bald durchgelassen.`,
+            `Halt, ein Auto ist schon zu nah! ${f.name} wartet am Zebrastreifen. Wer am Rand wartet, wird bald durchgelassen, oder der Verkehrsdienst 👮 hält den Verkehr an.`,
             "bad"
           );
         }
+        if (s.kosten > rest(i))
+          return note(
+            `Über den Zebrastreifen geht man in einem Zug: ${f.name} braucht dafür ${s.kosten} Schritte und hat noch ${rest(i)}. ${f.name} wartet am Rand und geht in der nächsten Runde hinüber.`,
+            "warn"
+          );
       }
     }
     plan[i].push(r);
@@ -394,7 +470,8 @@ export function makeFuss(S_) {
     } else if (ev.key === "Enter" && !ev.repeat) {
       ev.preventDefault();
       if (darf()) S_.go();
-    } else if (ev.key >= "1" && ev.key <= String(K.n)) waehle(+ev.key - 1);
+    } else if (ev.key === "v") stelle(naechstesZebra());
+    else if (ev.key >= "1" && ev.key <= String(K.n)) waehle(+ev.key - 1);
   });
   const waehle = i => {
     if (!an() || da(i)) return;
@@ -420,11 +497,15 @@ export function makeFuss(S_) {
   ["pointerup", "pointercancel", "blur"].forEach(e => window.addEventListener(e, stopp));
   feld.addEventListener("contextmenu", ev => ev.preventDefault());
   feld.addEventListener("click", ev => {
-    const p = ev.target.closest("[data-p]"),
-      b = ev.target.closest("[data-r]");
-    if (p) waehle(+p.dataset.p);
+    const b = ev.target.closest("[data-r]");
+    if (ev.target.closest("#wfdienst")) stelle(dienst() >= 0 ? dienst() : naechstesZebra());
     else if (b && !ev.detail) druecke(wert(b));
     if (ev.detail && document.activeElement && feld.contains(document.activeElement)) document.activeElement.blur();
+  });
+  leute.addEventListener("click", ev => {
+    const p = ev.target.closest("[data-p]");
+    if (p) waehle(+p.dataset.p);
+    if (ev.detail && document.activeElement && leute.contains(document.activeElement)) document.activeElement.blur();
   });
   S_.svg.addEventListener("pointerdown", ev => {
     if (!darf() || document.body.classList.contains("bauen")) return;
@@ -434,7 +515,17 @@ export function makeFuss(S_) {
         return da(i) ? 1e9 : Math.hypot(p.x - x, p.y - y);
       }),
       i = d.indexOf(Math.min(...d));
-    if (d[i] < 14) waehle(i);
+    if (d[i] < 14) return waehle(i);
+    /* Zebrastreifen angetippt: Verkehrsdienst dorthin */
+    tippZ = zebraBei(p.x, p.y);
+    tippO = [ev.clientX, ev.clientY];
+  });
+  let tippZ = -1,
+    tippO = [0, 0];
+  S_.svg.addEventListener("pointerup", ev => {
+    const k = tippZ;
+    tippZ = -1;
+    if (k >= 0 && dienst() >= 0 && Math.hypot(ev.clientX - tippO[0], ev.clientY - tippO[1]) < 10) stelle(k);
   });
 
   /* ---------- Anzeige ---------- */
@@ -447,6 +538,10 @@ export function makeFuss(S_) {
       wahl = n;
     }
     feld.classList.toggle("zuschauen", !allein() && !K.L.some((f, i) => meine(i)));
+    const db = document.getElementById("wfdienst");
+    db.hidden = !darfDienst();
+    db.setAttribute("aria-pressed", String(dienst() >= 0));
+    db.title = dienst() >= 0 ? "Verkehrsdienst von der Strasse nehmen" : "Verkehrsdienst zum nächsten Zebrastreifen schicken: Der Verkehr hält an";
     const zeit = S_.Wd.start + S_.round;
     document.getElementById("wfleute").innerHTML = K.L.map((f, i) => {
       const spaet = f.bis != null && (da(i) ? F[i].an > f.bis : zeit >= f.bis),
@@ -455,7 +550,7 @@ export function makeFuss(S_) {
         da(i)
           ? `${spaet ? "zu spät" : "✓ da"} ${fmt(F[i].an)}`
           : `${n > 1 ? F[i].h + 1 + "/" + n + " " : ""}${esc(f.orte[F[i].h])}${f.bis != null ? (n > 1 ? " · " : " bis ") + fmt(f.bis) : ""}`
-      }</span>${allein() || !S_.netz.laeuft ? "" : `<span class="wfwer">${meine(i) ? (S_.netz.modus === "host" ? "ihr" : "du") : esc(S_.netz.wer(i))}</span>`}<i>${da(i) ? "" : "●".repeat(plan[i].length) + "○".repeat(rest(i))}</i></button>`;
+      }</span>${allein() || !S_.netz.laeuft ? "" : `<span class="wfwer">${meine(i) ? (S_.netz.modus === "host" ? "ihr" : "du") : esc(S_.netz.wer(i))}</span>`}<i>${da(i) ? "" : "●".repeat(R.braucht[i]) + "○".repeat(rest(i))}</i></button>`;
     }).join("");
     if (!meldungBleibt) hinweis();
     folge();
@@ -476,7 +571,24 @@ export function makeFuss(S_) {
     if (x < rand || x > r.width - rand || y < rand || y > r.height - rand)
       m.scrollTo({ left: m.scrollLeft + x - r.width / 2, top: m.scrollTop + y - r.height / 2, behavior: "smooth" });
   }
-  /* Wo stehen alle gerade? planZeit: Stand in der geplanten Runde zu dieser Zeit (Augenhöhe) */
+  /* Blick zum Takt t (Grad): Die Figur dreht sich erst, während sie den ersten Schritt in die neue Richtung macht, nicht schon vorher */
+  const grad = s => {
+      const a = K.mitte(0, s.x0, s.y0),
+        b = K.mitte(0, s.x, s.y);
+      return (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+    },
+    blickBei = (i, t) => {
+      const l = R.spur[i],
+        n = l.findLastIndex(s => s.t <= t);
+      if (n < 0) return winkel[i];
+      const s = l[n],
+        von = n ? grad(l[n - 1]) : winkel[i],
+        u = Math.min(1, (t - s.t) / (0.75 * s.d));
+      let d = grad(s) - von;
+      d -= Math.round(d / 360) * 360;
+      return von + d * u * u * (3 - 2 * u);
+    };
+  /* Wo stehen alle gerade? planZeit: Stand in der geplanten Runde zu dieser Zeit (POV) */
   function lagen(now, planZeit) {
     const A = S_.anim,
       geht = !!(A && A.sp),
@@ -493,13 +605,14 @@ export function makeFuss(S_) {
         const [vx, vy] = ort(i, gleiten[i]);
         p = { x: vx + (x0 - vx) * u, y: vy + (y0 - vy) * u, dx: x0 - vx, dy: y0 - vy, geht: true };
       }
-      if (p.dx || p.dy) winkel[i] = (Math.atan2(p.dy, p.dx) * 180) / Math.PI;
-      return { ...p, winkel: winkel[i] };
+      if (gleiten && p.geht) winkel[i] = (Math.atan2(p.dy, p.dx) * 180) / Math.PI;
+      return { ...p, winkel: t != null ? blickBei(i, t) : winkel[i] };
     });
   }
   function render(now) {
     if (!an() || !gF) return;
     gO.innerHTML = "";
+    if (dienst() >= 0) zeichneDienst(gO, K.zebra[dienst()]);
     const A = S_.anim,
       zeit = now / 90,
       wo = lagen(now);
@@ -511,7 +624,7 @@ export function makeFuss(S_) {
       if (p.weg) return;
       const { x, y } = p,
         b = f.breit * 5 - 0.8;
-      g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${winkel[i].toFixed(0)})`);
+      g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${p.winkel.toFixed(0)})`);
       fig.schritt(p.geht ? Math.sin(zeit) : 0);
       if (!A && !S_.finished) {
         /* geplanter Weg dieser Runde */
@@ -553,7 +666,7 @@ export function makeFuss(S_) {
     /* für die Karte: "trottoir" unter die Strassen, "zebra" darüber */
     karte: (g, teil) => K && (teil === "zebra" ? zeichneZebras : zeichneTrottoirs)(g, K),
     fertig: () => !an() || P.fertig(F),
-    stand: () => (an() ? { F: kopie(), wfPlan: plan.map(p => p.slice()) } : {}),
+    stand: () => (an() ? { F: kopie(), wfPlan: plan.map(p => p.slice()), wfDienst: S_.Wd.lotse || null } : {}),
     /* Mehrspieler */
     rollen: () =>
       an()
@@ -582,6 +695,7 @@ export function makeFuss(S_) {
       if (!an() || !f.F) return;
       gleiten = von ? kopie() : null;
       F = f.F.map(q => ({ ...q }));
+      S_.Wd.lotse = f.wfDienst || null;
       const alt = plan;
       plan = K.L.map((q, i) => ((f.wfPlan || [])[i] || []).slice());
       if (behalten)
@@ -597,7 +711,9 @@ export function makeFuss(S_) {
     /* Sperren für die Fahrzeuge in dieser Runde: benützte Zebrastreifen */
     sperren: () => (an() ? R.zebras.map(k => P.zebraZone(K, k)) : []),
     /* davor hält der graue Verkehr */
-    wartend: () => (an() ? P.wartend(K, F).map(k => P.zebraZone(K, k)) : []),
+    wartend: () => (an() ? P.wartend(K, F).map(k => P.zebraZone(K, k)).concat(dienstZone()) : []),
+    setzeDienst: l => setzeDienst(l ? l.zebra : null),
+    kannDienst: () => an() && K.zebra.length > 0,
     geht: () => an() && R.spur.some(s => s.length),
     werAuf(k) {
       const i = K.L.findIndex(
@@ -611,6 +727,8 @@ export function makeFuss(S_) {
       const msgs = [],
         vorher = F;
       gleiten = null;
+      D3.runde();
+      R.spur.forEach((l, i) => l.length && (winkel[i] = blickBei(i, 1e9)));
       F = P.danach(K, F, R, zeit);
       R.da.forEach((d, i) => {
         const f = K.L[i];

@@ -31,16 +31,30 @@
     x.fillStyle = "#101820"; x.fillRect(0, 0, 160, 300); x.textAlign = "center"; x.fillStyle = "#ffd87a"; x.font = "bold 92px " + S; x.fillText("D", 80, 104); x.fillStyle = "#dfe9ef"; x.font = "bold 30px " + S; x.fillText("18 °C", 80, 156); x.fillText("Fr 7:38", 80, 196);
     for (let i = 0; i < 6; i++) { x.fillStyle = i < 4 ? "#6fd08c" : "#33414c"; x.fillRect(14 + i * 23, 226, 18, 26); } x.font = "bold 22px " + S; x.fillStyle = "#dfe9ef"; x.fillText("Tank", 80, 284);
   }));
-  /* Karte auf dem Bildschirm: gezeichnet wie die Draufsicht des Spiels */
-  const karteT = () => einmal("karte", () => AV.leinwand(768, 440, x => {
-    x.fillStyle = "#d9ecbd"; x.fillRect(0, 0, 768, 440); x.strokeStyle = "rgba(90,160,80,.35)"; x.lineWidth = 3; for (let i = -10; i < 60; i++) { x.beginPath(); x.moveTo(i * 26, 440); x.lineTo(i * 26 + 210, 0); x.stroke(); }
-    x.fillStyle = "#8fd0ec"; x.beginPath(); x.moveTo(560, 0); x.bezierCurveTo(500, 150, 620, 280, 545, 440); x.lineTo(768, 440); x.lineTo(768, 0); x.fill(); x.strokeStyle = "#2c2c2c"; x.lineWidth = 4; x.stroke(); x.strokeStyle = "#4a9cc4"; x.lineWidth = 3; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(622 + (i % 2) * 40, 90 + i * 56); x.quadraticCurveTo(645 + (i % 2) * 40, 80 + i * 56, 670 + (i % 2) * 40, 90 + i * 56); x.stroke(); }
-    x.lineCap = "round"; x.lineJoin = "round"; const weg = (p, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); p.forEach((q, i) => x[i ? "lineTo" : "moveTo"](...q)); x.stroke(); };
-    const A = [[380, 460], [380, 210], [430, 90], [430, -20]], B = [[-20, 250], [380, 210]], C = [[120, 460], [150, 240], [90, -20]]; [B, C].forEach(p => { weg(p, 34, "#2c2c2c"); }); weg(A, 46, "#2c2c2c"); [B, C].forEach(p => weg(p, 26, "#fffdf6")); weg(A, 38, "#fffdf6"); weg(A, 16, "#3a86e8");
-    [[210, 60, 76, 54, "#e98b6b"], [250, 290, 70, 60, "#f0c37a"], [30, 330, 60, 70, "#e98b6b"], [196, 150, 52, 40, "#cfd6db"], [470, 250, 50, 60, "#f0c37a"]].forEach(([X, Y, w, h, c]) => { x.fillStyle = c; x.strokeStyle = "#2c2c2c"; x.lineWidth = 4; x.fillRect(X, Y, w, h); x.strokeRect(X, Y, w, h); x.beginPath(); x.moveTo(X, Y + h / 2); x.lineTo(X + w, Y + h / 2); x.stroke(); });
-    x.fillStyle = "#e2463c"; x.strokeStyle = "#fff"; x.lineWidth = 6; x.beginPath(); x.moveTo(380, 250); x.lineTo(410, 326); x.lineTo(380, 306); x.lineTo(350, 326); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = "#1f3b57"; x.fillRect(0, 0, 768, 62); x.fillStyle = "#fff"; x.font = "bold 36px " + S; x.fillText("↑ 400 m  Seestrasse", 20, 44); x.textAlign = "right"; x.fillText("7:38", 748, 44); x.textAlign = "left"; x.fillStyle = "#ffffffee"; rund(x, 16, 368, 190, 56, 14); x.fill(); x.fillStyle = "#1f3b57"; x.font = "bold 30px " + S; x.fillText("Dorfplatz 2'", 28, 407);
-  }));
+  /* Navi: Ausschnitt der echten Karte rund um das eigene Fahrzeug, die Fahrtrichtung zeigt nach oben. Blau = der eigene Weg, Fähnchen = Ziel.
+     Gezeichnet wird nur, wenn sich das Fahrzeug bewegt hat, und nie öfter als zehnmal pro Sekunde */
+  const NB = 384, NH = 220;
+  let naviC = null;
+  const karteT = () => einmal("karte", () => AV.leinwand(NB, NH, x => { naviC = x; x.fillStyle = "#d9ecbd"; x.fillRect(0, 0, NB, NH); }));
+  AV.navi = { baender: [], alt: "", t: 0, weit: 70,
+    /* o: { x, z, kurs (Drehung um y), weg: [[x, z], …], ziel: { x, z, name } } */
+    zeig(o) {
+      const jetzt = performance.now(), k = [Math.round(o.x * 2), Math.round(o.z * 2), Math.round(o.kurs * 40), o.weg.length, o.ziel && o.ziel.name, AV.navi.baender.length].join(); if (!naviC || k === AV.navi.alt || jetzt - AV.navi.t < 100) return; AV.navi.alt = k; AV.navi.t = jetzt;
+      const c = naviC, m = NB / AV.navi.weit, r = AV.navi.weit, nah = p => Math.abs(p[0] - o.x) < r && Math.abs(p[1] - o.z) < r, X = NB / 2, Y = NH * 0.68;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#d9ecbd"; c.fillRect(0, 0, NB, NH); c.lineCap = "round"; c.lineJoin = "round";
+      c.translate(X, Y); c.scale(m, m); c.rotate(o.kurs - PI / 2); c.translate(-o.x, -o.z);
+      const L = AV.navi.baender.filter(b => b.p.some(nah)), zug = (p, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); p.forEach((q, i) => c[i ? "lineTo" : "moveTo"](q[0], q[1])); c.stroke(); }, breit = b => { const q = b.p[b.p.length >> 1]; return (q[2] || 1.5) + (q[3] || 1.5); };
+      L.filter(b => b.art === "wasser").forEach(b => zug(b.p, breit(b), "#8fd0ec"));
+      const S1 = L.filter(b => b.art === "strasse"); S1.forEach(b => zug(b.p, breit(b) + 1.2, "#2c2c2c")); S1.forEach(b => zug(b.p, breit(b), "#fffdf6"));
+      L.filter(b => b.art === "gleis").forEach(b => zug(b.p, 0.9, "#6b5a4a"));
+      if (o.weg.length > 1) zug([[o.x, o.z], ...o.weg], 2, "#2f7fe0");
+      const wo = p => { const u = Math.cos(o.kurs - PI / 2), v = Math.sin(o.kurs - PI / 2), dx = (p.x - o.x) * m, dz = (p.z - o.z) * m; return [X + dx * u - dz * v, Y + dx * v + dz * u]; };
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      if (o.ziel) { const [a, d] = wo(o.ziel); if (a > -10 && a < NB + 10 && d > -10 && d < NH + 30) { c.fillStyle = "#2c2c2c"; c.fillRect(a - 2, d - 40, 5, 40); c.fillStyle = "#e2463c"; c.beginPath(); c.moveTo(a + 3, d - 40); c.lineTo(a + 34, d - 29); c.lineTo(a + 3, d - 17); c.fill(); }
+        if (o.ziel.name) { c.font = "bold 26px " + S; const t = o.ziel.name.length > 20 ? o.ziel.name.slice(0, 19) + "…" : o.ziel.name; c.fillStyle = "#1f3b57"; c.fillRect(0, 0, NB, 38); c.fillStyle = "#fff"; c.fillText(t, 12, 28); } }
+      c.fillStyle = "#e2463c"; c.strokeStyle = "#fff"; c.lineWidth = 5; c.beginPath(); c.moveTo(X, Y - 22); c.lineTo(X + 17, Y + 18); c.lineTo(X, Y + 8); c.lineTo(X - 17, Y + 18); c.closePath(); c.stroke(); c.fill();
+      karteT().needsUpdate = true;
+    } };
   const radioT = () => einmal("radio", () => AV.leinwand(512, 96, x => { x.fillStyle = "#14212c"; x.fillRect(0, 0, 512, 96); x.fillStyle = "#ffcf70"; x.font = "bold 50px " + S; x.fillText("21°", 20, 66); x.fillText("21°", 408, 66); x.fillStyle = "#dfe9ef"; x.font = "bold 32px " + S; x.textAlign = "center"; x.fillText("♪ Radio Seeblick", 256, 60); }));
   const linieT = () => einmal("linie", () => AV.leinwand(640, 384, x => {
     x.fillStyle = "#f7f4e8"; x.fillRect(0, 0, 640, 384); x.fillStyle = "#2f7fc1"; x.fillRect(0, 0, 640, 78); x.fillStyle = "#fff"; x.font = "bold 48px " + S; x.fillText("3  Seepromenade", 20, 56); x.textAlign = "right"; x.fillText("7:38", 622, 56); x.textAlign = "left";
@@ -52,31 +66,7 @@
   const LEUCHT = { emissive: 1 };
   const zifferblatt = (b, tex, x, y, z, r) => { const m = b.bild(tex, x, y, z, r * 2, r * 2, -PI / 2, LEUCHT); m.geometry = new T.CircleGeometry(r, 36); b.bei(x - 0.003, y, z, 0, PI / 2, 0, 1, () => { b.ring("metall", "#dfe4e8", 0, 0, 0, r + 0.003, 0.0045, PI * 2, 0, 40, 7); }); };
 
-  /* ---------- Hand, die einen Lenkradkranz greift ----------
-     Kranz in der xy-Ebene, Fahrer auf der Seite -z. w = Winkel am Kranz (linke Hand bei +x) */
-  const handAm = (b, R, w, haut, spiegel) => {
-    b.bei(0, 0, 0, 0, 0, 0, [spiegel, 1, 1], () => b.bei(0, 0, 0, 0, 0, w, 1, () => {
-      /* hier: x = nach aussen, y = dem Kranz entlang nach oben, z = weg vom Fahrer */
-      const H = haut, D = mische(haut, "#a8483a", 0.35), L = [0.0098, 0.0104, 0.01, 0.0088];
-      /* Handrücken: vom Gelenk aussen über den Kranz */
-      const rueck = [[R + 0.05, -0.078, -0.078], [R + 0.049, -0.05, -0.06], [R + 0.046, -0.022, -0.042], [R + 0.04, -0.004, -0.024], [R + 0.034, 0.002, -0.01]], br = [0.026, 0.032, 0.041, 0.043, 0.04], di = [0.021, 0.022, 0.021, 0.018, 0.013];
-      b.gitter("haut", H, rueck.map((p, i) => Array.from({ length: 17 }, (_, j) => { const a = (j / 16) * PI * 2, C = Math.cos(a), Z = Math.sin(a), u = Math.sign(C) * Math.abs(C) ** 0.8 * br[i], v = Math.sign(Z) * Math.abs(Z) ** 0.8 * di[i]; const k = i / 4; return [p[0] + v * (0.86 - 0.3 * k), p[1] + u * (0.75 + 0.25 * k) + v * 0.2 * (1 - k), p[2] - v * (0.5 + 0.35 * k) - u * 0.62 * (1 - k)]; })), null, true);
-      /* vier Finger umschliessen den Kranz */
-      [0.029, 0.0105, -0.0085, -0.0265].forEach((y, i) => {
-        const r = L[i], d = i === 3 ? 0.003 : 0;
-        b.schlauch("haut", H, [[R + 0.037, y - 0.003, -0.016], [R + 0.0405 - d, y, 0.004], [R + 0.029, y + 0.001, 0.0225 - d], [R + 0.004, y + 0.001, 0.0285], [R - 0.018, y, 0.0215], [R - 0.0245 + d, y - 0.001, 0.006]], [r * 1.02, r * 1.08, r, r * 1.02, r * 0.95, r * 0.8], 18, 9);
-        b.kugel("haut", mische(H, "#ffffff", 0.08), R + 0.0395 - d, y - 0.001, -0.006, r * 0.95, r * 0.98, r * 1.05, 10);
-        b.rohr("haut", D, [[R + 0.0475 - d, y - 0.006, 0.0], [R + 0.0502 - d, y, 0.0008], [R + 0.0475 - d, y + 0.006, 0.0]], 0.0008, 5, 3);
-        b.kugel("glatt", mische(H, "#ffffff", 0.5), R - 0.0295 + d, y, 0.0085, 0.0032, r * 0.62, 0.006, 8);
-      });
-      /* Daumen liegt innen am Kranz an */
-      b.schlauch("haut", H, [[R + 0.043, -0.03, -0.05], [R + 0.024, -0.012, -0.041], [R + 0.004, 0.012, -0.029], [R - 0.0085, 0.036, -0.0205], [R - 0.0105, 0.053, -0.0165]], [0.0165, 0.0158, 0.0128, 0.012, 0.0088], 16, 10);
-      b.kugel("glatt", mische(H, "#ffffff", 0.5), R - 0.0115, 0.0455, -0.0275, 0.0062, 0.0085, 0.0028, 10);
-      b.rohr("haut", D, [[R - 0.0005, 0.02, -0.041], [R + 0.006, 0.0235, -0.0395], [R + 0.0125, 0.0225, -0.034]], 0.0008, 5, 3);
-    }));
-  };
   /* Ort des Handgelenks im Rahmen des Lenkrads */
-  const gelenkOrt = (R, w, s) => { const x = R + 0.052, y = -0.088, C = Math.cos(w), Z = Math.sin(w); return [s * (x * C - y * Z), x * Z + y * C, -0.09]; };
   const lenkMatrix = (p, neig) => new T.Matrix4().makeTranslation(...p).multiply(new T.Matrix4().makeRotationZ(neig)).multiply(new T.Matrix4().makeRotationY(PI / 2));
   /* Lenkrad mit Händen: eigenes Teil, damit es sich leicht bewegt */
   const lenkrad = (a) => {
@@ -90,19 +80,8 @@
     sp.forEach(([u, k]) => b.bei(0, 0, 0, 0, 0, u, 1, () => { b.huelle("matt", mische(G, "#ffffff", 0.12), [[0.04, 0, 0.012, 0.028, 0.012], [R * 0.6, 0, 0.012, k ? 0.022 : 0.017, 0.01], [R - 0.004, 0, 0.002, 0.018, 0.008]], "x", 3.2, 14); b.huelle("metall", "#cfd5da", [[R * 0.42, 0, 0.002, 0.016, 0.005], [R * 0.7, 0, 0.002, 0.012, 0.005], [R * 0.86, 0, 0, 0.008, 0.004]], "x", 3, 12); if (k) [0.47, 0.6].forEach((q, i) => b.kiste("matt", i ? "#e8e4d8" : "#5b6670", R * q, 0, -0.006, 0.016, 0.016, 0.006, 0.003)); }));
     const N = R * 0.36; b.bei(0, -0.004, 0, 0, 0, 0, 1, () => { b.gitter("matt", mische(G, "#ffffff", 0.06), [[0.01, 0.02], [N * 0.72, -0.022], [N * 0.93, -0.014], [N, 0.004], [N, 0.03]].map(([q, z]) => Array.from({ length: 37 }, (_, j) => { const u = (j / 36) * PI * 2, C = Math.cos(u), Z = Math.sin(u); return [Math.sign(C) * Math.abs(C) ** 0.72 * q * 1.08, Math.sign(Z) * Math.abs(Z) ** 0.72 * q * 0.88, q < 0.02 ? -0.025 : z]; })), null, true);
       b.ring("metall", "#e5e9ec", 0, 0, -0.026, N * 0.34, 0.0028, PI * 2, 0, 28, 6); b.rohr("metall", "#e5e9ec", [[-N * 0.2, -N * 0.16, -0.026], [0, N * 0.24, -0.027], [N * 0.2, -N * 0.16, -0.026]], 0.0026, 8, 5); });
-    if (a.haende) { handAm(b, R, w, a.haut, 1); handAm(b, R, w, a.haut, -1); }
     const m = b.fertig(false); m.traverse(o => (o.castShadow = false));
     const g = new T.Group(), q = new T.Group(); q.add(m); g.add(q); g.position.set(...a.ort); g.quaternion.setFromRotationMatrix(lenkMatrix([0, 0, 0], a.neig)); g.userData.bewegt = 1; g.userData.dreh = w2 => (q.rotation.z = w2); return g;
-  };
-  /* Arme von der Schulter zum Handgelenk */
-  const arme = (b, a) => {
-    const M = lenkMatrix(a.ort, a.neig), v = new T.Vector3(), w = a.griff || 0.38;
-    [1, -1].forEach(s => { /* s = 1: linker Arm */
-      v.set(...gelenkOrt(a.R, w, s)).applyMatrix4(M); const e = [v.x, v.y, v.z], sch = [a.schulter[0], a.schulter[1], a.ort[2] - s * 0.19], el = [a.ell[0], a.ell[1], a.ort[2] - s * a.ell[2]], z = t => [0, 1, 2].map(i => misch(el[i], e[i], t));
-      b.schlauch("matt", a.jacke, [sch, [misch(sch[0], el[0], 0.5), misch(sch[1], el[1], 0.5) + 0.01, misch(sch[2], el[2], 0.5)], el, z(0.5), z(0.86)], [0.066, 0.06, 0.056, 0.049, 0.043], 26, 14, 0.004);
-      b.schlauch("matt", dunkler(a.jacke, 0.82), [z(0.82), z(0.86), z(0.9)], [0.044, 0.0465, 0.045], 6, 14); b.schlauch("haut", a.haut, [z(0.84), z(0.94), e, z(1.06)], [0.032, 0.029, 0.027, 0.026], 8, 12);
-      if (s === 1) { const p = z(0.95); b.schlauch("matt", "#c8503c", [z(0.925), p, z(0.975)], [0.0315, 0.0318, 0.0305], 4, 14); }
-    });
   };
   /* Lüftung mit Lamellen und Rädchen, Blick nach -x */
   const lueftung = (b, x, y, z, w, h) => { b.kiste("metall", "#cfd5da", x, y, z, 0.012, h + 0.014, w + 0.014, 0.005); b.kiste("matt", "#20262c", x - 0.005, y, z, 0.01, h, w, 0.004); const n = Math.max(2, Math.round(h / 0.014)); for (let i = 0; i < n; i++) b.bei(x - 0.011, y - h / 2 + ((i + 0.5) * h) / n, z, 0, 0, 0.5, 1, () => b.kiste("matt", "#87929b", 0, 0, 0, 0.012, 0.003, w - 0.006)); b.kiste("matt", "#e8e4d8", x - 0.017, y, z + w * 0.12, 0.012, h * 0.34, 0.009, 0.003); };
@@ -155,7 +134,6 @@
       for (let i = 0; i < (s < 0 ? 4 : 1); i++) b.kiste("matt", "#2f373f", 0.54 + (i >> 1) * 0.045, 0.764, Zt(0.55, 0.03 + (i % 2) * 0.034), 0.032, 0.012, 0.022, 0.004);
       b.bei(x1 - 0.32, 0.64, Zt(x1 - 0.32, 0.012), 0, 0, 0, 1, () => { b.ring("metall", "#cfd5da", 0, 0, 0, 0.072, 0.004, PI * 2, 0, 32, 6); [0.05, 0.032, 0.014].forEach(r => b.ring("matt", "#5b6670", 0, 0, 0, r, 0.003, PI * 2, 0, 24, 5)); });
     });
-    arme(b, a.lenk);
   };
 
   /* ================= Bus ================= */
@@ -190,9 +168,10 @@
     ente(b, 5.7, 1.14, 0.55, 1.5);
     /* Innenspiegel, Sonnenrollo, Säulenverkleidung */
     b.zyl("matt", "#e9e0c6", [5.72, 2.46, -1.05], [5.72, 2.46, 0.1], 0.03, 0.03, 14); b.flaeche("matt", "#efe7d0", (u, w) => [5.735 + 0.02 * w, 2.46 - 0.12 * w, -1.03 + 1.11 * u], 6, 2); b.rohr("matt", "#c8503c", [[5.75, 2.34, -0.48], [5.75, 2.3, -0.475], [5.75, 2.27, -0.48]], 0.004, 5, 5);
-    arme(b, a.lenk);
   };
   /* Innenspiegel als eigene Gruppe: im Hochformat rückt er näher zum Fahrer, damit er immer zu sehen ist */
+  /* Aussenspiegel links und rechts eines Fahrzeugs: der rechte ist der gespiegelte linke */
+  AV.aussenspiegel = f => { const a = f.sp && f.sp.aussen; if (!a) return []; const m = p => [p[0], p[1], -p[2]], o = { ...a, gr: a.g, an: f.g, fov: a.fov || (a.hoch ? 32 : 17) }; return a.g ? [o] : [o, { ...o, p: m(a.p), dreh: -a.dreh, von: m(a.von), nach: m(a.nach) }]; };
   AV.innenspiegel = (art, ort, dreh) => {
     const b = new Bau(2), xs = 0, ys = 0, zs = 0;
     if (art === "auto") {
@@ -204,5 +183,5 @@ b.bei(xs, ys, zs, 0, dreh, 0, 1, () => b.gitter("matt", "#4a545e", [[-0.004, 0.9
     const g = new T.Group(), m = b.fertig(false); m.traverse(o => (o.castShadow = false)); g.add(m); g.position.set(...ort); g.userData.bewegt = 1; g.userData.ort = ort; g.userData.halter = new T.Group(); g.userData.halter.rotation.y = dreh; g.add(g.userData.halter); return g;
   };
   AV.lenkradMitHaenden = lenkrad;
-  AV.cockpitTeile = { uhr, zifferblatt, karteT, handAm, knopf, ente, lueftung, einmal, LEUCHT, rund, mische, arme };
+  AV.cockpitTeile = { uhr, zifferblatt, karteT, knopf, ente, lueftung, einmal, LEUCHT, rund, mische };
 })();

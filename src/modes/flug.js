@@ -314,9 +314,8 @@ export function start(root, OPTS = {}) {
       H = (W * hh) / w;
     if (zoom === 1 && innerWidth > innerHeight && innerWidth >= 760) {
       const top = $("mapwrap").getBoundingClientRect().top + scrollY,
-        tb = (document.querySelector(".toolbar") || {}).offsetHeight || 0,
         dock = $("dock") && !$("dock").hidden ? $("dock").offsetHeight : 0,
-        frei = innerHeight - top - tb - dock - 22;
+        frei = innerHeight - top - dock - 22;
       if (frei > 160 && H > frei) {
         H = frei;
         W = (H * w) / hh;

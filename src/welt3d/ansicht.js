@@ -23,7 +23,7 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
   const O = baue();
   S.add(AV.gelaende(), see.m, see.schaum, O.w);
   O.beweg.forEach(g => S.add(g));
-  wet.stelle({ zeit: 11, regen: 0 }, true);
+  wet.stelle(o.wetter || { zeit: 11, regen: 0 }, true);
   const cam = new T.PerspectiveCamera(38, 1, 0.12, 2600),
     ziel = new T.Vector3(),
     v = new T.Vector3(),
@@ -199,6 +199,7 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
     AV.sparen.punkt = 3.2;
     AV.sparen.klein = 4;
   }
+  AV.guckloch(O.w, bewegt);
   AV.sparen.merke(S, bewegt);
 
   /* ---------- Spiegel und Tacho im genau gezeichneten Fahrzeug ---------- */
@@ -244,7 +245,7 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
           v.set(...a);
           f.g.localToWorld(v);
           cam.position.copy(v);
-          const w = -c.g.rotation.y - blick;
+          const w = -c.g.rotation.y - blick + (hoch && c.ich && !zwei ? 0.16 : 0);
           cam.fov = hoch ? 80 : 66;
           cam.near = 0.1;
           cam.lookAt(v.x + Math.cos(w), v.y - (f.tief || (f.bus ? 0.36 : c.ich ? 0.14 : 0.2)), v.z + Math.sin(w));
@@ -253,6 +254,7 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
           AV.M.glas.opacity = 0.05;
           spiegel.setze(c.ich ? c.ich.f : null, c.tempo * 3.6 * 2.35);
           K.d = 26;
+          if (c.ich && O.navi) AV.navi.zeig({ x: v.x, z: v.z, kurs: c.g.rotation.y, ...O.navi(wer) });
           return;
         }
       }
@@ -375,6 +377,8 @@ export function macheAnsicht(THREE, AV, kasten, baue, o = {}) {
       wer = i;
     },
     gradaus: () => (blick = 0),
+    /* { zeit: 11 oder 22.5, regen: 0 oder 1 } */
+    wetter: w => wet.stelle(w),
     weg() {
       lebt = false;
       cancelAnimationFrame(rufe);
@@ -437,9 +441,10 @@ function makeSpiegel(THREE, AV, R, S) {
         wagen = f;
         takt = 0;
         if (f && f.sp) {
-          teile = teile || [bau(schoen ? 512 : 320, schoen ? 128 : 80), bau(256, 170)];
-          [f.sp.innen, f.sp.aussen].forEach((s, i) => {
-            const t = teile[i];
+          teile = teile || [bau(schoen ? 512 : 320, schoen ? 128 : 80), bau(256, 170), bau(256, 170)];
+          const al = [f.sp.innen, ...AV.aussenspiegel(f)];
+          teile.forEach((t, i) => {
+            const s = al[i];
             t.s = s;
             if (!s) return;
             t.m.geometry.dispose();
@@ -478,9 +483,12 @@ function makeSpiegel(THREE, AV, R, S) {
       if (f && f.tacho && nadel) nadel.n.rotation.x = ((-225 + 270 * Math.min(1, Math.abs(kmh) / f.tacho.max)) * PI) / 180;
     },
     male() {
-      if (!wagen || !teile || !wagen.sp || takt++ % (schoen ? 2 : 4)) return;
+      if (!wagen || !teile || !wagen.sp || takt++ % 2) return;
+      /* reihum: innen, links aussen, innen, rechts aussen */
+      const n = takt >> 1,
+        dran = teile[1].s && n > 3 ? (n % 2 ? (teile[2].s && n % 4 === 1 ? 2 : 1) : 0) : -1;
       teile.forEach((t, i) => {
-        if (!t.s || (i && !schoen)) return;
+        if (!t.s || (dran >= 0 && i !== dran)) return;
         wagen.g.localToWorld(v.set(...t.s.von));
         t.cam.position.copy(v);
         wagen.g.localToWorld(v.set(...t.s.nach));

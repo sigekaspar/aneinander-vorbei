@@ -697,8 +697,11 @@ export function baueSzene(THREE, AV, D) {
       c.g.visible = false;
       return c;
     },
-    FA = W.vehicles.map((v, i) => dazu(wagen(v, D.farbeFz(i)))),
-    GR = (W.traffic || []).map(v => dazu(wagen(v, "#b9bec4"))),
+    /* alle Fahrzeuge fahren von selbst (grauer Verkehr) */
+    GRAU = "#b9bec4",
+    GR = (W.traffic || []).map(v => dazu(wagen(v, GRAU))),
+    /* Verkehrsdienst auf der Strasse */
+    PO = AV.leute.polizei(),
     fahre = (c, k, dt, t) => {
       c.g.visible = !!k;
       if (!k) {
@@ -767,6 +770,8 @@ export function baueSzene(THREE, AV, D) {
       });
     };
   O.dazu(dyn);
+  O.dazu(PO.g);
+  PO.g.visible = false;
   const ring = [];
   K.L.forEach((f, i) => {
     /* Ring um die gesteuerte Person */
@@ -825,15 +830,6 @@ export function baueSzene(THREE, AV, D) {
           )
         );
       });
-      z.autos.forEach(w => {
-        const [x, zz] = P.ort(w.cx, w.cy),
-          u = Math.cos(w.ang),
-          v = Math.sin(w.ang),
-          hl = (w.l * F) / 2,
-          hb = (w.b * F) / 2;
-        rahmen(c, w.farbe, x, zz, u, v, hl, hb, Y0 + 0.04, 0.12);
-        recht(c, "licht", w.farbe, x + u * (hl - 0.5), zz + v * (hl - 0.5), u, v, 0.35, 0.09, Y0 + 0.042);
-      });
       zeichen = ruhig(c.fertig(false));
       dyn.add(zeichen);
     };
@@ -842,10 +838,10 @@ export function baueSzene(THREE, AV, D) {
   const drehe = (a, soll, dt) => {
     let d = soll - a;
     d -= Math.round(d / (2 * PI)) * 2 * PI;
-    return a + klemm(d, -9 * dt, 9 * dt);
+    return a + klemm(d, -16 * dt, 16 * dt);
   };
   O.leute = LE;
-  O.autos = FA;
+  O.autos = GR;
   O.stelle = (dt, t) => {
     const now = performance.now();
     D.leute(now).forEach((p, i) => {
@@ -878,13 +874,21 @@ export function baueSzene(THREE, AV, D) {
       }
     });
     const fz = D.fahrzeuge(now);
-    FA.forEach((c, i) => fahre(c, fz.eigene[i], dt, t));
     GR.forEach((c, i) => fahre(c, fz.graue[i], dt, t));
+    const po = D.dienst();
+    PO.g.visible = !!po;
+    if (po) {
+      const [x, z] = P.ort(...po.p);
+      PO.g.position.set(x, Y0, z);
+      PO.g.rotation.y = -po.w;
+      PO.tick(t);
+    }
     bodenzeichen();
   };
-  /* Häuser, die in der Übersicht jemanden verdecken, ducken sich */
+  /* Häuser, die in der Übersicht jemanden verdecken, ducken sich. Bäume, Laternen und alles andere Hohe bekommt dort ein Guckloch (stift.js) */
   O.ducke = (cam, dt, an) => {
     const q2 = [];
+    AV.guckt(an ? LE.filter(c => c.da).map(c => ({ x: c.x, y: c.y + 0.8, z: c.z, r: 1.7 })) : []);
     if (an) LE.forEach(c => c.da && q2.push([c.x, c.z]));
     HA.forEach(h => {
       const C = Math.cos(h.ry),
@@ -920,12 +924,15 @@ export function baueSzene(THREE, AV, D) {
   };
   /* Sitzplatz im Fahrzeug: Beim Einsteigen entsteht das genau gezeichnete Innere (nur Auto, Bus, Velo, Töff) */
   O.sitz = i => {
-    const c = FA[i];
+    const c = GR[i];
     if (!c || !c.g.visible) return null;
     if (c.ich === undefined) {
       c.ich = null;
-      if (AV.QU.q > 1 && ["auto", "bus", "velo", "töff"].includes(c.v.key in FZ ? c.v.key : "auto")) {
-        const n = wagen(c.v, D.farbeFz(i), { ich: 1 });
+      /* das Innere gibt es nur in der genauesten Stufe, auch auf dem Handy (wie genau() in einbau.js) */
+      const ohne = AV.ohneNah;
+      AV.ohneNah = false;
+      if (["auto", "bus", "velo", "töff"].includes(c.v.key in FZ ? c.v.key : "auto")) {
+        const n = wagen(c.v, GRAU, { ich: 1 });
         if (n.f.augen) {
           c.ich = n;
           n.f.g.visible = false;
@@ -933,8 +940,19 @@ export function baueSzene(THREE, AV, D) {
           c.g.add(n.f.g);
         }
       }
+      AV.ohneNah = ohne;
     }
     return c;
+  };
+  /* Navi im Cockpit: Strassen der Karte und der Weg des Fahrzeugs, in dem man mitfährt */
+  AV.navi.baender = P.streifen
+    .map(b => ({ art: "strasse", p: b.p }))
+    .concat(P.kreise.filter(k => k.r > 3).map(k => ({ art: "strasse", p: Array.from({ length: 25 }, (_, i) => [k.x + Math.cos((i * PI) / 12) * k.r * 0.75, k.z + Math.sin((i * PI) / 12) * k.r * 0.75, k.r * 0.25, k.r * 0.25]) })));
+  O.navi = i => {
+    const c = GR[i],
+      l = c.v.route.S.map(q => P.ort(q.x, q.y)),
+      n = l.reduce((b, q, j) => (Math.hypot(q[0] - c.g.position.x, q[1] - c.g.position.z) < Math.hypot(l[b][0] - c.g.position.x, l[b][1] - c.g.position.z) ? j : b), 0);
+    return { weg: l.slice(n + 1) };
   };
   const mitteX = (P.x0 + P.x1) / 2;
   O.sicht = { x: mitteX, z: (P.z0 + P.z1) / 2, d: Math.max(P.x1 - P.x0, (P.z1 - P.z0) * 1.5) };

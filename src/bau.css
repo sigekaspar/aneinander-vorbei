@@ -260,6 +260,8 @@ svg.dienst{cursor:crosshair}
 .wabenbau .wbform input,.wabenbau .wbform select{font:inherit;padding:3px}
 body.wbaut svg.wabenkarte{cursor:crosshair}
 
-/* Levelwahl als zwei Ordner: Beschriftung immer sichtbar */
-.levels.ordner #cardsBtn .lb,.levels.ordner #meineBtn .lb{display:inline!important}
-@media (max-width:600px){.bar .levels.ordner{flex-wrap:wrap}}
+/* Karten-Dialog: Reiter für Haupt- und eigene Karten */
+.lcreiter{display:flex;gap:6px;margin:6px 0}.lcreiter button{flex:1;min-height:42px;padding:2px 8px}.lcreiter button[aria-selected=true]{background:var(--ink);color:#fff}
+
+.lcfilter[hidden]{display:none}
+@media (max-width:600px){.lchead{flex-wrap:wrap}.lchead h2{flex:1 1 0;font-size:21px}.lchead .lcextra{order:3;flex:1 1 100%}.lchead .lcextra:empty{display:none}}
