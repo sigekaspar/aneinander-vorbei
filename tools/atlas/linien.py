@@ -177,6 +177,18 @@ def buendeln(kanten):
             for i, j, w in sorted(laeufe(z), key=lambda l: l[1] - l[0]):
                 if (j - i) * W < 80 and (i or j < len(z)): v = [z[k] for k in (i - 1, j) if 0 <= k < len(z)]; z[i:j] = min(v, key=lambda x: abs(x - w)); break
         out.append((7, 0, n, [*eb, *((i * W, j * W, 1 + w) for i, j, w in laeufe(z) if w > 1)], np.round(np.array(shapely.LineString(c).simplify(1.2).coords)).astype(int)))
+    # Ein kurzes Stück kann zwischen zwei Bändern wegfallen (vor Spiez): Enden, die sich auf höchstens 200 m ansehen, wieder verbinden
+    def raus(c, e): c = c if e else c[::-1]; d = (c[-1] - c[max(0, len(c) - 3)]).astype(float); return c[-1], d / max(1e-9, np.hypot(*d))
+    for i in range(len(out)):
+        for j in range(len(out)):
+            for e in (0, 1):
+                for g in (0, 1):
+                    if i >= j: continue
+                    (p1, d1), (p2, d2) = raus(out[i][4], e), raus(out[j][4], g); v = (p2 - p1).astype(float); l = np.hypot(*v)
+                    if not 1 < l < 200 or d1 @ v / l < .85 or d2 @ -v / l < .85: continue
+                    if any(0 < shapely.LineString(q[4]).distance(shapely.Point(*x)) < 1.5 or tuple(x) in (tuple(q[4][0]), tuple(q[4][-1])) for x in (p1, p2) for m, q in enumerate(out) if m not in (i, j)) and l > 130: continue
+                    k, o, n, eb, c = out[i]; print('  Lücke geschlossen:', round(l), 'm bei', p1); c = np.r_[c, [p2]] if e else np.r_[[p2], c]
+                    out[i] = (k, o, n, eb if e else [(a + l, b + l, w) for a, b, w in eb], c)
     print('Gleise: aus', len(offen), 'Stücken', len(zuege), 'Züge, daraus', len(out), 'Bänder,', round(sum(laenge(q[4]) for q in out) / 1000, 1), 'km'); return [q for q in kanten if q[0] < 7] + out
 kanten = zusammenlegen(buendeln(kanten)); kanten.sort(key=lambda q: zelle(*q[4][0])); S = Bytes(); S.u(len(kanten)); p = np.zeros(2, int)
 for k, ein, n, e, c in kanten:

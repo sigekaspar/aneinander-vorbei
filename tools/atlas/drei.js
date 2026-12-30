@@ -13,6 +13,7 @@ const F = 0.085,
   INNEN = 178; /* Kennzahl im Shader: Farbe genau so lassen */
 
 /* Farben wie in der Draufsicht, etwas kräftiger, damit sich helle Flächen im Licht unterscheiden */
+const LADEN = ["#6f9a7c", "#7f93b8", "#b9776a", "#8f7a5e"], GELB = "#ffd23a";
 const BODEN = ["#cfe9b8", "", "#b5dba6", "#bfe3a2"],
   STRASSE = ["#c3c8d2", "#cdd0d5", "#cdd0d5", "#d3d5d8", "#d9d3c7", "#e3cd9f", "#ead7ab"],
   SAUM = "#efe4cc", WEISS = "#fbfbf6", STEIN = "#c9c2b4",
@@ -169,27 +170,68 @@ export function starte(kasten, K, modus) {
       }
       return;
     }
-    const l = h.a * F, t = h.b * F, fl = l * t, st = fl > 170 ? 3 : fl > 55 ? 2 : 1, ho = 0.3 + 2.7 * st, quer = t > l, g = quer ? l / 2 : t / 2, fi = ho + Math.min(3.6, g * 0.85), c = h.c, X = [x - l / 2, x + l / 2], Z = [z - t / 2, z + t / 2], ue = 0.35;
+    const l = h.a * F, t = h.b * F, fl = l * t, st = fl > 170 ? 3 : fl > 55 ? 2 : 1, ho = 0.3 + 2.7 * st, quer = t > l, g = quer ? l / 2 : t / 2, fi = ho + Math.min(3.6, g * 0.85), c = h.c, laden = hash(h.y, h.x + 5) < 0.6 ? LADEN[Math.floor(hash(h.x + 7, h.y) * 4)] : null, balkon = hash(h.x + 2, h.y) < 0.45 ? (quer ? 0 : 0) : -1, X = [x - l / 2, x + l / 2], Z = [z - t / 2, z + t / 2], ue = 0.35;
     [[X[0], Z[1], X[1], Z[1], 0, 1], [X[1], Z[1], X[1], Z[0], 1, 0], [X[1], Z[0], X[0], Z[0], 0, -1], [X[0], Z[0], X[0], Z[1], -1, 0]].forEach(([p, q, r, w, u, v], nr) => {
       const giebel = quer ? v !== 0 : u !== 0, M = [(p + r) / 2, fi, (q + w) / 2], L = Math.hypot(r - p, w - q), n = Math.max(1, Math.round(L / 2.7)), P = (m, y, o = 0.03) => [p + ((r - p) * m) / L + u * o, y, q + ((w - q) * m) / L + v * o];
       G.eck(giebel ? [[p, 0, q], [r, 0, w], [r, ho, w], M, [p, ho, q]] : [[p, 0, q], [r, 0, w], [r, ho, w], [p, ho, q]], WAND[c], 230);
-      for (let s = 0; s < st; s++) for (let i = 0; i < n; i++) { const m = ((i + 0.5) * L) / n, y = 1.05 + s * 2.7; if (!s && !nr && i === n >> 1) { H.eck([P(m - 0.5, 0.05), P(m + 0.5, 0.05), P(m + 0.5, 2.2), P(m - 0.5, 2.2)], "#a8754f", 220); continue; } if (L < 1.8) continue; H.eck([P(m - 0.55, y), P(m + 0.55, y), P(m + 0.55, y + 1.25), P(m - 0.55, y + 1.25)], "#a9c9e0", 220); }
+      for (let s = 0; s < st; s++) for (let i = 0; i < n; i++) { const m = ((i + 0.5) * L) / n, y = 1.05 + s * 2.7; if (!s && !nr && i === n >> 1) { H.eck([P(m - 0.5, 0.05), P(m + 0.5, 0.05), P(m + 0.5, 2.2), P(m - 0.5, 2.2)], "#a8754f", 220); continue; } if (L < 1.8) continue; H.eck([P(m - 0.55, y), P(m + 0.55, y), P(m + 0.55, y + 1.25), P(m - 0.55, y + 1.25)], "#a9c9e0", 220);
+        /* Fensterläden, im obersten Stock manchmal ein Balkon */
+        if (laden && L / n > 2) [-0.79, 0.79].forEach(e => H.eck([P(m + e - 0.2, y - 0.04, 0.05), P(m + e + 0.2, y - 0.04, 0.05), P(m + e + 0.2, y + 1.29, 0.05), P(m + e - 0.2, y + 1.29, 0.05)], laden, 200)); }
+      if (balkon === nr && st > 1 && L > 5) { const y = 0.35 + 2.7 * (st - 1), a = L * 0.22, b = L * 0.78, T2 = 1.25; H.eck([P(a, y, 0), P(b, y, 0), P(b, y, T2), P(a, y, T2)], "#d9d2c6", 200, true); H.eck([P(a, y - 0.16, T2), P(b, y - 0.16, T2), P(b, y + 0.95, T2), P(a, y + 0.95, T2)], "#c79a6b", 220); [a, b].forEach(e => { H.eck([P(e, y - 0.16, 0), P(e, y - 0.16, T2), P(e, y + 0.95, T2), P(e, y + 0.95, 0)], "#c79a6b", 220); H.eck([P(e, y + 0.95, 0), P(e, y + 0.95, T2), P(e, y - 0.16, T2), P(e, y - 0.16, 0)], "#b98a5b", 220); }); }
     });
+    if (fl > 40 && fl < 400) { const e = hash(h.x, h.y + 3) < 0.5 ? -1 : 1, kx = quer ? x + 0.7 * e : x + l * 0.24 * e, kz = quer ? z + t * 0.24 * e : z + 0.7 * e; G.kiste(kx, fi - 1, kz, 0.62, 2, 0.62, "#d8c3b0", 220); G.kiste(kx, fi + 1, kz, 0.78, 0.14, 0.78, "#8d8681", 200); }
     const d = (fi - ho) / g, uy = ho - ue * d; /* Dach mit Überstand */
     [1, -1].forEach(s => G.eck(quer ? [[x, fi + 0.12, Z[0] - ue], [x, fi + 0.12, Z[1] + ue], [x + s * (g + ue), uy + 0.12, Z[1] + ue], [x + s * (g + ue), uy + 0.12, Z[0] - ue]] : [[X[0] - ue, fi + 0.12, z], [X[1] + ue, fi + 0.12, z], [X[1] + ue, uy + 0.12, z + s * (g + ue)], [X[0] - ue, uy + 0.12, z + s * (g + ue)]], DACH[c], 235, true));
+  }
+
+  /* ---------- Dinge an der Strasse: Fussgängerstreifen, Haltestelle, Laterne, Ampel, Tafeln, Schranke, Bank, Brunnen, einzelne Bäume ---------- */
+  /* Punkt (Karte) → Stück; a, b = zwei Richtungen in der Ebene */
+  const eben = (x, z, a, b) => (u, v, y) => [x + a[0] * u + b[0] * v, y, z + a[1] * u + b[1] * v];
+  const beidseitig = (G, P, f, t) => { G.eck(P, f, t); G.eck([...P].reverse(), f, t); };
+  function dinge(G, H, k, t, X0, Z0, st) {
+    const F0 = K.V.anlage.get(k), y = t && t.s0 ? hoehe(k, 0, "s") : 0, m = R().mitte(k);
+    if (F0 && F0.streifen) {
+      const x = (F0.x - X0) * F, z = (F0.y - Z0) * F, q = [F0.qx, F0.qy], l = [-q[1], q[0]], P = eben(x, z, q, l), h = F0.halb * F, n = Math.max(3, Math.round((2 * h) / 0.75));
+      for (let i = 0; i < n; i++) { const a = -h + 0.15 + (i * (2 * h - 0.3)) / n, b = a + (2 * h - 0.3) / n - 0.3; G.eck([P(a, -1.3, y + 0.165), P(b, -1.3, y + 0.165), P(b, 1.3, y + 0.165), P(a, 1.3, y + 0.165)], GELB, 90, true); }
+      [-1, 1].forEach(e => { const w = P(e * (h + 0.7), -1.7 * e, 0); H.kiste(w[0], y, w[2], 0.08, 2.9, 0.08, "#8d949a", 150); const D = (u, v) => P(e * (h + 0.7) + u, -1.7 * e - 0.06 * e, y + v); beidseitig(H, [D(-0.36, 2.2), D(0.36, 2.2), D(0.36, 2.92), D(-0.36, 2.92)], "#2f62b8", 200); beidseitig(H, [D(-0.22, 2.3), D(0.22, 2.3), D(0, 2.8)].map(p => [p[0] - l[0] * 0.02 * e, p[1], p[2] - l[1] * 0.02 * e]), "#ffffff", 60); beidseitig(H, [D(-0.22, 2.3), D(0.22, 2.3), D(0, 2.8)].map(p => [p[0] + l[0] * 0.02 * e, p[1], p[2] + l[1] * 0.02 * e]), "#ffffff", 60); });
+    }
+    if (F0 && F0.halt) F0.halt.forEach(o => {
+      const x = (o.x - X0) * F, z = (o.y - Z0) * F, q = [o.qx, o.qy], l = [-q[1], q[0]], P = eben(x, z, q, l);
+      G.eck([P(-0.9, -5, y + 0.12), P(1.6, -5, y + 0.12), P(1.6, 5, y + 0.12), P(-0.9, 5, y + 0.12)], "#ded9cf", 200, true);
+      const w = P(-0.3, 3.6, 0); H.kiste(w[0], y, w[2], 0.1, 3, 0.1, "#5b646b", 150); const D = (u, v) => P(-0.3 + u, 3.6, y + v); beidseitig(H, Array.from({ length: 12 }, (_, i) => D(0.42 * Math.cos((i * Math.PI) / 6), 2.9 + 0.42 * Math.sin((i * Math.PI) / 6))), GELB, 200); beidseitig(H, [D(-0.3, 1.5), D(0.3, 1.5), D(0.3, 2.2), D(-0.3, 2.2)], "#ffffff", 200);
+      if (o.dach) { [[1.4, -2.6], [1.4, 1.2], [0.1, -2.6], [0.1, 1.2]].forEach(([u, v]) => { const c = P(u, v, 0); H.kiste(c[0], y, c[2], 0.1, 2.45, 0.1, "#5b646b", 150); }); const E = [[-0.2, -2.9], [1.7, -2.9], [1.7, 1.5], [-0.2, 1.5]]; G.eck(E.map(([u, v]) => P(u, v, y + 2.6)), "#7f93a8", 220, true); E.forEach(([u, v], i) => { const [c, d] = E[(i + 1) % 4]; beidseitig(G, [P(u, v, y + 2.44), P(c, d, y + 2.44), P(c, d, y + 2.6), P(u, v, y + 2.6)], "#5f7388", 200); }); beidseitig(H, [P(1.4, -2.6, y + 0.4), P(1.4, 1.2, y + 0.4), P(1.4, 1.2, y + 2.2), P(1.4, -2.6, y + 2.2)], "#cfe3ee", 160); H.eck([P(0.8, -2, y + 0.5), P(1.25, -2, y + 0.5), P(1.25, 0.6, y + 0.5), P(0.8, 0.6, y + 0.5)], "#b5533a", 220, true); H.eck([P(0.8, -2, y + 0.4), P(0.8, 0.6, y + 0.4), P(0.8, 0.6, y + 0.5), P(0.8, -2, y + 0.5)], "#9b4630", 220); }
+    });
+    if (F0 && F0.lampen) F0.lampen.forEach(o => { const x = (o[0] - X0) * F, z = (o[1] - Z0) * F, a = [o[2], o[3]], P = eben(x, z, a, [-a[1], a[0]]); H.kiste(x, y, z, 0.13, 5.6, 0.13, "#5b646b", 150); const A = [P(0, -0.05, y + 5.6), P(1.5, -0.05, y + 5.8), P(1.5, 0.05, y + 5.8), P(0, 0.05, y + 5.6)]; beidseitig(H, A, "#5b646b", 150); const c = P(1.6, 0, 0); H.kiste(c[0], y + 5.66, c[2], 0.5, 0.14, 0.5, "#4a5258", 160); H.eck([[c[0] - 0.2, y + 5.65, c[2] - 0.2], [c[0] + 0.2, y + 5.65, c[2] - 0.2], [c[0] + 0.2, y + 5.65, c[2] + 0.2], [c[0] - 0.2, y + 5.65, c[2] + 0.2]], "#fff3b8", 60, false, true); });
+    if (t && t.s0) t.s0.forEach((w, d) => {
+      if (!w || (w & 15) > 6) return; const tafel = K.tafeln.get(k * 6 + d), amp = F0 && F0.ampel, bahn = t.g0 && !(K.kachel(R().nb(k, d)) || {}).g0; if (!tafel && !amp && !bahn) return;
+      const [px, py, q] = K.ampelOrt(k, 0, d), x = (px - X0) * F, z = (py - Z0) * F, l = [-q[1], q[0]], P = eben(x, z, l, q), b = (KERN.BREITE[(w & 15) - 1] / 2) * F, ran = 9 * F; /* u = quer über die Strasse, v = zum Auto hin */
+      if (tafel && !amp) {
+        H.kiste(x, y, z, 0.08, 2.9, 0.08, "#8d949a", 150); const D = (u, v, e) => P(u, 0.07 + e, y + v);
+        if (tafel === "stopp") { const o = g => Array.from({ length: 8 }, (_, i) => [g * Math.cos((i + 0.5) * 0.7854), 2.55 + g * Math.sin((i + 0.5) * 0.7854)]); beidseitig(H, o(0.45).map(([u, v]) => D(u, v, 0)), "#d8241c", 200); beidseitig(H, [D(-0.28, 2.47, 0.02), D(0.28, 2.47, 0.02), D(0.28, 2.63, 0.02), D(-0.28, 2.63, 0.02)], "#ffffff", 60); G.eck([P(ran + 0.1, -0.1, y + 0.165), P(ran + b, -0.1, y + 0.165), P(ran + b, 0.35, y + 0.165), P(ran + 0.1, 0.35, y + 0.165)], WEISS, 90, true); }
+        else { beidseitig(H, [D(-0.52, 2.9, 0), D(0.52, 2.9, 0), D(0, 2.0, 0)], "#d8241c", 200); beidseitig(H, [D(-0.32, 2.79, 0.02), D(0.32, 2.79, 0.02), D(0, 2.24, 0.02)], "#ffffff", 60); const n = Math.max(3, Math.round(b / 0.6)); for (let i = 0; i < n; i++) { const u = ran + 0.1 + (i * (b - 0.1)) / n, e = (b - 0.1) / n; G.eck([P(u, -0.2, y + 0.165), P(u + e * 0.8, -0.2, y + 0.165), P(u + e * 0.4, 0.5, y + 0.165)], WEISS, 90, true); } }
+      }
+      if (amp) { H.kiste(x, y, z, 0.12, 2.5, 0.12, "#5b646b", 150); H.kiste(x, y + 2.4, z, 0.36, 1.15, 0.36, "#2b2e33", 200); G.eck([P(ran + 0.1, -0.1, y + 0.165), P(ran + b, -0.1, y + 0.165), P(ran + b, 0.3, y + 0.165), P(ran + 0.1, 0.3, y + 0.165)], WEISS, 90, true); st.ampeln.push({ k, d, x: px, y: py, h: y, q }); }
+      if (bahn) { H.kiste(x, y, z, 0.42, 1.25, 0.42, "#e9e6de", 200); H.kiste(x, y + 1.25, z, 0.08, 1.6, 0.08, "#8d949a", 150); [[-1, 1], [1, -1]].forEach(([e, f]) => { const c = [[-0.6, 2.3 + 0.28 * e], [-0.6, 2.46 + 0.28 * e], [0.6, 2.46 + 0.28 * f], [0.6, 2.3 + 0.28 * f]].map(([u, v]) => P(u, 0.08, y + v)); beidseitig(H, c, "#ffffff", 220); }); st.schranken.push({ k, x: px, y: py, h: y, l, lang: 2 * b + ran }); }
+    });
+    const L = K.lose.get(k); if (L && K.boden(k) !== 1 && !(t && t.g0)) L.forEach(([a, u, v]) => {
+      const x = (u - X0) * F, z = (v - Z0) * F, w = hash(u, v) * 6.28;
+      if (a === "baum") G.form(BAUM.laub[hash(v, u) < 0.5 ? 0 : 1], x, 0, z, 0.95 + 0.45 * hash(u + 3, v), w);
+      else if (a === "bank") { const q = [Math.cos(w), Math.sin(w)], P = eben(x, z, q, [-q[1], q[0]]), B = (u0, u1, v0, v1, y0) => H.eck([P(u0, v0, y0), P(u1, v0, y0), P(u1, v1, y0), P(u0, v1, y0)], "#b5533a", 230, true); B(-0.9, 0.9, 0, 0.2, 0.47); B(-0.9, 0.9, 0.24, 0.45, 0.47); beidseitig(H, [P(-0.9, -0.04, 0.58), P(0.9, -0.04, 0.58), P(0.9, -0.14, 0.95), P(-0.9, -0.14, 0.95)], "#b5533a", 230); [-0.7, 0.7].forEach(e => { const c = P(e, 0.2, 0); H.kiste(c[0], 0, c[2], 0.07, 0.46, 0.07, "#2d3338", 160); }); }
+      else { const N = 12, o = (g, y) => Array.from({ length: N }, (_, i) => [x + g * Math.cos((i * 2 * Math.PI) / N), y, z + g * Math.sin((i * 2 * Math.PI) / N)]); const A = o(1.25, 0), B = o(1.25, 0.6); for (let i = 0; i < N; i++) { const j = (i + 1) % N; beidseitig(H, [A[i], A[j], B[j], B[i]], "#cfc8ba", 220); } H.eck(B, "#cfc8ba", 220, true); H.eck(o(1.02, 0.62), "#8fd0ff", 120, true); H.kiste(x, 0.6, z, 0.34, 1.1, 0.34, "#cfc8ba", 220); }
+    });
   }
 
   /* ---------- Ein Stück: 8 × 8 Kacheln ---------- */
   const lege = m => { m.updateMatrix(); m.matrixWorldNeedsUpdate = true; };
   function baue(a, b) {
-    const t0 = performance.now(), G = new Guss(), H = new Guss(), U = new Guss(), r = R(), c = r.mitte(r.key(a * ST, b * ST)), X0 = c[0], Z0 = c[1];
+    const t0 = performance.now(), G = new Guss(), H = new Guss(), U = new Guss(), r = R(), c = r.mitte(r.key(a * ST, b * ST)), X0 = c[0], Z0 = c[1], st = { x: X0, z: Z0, a, b, netze: [], fern: null, ampeln: [], schranken: [] };
     for (let z = b * ST; z < (b + 1) * ST; z++) for (let s = a * ST; s < (a + 1) * ST; s++) {
       const k = r.key(s, z), t = K.kachel(k), m = r.mitte(k), X = m[0] - X0, Z = m[1] - Z0, bo = K.boden(k);
       if (t) { [0, 1].forEach(e => { if (t["g" + e]) gleis(G, H, t, e, X, Z); if (t["s" + e]) strasse(G, H, t, e, X, Z); }); if (t["s-1"]) tunnel(U, G, t, X, Z); }
+      dinge(G, H, k, t, X0, Z0, st);
       if (bo > 1 && !(t && (t.s0 || t.g0 || t.s1))) { const n = bo === 2 ? (schoen ? 4 : 3) : hash(k, 9) < 0.4 ? 1 : 0; for (let j = 0; j < n; j++) { const L = hash(k, j + 50) < 0.55 && bo === 2 ? BAUM.tanne : BAUM.laub; G.form(L[Math.floor(hash(k, j + 60) * L.length)], (X + (hash(k, j + 20) - 0.5) * 115) * F, -0.05, (Z + (hash(k, j + 30) - 0.5) * 115) * F, 0.85 + 0.55 * hash(k, j + 40), hash(k, j + 70) * 6, 0.9 + 0.1 * hash(k, j + 80)); } }
     }
     const x1 = X0 - 75, z1 = Z0 - 75, x2 = x1 + ST * 150, z2 = z1 + ST * r.RH; K.haeuser(x1, z1, x2, z2).forEach(h => haus(G, H, h, X0, Z0));
-    const st = { x: X0, z: Z0, a, b, netze: [], fern: null };
     [[G, oben, 1], [H, oben, 0], [U, unten, 0]].forEach(([g, ort, s], i) => { const n = g.fertig(mat, s); if (!n) return; n.position.set(X0 * F - ox, 0, Z0 * F - oz); lege(n); ort.add(n); st.netze.push(n); if (i === 1) st.fein = n; });
     const dt = performance.now() - t0; M.stuecke++; M.zeit += dt; M.max = Math.max(M.max, dt); return st;
   }
@@ -217,14 +259,60 @@ export function starte(kasten, K, modus) {
   const O = { w: new T.Group(), beweg: [], sicht: { x: 0, z: 0 }, P: { x0: -20, x1: 20, z0: -20, z1: 20, zurueck: (x, z) => [(x + ox) / F, (z + oz) / F] } };
   const wagen = (v, ich) => { const q = { farbe: v.farbe, ...(ich ? { ich: 1 } : {}) }, f = v.typ === "auto" ? AV.auto({ typ: "kombi", leute: 1, ...q }) : v.typ === "bus" ? AV.bus({ ...q, oben: v.farbe, linie: "1", ziel: v.name === "Beat" ? "Thun" : "" }) : AV.velo(q), s = (v.L * F) / f.laenge; f.g.scale.setScalar(s); return { f, s }; };
   const FZ = K.fahrzeuge.map(v => { const w = wagen(v), g = new T.Group(); g.add(w.f.g); O.beweg.push(g); return { v, g, ...w, werk: AV.fahrwerk(w.f), weg: 0, tempo: 0, alt: null, w: null }; });
-  /* graue Autos (Benchmark): Kopien von drei Formen */
-  const GRAU = [], grauG = new T.Group(); let muster = null; welt.add(grauG);
+  /* grauer Verkehr: von jeder Sorte wenige Formen, die Fahrzeuge sind Kopien davon */
+  const GRAU = [], grauG = new T.Group(), muster = {}, TON = ["#a9adb5", "#c3c6cc", "#8e939d"]; welt.add(grauG);
+  function form(typ, i) {
+    const w = typ === "auto" ? i % 3 : 0, n = typ + w; if (muster[n]) return muster[n];
+    const o = { farbe: TON[w], leute: 1 }, f = typ === "bus" ? AV.bus({ farbe: TON[1], oben: "#eceef1", linie: "4", ziel: "Thun" }) : typ === "lastwagen" ? AV.lastwagen({ farbe: TON[1] }) : typ === "neunplätzer" ? AV.neunplaetzer({ farbe: TON[0] }) : typ === "töff" ? AV.motorrad({ farbe: TON[2] }) : typ === "velo" ? AV.velo({ farbe: TON[2] }) : AV.auto({ typ: ["kombi", "limousine", "kombi"][w], ...o });
+    return (muster[n] = f);
+  }
   function graue() {
-    const L = K.verkehr; if (!L.length && !GRAU.length) return;
-    muster = muster || ["#a9adb5", "#c3c6cc", "#8e939d"].map(farbe => { const f = AV.auto({ typ: "kombi", leute: 1, farbe }); f.g.scale.setScalar((52 * F) / f.laenge); return f.g; });
-    while (GRAU.length < L.length) { const g = new T.Group(); g.add(muster[GRAU.length % 3].clone()); g.rotation.order = "YXZ"; grauG.add(g); GRAU.push(g); }
-    while (GRAU.length > L.length) GRAU.pop().removeFromParent();
-    L.forEach((v, i) => { const g = GRAU[i]; g.visible = !!v.K && v.E[v.i] !== -1; if (!g.visible) return; const q = K.lage(v), a = fahrhoehe(v, q.vorn.i, q.vorn.u), b = fahrhoehe(v, q.hinten.i, q.hinten.u); g.position.set(q.x * F - ox, (a + b) / 2 + 0.13, q.y * F - oz); g.rotation.y = -Math.atan2(q.ty, q.tx); g.rotation.z = Math.atan2(a - b, 52 * 0.64 * F); });
+    const L = K.verkehr; while (GRAU.length > L.length) GRAU.pop().g.removeFromParent(); let neu = 0;
+    L.forEach((v, i) => {
+      let q = GRAU[i]; if (!v.K || (q && q.typ !== v.typ)) { if (q) q.g.visible = false; return; }
+      if (!q) { if (GRAU.length < i || (!muster[v.typ + (v.typ === "auto" ? i % 3 : 0)] && neu++)) return; const f = form(v.typ, i), g = new T.Group(), c = f.g.clone(); c.scale.setScalar((v.L * F) / f.laenge); g.add(c); g.rotation.order = "YXZ"; grauG.add(g); q = GRAU[i] = { g, typ: v.typ }; }
+      const g = q.g; g.visible = v.E[v.i] !== -1; if (!g.visible) return; const p = K.lage(v), a = fahrhoehe(v, p.vorn.i, p.vorn.u), b = fahrhoehe(v, p.hinten.i, p.hinten.u); g.position.set(p.x * F - ox, (a + b) / 2 + 0.13, p.y * F - oz); g.visible = Math.hypot(g.position.x - O.hier[0], g.position.z - O.hier[1]) < WEIT * ST * 150 * F * 1.1; g.rotation.y = -Math.atan2(p.ty, p.tx); g.rotation.z = Math.atan2(a - b, v.L * 0.64 * F);
+    });
+  }
+  O.hier = [0, 0];
+  /* ---------- Leute: ein Vorrat an Figuren, die nächsten Leute bekommen je eine ---------- */
+  const SORTE = ["koffer", "geschaeft", "kopftuch", "kindergarten", "wandern", "kinderwagen", "alt", "ball"], FIGUR = [], wem = new Map(), leuteG = new T.Group(); welt.add(leuteG); let maxFigur = schoen ? 26 : 16;
+  const figur = i => { if (i % 3 === 0) return AV.leute[SORTE[(i / 3) % SORTE.length]](); const o = AV.vielfalt(i), g = AV.person({ stufen: 1, jacke: ["#d8432f", "#3aa0ff", "#41a05a", "#ffd23a", "#a777ff", "#ff9a3a", "#2f8f8a"][i % 7], hose: ["#34435c", "#4a403a", "#3f6fae", "#5d6f8c"][i % 4], ...o }); return { g, tick: w => AV.gehen(g, w) }; };
+  const menschen = [];
+  function personen() {
+    menschen.length = 0; const weit = 105 / F, hx = (O.hier[0] + ox) / F, hz = (O.hier[1] + oz) / F, nimm = p => { if (p.x === undefined || !p.K || p.E[p.i] === -1) return; const d = Math.hypot(p.x - hx, p.y - hz); if (d < weit) menschen.push([d, p]); };
+    K.fussvolk.forEach(nimm); K.streifen().forEach(f => (f.leute || []).forEach(nimm)); menschen.sort((a, b) => a[0] - b[0]); menschen.length = Math.min(menschen.length, maxFigur);
+    const da = new Set(menschen.map(m => m[1])); wem.forEach((f, p) => { if (!da.has(p)) { f.frei = true; f.g.visible = false; wem.delete(p); } });
+    let neu = 0;
+    for (const [, p] of menschen) {
+      let f = wem.get(p); if (!f) { f = FIGUR.find(q => q.frei); if (!f) { if (FIGUR.length >= maxFigur || neu++) continue; f = figur(FIGUR.length); FIGUR.push(f); leuteG.add(f.g); } f.frei = false; wem.set(p, f); }
+      const y = K.kachel(p.K[p.i]) ? hoehe(p.K[p.i], p.E[p.i], "s") : 0; f.g.visible = true; f.g.position.set(p.x * F - ox, y + 0.12, p.y * F - oz); if (p.tx || p.ty) f.g.rotation.y = -Math.atan2(p.ty, p.tx); f.tick((p.weg || 0) * F);
+    }
+  }
+  /* ---------- Züge: jeder Wagen für sich auf seinen Drehgestellen ---------- */
+  const ZUG = [], zugG = new T.Group(); welt.add(zugG);
+  const bahnhoehe = (z, i, u) => { const e = z.E[i], h = hoehe(z.K[i], e, "g"), n = j => (j < 0 || j >= z.K.length ? h : seite(z.K[i], e, "g", R().richtung(z.K[i], z.K[j]))), a = n(u < 0.5 ? i - 1 : i + 1); return a + (h - a) * 2 * (u < 0.5 ? u : 1 - u); };
+  function zuege() {
+    const L = K.zuege; while (ZUG.length > L.length) ZUG.pop().forEach(w => w.g.removeFromParent());
+    L.forEach((z, i) => {
+      if (Math.abs(z.s) < 0) return; const p = K.punkt(z, Math.max(0, Math.min(z.ende - 1, z.s))), weit = WEIT * ST * 150 * F + 60, d = Math.hypot(p.x * F - ox - O.hier[0], p.y * F - oz - O.hier[1]); z.i = p.i;
+      if (d > weit) { if (ZUG[i]) ZUG[i].forEach(w => (w.g.visible = false)); return; }
+      if (!ZUG[i]) { if (ZUG.length < i) return; ZUG[i] = z.teile.map(([art, l], n) => { const f = art === "lok" ? AV.lok({ farbe: z.farbe }) : art === "gueter" ? AV.gueterwagen({ typ: n % 3, ende: n === z.teile.length - 1 }) : AV.personenwagen({ farbe: z.farbe, nr: n, ende: n === z.teile.length - 1 }), k = ((l - 5) * F) / f.laenge, g = new T.Group(); f.g.scale.setScalar(k); g.add(f.g); g.rotation.order = "YXZ"; zugG.add(g); return { g, f, k, weg: 0, alt: null }; }); }
+      K.zugWagen(z).forEach((o, n) => { const w = ZUG[i][n], ha = bahnhoehe(z, o.vorn.i, o.vorn.u), hb = bahnhoehe(z, o.hinten.i, o.hinten.u); w.g.visible = z.E[o.vorn.i] !== -1 || z.E[o.hinten.i] !== -1; w.g.position.set(o.x * F - ox, (ha + hb) / 2 + 0.24, o.y * F - oz); w.g.rotation.y = -Math.atan2(o.ty, o.tx); w.g.rotation.z = Math.atan2(ha - hb, o.l * 0.64 * F); w.f.tick((z.s * F) / w.k); });
+    });
+  }
+  /* ---------- Ampellichter und Schrankenbäume: wenige Formen, je nach Lage umgehängt ---------- */
+  const regelG = new T.Group(), LICHT = {}, lampen = [], baeume = new Map(); welt.add(regelG);
+  [["rot", "#ff3b30", 3.32], ["gelb", "#ffc42e", 2.98], ["gruen", "#35d06a", 2.64]].forEach(([n, f, y]) => { const G = new Guss(); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.14 * Math.sin((i * Math.PI) / 5), -0.14 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.14 * Math.sin((i * Math.PI) / 5), 0.14 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); LICHT[n] = G.fertig(mat, 0).geometry; });
+  function regelbild(dt) {
+    let n = 0; const S = new Set(), nah = 190;
+    stuecke.forEach(s => {
+      s.ampeln.forEach(o => { const x = o.x * F - ox, z = o.y * F - oz; if (Math.hypot(x - O.hier[0], z - O.hier[1]) > nah) return; let m = lampen[n]; if (!m) { m = lampen[n] = new T.Mesh(LICHT.rot, mat); regelG.add(m); } n++; m.visible = true; m.geometry = LICHT[K.V.ampel(o.k, 0, o.d)]; m.position.set(x, o.h, z); m.rotation.y = -Math.atan2(o.q[1], o.q[0]); });
+      s.schranken.forEach(o => { const x = o.x * F - ox, z = o.y * F - oz; if (Math.hypot(x - O.hier[0], z - O.hier[1]) > nah) return; S.add(o); let g = baeume.get(o);
+        if (!g) { const G = new Guss(), N = Math.max(3, Math.round(o.lang / 0.7)); for (let i = 0; i < N; i++) G.kiste(((i + 0.5) * o.lang) / N, -0.05, 0, o.lang / N, 0.11, 0.09, i % 2 ? "#ffffff" : "#d8241c", 180); g = new T.Group(); const m = G.fertig(mat, 1); m.matrixAutoUpdate = true; g.add(m); g.rotation.order = "YXZ"; g.w = 1.35; regelG.add(g); baeume.set(o, g); }
+        const soll = K.V.zu.has(o.k) ? 0 : 1.35; g.w += Math.max(-dt * 0.9, Math.min(dt * 0.9, soll - g.w)); g.position.set(x, o.h + 1.12, z); g.rotation.y = -Math.atan2(o.l[1], o.l[0]); g.rotation.z = g.w; });
+    });
+    for (; n < lampen.length; n++) lampen[n].visible = false; baeume.forEach((g, o) => { if (!S.has(o)) { g.children[0].geometry.dispose(); g.removeFromParent(); baeume.delete(o); } });
   }
   let wegNetz = null, wegKey = ""; const wegGruppe = new T.Group(); welt.add(wegGruppe);
   /* gepunkteter Weg vor dem Fahrzeug, wie in der Draufsicht */
@@ -261,7 +349,7 @@ export function starte(kasten, K, modus) {
       c.w = w; c.f.tick(c.weg / c.s);
     });
     const drin = sicht === "cockpit" && FZ[wer].drin; oben.visible = !drin; unten.visible = drin;
-    wegzeichen(v); offen = fuelle(v, p, 7); graue();
+    wegzeichen(v); offen = fuelle(v, p, 7); O.hier = [p.x * F - ox, p.y * F - oz]; graue(); personen(); zuege(); regelbild(dt); [grauG, leuteG, zugG, regelG].forEach(g => (g.visible = !drin));
     if (A && sicht === "drei") { const g = FZ[wer].g.position; if (nah && nah.wer === wer) { const x = g.x - nah.x, z = g.z - nah.z; if (Math.hypot(x, z) < 60) { A.K.x += x; A.K.z += z; } } A.Z.x = g.x; A.Z.z = g.z; A.Z.y = g.y; nah = { wer, x: g.x, z: g.z }; } /* Kamera fährt ohne Verzug mit */
     if (see) { see.position.x = FZ[wer].g.position.x; see.position.z = FZ[wer].g.position.z; ring.position.copy(see.position); ring.position.y = 0; }
     void zeit;
@@ -291,12 +379,16 @@ export function starte(kasten, K, modus) {
   AV.gelaende = () => { const G = new Guss(), n = 96, rei = [[560, () => -1.2], [640, i => 4 + 8 * AV.rausch(i * 0.6, 3)], [820, i => 26 + 60 * AV.rausch(i * 0.35, 7)], [1080, i => 60 + 190 * AV.rausch(i * 0.27, 11) ** 1.5], [1300, () => 20]], P = rei.map(([r, h]) => Array.from({ length: n }, (_, i) => { const w = (i / n) * 2 * Math.PI, u = Math.min(i, n - i); return [Math.cos(w) * r, h(u + (i < n / 2 ? 0 : 0.001)), Math.sin(w) * r]; }));
     for (let j = 1; j < rei.length; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n, h = Math.max(P[j][i][1], P[j][k][1]); G.eck([P[j - 1][i], P[j - 1][k], P[j][k], P[j][i]], h > 150 ? "#f7f9fb" : h > 95 ? "#cfd2d4" : h > 30 ? "#b4d3ae" : "#c3e2b2", 120, true); }
     const m = G.fertig(AV.M.misch, 0); m.frustumCulled = false; ring.add(m); return ring; };
-  AV.hoehe = () => -1;
+  AV.hoehe = () => -1; AV.kuppe = () => -50; /* keine Hügel, gegen die die Kamera stossen könnte */
   const wasser = AV.wasser; AV.wasser = () => { const s = wasser(); see = s.m; s.schaum.visible = false; return s; };
   A = macheAnsicht(T, AV, kasten, () => O, { sichtbar: () => sicht !== "oben", tipp: (x, y) => sicht === "drei" && K.tippe(x, y), test: K.test });
   A.S.add(welt); A.uebersicht(); /* ab hier bestimmt die Seite den Abstand */ A.Z.d = 95; A.Z.h = 0.7; A.K.d = 110;
+  /* Schärfe: die Ansicht regelt selbst zurück, wenn das Gerät nicht nachkommt; hier wird nur der Ausgangswert höher */
+  const grund = Math.min(devicePixelRatio || 1, AV.QU.dichte), roh = A.R.setPixelRatio.bind(A.R); let stufe0 = grund, fest = 0; const setzDichte = d => roh(fest || (d / grund) * stufe0); A.R.setPixelRatio = setzDichte;
+  const stelleWeit = (w, fein = 2.3) => { WEIT = w; FEIN = fein; };
   return {
-    A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit(w, fein = 2.3) { WEIT = w; FEIN = fein; }, schaerfe() {}, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
+    A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit, schaerfe(n) { const d = devicePixelRatio || 1; stufe0 = Math.min(d, [AV.QU.dichte, schoen ? 2 : 1.6, 3][n]); fest = 0; stelleWeit(schoen ? [4, 5, 6][n] : [3, 4, 5][n], [2.3, 2.7, 3.3][n]); setzDichte(grund); },
+    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) wegKey = ""; wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
     mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: 95, h: 0.7 }); }
