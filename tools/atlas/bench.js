@@ -60,7 +60,7 @@ async function BENCH() {
       const hand = A.raum.AV.QU.q < 2; A.raum.fest(Math.min(devicePixelRatio || 1, [A.raum.AV.QU.dichte, hand ? 1.6 : 2, 3][S.sch])); A.raum.stelleWeit(S.weit, S.fein); A.raum.stelleFiguren(S.fig); A.raum.mitte(); if (S.flach) Object.assign(A.raum.A.Z, { d: 140, h: 0.34 }); /* flacher Blick: mehr Karte im Bild */
     }
     A.verkehrZahl(S.a, S.p, S.z3); A.setzSchiffe(S.g || 0); const t0 = performance.now(); let ruhig = 0;
-    while (performance.now() - t0 < 25000 && ruhig < 4 && !stopp && !versteckt) { await warte(80); if (S.s !== "oben") A.raum.fuelle(25); ruhig = A.offen() === 0 ? ruhig + 1 : 0; }
+    while (performance.now() - t0 < 25000 && ruhig < 4 && !stopp && !versteckt) { await warte(80); if (S.s !== "oben") A.raum.fuelle(25); if (S.s !== "oben" && A.raum.vorbauen()) { ruhig = 0; continue; } ruhig = A.offen() === 0 ? ruhig + 1 : 0; }
     const laden = performance.now() - t0; A.setRaffer(S.r); if (S.alle) W.alleLos(); v.faehrt = true; A.zeige(); await warte(S.s === "oben" ? 700 : 1500);
     const M = A.M, B0 = { b: M.blaetter, w: M.warten, z: M.wartezeit, st: A.raum ? A.raum.M.stuecke : 0, bs: M.stueck }, p0 = A.punkt(v, v.s), g0 = v.gewartet || 0, sz = A.spielzeit, d = await miss(SEK, q => anzeige(t, `noch ${Math.max(0, Math.ceil(SEK * (1 - q)))} s`, q));
     const r = { stufe: i + 1, name: S.n, aufgabe: S.t, ladezeit_s: rund(laden / 1000), geladen: ruhig >= 4, ...auswerten(d), blaetterGebaut: M.blaetter - B0.b, aufBlattGewartet: M.warten - B0.w, wartezeit_s: rund(M.wartezeit - B0.z), fahrzeug: v.name, vomStart_Kacheln: Math.round(Math.hypot(A.punkt(v, v.s).x - p0.x, A.punkt(v, v.s).y - p0.y) / 150), spielzeit_s: rund(A.spielzeit - sz), regelnProSchritt_ms: rund(A.schwer, 2), eigeneUnterwegs: A.FZ.filter(q => q.v > 1).length, graueSchiffe: W.graueSchiffe.length, fahrzeuge: A.akteure()[0], leute: A.akteure()[1], zuege: A.akteure()[2], figuren3d: A.raum && S.s !== "oben" ? A.raum.FIGUR.filter(f => !f.frei).length : null, eigenesGewartet_s: rund((v.gewartet || 0) - g0), blaetterImSpeicher: A.blaetter.size, speicherMB: speicher() };
@@ -149,5 +149,6 @@ ${tot ? `<p><b>Der letzte Lauf brach ${g.laeuft < STUFEN.length ? `bei Stufe ${g
   }
   $("bstopp").onclick = () => { stopp = true; };
   $("zumbench").onclick = () => { if (!laeuft) { $("blatt").hidden = true; anfang(); } };
-  if (!window.__still) anfang();
+  /* Zuerst die kurzen Aufträge zeigen. Der Benchmark steht in den Einstellungen; ist er abgebrochen, erscheint er von selbst */
+  if (!window.__still) { const g = gemerkt(); (g && g.laeuft != null) || window.__benchTest ? anfang() : window.__atlas.zeigeSheet(); }
 }

@@ -250,7 +250,7 @@
     ].map(o => ({ ...o, A: wo(o.von), Z: wo(o.nach), in: null, ort: null, fertig: false })); FRACHT.forEach(o => (o.ort = o.A));
     const nahe = (v, x, y, d = 5.2) => { const p = punkt(v, v.s); v.i = p.i; return hyp(p.x - x * f, p.y - y * f) < d * 150 + v.L / 2; };
     const steht = v => v.v < 0.6 && !(v.hoch > 0) && !v.in, kann = (v, o) => o.mit.includes(v.art || v.typ) || o.mit.includes(v.typ);
-    const beisammen = (a, b) => { const p = punkt(a, a.s), q = punkt(b, b.s); a.i = p.i; b.i = q.i; return hyp(p.x - q.x, p.y - q.y) < 2 * 150 + (a.L + b.L) / 2 + 60; };
+    const beisammen = (a, b) => { if (a.selber && b.selber) return spalt(a, b) < 2.2 * 150; const p = punkt(a, a.s), q = punkt(b, b.s); a.i = p.i; b.i = q.i; return hyp(p.x - q.x, p.y - q.y) < 2 * 150 + (a.L + b.L) / 2 + 60; };
     const TRAEGT = v => v.w !== "fuss" && !["velo", "pizza", "töff", "Paddelboot", "traktor"].includes(v.typ), minuten = () => (spielzeit * f) / 10.8;
     function fracht() { for (const o of FRACHT) if (!o.fertig && !o.spaet && o.start !== undefined && minuten() - o.start > o.frist) { o.spaet = true; melde(`${o.name}: Die Frist ist vorbei.`); } }
     /* Zeit für den Weg bei gemütlichem Tempo, auf 10 Minuten gerundet */

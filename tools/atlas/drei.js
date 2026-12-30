@@ -417,6 +417,13 @@ export function starte(kasten, K, modus) {
   };
   O.ducke = () => {};
   O.auge = () => null;
+  /* Ein Fahrzeug zu zeichnen dauert beim ersten Mal auf dem Handy bis zu einer halben Sekunde. Damit das nie beim Fahren ruckt, werden sie im Stand vorgebaut: zuerst die des Auftrags (mit Cockpit), dann die nächsten. */
+  O.vorbauen = () => {
+    const team = K.team(), T0 = FZ.findIndex((c, i) => team.includes(c.v) && (!c.f || c.ich === undefined)); if (T0 >= 0) { FZ[T0].f ? O.sitz(T0) : modell(FZ[T0]); return true; }
+    const p = K.lage(FZ[wer].v); let b = null, d = 1e18; FZ.forEach(c => { if (c.f || !c.v.K) return; const i = c.v.i, q = K.punkt(c.v, c.v.s), a = Math.hypot(q.x - p.x, q.y - p.y); c.v.i = i; if (a < d) { d = a; b = c; } }); if (!b) return false; modell(b); b.g.visible = false; return true;
+  };
+  /* Farbe gewechselt: beim nächsten Mal neu zeichnen */
+  O.vergiss = v => { const c = FZ.find(q => q.v === v); if (c && c.f) { c.g.clear(); c.f = null; c.ich = undefined; } };
   let A = null, nah = null;
   O.stelle = (dt, zeit) => {
     if (raster !== K.stand()) { raster = K.stand(); leeren(); }
@@ -478,7 +485,7 @@ export function starte(kasten, K, modus) {
   const stelleWeit = (w, fein = 2.3) => { WEIT = w; FEIN = fein; };
   return {
     A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit, schaerfe(n) { const d = devicePixelRatio || 1; stufe0 = Math.min(d, [AV.QU.dichte, schoen ? 2 : 1.6, 3][n]); fest = 0; stelleWeit(schoen ? [4, 5, 6][n] : [3, 4, 5][n], [2.3, 2.7, 3.3][n]); setzDichte(grund); },
-    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, regelG, extra, seite, hoeheBei: hoehe,
+    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, vorbauen: () => O.vorbauen(), vergiss: v => O.vergiss(v), fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, regelG, extra, seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) { wegKey = ""; A.Z.d = abst(i); A.Z.h = FZ[i].v.w === "fuss" ? 1.05 : 0.7; } wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
     mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: abst(wer), h: 0.7 }); }

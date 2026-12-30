@@ -38,3 +38,16 @@ Noch nicht dabei: fertige Levels, Baumodus, Mehrspieler, Gelände mit echten Hö
 - Regeln aus dem Spiel (Stand main d5e2cc7): grauer Verkehr hält nicht auf Zebrastreifen, wer darauf steht, räumt ihn; zu Fuss höchstens vier Fahrzeuge in der Nähe; in Runden wird eine Strasse in einer Runde ganz überquert; Navi im Cockpit mit echter Karte. Zusätzlich: kein Warten auf dem Bahnübergang.
 - `drei.js` ersetzt zwei fehlende Funktionen (`griffHand`, `arm`), die `src/welt3d/lib/cockpit2.js` im Führerstand noch aufruft. Wenn das im Spiel behoben ist, kann die Zeile weg.
 - Fehlt noch: fertige Levels, Baumodus, Mehrspieler, echte Höhen.
+
+## Kurze Aufträge (auftraege.js)
+
+Drei Aufträge in Runden auf einem kleinen Stück der echten Karte: «Eng im Kornfeldweg» (Strasse), «Der Zug kommt» (Strasse und Bahn, Steffisburg), «Umsteigen in Thun» (Schiff, Strasse, Bahn). Die Datei beginnt mit dieser Auswahl, der Benchmark steht in den Einstellungen.
+
+- `KURZ` enthält alles, was einen Auftrag ausmacht: Fahrzeuge mit Start und Ziel in Metern, Runde (`bis`), Strassen für «Anderer Weg» (`umweg`), Fracht. Läuft immer mit 25 m pro Kachel, als Kacheln oder Waben.
+- Eigene Fahrzeuge im Auftrag haben `selber`: Vor einer Engstelle wartet dann niemand von selbst und niemand weicht von selbst aus. Wer sich in der Enge trifft, muss rückwärts hinaus. Umkehren geht dort nicht.
+- Die Punkte 1 bis 4 zeigen, wo ein Strassenfahrzeug nach so vielen Runden ist, wenn nichts dazwischenkommt. Bei Zug und Schiff fehlen sie, weil diese beschleunigen und bremsen.
+- «Bis sich zwei treffen» fährt höchstens 8 Runden und hält an, wenn jemand warten muss, jemand ankommt oder sich zwei nahe kommen.
+- Keine grauen Fahrzeuge, keine Überraschungen. Keine Runde fährt, bevor alle Blätter des Auftrags gebaut sind.
+- Test: `__atlas.auftragLos(0)` und `__atlas.sofort()` (eine Runde ohne Bild).
+
+3D-Fahrzeuge werden im Stand vorgebaut (`vorbauen` in drei.js). Vorher geschah das beim ersten Vorbeifahren und kostete auf einen Schlag bis zu einige hundert Millisekunden.
