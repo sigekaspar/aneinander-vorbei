@@ -144,7 +144,7 @@ function VERKEHR(K) {
       F.wartet = false;
       F.leute = F.leute.filter(p => {
         const h = F.halb + 13;
-        if (p.warte > 0) { p.warte -= dt; F.wartet = true; if (p.warte <= 0) { const L = belegt.get(key(F.k, 0)); if (L && L.some((o, i) => !(i & 1) && !o.person && nahe(o, F))) p.warte = 0.3; } }
+        if (p.warte > 0) { p.warte -= dt; F.wartet = true; if (p.warte <= 0) { const L = belegt.get(key(F.k, 0)); if (L && L.some((o, i) => !(i & 1) && !o.person && o.K && o.C && nahe(o, F))) p.warte = 0.3; } }
         else { p.geht = true; const d = (dt * K.schritt()) / h; p.u += d * p.z; p.weg += dt * K.schritt(); }
         p.x = F.x + F.qx * p.u * h; p.y = F.y + F.qy * p.u * h; p.tx = F.qx * p.z; p.ty = F.qy * p.z; p.quert = Math.abs(p.u) < 1.1 && p.geht; return p.u * p.z < 1.3;
       });

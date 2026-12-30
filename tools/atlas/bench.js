@@ -1,18 +1,23 @@
-/* Benchmark: acht Stufen von leicht bis extrem, dazu reine Rechenaufgaben. Misst auf dem Gerät, sendet nichts.
+/* Benchmark: zehn Stufen von leicht bis extrem durch alle Welten, dazu reine Rechenaufgaben. Misst auf dem Gerät, sendet nichts.
    Ergebnis: eine Textdatei, oben lesbar, unten dieselben Zahlen als JSON. Während des Laufs ist die Bildschärfe fest, damit die Stufen vergleichbar sind. */
 async function BENCH() {
-  const $ = id => document.getElementById(id), A = window.__atlas, TEST = window.__benchTest || {}, SEK = TEST.sek || 10, MERK = "atlas-bench-2", VERSION = "Atlas-Benchmark 2 (30.12.2026)";
+  const $ = id => document.getElementById(id), A = window.__atlas, TEST = window.__benchTest || {}, SEK = TEST.sek || 10, MERK = "atlas-bench-3", VERSION = "Atlas-Benchmark 3 (30.12.2026)";
   /* sicht, Wabe, Meter pro Kachel, Zeitraffer, Fahrzeuge, Leute, Züge, Sichtweite in Stücken (8 Kacheln), feine Teile bis, Schärfe (0 normal, 1 schärfer, 2 voll), Figuren höchstens.
      Alle Stufen laufen mit Verkehrsregeln. */
+  const F = n => A.FZ.find(v => v.name === n), W = A.WELT;
+  /* los: welches Fahrzeug fährt und was rundherum geschieht. alle: auch die eigenen Fahrzeuge aller Welten sind unterwegs. g: graue Schiffe */
+  const anna = () => { const v = F("Anna"); v.ziel = null; v.K = null; v.ort = A.ORTE[0]; v.v = 30; v.gewartet = 0; A.fahreZu(v, A.ORTE[1], true); return v; };
   const STUFEN = [
     { n: "Leicht", s: "oben", w: false, m: 25, r: 1, a: 30, p: 14, z3: 3, t: "Karte von oben, Kacheln 25 m, normaler Verkehr mit Regeln" },
-    { n: "Karte schnell", s: "oben", w: true, m: 13.05, r: 20, a: 120, p: 40, z3: 4, z: 1, t: "Karte von oben, Waben 13 m, 20-mal so schnell, 120 Fahrzeuge" },
-    { n: "3D normal", s: "drei", w: false, m: 25, r: 1, a: 30, p: 14, z3: 3, weit: 4, fein: 2.3, sch: 0, fig: 16, t: "3D, Kacheln 25 m, 30 Fahrzeuge, Leute und Züge" },
-    { n: "Cockpit normal", s: "cockpit", w: false, m: 13.05, r: 1, a: 30, p: 14, z3: 3, weit: 4, fein: 2.3, sch: 0, fig: 16, t: "Cockpit, Kacheln 13 m, 30 Fahrzeuge, Leute und Züge" },
-    { n: "3D schärfer", s: "drei", w: true, m: 13.05, r: 1, a: 30, p: 14, z3: 3, weit: 5, fein: 2.7, sch: 1, fig: 16, t: "3D, Waben 13 m, schärferes Bild, weitere Sicht" },
-    { n: "Cockpit mit viel Verkehr", s: "cockpit", w: true, m: 13.05, r: 1, a: 70, p: 30, z3: 4, weit: 5, fein: 2.7, sch: 1, fig: 26, t: "Cockpit, Waben 13 m, schärferes Bild, 70 Fahrzeuge, 30 Leute" },
-    { n: "Schwer", s: "drei", w: false, m: 25, r: 5, a: 120, p: 60, z3: 6, weit: 6, fein: 4, sch: 2, fig: 36, flach: true, t: "3D, Kacheln 25 m, 5-mal so schnell, volle Schärfe, 120 Fahrzeuge, 60 Leute" },
-    { n: "Extrem", s: "drei", w: true, m: 25, r: 5, a: 200, p: 100, z3: 8, weit: 7, fein: 6, sch: 2, fig: 50, flach: true, t: "3D, Waben 25 m, 5-mal so schnell, volle Schärfe, 200 Fahrzeuge, 100 Leute, grösste Sicht" }
+    { n: "Karte schnell", s: "oben", w: true, m: 13.05, r: 20, a: 120, p: 40, z3: 4, z: 1, g: 4, t: "Karte von oben, Waben 13 m, 20-mal so schnell, 120 Fahrzeuge" },
+    { n: "Strasse", s: "drei", w: false, m: 25, r: 1, a: 30, p: 14, z3: 3, weit: 4, fein: 2.3, sch: 0, fig: 16, t: "3D, Kacheln 25 m, 30 Fahrzeuge, dazu Unfall, Baustelle, Polizei und Ambulanz", los() { const v = anna(), i = A.punkt(v, v.s).i; W.ereignis("unfall", v.K[i + 7], true); W.ereignis("bau", v.K[i + 10], true); ["Polizei", "Ambulanz"].forEach((n, j) => { const q = F(n); q.K = null; q.parkt = false; q.sirene = true; q.ort = A.ORTE[2 + j]; A.fahreZu(q, A.ORTE[0], true); q.faehrt = true; }); return v; } },
+    { n: "Bahn", s: "cockpit", w: false, m: 13.05, r: 1, a: 30, p: 14, z3: 6, weit: 4, fein: 2.3, sch: 0, fig: 16, t: "Cockpit im IC, Kacheln 13 m, Signale, Schranken und weitere Züge", los() { const v = F("IC"); v.tempo = 6; ["Regio", "Güterzug"].forEach(n => (F(n).faehrt = true)); return v; } },
+    { n: "Schiff und Schleuse", s: "drei", w: true, m: 25, r: 1, a: 30, p: 14, z3: 3, g: 6, weit: 4, fein: 2.3, sch: 0, fig: 16, t: "3D, Waben 25 m, Flusskreuzer fährt in die Schleuse, Kontrollschiff und weitere Schiffe", los() { const v = F("Flusskreuzer"), S = W.SCHLEUSE[0]; W.stelleAuf(F("Kontrollschiff"), S.seg, Math.max(20, S.tore[0].m - 190), true); W.stelleAuf(v, S.seg, Math.max(30, S.tore[0].m - 90), true); S.stand[0] = 0; S.tore[0].zu = false; v.tempo = 8; return v; } },
+    { n: "Flugplatz", s: "cockpit", w: false, m: 25, r: 1, a: 30, p: 14, z3: 3, weit: 5, fein: 2.7, sch: 1, fig: 16, t: "Cockpit im A320, Kacheln 25 m, Start von der Piste, weitere Sicht, Helikopter in der Luft", los() { const v = F("A320"), P = W.SEG.find(s => s.netz === "flug" && s.art === "piste"); W.stelleAuf(v, P, P.a + 30, true); v.frei = true; v.gelandet = false; v.schlepp = false; v.tempo = 4; ["Helikopter", "Zeppelin"].forEach(n => (F(n).faehrt = true)); return v; } },
+    { n: "Zu Fuss", s: "cockpit", w: true, m: 13.05, r: 1, a: 70, p: 60, z3: 4, weit: 5, fein: 2.7, sch: 1, fig: 30, t: "Mit den Augen von Mia, Waben 13 m, schärferes Bild, 70 Fahrzeuge, 60 Leute", los() { const v = F("Mia"); A.fahreZu(v, A.ORTE[2], true); return v; } },
+    { n: "Alle Welten zusammen", s: "drei", w: false, m: 25, r: 5, a: 70, p: 30, z3: 6, g: 6, alle: true, weit: 5, fein: 2.7, sch: 1, fig: 26, t: "3D, Kacheln 25 m, 5-mal so schnell, alle 41 eigenen Fahrzeuge unterwegs, dazu 70 graue" },
+    { n: "Schwer", s: "drei", w: false, m: 25, r: 5, a: 120, p: 60, z3: 6, g: 8, alle: true, weit: 6, fein: 4, sch: 2, fig: 36, flach: true, t: "Wie vorher mit voller Schärfe, 120 graue Fahrzeuge, 60 Leute, weite Sicht" },
+    { n: "Extrem", s: "drei", w: true, m: 25, r: 5, a: 200, p: 100, z3: 8, g: 12, alle: true, weit: 7, fein: 6, sch: 2, fig: 50, flach: true, t: "Waben 25 m, volle Schärfe, 200 graue Fahrzeuge, 100 Leute, grösste Sicht" }
   ];
   const URTEIL = ["flüssig", "spielbar", "ruckelt", "nicht gemessen"], zahl = (n, k = 0) => (n == null || !isFinite(n) ? "–" : n.toLocaleString("de-CH", { maximumFractionDigits: k, minimumFractionDigits: k }));
   const warte = ms => new Promise(r => setTimeout(r, ms)), rund = (n, k = 1) => Math.round(n * 10 ** k) / 10 ** k;
@@ -33,10 +38,9 @@ async function BENCH() {
   /* ---------- Bilder messen: Abstand zwischen zwei Bildern und Rechenzeit der Seite pro Bild ---------- */
   function miss(sek, takt) {
     return new Promise(ok => {
-      const D = [], P = [], kanal = new MessageChannel(), t0 = performance.now(); let a = 0, start = 0, letzte = 0;
-      kanal.port1.onmessage = () => P.push(performance.now() - start);
+      const D = [], P = [], t0 = performance.now(); let a = 0, letzte = 0;
       const bild = () => {
-        const n = performance.now(); if (a) D.push(n - a); a = n; start = n; kanal.port2.postMessage(0);
+        const n = performance.now(); if (a) D.push(n - a); a = n; P.push(A.M.rechnen);
         if (n - letzte > 250) { letzte = n; takt && takt((n - t0) / 1000 / sek); }
         if (n - t0 > sek * 1000 || stopp || versteckt) { setTimeout(() => ok({ D, P }), 0); return; } requestAnimationFrame(bild);
       };
@@ -48,19 +52,18 @@ async function BENCH() {
   const urteil = r => (!r || r.bilderProSek == null ? 3 : r.bilderProSek >= 45 && r.langsamste5Prozent_ms <= 40 ? 0 : r.bilderProSek >= 24 && r.langsamste5Prozent_ms <= 84 ? 1 : 2);
 
   /* ---------- eine Stufe ---------- */
-  const strecke = () => { const v = A.FZ[0]; v.ziel = null; v.K = null; v.ort = A.ORTE[0]; v.v = 30; v.gewartet = 0; A.fahreZu(v, A.ORTE[1], true); v.faehrt = true; A.an(0); };
   async function stufe(i) {
     const S = STUFEN[i], t = `Stufe ${i + 1} von ${STUFEN.length}: ${S.n}`; anzeige(t, "lädt …", 0);
-    A.verkehrZahl(0); A.setRaffer(1); A.FZ.forEach(v => (v.faehrt = false)); await A.setzSicht("oben"); A.neuesRaster(S.w, S.m); A.setzStufe(S.z ?? 3); strecke(); A.FZ[0].faehrt = false;
+    A.verkehrZahl(0); A.setRaffer(1); A.FZ.forEach(v => (v.faehrt = false)); await A.setzSicht("oben"); A.neuAnfang(S.w, S.m); W.ueberraschung = false; A.setzStufe(S.z ?? 3); const v = S.los ? S.los() : anna(); v.faehrt = false; A.waehle(A.FZ.indexOf(v));
     if (S.s !== "oben") {
       await A.setzSicht(S.s); if (!A.raum) return { stufe: i + 1, name: S.n, aufgabe: S.t, fehler: "3D startet nicht" };
       const hand = A.raum.AV.QU.q < 2; A.raum.fest(Math.min(devicePixelRatio || 1, [A.raum.AV.QU.dichte, hand ? 1.6 : 2, 3][S.sch])); A.raum.stelleWeit(S.weit, S.fein); A.raum.stelleFiguren(S.fig); A.raum.mitte(); if (S.flach) Object.assign(A.raum.A.Z, { d: 140, h: 0.34 }); /* flacher Blick: mehr Karte im Bild */
     }
-    A.verkehrZahl(S.a, S.p, S.z3); const t0 = performance.now(); let ruhig = 0;
+    A.verkehrZahl(S.a, S.p, S.z3); A.setzSchiffe(S.g || 0); const t0 = performance.now(); let ruhig = 0;
     while (performance.now() - t0 < 25000 && ruhig < 4 && !stopp && !versteckt) { await warte(80); if (S.s !== "oben") A.raum.fuelle(25); ruhig = A.offen() === 0 ? ruhig + 1 : 0; }
-    const laden = performance.now() - t0; A.setRaffer(S.r); A.FZ[0].faehrt = true; A.zeige(); await warte(S.s === "oben" ? 700 : 1500);
-    const M = A.M, B0 = { b: M.blaetter, w: M.warten, z: M.wartezeit, st: A.raum ? A.raum.M.stuecke : 0, bs: M.stueck }, s0 = A.FZ[0].s, g0 = A.FZ[0].gewartet || 0, d = await miss(SEK, q => anzeige(t, `noch ${Math.max(0, Math.ceil(SEK * (1 - q)))} s`, q));
-    const r = { stufe: i + 1, name: S.n, aufgabe: S.t, ladezeit_s: rund(laden / 1000), geladen: ruhig >= 4, ...auswerten(d), blaetterGebaut: M.blaetter - B0.b, aufBlattGewartet: M.warten - B0.w, wartezeit_s: rund(M.wartezeit - B0.z), gefahrenKacheln: Math.round((A.FZ[0].s - s0) / 150), fahrzeuge: A.akteure()[0], leute: A.akteure()[1], zuege: A.akteure()[2], figuren3d: A.raum && S.s !== "oben" ? A.raum.FIGUR.filter(f => !f.frei).length : null, eigenesGewartet_s: rund((A.FZ[0].gewartet || 0) - g0), blaetterImSpeicher: A.blaetter.size, speicherMB: speicher() };
+    const laden = performance.now() - t0; A.setRaffer(S.r); if (S.alle) W.alleLos(); v.faehrt = true; A.zeige(); await warte(S.s === "oben" ? 700 : 1500);
+    const M = A.M, B0 = { b: M.blaetter, w: M.warten, z: M.wartezeit, st: A.raum ? A.raum.M.stuecke : 0, bs: M.stueck }, p0 = A.punkt(v, v.s), g0 = v.gewartet || 0, sz = A.spielzeit, d = await miss(SEK, q => anzeige(t, `noch ${Math.max(0, Math.ceil(SEK * (1 - q)))} s`, q));
+    const r = { stufe: i + 1, name: S.n, aufgabe: S.t, ladezeit_s: rund(laden / 1000), geladen: ruhig >= 4, ...auswerten(d), blaetterGebaut: M.blaetter - B0.b, aufBlattGewartet: M.warten - B0.w, wartezeit_s: rund(M.wartezeit - B0.z), fahrzeug: v.name, vomStart_Kacheln: Math.round(Math.hypot(A.punkt(v, v.s).x - p0.x, A.punkt(v, v.s).y - p0.y) / 150), spielzeit_s: rund(A.spielzeit - sz), regelnProSchritt_ms: rund(A.schwer, 2), eigeneUnterwegs: A.FZ.filter(q => q.v > 1).length, graueSchiffe: W.graueSchiffe.length, fahrzeuge: A.akteure()[0], leute: A.akteure()[1], zuege: A.akteure()[2], figuren3d: A.raum && S.s !== "oben" ? A.raum.FIGUR.filter(f => !f.frei).length : null, eigenesGewartet_s: rund((v.gewartet || 0) - g0), blaetterImSpeicher: A.blaetter.size, speicherMB: speicher() };
     if (S.s !== "oben") { const Q = A.raum, c = Q.A.R.domElement; Object.assign(r, { schaerfe: rund(Q.dichte, 2), bildpunkte: `${c.width}×${c.height}`, stuecke3d: Q.stuecke.size, stueckeGebaut: Q.M.stuecke - B0.st, dreiecke: Q.AV.zahl ? Q.AV.zahl.d : null, zeichenaufrufe: Q.AV.zahl ? Q.AV.zahl.c : null, formenImSpeicher: Q.A.R.info.memory.geometries }); } else { const c = $("karte"); r.bildpunkte = `${c.width}×${c.height}`; r.bildstueckeGezeichnet = M.stueck - B0.bs; }
     r.urteil = URTEIL[urteil(r)]; return r;
   }
@@ -75,11 +78,11 @@ async function BENCH() {
     }
     /* Verkehrsregeln allein, ohne Zeichnen */
     o.regeln = [];
-    for (const n of [30, 200]) { anzeige("Rechnen: Verkehrsregeln", `${n} Fahrzeuge`, 0.5); A.setzStufe(3); A.verkehrZahl(n, n / 2, 4); await warte(400); for (let i = 0; i < 40; i++) A.welt(0.07); const T = []; for (let i = 0; i < 80 && !stopp; i++) { const t = performance.now(); for (let q = 0; q < 3; q++) A.welt(0.07); T.push((performance.now() - t) / 3); if (i % 10 === 9) await warte(5); } if (T.length) o.regeln.push({ fahrzeuge: A.akteure()[0], mittel_ms: rund(T.reduce((a, b) => a + b, 0) / T.length, 2), hoechstens_ms: rund(Math.max(...T), 2) }); }
+    A.neuAnfang(false, 25); for (const [n, alle] of [[30], [200], [200, true]]) { anzeige("Rechnen: Verkehrsregeln", `${n} Fahrzeuge${alle ? " und alle Welten" : ""}`, 0.5); A.setzStufe(3); A.verkehrZahl(n, n / 2, 4); if (alle) { A.setzSchiffe(12); W.alleLos(); } await warte(400); for (let i = 0; i < 40; i++) A.welt(0.07); const T = []; for (let i = 0; i < 80 && !stopp; i++) { const t = performance.now(); for (let q = 0; q < 3; q++) A.welt(0.07); T.push((performance.now() - t) / 3); if (i % 10 === 9) await warte(5); } if (T.length) o.regeln.push({ fahrzeuge: A.akteure()[0], alleWelten: !!alle, mittel_ms: rund(T.reduce((a, b) => a + b, 0) / T.length, 2), hoechstens_ms: rund(Math.max(...T), 2) }); }
     A.verkehrZahl(0);
-    anzeige("Rechnen: Wege suchen", "", 0.5); await warte(30); const W = [], v = A.FZ[0];
-    for (let i = 1; i < 11 && !stopp; i++) { const a = A.naechste(v, A.ORTE[i - 1].x, A.ORTE[i - 1].y), b = A.naechste(v, A.ORTE[i].x, A.ORTE[i].y); if (!a || !b) continue; const t = performance.now(); A.route(v, [a], b); W.push(performance.now() - t); await warte(5); }
-    if (W.length) Object.assign(o, { wegSuchen_ms: rund(W.reduce((a, b) => a + b, 0) / W.length), wegSuchenHoechstens_ms: rund(Math.max(...W)) });
+    anzeige("Rechnen: Wege suchen", "", 0.5); await warte(30); const Z = [], v = A.FZ[0];
+    for (let i = 1; i < 11 && !stopp; i++) { const a = A.naechste(v, A.ORTE[i - 1].x, A.ORTE[i - 1].y), b = A.naechste(v, A.ORTE[i].x, A.ORTE[i].y); if (!a || !b) continue; const t = performance.now(); A.route(v, [a], b); Z.push(performance.now() - t); await warte(5); }
+    if (Z.length) Object.assign(o, { wegSuchen_ms: rund(Z.reduce((a, b) => a + b, 0) / Z.length), wegSuchenHoechstens_ms: rund(Math.max(...Z)) });
     /* das ganze Gebiet auf einmal, wie eine sehr grosse Karte */
     const R = K.raster(false), n = Math.ceil(A.D.br / 25 / K.BLATT), h = Math.ceil(A.D.ho / 25 / K.BLATT), alle = [], vor = speicher(), t = performance.now(); let pause = 0;
     for (let i = 0; i < n * h && !stopp; i++) { alle.push(K.blatt(A.D, R, 25, i % n, Math.floor(i / n))); if (i % 3 === 2) { anzeige("Rechnen: ganzes Gebiet auf einmal", `${i + 1} von ${n * h} Blättern`, i / (n * h)); const p = performance.now(); await warte(0); pause += performance.now() - p; } }
@@ -94,7 +97,7 @@ async function BENCH() {
       E = { version: VERSION, datum: new Date().toISOString(), geraet: await geraet(), stufen: [], rechnen: null, abgestuerztBei: [] };
       anzeige("Vorbereiten", "", 0); versteckt = false; await warte(300);
     }
-    const alt = { form: A.R.wabe, m: 150 / A.R.f };
+    const alt = { form: A.R.wabe, m: 150 / A.R.f }, ue = W.ueberraschung;
     try {
       if (!E.geraet.bildfrequenz) { const l = []; await new Promise(ok => { let a = 0; const f = t => { a && l.push(t - a); a = t; l.length < 40 ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); }); E.geraet.bildfrequenz = Math.round(1000 / teil(l, 0.5)); }
       for (let i = E.stufen.length; i < STUFEN.length && !stopp; i++) {
@@ -110,7 +113,7 @@ async function BENCH() {
     if (stopp) E.abgebrochen = true; else merke({ E, laeuft: null });
     if (stopp) merke({ E, laeuft: null });
     /* zurück zum normalen Spiel */
-    A.verkehrZahl(0); A.setRaffer(1); if (A.raum) { A.raum.stelleFiguren(A.raum.AV.QU.q < 2 ? 16 : 26); A.raum.schaerfe(A.schaerfe); } await A.setzSicht("oben"); A.neuesRaster(alt.form, alt.m); A.setzStufe(3); strecke(); A.FZ[0].faehrt = false; A.FZ[0].v = 0; A.setzVerkehr(1); A.zeige();
+    A.verkehrZahl(0); A.setRaffer(1); if (A.raum) { A.raum.stelleFiguren(A.raum.AV.QU.q < 2 ? 16 : 26); A.raum.schaerfe(A.schaerfe); } await A.setzSicht("oben"); A.neuAnfang(alt.form, alt.m); W.ueberraschung = ue; A.setzStufe(3); A.waehle(0); A.setzVerkehr(1); A.zeige();
     try { sperre && sperre.release(); } catch (e) { /* schon frei */ }
     wahl.forEach(e => (e.inert = false)); $("blauf").hidden = true; laeuft = false; ergebnis();
   }
@@ -118,17 +121,17 @@ async function BENCH() {
   function text() {
     const g = E.geraet, L = [E.version, new Date(E.datum).toLocaleString("de-CH"), "", `Gerät: ${g.modell || "unbekannt"}, ${g.system || ""}`, `Grafik: ${g.grafik || "–"}`, `Bildschirm: ${g.bildschirm}, Dichte ${zahl(g.punktdichte, 2)}, ${g.bildfrequenz || "–"} Bilder pro Sekunde möglich`, `Kerne: ${g.kerne || "–"}, Speicher: ${g.arbeitsspeicherGB || "–"} GB`, ""];
     E.stufen.forEach(r => L.push(`Stufe ${r.stufe} ${r.name}: ${r.urteil}${r.bilderProSek ? `, ${zahl(r.bilderProSek)} Bilder/s, langsamste 5 % ${zahl(r.langsamste5Prozent_ms)} ms, laden ${zahl(r.ladezeit_s, 1)} s` : ""}${r.fehler ? " (" + r.fehler + ")" : ""}`));
-    if (E.rechnen) { L.push(""); E.rechnen.blatt.forEach(b => L.push(`Blatt ${b.form} ${b.meter} m: ${zahl(b.mittel_ms)} ms, höchstens ${zahl(b.hoechstens_ms)} ms`)); (E.rechnen.regeln || []).forEach(b => L.push(`Verkehrsregeln für ${b.fahrzeuge} Fahrzeuge: ${zahl(b.mittel_ms, 2)} ms, höchstens ${zahl(b.hoechstens_ms, 1)} ms`)); L.push(`Weg suchen: ${zahl(E.rechnen.wegSuchen_ms)} ms`, `Ganzes Gebiet auf einmal: ${zahl(E.rechnen.ganzesGebiet.sekunden, 1)} s für ${E.rechnen.ganzesGebiet.blaetter} Blätter`); }
+    if (E.rechnen) { L.push(""); E.rechnen.blatt.forEach(b => L.push(`Blatt ${b.form} ${b.meter} m: ${zahl(b.mittel_ms)} ms, höchstens ${zahl(b.hoechstens_ms)} ms`)); (E.rechnen.regeln || []).forEach(b => L.push(`Verkehrsregeln für ${b.fahrzeuge} Fahrzeuge${b.alleWelten ? " und alle Welten" : ""}: ${zahl(b.mittel_ms, 2)} ms, höchstens ${zahl(b.hoechstens_ms, 1)} ms`)); L.push(`Weg suchen: ${zahl(E.rechnen.wegSuchen_ms)} ms`, `Ganzes Gebiet auf einmal: ${zahl(E.rechnen.ganzesGebiet.sekunden, 1)} s für ${E.rechnen.ganzesGebiet.blaetter} Blätter`); }
     if (E.abgestuerztBei.length) L.push(`Abgestürzt bei Stufe ${E.abgestuerztBei.join(", ")}`); if (E.abgebrochen) L.push("Von Hand abgebrochen"); if (E.fehler) L.push("Fehler: " + E.fehler);
     return L.join("\n") + "\n\n--- Zahlen für Claude ---\n" + JSON.stringify(E, null, 1) + "\n";
   }
-  const name = () => `Atlas-Benchmark 2 ${E.datum.slice(0, 16).replace("T", " ").replace(":", "-")}.txt`;
+  const name = () => `Atlas-Benchmark 3 ${E.datum.slice(0, 16).replace("T", " ").replace(":", "-")}.txt`;
   function ergebnis() {
     const T = text(), datei = () => new File([T], name(), { type: "text/plain" }); let teilbar = false; try { teilbar = !!navigator.canShare && navigator.canShare({ files: [datei()] }); } catch (e) { /* geht hier nicht */ }
     $("binhalt").innerHTML = `<h1>${E.abgebrochen ? "Benchmark abgebrochen" : "Benchmark fertig"}</h1><p>Speichere die Datei und lade sie im Chat hoch.</p><button class="los" id="bspeichern">Datei speichern</button>${teilbar ? '<button id="bteilen">Datei teilen</button>' : ""}<button id="bkopie">Text kopieren</button><p id="bhinweis" role="status"></p>
 <table>${E.stufen.map(r => `<tr><td>${r.stufe}. ${r.name}<small>${r.aufgabe}</small></td><td><span class="wert w${Math.max(0, URTEIL.indexOf(r.urteil))}">${r.urteil}</span><small>${r.bilderProSek ? zahl(r.bilderProSek) + " Bilder/s" : ""}</small></td></tr>`).join("")}</table>
-${E.rechnen ? `<h2>Rechnen</h2><table>${E.rechnen.blatt.map(b => `<tr><td>Ein Blatt, ${b.form} ${Math.round(b.meter)} m</td><td>${zahl(b.mittel_ms)} ms</td></tr>`).join("")}${(E.rechnen.regeln || []).map(b => `<tr><td>Verkehrsregeln, ${b.fahrzeuge} Fahrzeuge</td><td>${zahl(b.mittel_ms, 1)} ms</td></tr>`).join("")}<tr><td>Einen Weg suchen</td><td>${zahl(E.rechnen.wegSuchen_ms)} ms</td></tr><tr><td>Ganzes Gebiet auf einmal</td><td>${zahl(E.rechnen.ganzesGebiet.sekunden, 1)} s</td></tr></table>` : ""}
-<h2>Inhalt der Datei</h2><textarea id="btext" readonly></textarea><button id="bnochmal">Nochmals messen</button><button id="bfrei">Frei fahren</button>`;
+${E.rechnen ? `<h2>Rechnen</h2><table>${E.rechnen.blatt.map(b => `<tr><td>Ein Blatt, ${b.form} ${Math.round(b.meter)} m</td><td>${zahl(b.mittel_ms)} ms</td></tr>`).join("")}${(E.rechnen.regeln || []).map(b => `<tr><td>Verkehrsregeln, ${b.fahrzeuge} Fahrzeuge${b.alleWelten ? " und alle Welten" : ""}</td><td>${zahl(b.mittel_ms, 1)} ms</td></tr>`).join("")}<tr><td>Einen Weg suchen</td><td>${zahl(E.rechnen.wegSuchen_ms)} ms</td></tr><tr><td>Ganzes Gebiet auf einmal</td><td>${zahl(E.rechnen.ganzesGebiet.sekunden, 1)} s</td></tr></table>` : ""}
+<h2>Inhalt der Datei</h2><textarea id="btext" readonly></textarea><button id="bnochmal">Nochmals messen</button><button id="bfrei">Frei spielen</button>`;
     $("btext").value = T; $("bench").hidden = false; $("bench").scrollTop = 0; const sag = t => ($("bhinweis").textContent = t);
     $("bspeichern").onclick = () => { try { const a = document.createElement("a"), u = URL.createObjectURL(datei()); a.href = u; a.download = name(); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); sag(`«${name()}» liegt bei deinen Downloads. Falls nicht: «Text kopieren» und im Chat einfügen.`); } catch (e) { sag("Speichern geht hier nicht. Nimm «Text kopieren»."); } };
     if (teilbar) $("bteilen").onclick = () => navigator.share({ files: [datei()] }).catch(() => {});
@@ -137,8 +140,8 @@ ${E.rechnen ? `<h2>Rechnen</h2><table>${E.rechnen.blatt.map(b => `<tr><td>Ein Bl
   }
   function anfang() {
     const g = gemerkt(), tot = g && g.laeuft != null;
-    $("binhalt").innerHTML = `<h1>Benchmark 2: Was schafft dein Gerät?</h1><p>Neu mit Verkehrsregeln, Zügen, Leuten und mehr Grafik. Acht Stufen von leicht bis extrem, danach ein paar Rechenaufgaben. Es dauert etwa drei Minuten und läuft von allein.</p><p>Lass den Bildschirm an und wechsle nicht zu einer anderen App. Am besten ist der Akku über 30 % und der Stromsparmodus aus. In den letzten Stufen darf es ruckeln.</p>
-${tot ? `<p><b>Der letzte Lauf brach ${g.laeuft < STUFEN.length ? `bei Stufe ${g.laeuft + 1} («${STUFEN[g.laeuft].n}»)` : "beim Rechnen"} ab.</b> Auch das ist ein Ergebnis.</p><button class="los" id="bweiter">Ergebnis bis dahin zeigen</button>` : ""}<button class="${tot ? "" : "los"}" id="blos">Benchmark starten</button>${g && !tot ? '<button id="balt">Letztes Ergebnis zeigen</button>' : ""}<button id="bfrei">Frei fahren</button>
+    $("binhalt").innerHTML = `<h1>Benchmark 3: Was schafft dein Gerät?</h1><p>Neu mit allen Welten: Strasse, Bahn, Schiffe mit Schleusen, Flugplatz und zu Fuss. Zehn Stufen von leicht bis extrem, danach ein paar Rechenaufgaben. Es dauert etwa vier Minuten und läuft von allein.</p><p>Lass den Bildschirm an und wechsle nicht zu einer anderen App. Am besten ist der Akku über 30 % und der Stromsparmodus aus. In den letzten Stufen darf es ruckeln.</p>
+${tot ? `<p><b>Der letzte Lauf brach ${g.laeuft < STUFEN.length ? `bei Stufe ${g.laeuft + 1} («${STUFEN[g.laeuft].n}»)` : "beim Rechnen"} ab.</b> Auch das ist ein Ergebnis.</p><button class="los" id="bweiter">Ergebnis bis dahin zeigen</button>` : ""}<button class="${tot ? "" : "los"}" id="blos">Benchmark starten</button>${g && !tot ? '<button id="balt">Letztes Ergebnis zeigen</button>' : ""}<button id="bfrei">Frei spielen</button>
 <h2>Die Stufen</h2><table>${STUFEN.map((s, i) => `<tr><td>${i + 1}. ${s.n}<small>${s.t}</small></td><td></td></tr>`).join("")}</table><p><small>Alles bleibt auf dem Gerät. In der Datei stehen die Messwerte und Angaben zum Gerät (Modell, Browser, Grafik, Bildschirm), sonst nichts.</small></p>`;
     $("bench").hidden = false; $("blos").onclick = () => lauf(false); $("bfrei").onclick = () => ($("bench").hidden = true);
     if (tot) $("bweiter").onclick = () => { E = g.E; E.abgestuerztBei = [g.laeuft + 1]; if (g.laeuft < STUFEN.length) E.stufen.push({ stufe: g.laeuft + 1, name: STUFEN[g.laeuft].n, aufgabe: STUFEN[g.laeuft].t, urteil: URTEIL[3], fehler: "abgestürzt" }); merke({ E, laeuft: null }); ergebnis(); };

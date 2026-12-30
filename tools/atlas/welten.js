@@ -31,7 +31,7 @@
     }
     /* ---- Wasser ---- */
     ROH.wasser.forEach(([art, p]) => { const e = linieAus(p, 2); strecke("wasser", art, e, 0, e.len, 30); });
-    ROH.hafen.forEach(([x, y, n]) => { let b = null; SEG.forEach(s => { if (s.netz !== "wasser") return; const [d, m] = naheM(s.e.p, x, y); if (!b || d < b[0]) b = [d, s, m]; }); const o = { art: "hafen", name: n, seg: b[1], m: Math.max(45, Math.min(b[1].len - 45, b[2])), x, y }; b[1].marken.push(o); PLATZ.push({ ...o, name: "Hafen " + n }, o); });
+    ROH.hafen.forEach(([x, y, n]) => { let b = null; SEG.forEach(s => { if (s.netz !== "wasser") return; const [d, m] = naheM(s.e.p, x, y); if (!b || d < b[0]) b = [d, s, m]; }); const o = { art: "hafen", name: n, seg: b[1], m: Math.max(45, Math.min(b[1].len - 45, b[2])), x, y }; b[1].marken.push(o); PLATZ.push({ ...o, art: "name", name: "Hafen " + n }, o); });
     const SCHLEUSE = ROH.schleuse.map(([x, y, name, doppel]) => { let b = null; SEG.forEach(s => { if (s.art !== "fluss") return; const [d, m] = naheM(s.e.p, x, y); if (!b || d < b[0]) b = [d, s, m]; }); const n = doppel ? 2 : 1; return { name, seg: b[1], n, m: b[2], stand: Array(n).fill(0), wechsel: Array(n).fill(0), tore: Array.from({ length: n + 1 }, () => ({ zu: true })) }; });
     const kammer = () => Math.max(56, 520 / f); /* Länge einer Kammer in Metern */
     SCHLEUSE.forEach(S => S.tore.forEach((o, i) => { Object.assign(o, { art: "tor", S, i, seg: S.seg }); S.seg.marken.push(o); }));
@@ -121,7 +121,7 @@
       /* Kurve und abzweigende Weiche */
       const i = Math.max(1, v.i), a = v.i > 0 && R.richtung(v.K[i - 1], v.K[i]), b = i + 3 < v.K.length && R.richtung(v.K[i + 2], v.K[i + 3]); if (a >= 0 && b >= 0 && a !== false && b !== false) { const A = R.ri[a], B = R.ri[b]; if (A && B && A[0] * B[0] + A[1] * B[1] < 0.3) lim = Math.min(lim, 5); }
       const n = gliedBei(v, kopf(v)), g = v.kette[n], h = v.kette[n + 1]; if (h && h.i0 < v.K.length && v.C[h.i0] - vorn < 300) { const L = wahl(g.s, g.hin ? 1 : 0), o = L.find(q => q[0] === h.s); if (o && Math.abs(o[2]) > 8 && L.length > 1) lim = Math.min(lim, 4); /* Weiche von der anderen Seite: Steht sie zu mir? */ const z = h.hin ? 0 : 1, r = wahl(h.s, z), st = WEICHE.get(wKey(h.s, z)) ?? gerade(r.length ? r : [[0, 0, 0]]); if (r.length > 1 && r[Math.min(st, r.length - 1)][0] !== g.s) { halt(v.C[h.i0] - vorn - 90, "Die Weiche steht falsch"); v.falsch = { s: h.s, z, soll: r.findIndex(q => q[0] === g.s) }; } else v.falsch = null; }
-      halt(v.ende - vorn - 12, "Das Gleis ist zu Ende"); if (v.haltBei) { const m = v.marken.find(q => q.o === v.haltBei); m ? halt(Math.max(0, v.C[m.i] + 75 - v.s), "Halt in " + v.haltBei.name) : (v.haltBei = null); }
+      halt(v.ende - vorn - 12, "Das Gleis ist zu Ende"); if (v.haltBei) { const m = v.marken.find(q => q.o === v.haltBei); m ? (v.C[m.i] + 75 - v.s < -40) ? (v.haltBei = null) : halt(Math.max(0, v.C[m.i] + 75 - v.s), "Halt in " + v.haltBei.name) : (v.haltBei = null); }
       return { frei, warum: frei < 260 ? warum : null, lim: lim * 20 };
     }
 
@@ -144,7 +144,7 @@
         if (v.hoch) { const e = bruecke(v, j); if (e > -9 && d < 480) { KLAPP.set(v.K[j], spielzeit + 1.5); const B = V.belegt.get(V.key(v.K[j], e)); if (B && B.length && d > -20) halt(d - 30, "Die Klappbrücke geht auf"); } }
       }
       for (const m of v.marken) { const d = v.C[m.i] + 75 - vorn, o = m.o; if (o.art === "hafen" && Math.abs(v.C[m.i] + 75 - v.s) < 260) lim = Math.min(lim, 2); if (o.art === "tor" && v.typ !== "Kontrollschiff") { if (d > -20 && o.zu) halt(d - 12, "Das Schleusentor ist zu"); if (Math.abs(v.C[m.i] + 75 - v.s) < v.L / 2 + 160) lim = Math.min(lim, 2); } }
-      if (v.haltBei) { const m = v.marken.find(q => q.o === v.haltBei); m ? halt(Math.max(0, v.C[m.i] + 75 - v.s), "Anlegen in " + v.haltBei.name) : (v.haltBei = null); }
+      if (v.haltBei) { const m = v.marken.find(q => q.o === v.haltBei); m ? (v.C[m.i] + 75 - v.s < -40) ? (v.haltBei = null) : halt(Math.max(0, v.C[m.i] + 75 - v.s), "Anlegen in " + v.haltBei.name) : (v.haltBei = null); }
       v.quer = v.v < 1 && !v.faehrt ? (g.hin ? 1 : -1) * amUfer(v, g.hin ? 1 : -1, { kanal: 42, fluss: 40, see: 58 }[art]) : v.vorbei > spielzeit ? (g.hin ? -1 : 1) * { kanal: 34, fluss: 30, see: 62 }[art] : { kanal: 10, fluss: 18, see: 42 }[art];
       halt(v.ende - vorn - 8, "Hier endet der Wasserweg"); return { frei, warum: frei < 200 ? warum : null, lim: lim * 5 };
     }
@@ -230,7 +230,7 @@
     function stelleWeiche(s, z, i) { const n = z ? s.B : s.A; for (const o of alleZuege()) if (o.kette) for (const g of o.kette) if (g.s === s && (g.hin ? 1 : 0) === z) { const j = o.kette[o.kette.indexOf(g) + 1]; if (j && o.C[j.i0] < o.s + o.L / 2 && o.C[j.i0] > o.s - o.L / 2) { melde("Auf der Weiche steht ein Zug."); return false; } } WEICHE.set(wKey(s, z), i); void n; eigeneZuege().forEach(neuWaehlen); return true; }
 
     /* ---------- Hindernisse, Baustelle, Unfall, Umzug ---------- */
-    const EREIGNIS = [], ARTEN = { fels: ["Felsbrocken auf der Strasse", 5], bau: ["Baustelle", 20], umzug: ["Umzug", 8], unfall: ["Unfall", 400] }; let naechstes = 240, ueberraschung = true;
+    const EREIGNIS = [], ARTEN = { fels: ["Felsbrocken auf der Strasse", 5], bau: ["Baustelle", 20], umzug: ["Umzug", 8], unfall: ["Unfall", 400] }; let naechstes = 40, ueberraschung = true;
     function ereignis(art, k, sofort) { const e = { art, k, name: ARTEN[art][0], ab: spielzeit + (sofort ? 0 : 3 * T()), bis: spielzeit + (ARTEN[art][1] + 3) * T(), da: {}, blau: art === "unfall" ? ["polizei", "ambulanz"] : null }; EREIGNIS.push(e); V.sperre.set(k, e); const t = kachel(k); if (t) t.e.forEach(n => gesperrt.add(n)); e.kanten = t ? [...t.e] : []; return e; }
     function ereignisWeg(e) { const i = EREIGNIS.indexOf(e); if (i >= 0) EREIGNIS.splice(i, 1); V.sperre.delete(e.k); e.kanten.forEach(n => gesperrt.delete(n)); }
     function ereignisse(dt) {
@@ -238,7 +238,7 @@
         if (e.blau) { const c = R.mitte(e.k); FZ.forEach(v => { if (v.w === "strasse" && e.blau.includes(v.typ) && v.K && !v.parkt && v.v < 1) { const p = punkt(v, v.s); v.i = p.i; if (hyp(p.x - c[0], p.y - c[1]) < 330) e.da[v.typ] = (e.da[v.typ] || 0) + dt; } }); if (e.blau.every(t => e.da[t] > T())) { ereignisWeg(e); FZ.forEach(v => { if (e.da[v.typ] && v.sirene) { v.sirene = false; v.faehrt = false; v.parkt = true; v.ziel = null; } }); melde("Der Unfall ist versorgt. Die Strasse ist wieder frei."); continue; } }
         if (spielzeit > e.bis) ereignisWeg(e);
       }
-      if (!ueberraschung || (naechstes -= dt / T()) > 0) return; naechstes = 25 + 15 * Math.random(); const v = akt(); if (v.w !== "strasse" || !v.faehrt) return; const j = v.i + 14 + Math.floor(Math.random() * 14), k = v.K[j], t = k !== undefined && kachel(k); if (!t || v.E[j] || V.kreuzung(k, 0) || t.g0 || t.s1 || EREIGNIS.length > 2) return; const a = ["fels", "bau", "umzug", "unfall"][Math.floor(Math.random() * 4)]; ereignis(a, k); melde(`Achtung, in 3 Minuten: ${ARTEN[a][0]}. ${a === "unfall" ? "Polizei und Ambulanz müssen hin." : "Such dir einen anderen Weg oder warte."}`);
+      if (!ueberraschung || (naechstes -= dt / T()) > 0) return; naechstes = 60 + 60 * Math.random(); const v = akt(); if (v.w !== "strasse" || !v.faehrt) return; const j = v.i + 14 + Math.floor(Math.random() * 14), k = v.K[j], t = k !== undefined && kachel(k); if (!t || v.E[j] || V.kreuzung(k, 0) || t.g0 || t.s1 || EREIGNIS.length > 2) return; const a = ["fels", "bau", "umzug", "unfall"][Math.floor(Math.random() * 4)]; ereignis(a, k); melde(`Achtung, in 3 Minuten: ${ARTEN[a][0]}. ${a === "unfall" ? "Polizei und Ambulanz müssen hin." : "Such dir einen anderen Weg oder warte."}`);
     }
 
     /* ---------- Fracht und Leute: laden, umladen, einsteigen ---------- */
@@ -254,7 +254,7 @@
     const TRAEGT = v => v.w !== "fuss" && !["velo", "pizza", "töff", "Paddelboot", "traktor"].includes(v.typ), minuten = () => (spielzeit * f) / 10.8;
     function fracht() { for (const o of FRACHT) if (!o.fertig && !o.spaet && o.start !== undefined && minuten() - o.start > o.frist) { o.spaet = true; melde(`${o.name}: Die Frist ist vorbei.`); } }
     /* Zeit für den Weg bei gemütlichem Tempo, auf 10 Minuten gerundet */
-    const fristVon = o => 10 * Math.ceil((((hyp(o.A.x - o.Z.x, o.A.y - o.Z.y) * 1.7) / (o.schnell || 9) + 60) / T()) / 10);
+    const fristVon = o => 10 * Math.ceil((((hyp(o.A.x - o.Z.x, o.A.y - o.Z.y) * 2.2) / (o.schnell || 9) + 60) / T()) / 10);
     const frist = o => { if (o.fertig) return o.spaet ? "zu spät angekommen" : "angekommen"; if (o.start === undefined) return `Frist ${fristVon(o)} Min. ab dem Laden`; const r = Math.ceil(o.frist - (minuten() - o.start)); return r < 0 ? "zu spät" : r <= 10 ? `Frist knapp! Noch ${r} Min.` : `noch ${r} Min.`; };
     /* Was kann dieses Fahrzeug gerade tun? Liste aus [Text, Funktion] */
     function taten(v) {
@@ -308,6 +308,11 @@
         stelleAuf(v, STAND[v.stand], 20, true);
       });
     }
+    /* alles wie am Anfang, zum Beispiel nach dem Benchmark */
+    const ANFANG = JSON.stringify(SCHLEUSE.map(S => [S.stand, S.tore.map(o => o.zu)]));
+    function neuAnfang() { WEICHE.clear(); SEG.forEach(s => s.marken.forEach(o => { if (o.art === "signal") { o.rot = false; o.zeigt = false; } })); JSON.parse(ANFANG).forEach(([st, zu], i) => { const S = SCHLEUSE[i]; S.stand = st; S.wechsel = S.wechsel.map(() => 0); S.tore.forEach((o, j) => (o.zu = zu[j])); }); FRACHT.forEach(o => { Object.assign(o, { in: null, ort: o.A, fertig: false, spaet: false }); delete o.start; delete o.frist; }); HOCHW.nebel = false; fallschirm = null; naechstes = 40; }
+    /* alle eigenen Fahrzeuge aller Welten fahren los (Benchmark) */
+    function alleLos() { FZ.forEach(v => { if (v.in) return; v.parkt = false; if (v.netz === "flug") { v.schlepp = true; v.frei = true; } v.faehrt = true; }); }
     const merkeOrte = () => FZ.map(v => (v.w !== "strasse" && v.w !== "fuss" && v.K ? lageM(v) : null));
     /* Fahrbare Flächen des Flugplatzes: Punktreihen [x, y, tx, ty] für beide Ansichten */
     let flaechenStand = -1, FL = [];
@@ -319,5 +324,5 @@
     const signale = marken("signal"), haefen = marken("hafen"), halte = marken("halt"), tore = marken("tor");
     /* zeigt das Signal rot? Für die Anzeige: vom Stellwerk gestellt oder gerade von einem Zug so gelesen */
     const zeigtRot = o => o.rot || (o.zeigt && spielzeit - o.zeit < 1);
-    return { SEG, KNOTEN, PLATZ, SCHLEUSE, STAND, SCHIFF, FLUG, WEICHE, EREIGNIS, ARTEN, FRACHT, KLAPP, HOCHW, graueSchiffe, wahl, gerade, WINKEL, stelleWeiche, gliedBei, kopf, wendeW, lenkeW, fahreZuW, tick, belegeBahn, grauFrei, alleZuege, eigeneZuege, aufstellen, merkeOrte, je, hoechst, mindest, taten, frist, tor, wechsle, torDarf, wache, pisteFrei, artVon, inLuft, flaechen, ortVon, signale, haefen, halte, tore, zeigtRot, graue, ereignis, ereignisWeg, fussFrei, stelleAuf, beiM, wKey, PA, PB, frei0, get fallschirm() { return fallschirm; }, get ueberraschung() { return ueberraschung; }, set ueberraschung(n) { ueberraschung = n; }, neuWaehlen, weiterW, lageM };
+    return { SEG, KNOTEN, PLATZ, SCHLEUSE, STAND, SCHIFF, FLUG, WEICHE, EREIGNIS, ARTEN, FRACHT, KLAPP, HOCHW, graueSchiffe, wahl, gerade, WINKEL, stelleWeiche, gliedBei, kopf, wendeW, lenkeW, fahreZuW, tick, belegeBahn, grauFrei, alleZuege, eigeneZuege, aufstellen, neuAnfang, alleLos, merkeOrte, je, hoechst, mindest, taten, frist, tor, wechsle, torDarf, wache, pisteFrei, artVon, inLuft, flaechen, ortVon, signale, haefen, halte, tore, zeigtRot, graue, ereignis, ereignisWeg, fussFrei, stelleAuf, beiM, wKey, PA, PB, frei0, get fallschirm() { return fallschirm; }, get ueberraschung() { return ueberraschung; }, set ueberraschung(n) { ueberraschung = n; }, neuWaehlen, weiterW, lageM };
   })();
