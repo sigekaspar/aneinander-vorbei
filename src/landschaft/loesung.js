@@ -1,6 +1,7 @@
 // «Lösbar?»: spielt die Landschaft mit allen Leuten und Fahrzeugen selber durch, mit denselben Regeln wie beim Spielen.
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
+import * as V from "./verkehr.js";
 const { LEUTE } = G;
 // Zeiten, die jemand allein mindestens braucht: nr → Minuten
 export const mindestens = S => new Map([...S.leute.map(x => [x.nr, G.alleinP(x)]), ...S.fz.map(x => [x.nr, F.allein(S, x) ?? 0])]);
@@ -20,20 +21,22 @@ export function* pruefe(S, K, zz, zeit = 5000, hoechst = 90) {
   do {
     let Z = F.lauf(S);
     Z.leute = G.stand(S.leute);
+    V.dazu(S, Z, zz);
+    const eigene = () => [...Z.fz.slice(0, S.fz.length), ...Z.leute];
     const f = F.fahrer(S, Z, zz, rest),
       stau = new Map(),
       steht = zone => Z.fz.find(v => v.an === null && F.trifftZone(F.koerper(S, v), zone))?.nr ?? null;
-    while (Z.t < hoechst && [...Z.fz, ...Z.leute].some(x => x.an === null)) {
+    while (Z.t < hoechst && eigene().some(x => x.an === null)) {
       for (const p of Z.leute) if (p.an === null) gehe(S, K, Z, p, wege.get(p.nr)[p.h || 0], stau, steht, zz);
       f.lenke(Z);
-      const E = F.minute(S, Z, G.gesperrt(K, Z.leute));
+      const E = V.minute(S, K, Z, rest, zz);
       f.nach(Z, E);
       G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);
       Z = E.Z;
       yield;
     }
-    if ([...Z.fz, ...Z.leute].some(x => x.an === null)) continue;
-    const an = new Map([...Z.fz, ...Z.leute].map(x => [x.nr, x.an])),
+    if (eigene().some(x => x.an === null)) continue;
+    const an = new Map(eigene().map(x => [x.nr, x.an])),
       spaet = alle.reduce((s, x) => s + (x.frist ? Math.max(0, an.get(x.nr) - x.frist) : 0), 0);
     if (!best) bis = Math.min(ende, Date.now() + zeit / 3);
     if (!best || spaet < best.spaet || (spaet === best.spaet && Z.t < best.t)) best = { spaet, t: Z.t, an };

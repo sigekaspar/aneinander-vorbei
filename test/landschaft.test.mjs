@@ -3,6 +3,7 @@ import assert from "node:assert";
 import * as R from "../src/landschaft/regeln.js";
 import * as F from "../src/landschaft/fahrt.js";
 import * as G from "../src/landschaft/gehen.js";
+import * as V from "../src/landschaft/verkehr.js";
 import * as T from "../src/landschaft/teile.js";
 import { pruefe, mindestens, mitLuft } from "../src/landschaft/loesung.js";
 import { BEISPIEL } from "../src/landschaft/beispiel.js";
@@ -282,9 +283,89 @@ for (const form of FORMEN) {
   G.pruefeLeute(S, K);
   assert(S.fz.every(x => x.frist) && S.leute.every(x => x.frist) && S.fz[0].text === "Pizza holen");
   const p = Object.values(S.teile)[0];
-  p.ort = "Pizzeria";
+  p.orte = ["Pizzeria", "Zahnarzt"];
   R.setze(S, p.q, p.r, p.t, p.rot);
-  assert.equal(R.ortsname(S.teile[R.key(p.q, p.r)]), "Pizzeria");
+  assert.deepEqual(R.orte(S.teile[R.key(p.q, p.r)]), ["Pizzeria", "Zahnarzt"]);
+}
+/* 5. Grauer Verkehr, selber gewählte Fahrzeuge, Buslinie, Hindernis auf einem gelegten Stück */
+for (const form of FORMEN) {
+  const S = JSON.parse(JSON.stringify(BEISPIEL[form])),
+    K = G.gehnetz(S);
+  S.grau = 2;
+  let bewegt = 0,
+    neu = 0;
+  for (let i = 0; i < 3; i++) {
+    let Z = F.lauf(S);
+    Z.leute = G.stand(S.leute);
+    V.dazu(S, Z, z);
+    const grau = Z.fz.length - S.fz.length,
+      rest = F.restMerker(S);
+    assert(grau > 0 && grau <= V.wieviele(S), form + ": grauer Verkehr");
+    for (let t = 0; t < 40; t++) {
+      Z.fz.slice(0, S.fz.length).forEach(v => (v.w = 0)); // eigene bleiben stehen
+      const E = V.minute(S, K, Z, rest, z),
+        P = G.gesperrt(K, Z.leute);
+      for (let u = 0; u <= 1; u += 0.25) {
+        const k = E.bild(u);
+        k.forEach((a, m) => a && P.forEach(q => assert(!F.trifftZone(a, q), "graues Auto auf besetztem Übergang")));
+        for (let m = 0; m < k.length; m++)
+          for (let j = Math.max(m + 1, S.fz.length); j < k.length; j++)
+            if (k[m] && k[j] && (E.e[m] || E.e[j])) assert(!F.beruehrt(S, k[m], k[j]), form + ": graues Auto berührt jemanden");
+      }
+      bewegt += E.e.slice(S.fz.length).filter(Boolean).length;
+      neu += E.Z.fz.filter((v, j) => v.grau && v.an === null && Z.fz[j].zu !== v.zu).length;
+      Z = JSON.parse(JSON.stringify(E.Z));
+      assert.equal(Z.fz.length, S.fz.length + grau);
+    }
+  }
+  assert(bewegt > 40, form + ": grauer Verkehr steht nur");
+  /* Verkehr und Lösbar? zusammen */
+  S.grau = 1;
+  assert(zuEnde(pruefe(S, K, z, 8000)), form + ": mit wenig Verkehr geht es auf");
+  /* selber wählen: wer da ist, bleibt */
+  const x0 = S.fz[0],
+    soll = { [x0.art]: 1, velo: x0.art === "velo" ? 2 : 1, auto: 1 };
+  zuEnde(F.ergaenze(S, soll, z));
+  assert(S.fz.includes(x0), "wer schon da ist, bleibt");
+  for (const a in F.FAHRZEUGE) assert(S.fz.filter(x => x.art === a).length <= (soll[a] || 0), "nicht mehr als gewählt");
+  assert(S.fz.length >= 2, form + ": gewählte Fahrzeuge finden Platz");
+  const L = G.verteileLeute(S, K, 6, z, ["kind", "rollator"], []);
+  assert(L.length && L.every(p => ["kind", "rollator"].includes(p.art)), form + ": gewählte Leute");
+  /* Halte: was angeboten wird, geht auch, mit mehreren nacheinander */
+  let x = S.fz.find(q => q.art === "velo") || S.fz[0];
+  for (let i = 0; i < 6; i++) {
+    const O = [...F.halteFuer(S, x)];
+    if (!O.length) break;
+    const y = F.neuesFahrzeug({ ...S, fz: [] }, x.art, x.von, x.zu, [...(x.via || []), wahl(O)]);
+    assert(y, form + ": angebotener Halt geht nicht");
+    x = y;
+  }
+  /* Hindernis dazu */
+  let dazu = 0;
+  for (const p of Object.values(S.teile))
+    for (const g of R.zusaetze(S, p)) {
+      const alt = S.teile[R.key(p.q, p.r)];
+      R.setze(S, p.q, p.r, g.t, g.rots[0]);
+      assert(passt(S), form + ": Hindernis ändert die Kanten");
+      S.teile[R.key(p.q, p.r)] = alt;
+      dazu++;
+    }
+  assert(dazu > 3, form + ": kaum Hindernisse möglich");
+  console.log(form, "grau bewegt:", bewegt, "neu herein:", neu, "Hindernisse:", dazu);
+}
+if (FORMEN.includes("strecke")) {
+  const S = R.neu("strecke", "h");
+  for (let q = 1; q < 8; q++)
+    S.teile[R.key(q, 0)] = { q, r: 0, rot: 0, t: { e: ["h", "m", "h", "m"], s: q, ...(q % 3 === 1 ? { x: "halt" } : {}) } };
+  S.fz = [F.neuesFahrzeug({ ...S, fz: [] }, "bus", "1,0", "7,0", ["4,0"])];
+  S.fz[0].linie = 1;
+  const y = F.neuesFahrzeug(S, "bus", "7,0", "1,0", ["4,0"]);
+  assert(F.linienweg(S, S.fz[0]).length > 10 && y && F.platzFrei(S, y), "Buslinie in beide Richtungen");
+  S.fz.push(y);
+  S.leute = [];
+  assert(zuEnde(pruefe(S, G.gehnetz(S), z, 5000)), "zwei Busse kreuzen sich");
+  F.pruefeFz(S);
+  assert.equal(S.fz[0].linie, 1);
 }
 /* 4. Hinüber: zwei Gruppen an den Enden, lösbar, Reihenfolge lässt sich tauschen */
 if (FORMEN.includes("strecke")) {

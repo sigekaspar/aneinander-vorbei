@@ -330,7 +330,7 @@ export class Gezeichnet {
     const AV = this.AV,
       x = f.x,
       F = FAHRZEUGE[x.art],
-      o = { farbe: x.farbe, linie: String(x.nr + 1) },
+      o = { farbe: x.farbe, linie: String(x.linie || x.nr + 1) },
       neu = {
         velo: () => AV.velo(o),
         toeff: () => AV.motorrad(o),

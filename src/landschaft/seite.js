@@ -8,18 +8,18 @@ header{display:flex;align-items:center;gap:6px 14px}h1,h2{font-family:var(--hand
 #karte{position:relative;flex:1;min-height:0;border:2.2px solid var(--ink);border-radius:8px 14px 6px 12px;overflow:hidden}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #oben{display:flex;gap:8px;align-items:stretch;height:48px}#sag{flex:1;min-width:0;display:flex;align-items:center;border:2px solid #bbb;border-radius:12px 8px 14px 8px;padding:0 10px;font:18px/1.12 var(--hand);overflow:hidden}
-#sag.gut{border-color:#2c8549;color:#1f6b38}#sag.nein{border-color:#cf2059;color:#b0174a}
+#sag.lang{font-size:14px;line-height:1.08}#sag.gut{border-color:#2c8549;color:#1f6b38}#sag.nein{border-color:#cf2059;color:#b0174a}
 #sicht{display:flex}#sicht button{padding:4px 10px;font-family:var(--hand);font-size:18px}#sicht button:first-child{border-radius:12px 0 0 10px;border-right-width:1px}#sicht button:last-child{border-radius:0 14px 10px 0;border-left-width:1px;min-width:48px}#mehr{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}#mehr button{min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}
 #schilder{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 header button{min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}.paar{display:flex}.paar button:first-child{border-radius:12px 0 0 10px;border-right-width:1px}.paar button:last-child{border-radius:0 14px 10px 0;border-left-width:1px}#rueck{min-width:46px;font-size:21px}
-.schild{position:absolute;left:0;top:0;background:rgba(255,255,255,.88);border-radius:8px;padding:0 6px;font:16px/1.15 var(--hand);white-space:nowrap}.klein .schild{display:none}
+.schild{white-space:pre!important;text-align:center;position:absolute;left:0;top:0;background:rgba(255,255,255,.88);border-radius:8px;padding:0 6px;font:16px/1.15 var(--hand);white-space:nowrap}.klein .schild{display:none}
 #mitte{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 #bau{display:flex;flex-direction:column;gap:7px;min-width:0}
 .reihe{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.reihe button{min-height:40px;padding:2px 10px;font-family:var(--hand);font-size:18px;display:flex;align-items:center;gap:6px}
 .reihe i{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--ink);flex:none}
 #welten{flex-wrap:nowrap;gap:0}#welten button{flex:1 1 auto;padding:2px 4px;justify-content:center;border-radius:0;border-left-width:0;position:relative;min-width:0;white-space:nowrap}#welten button:first-child{border-left-width:2.2px;border-radius:10px 0 0 8px}#welten button[data-welt=luft]{border-radius:0 12px 8px 0}#welten #ort{margin-left:6px;border-left-width:2.2px;border-radius:10px 14px 8px 12px;border-style:dashed}#welten .an::after{content:"";position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#ff7a1a}
 #arten,#form{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-10px;padding-right:10px}#arten button,#form button{flex:none}#form button{min-height:38px;font-size:17px}#form .f{border-style:dashed}
-#leeren,#benenne{border:0;min-height:0;padding:2px 0;font-size:14px;text-decoration:underline}#kopf{gap:10px;flex-wrap:wrap;align-items:center;display:flex;justify-content:space-between;font-size:14px;color:var(--muted);min-height:20px}
+#leeren,#benenne,#zusatz{border:0;min-height:0;padding:2px 0;font-size:14px;text-decoration:underline}#kopf{flex:none;gap:4px 10px;flex-wrap:wrap;align-items:center;display:flex;justify-content:space-between;font-size:14px;color:var(--muted);min-height:20px}
 #liste{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;height:106px;align-items:center;border-top:1.5px solid #d6d6d6;border-bottom:1.5px solid #d6d6d6;overscroll-behavior:contain}
 #liste p{margin:0 6px}#liste .mehr{flex:none}
 .teil{flex:none;width:92px;height:94px;padding:0;border:2.2px solid transparent;position:relative;display:grid;place-items:center;overflow:hidden}.teil canvas{width:88px;height:88px;transition:transform .17s}.teil[aria-pressed=true]{border-color:#ff7a1a;background:#fff4ea}
@@ -35,6 +35,10 @@ header{justify-content:space-between}
 #fahrtun{display:flex;gap:8px}#fahrtun button{flex:1;font-family:var(--hand);font-size:21px;min-height:50px;padding:2px 8px}#fahrtun .haupt{flex:1.5;background:#ffd23a}
 #heim{min-width:46px;font-size:24px;line-height:1}#titel{flex:0 1 auto;min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .paar{flex:none}
 .zeile{display:flex;gap:7px;align-items:center;width:100%}.zeile input{flex:1;min-width:0;width:100%;font:18px var(--hand);color:var(--ink);background:#fff;padding:4px 9px;min-height:42px;border:2.2px solid var(--ink);border-radius:8px}.zeile button{flex:none;min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}.zeile label{flex:none;width:58px;font:18px var(--hand)}
+.namen{flex-wrap:wrap}.namen input{flex:1 1 130px}
+.plus{background:#ffd23a;border:2px solid var(--ink);border-radius:14px;min-width:26px;height:26px;line-height:21px;padding:0 5px;text-align:center;font-size:17px;z-index:2}.hs{background:#fff;border:2px solid var(--ink);border-radius:5px;padding:0 4px;font-size:14px}
+.viele{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px!important}.viele .zahl{min-width:0;gap:5px}.viele .zahl button{width:38px;flex:none}.viele .zahl span{text-align:left;font-size:17px;white-space:normal;line-height:1.05}.reihe .wort{font:18px var(--hand);min-width:58px}
+#steuer.hoch{max-height:46vh;overflow-y:auto}
 #tun.vier{grid-template-columns:repeat(2,1fr)}#tun.vier button{min-height:42px;font-size:18px}
 .gehen{display:flex;gap:14px;align-items:center}.pad{display:grid;gap:5px;flex:none;touch-action:none}.p4{grid-template-columns:repeat(3,56px)}.p6{grid-template-columns:repeat(2,68px)}.pad button{min-height:46px;padding:0;font-size:24px;line-height:1;touch-action:none}.pad .leer{opacity:.4}.gang{flex:1;min-width:0;font-family:var(--hand)}.gang b{display:block;font-weight:400;font-size:25px;line-height:1.1}.gang small{display:block;font-size:16px;line-height:1.15;color:#555}.gang button{margin-top:8px;font-size:18px;min-height:42px;padding:2px 12px}.wer.fuss{border-radius:14px;margin-top:-34px}.zahl{flex:1}.zahl span{min-width:0!important;flex:1;white-space:nowrap}.zahl button{padding:0!important;width:42px;justify-content:center}
 #ordner{position:absolute;inset:0;background:#fff;z-index:5;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));overflow-y:auto}#ordner>*{width:100%;max-width:760px;margin-inline:auto}#ordner .kopf{display:flex;justify-content:space-between;align-items:center;gap:10px}h2{font-size:28px}#ordner .neu{display:flex;flex-wrap:wrap;gap:8px}#ordner .neu button{font-family:var(--hand);font-size:19px;flex:1 1 150px}#ordner .bsp button{flex:1 1 90px}#ordner p{margin:4px 0 -4px;font:19px/1.2 var(--hand)}
@@ -51,7 +55,7 @@ export const HTML = `<div id="app">
 <div id="bau"><div class="reihe" id="welten" role="group" aria-label="Welt"><button data-welt="land">Land</button><button data-welt="strasse">Strasse</button><button data-welt="fuss">Zu Fuss</button><button data-welt="schiene">Schiene</button><button data-welt="wasser">Wasser</button><button data-welt="luft">Luft</button><button id="ort" aria-pressed="false">Name</button></div>
 <div class="reihe" id="arten" role="group" aria-label="Art"></div>
 <div class="reihe" id="form" role="group" aria-label="Form und Sonderteile"></div>
-<div id="kopf"><span id="zahl"></span><button id="benenne" hidden>Ort benennen</button><button id="leeren">Wünsche löschen</button></div>
+<div id="kopf"><span id="zahl"></span><button id="zusatz" hidden>＋ Hindernis, Haltestelle</button><button id="benenne" hidden>＋ Ort</button><button id="leeren">Wünsche weg</button></div>
 <div id="liste"></div>
 <div id="tun"><button id="davor" hidden>＋ davor</button><button id="danach" hidden>danach ＋</button><button id="drehen">↻ Drehen</button><button id="weg">Wegnehmen</button></div></div>
 <div id="fahr" hidden><div id="wer" role="group" aria-label="Fahrzeuge"></div><div id="steuer"></div><div id="fahrtun"></div></div></div>

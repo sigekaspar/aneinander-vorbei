@@ -521,24 +521,33 @@ export function paarGeht(K, p, q, hoechst = 150000) {
   return false;
 }
 // Leute verteilen: immer zwei, die einander entgegenkommen
-export function verteileLeute(S, K, zahl, zz) {
-  const L = [],
+// soll: Arten, die noch fehlen (selber gewählt); da: wer schon da ist und bleibt
+export function verteileLeute(S, K, zahl, zz, soll = null, da = []) {
+  const L = [...da],
     T = Object.keys(S.teile),
     wahl = l => l[Math.floor(zz() * l.length)],
     arten = ["kind", "kind", "person", "joggerin", "rollator", "rollstuhl", "kinderwagen"];
-  for (let v = 0; v < 60 && L.length < zahl; v++) {
-    let a = wahl(arten);
-    if (LEUTE[a].breit === 2 && L.some(p => LEUTE[p.art].breit === 2)) a = "kind";
-    const k = wahl(T);
-    if (L.some(p => p.von === k || p.zu === k)) continue;
-    const Z = [...ziele(K, a, k).ziele].filter(([q, z]) => z.d >= 14 && z.d <= 48 && !L.some(p => p.von === q || p.zu === q));
+  const offen = soll && [...soll],
+    nimm = l => (offen ? offen[0] : wahl(l));
+  for (let v = 0; v < (offen ? 150 : 60) && L.length < zahl; v++) {
+    if (offen && !offen.length) break;
+    let a = nimm(arten);
+    if (!offen && LEUTE[a].breit === 2 && L.some(p => LEUTE[p.art].breit === 2)) a = "kind";
+    // Selber gewählte kommen gern jemandem entgegen, der noch niemanden hat
+    const g = offen && zz() < 0.6 && L.find(p => !L.some(q => q.von === p.zu)),
+      k = g ? g.zu : wahl(T);
+    if (!g && L.some(p => p.von === k || p.zu === k)) continue;
+    const Z = g
+      ? [[g.von]]
+      : [...ziele(K, a, k).ziele].filter(([q, z]) => z.d >= 14 && z.d <= 48 && !L.some(p => p.von === q || p.zu === q));
     if (!Z.length) continue;
     const zu = wahl(Z)[0],
       p = neuePerson(K, L, a, k, zu),
       ja = x => x && L.every(y => (LEUTE[x.art].breit === 1 && LEUTE[y.art].breit === 1) || paarGeht(K, x, y));
     if (!ja(p)) continue;
     L.push(p);
-    if (L.length < zahl) {
+    offen?.shift();
+    if (!offen && L.length < zahl) {
       const q = neuePerson(K, L, wahl(["kind", "person", "rollator"]), zu, k);
       if (ja(q)) L.push(q);
     }
@@ -556,6 +565,7 @@ export function pruefeLeute(S, K) {
     Object.assign(p, { nr: x.nr, name: x.name, farbe: x.farbe });
     if (x.frist) p.frist = x.frist;
     if (x.text) p.text = x.text;
+    if (x.wo) p.wo = x.wo;
     S.leute.push(p);
   }
 }

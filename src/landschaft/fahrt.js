@@ -380,14 +380,38 @@ const pfadZu = (S, art, von, ...Z) => kette(S, art, von, Z)?.P || null;
 // Alles, was noch zu besuchen ist: Halte unterwegs, dann das Ziel
 export const etappen = x => [...(x.via || []), x.zu];
 // Wo kann ein Fahrzeug noch einen Halt einlegen (nach den bisherigen), sodass es danach das Ziel erreicht?
+// Mit zu = null: wohin geht es nach den Halten überhaupt weiter?
 export function halteFuer(S, x) {
-  const da = etappen(x),
-    A = anfaenge(S, x.von, FAHRZEUGE[x.art].z),
+  const z = FAHRZEUGE[x.art].z,
+    da = etappen(x),
     o = new Set();
-  for (const k of Object.keys(S.teile))
-    if (k !== x.von && !da.includes(k) && netzeAuf(S, k).includes(FAHRZEUGE[x.art].z) && kette(S, x.art, A, [...(x.via || []), k, x.zu]))
+  let L = anfaenge(S, x.von, z);
+  const bei = (M, k) => [...M.values()].filter(y => y.g.k === k && (!y.g.ende || z === "G")).map(y => y.g);
+  for (const k of x.via || []) L = bei(dijkstra(S, x.art, L), k);
+  const M = dijkstra(S, x.art, L);
+  for (const k of new Set([...M.values()].map(y => y.g.k))) {
+    if (k === x.von || da.includes(k)) continue;
+    if (x.zu === null) {
       o.add(k);
+      continue;
+    }
+    const W = bei(M, k);
+    if (W.length && [...dijkstra(S, x.art, W).values()].some(y => y.g.k === x.zu)) o.add(k);
+  }
   return o;
+}
+// Endet hier eine Strasse (am Kartenrand oder auf einem Wendeplatz)?
+export const strassenende = (S, k) => {
+  const N = wege(teil(S, k).t).S;
+  return !!N && (N.weg.length === 1 || N.weg.some(i => !nachbar(S, k, mod(i + teil(S, k).rot, S.n))));
+};
+// Fahrweg eines aufgestellten Fahrzeugs über alle Halte, als Punkte zum Zeichnen
+export function linienweg(S, x) {
+  const P = pfadZu(S, x.art, anfaenge(S, x.von, FAHRZEUGE[x.art].z), ...etappen(x));
+  if (!P) return [];
+  const v = { art: x.art, weg: P, f: 0, ov: 0 },
+    m = segInfo(S, P[0]).mitte;
+  return wegPunkte(S, v, m, felderBis(S, v, P.length - 1) + segInfo(S, P.at(-1)).mitte);
 }
 
 // ---------- Lage eines Fahrzeugs: v.weg = Segmente, v.f = Feld der Nase ab Anfang des ersten Segments
@@ -801,7 +825,7 @@ export function minute(S, Z0, sperren = []) {
       for (let i = 0; i < n; i++)
         if (K[i] && e[i])
           for (const q of sperren)
-            if (trifftZone(K[i], q)) {
+            if ((!q.grau || Z.fz[i].grau) && trifftZone(K[i], q)) {
               e[i] -= Math.sign(e[i]);
               if (Math.abs(e[i]) < 2) l1[i] = Z.fz[i].ov;
               grund[i] = { nr: q.nr, fuss: 1 };
@@ -938,6 +962,7 @@ export function fahrer(S, Z0, zz, rest) {
     lenke(Z) {
       Z.fz.forEach((v, i) => {
         if (v.an !== null) return;
+        if (v.grau) return; // steuert verkehr.js
         const x = S.fz[i];
         if (ruhe[i] > 0) {
           ruhe[i]--;
@@ -1027,6 +1052,44 @@ export function* verteile(S, zahl, zz) {
   }
   return S.fz.length;
 }
+// Selber gewählte Fahrzeuge: soll = { art: Zahl }. Was schon da ist, bleibt; Überzähliges geht, Fehlendes kommt dazu
+export function* ergaenze(S, soll, zz) {
+  const T = Object.keys(S.teile),
+    wahl = l => l[Math.floor(zz() * l.length)],
+    ab = Date.now();
+  for (const a in FAHRZEUGE) {
+    const da = S.fz.filter(x => x.art === a);
+    for (const x of da.slice(soll[a] || 0)) S.fz.splice(S.fz.indexOf(x), 1);
+  }
+  // Lange zuerst, sie finden schwerer Platz
+  const fehlt = Object.keys(FAHRZEUGE)
+    .flatMap(a => Array(Math.max(0, (soll[a] || 0) - S.fz.filter(x => x.art === a).length)).fill(a))
+    .sort((a, b) => FAHRZEUGE[b].L - FAHRZEUGE[a].L);
+  for (const a of fehlt) {
+    const z = FAHRZEUGE[a].z,
+      K = T.filter(k => netzeAuf(S, k).includes(z)),
+      bis = Date.now() + Math.min(2500, 7000 / fehlt.length);
+    for (let v = 0; v < 200 && Date.now() < bis && Date.now() - ab < 9000; v++) {
+      yield;
+      // Am liebsten kommt es jemandem entgegen
+      const g = zz() < 0.6 && wahl(S.fz.filter(x => FAHRZEUGE[x.art].z === z)),
+        k = g ? g.zu : wahl(K);
+      if (!k || S.fz.some(x => x.von === k)) continue;
+      let zu = g?.von;
+      if (!zu) {
+        const { M, ziele } = erreichbar(S, a, k),
+          Z = [...ziele].sort((x, y) => M.get(y[1]).d - M.get(x[1]).d);
+        if (!Z.length) continue;
+        zu = Z[Math.floor(zz() * Math.max(1, Z.length * (v < 60 ? 0.35 : 1)))][0];
+      }
+      const x = neuesFahrzeug(S, a, k, zu);
+      if (!x || !platzFrei(S, x)) continue;
+      S.fz.push(x);
+      if (loese(S, zz, 150)) break;
+      S.fz.pop();
+    }
+  }
+}
 // Hinüber (nur auf der Strecke): zwei Gruppen stehen hintereinander an den Enden, alle wollen auf die andere Seite
 export function* hinueber(S, zahl, zz) {
   S.fz = [];
@@ -1084,6 +1147,8 @@ export const behalte = x => {
   const o = { nr: x.nr, name: x.name, farbe: x.farbe };
   if (x.frist) o.frist = x.frist;
   if (x.text) o.text = x.text;
+  if (x.linie) o.linie = x.linie;
+  if (x.wo) o.wo = x.wo;
   return o;
 };
 export const pruefeFz = S => {
