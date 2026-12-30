@@ -421,7 +421,7 @@ export const stand = L =>
     zonen: [],
     an: null
   }));
-export const rest = p => (p.wart ? 0 : LEUTE[p.art].schritte - p.zug.length); // wart: Minuten bis zur Startzeit
+export const rest = p => (p.wart || p.nach !== undefined ? 0 : LEUTE[p.art].schritte - p.zug.length); // wart: Minuten bis zur Startzeit
 // Ein Schritt. koerper = Fahrzeugteile, die jetzt auf der Karte stehen. Liefert null (gegangen) oder den Grund
 export function geh(K, L, p, r, beruehrt) {
   const b = LEUTE[p.art].breit,

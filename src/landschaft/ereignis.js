@@ -1,5 +1,5 @@
 // Was auf der Strasse geschieht: Unfall, Brand, Steinschlag, offene Brücke … und Stopptafeln.
-// Auf dem Teil: p.ev = { art, alle?: jede wievielte Minute, bis?: Minuten ab Start }, p.stop = [Richtungen der Karte, aus denen man halten muss].
+// Auf dem Teil: p.ev = { art, alle?: jede wievielte Minute, von?, bis?: Minuten ab Start }, p.stop = [Richtungen der Karte, aus denen man halten muss].
 // Im Spielstand: Z.frei = { Teil: Minute, in der es geräumt wurde }. Ohne Bildschirm, damit prüfbar.
 import * as F from "./fahrt.js";
 import * as R from "./regeln.js";
@@ -10,20 +10,34 @@ export const EREIGNIS = {
   unfall: { n: "Unfall", wem: "Unfall", braucht: "polizei", l: 52, satz: "Die Polizei räumt den Unfall" },
   brand: { n: "Brand", wem: "Brand", braucht: "feuerwehr", l: 52, satz: "Die Feuerwehr löscht den Brand" },
   verletzt: { n: "Verletzte", wem: "Unfallort", braucht: "ambulanz", l: 40, satz: "Die Ambulanz hilft den Verletzten" },
-  gesperrt: { n: "Strasse gesperrt", l: 30, bis: 15 },
+  gesperrt: { n: "Strasse gesperrt", l: 30, von: 0, bis: 15 },
   fels: { n: "Steinschlag", l: 40, alle: 10, dauer: 2 },
   leute: { n: "Viele Leute", l: 30, alle: 6, dauer: 2 },
-  bruecke: { n: "Brücke geht auf", l: 0, alle: 10, dauer: 3 }
+  bruecke: { n: "Brücke geht auf", l: 0, alle: 10, dauer: 3 },
+  // andere Netze (z), mit Uhrzeit. nur: hält nur diese Fahrzeuge auf
+  gleis: { n: "Baum auf dem Gleis", z: "G", l: 40, von: 5, bis: 15 },
+  treibholz: { n: "Treibholz", z: "F", l: 40, von: 5, bis: 15 },
+  niedrig: { n: "Niedrigwasser", z: "F", l: 100, von: 5, bis: 20, nur: ["frachter", "container"] },
+  schnee: { n: "Schneeräumung", z: "P", l: 60, von: 5, bis: 15 },
+  gewitter: { n: "Gewitter", z: "L", l: 110, von: 5, bis: 15 },
+  nebel: { n: "Nebel", l: 120, von: 5, bis: 20 }
 };
 export const RAND = 36; // ein Feld und etwas Spielraum
 const NUR = { zebra: ["leute"], klapp: ["bruecke"] },
   AUCH = ["eng", "parkiert", "bauS", "bauT", "bank", "insel"],
-  FREI = ["unfall", "brand", "verletzt", "gesperrt", "fels"];
+  FREI = ["unfall", "brand", "verletzt", "gesperrt", "fels", "nebel"],
+  NETZ = { G: ["gleis", "nebel"], F: ["treibholz", "niedrig", "nebel"], P: ["schnee"], L: ["gewitter", "nebel"] };
+const durch = W => !!W && W.weg.length === 2 && !W.seen.length && !W.fl.length && !W.kreisel && W.pfade.length > 0;
+// Auf welchem Netz des Teils liegt ein Ereignis?
+const netzVon = (p, art) => EREIGNIS[art].z || "SGFLP".split("").find(z => durch(wege(p.t)[z])) || "S";
 // Welche Ereignisse gehen auf diesem Teil?
 export function moeglich(p) {
-  const S = wege(p.t).S;
-  if (!S || S.weg.length !== 2 || S.seen.length || S.fl.length || S.kreisel) return [];
-  return NUR[p.t.x] || (p.t.x && !AUCH.includes(p.t.x) ? [] : FREI);
+  const N = wege(p.t);
+  if (N.S) return !durch(N.S) ? [] : NUR[p.t.x] || (p.t.x && !AUCH.includes(p.t.x) ? [] : FREI);
+  if (p.t.x && !/^(tunnelG|bahnhof|ausweichF|fernG|fernL)$/.test(p.t.x)) return [];
+  const o = [];
+  for (const z in NETZ) if (durch(N[z])) o.push(...NETZ[z].filter(a => !o.includes(a)));
+  return o;
 }
 // Aus welchen Richtungen der Karte könnte hier eine Stopptafel stehen?
 export function arme(n, p) {
@@ -44,23 +58,27 @@ export function pruefe(S) {
 export const neu = art => ({
   art,
   ...(EREIGNIS[art].alle ? { alle: EREIGNIS[art].alle } : {}),
-  ...(EREIGNIS[art].bis ? { bis: EREIGNIS[art].bis } : {})
+  ...(EREIGNIS[art].bis ? { von: EREIGNIS[art].von, bis: EREIGNIS[art].bis } : {})
 });
 // Fläche auf der Karte, die gesperrt ist
 export function zone(S, k) {
   const p = S.teile[k],
     N = wege(p.t),
-    m = mitteVon(N.S),
+    z = netzVon(p, p.ev.art),
+    m = mitteVon(N[z]),
     w = (p.rot * 2 * Math.PI) / S.n,
     [mx, my] = R.mitte(S.n, p.q, p.r),
-    q = N.S.pfade[0];
+    q = N[z].pfade[0],
+    E = EREIGNIS[p.ev.art];
   return {
     x: mx + m.x * Math.cos(w) - m.y * Math.sin(w),
     y: my + m.x * Math.sin(w) + m.y * Math.cos(w),
     a: m.a + w,
-    l: EREIGNIS[p.ev.art].l || Math.min(96, (N.F?.pfade[0].w1 || 60) + 16),
-    w: Math.max(q.w1, q.w2),
-    gegen: "S",
+    l: E.l || Math.min(96, (N.F?.pfade[0].w1 || 60) + 16),
+    w: z === "L" ? 130 : Math.max(q.w1, q.w2),
+    gegen: z === "L" ? "P" : z,
+    ...(z === "L" ? { luft: 1 } : {}),
+    ...(E.nur ? { nur: E.nur } : {}),
     k
   };
 }
@@ -70,7 +88,7 @@ export function zuUm(S, k, t, frei) {
   const v = S.teile[k].ev,
     E = EREIGNIS[v.art];
   if (E.braucht) return !frei?.[k];
-  if (v.bis) return t < v.bis;
+  if (v.bis) return t >= (v.von || 0) && t < v.bis;
   return t % v.alle >= v.alle - E.dauer;
 }
 // Minuten, bis es wechselt (nur im Takt oder mit fester Zeit)
@@ -88,7 +106,7 @@ function besetzt(S, Z, z, K) {
 export function sperren(S, Z, auf) {
   const o = [];
   for (const k of liste(S)) {
-    if (!zuUm(S, k, Z.t, Z.frei)) continue;
+    if (S.teile[k].ev.art === "nebel" || !zuUm(S, k, Z.t, Z.frei)) continue; // Nebel macht nur langsam (anlagen.js)
     const z = zone(S, k),
       E = EREIGNIS[S.teile[k].ev.art];
     if (E.dauer && besetzt(S, Z, z, auf && { gesperrt: auf })) continue;

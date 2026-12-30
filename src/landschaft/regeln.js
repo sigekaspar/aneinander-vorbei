@@ -87,6 +87,7 @@ export const JE_HALT = ["wo", "was", "bis"];
 export const behalte = x => {
   const o = { nr: x.nr, name: x.name, farbe: x.farbe };
   for (const f of ["frist", "ab", "text", "linie", ...JE_HALT]) if (x[f]) o[f] = x[f];
+  if (x.nach !== undefined) o.nach = x.nach; // wartet, bis diese Nummer angekommen ist
   return o;
 };
 // Alle Abschnitte ab q um d verschieben, samt Start und Ziel der Leute und Fahrzeuge

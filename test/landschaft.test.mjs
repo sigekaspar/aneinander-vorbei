@@ -4,6 +4,7 @@ import * as R from "../src/landschaft/regeln.js";
 import * as F from "../src/landschaft/fahrt.js";
 import * as G from "../src/landschaft/gehen.js";
 import * as V from "../src/landschaft/verkehr.js";
+import * as Anl from "../src/landschaft/anlagen.js";
 import * as Ev from "../src/landschaft/ereignis.js";
 import * as T from "../src/landschaft/teile.js";
 import { pruefe, mindestens, mitLuft } from "../src/landschaft/loesung.js";
@@ -270,16 +271,17 @@ for (const form of FORMEN) {
   }
   assert(mitHalt || form === "strecke", form + ": kein Halt geprüft");
   /* zu knappe Zeiten erkennt «Lösbar?», angepasste gehen auf */
-  const frei = zuEnde(pruefe(S, K, z, 8000));
+  const z2 = R.zufall(+process.argv[3] || 5), // eigene Zufallsfolge, damit neue Fahrzeugarten die Suche nicht verschieben
+    frei = zuEnde(pruefe(S, K, z2, 8000));
   assert(frei && !frei.spaet && frei.an.size === S.fz.length + S.leute.length, form + ": Beispiel geht auf");
   for (const [nr, m] of mindestens(S)) assert(frei.an.get(nr) >= m, "niemand ist schneller als allein");
   const alle = [...S.fz, ...S.leute];
   alle.forEach(x => (x.frist = 1));
-  assert(zuEnde(pruefe(S, K, z, 300)).spaet > 0, form + ": zu knapp wird erkannt");
+  assert(zuEnde(pruefe(S, K, z2, 300)).spaet > 0, form + ": zu knapp wird erkannt");
   alle.forEach(x => (x.frist = mitLuft(frei.an.get(x.nr))));
   // Probieren mit Glück: findet es den Weg nicht wieder, darf es noch zweimal suchen
   let wieder = null;
-  for (let i = 0; i < 3 && !(wieder && !wieder.spaet); i++) wieder = zuEnde(pruefe(S, K, z, 8000));
+  for (let i = 0; i < 3 && !(wieder && !wieder.spaet); i++) wieder = zuEnde(pruefe(S, K, z2, 8000));
   assert.equal(wieder.spaet, 0, form + ": angepasste Zeiten gehen auf");
   /* Zeit, Auftrag und Ortsname bleiben beim Umbauen */
   alle[0].text = "Pizza holen";
@@ -558,5 +560,170 @@ for (const form of FORMEN) {
   leg(0, 0, E(0, n / 2)).stop = [0];
   Ev.pruefe(S);
   assert(!S.teile["0,0"].stop, "ohne Kreuzung keine Stopptafel");
+}
+/* 7. Schleuse, Tower, Umladen, Störungen auf Gleis, Wasser und in der Luft */
+if (FORMEN.includes("strecke")) {
+  const alle = S => Object.keys(S.teile),
+    spiel = (S, bis, tu = () => {}) => {
+      const K = G.gehnetz(S),
+        rest = F.restMerker(S);
+      let Z = F.lauf(S);
+      Z.leute = G.stand(S.leute);
+      Anl.start(S, Z);
+      const A = [Z];
+      while (Z.t < bis && Z.fz.some(v => v.an === null)) {
+        Z = JSON.parse(JSON.stringify(Z));
+        for (const v of Z.fz) v.w = F.GAS;
+        tu(Z);
+        Z = V.minute(S, K, Z, rest, z).Z;
+        G.minuteVorbei(S.n, Z.leute, S.leute, Z.t);
+        Anl.anschluss(Z);
+        A.push(Z);
+      }
+      return A;
+    },
+    da = A => A.at(-1).fz.map(v => v.an);
+  /* Schleuse: ohne Bedienung kommt niemand durch, von selbst und mit Wechseln schon */
+  for (const x of ["schleuse", "doppelschleuse"]) {
+    const S = reihe(9, "f", { 4: x });
+    stelle(S, "boot", "0,0", "8,0");
+    stelle(S, "container", "8,0", "0,0");
+    let A = spiel(S, 60);
+    assert(da(A).every(Boolean), x + ": von selbst kommen beide durch");
+    const zuTor = A.filter(Z => Object.values(Z.tor).some(t => t.chg)).length;
+    assert(zuTor >= (x === "schleuse" ? 2 : 1), x + ": das Wasser wechselt");
+    S.anl = 1;
+    A = spiel(S, 40);
+    assert(da(A).every(a => a === null) === true, x + ": unbedient kommt niemand durch");
+    let im = 0;
+    A = spiel(S, 90, Z => {
+      for (const v of Z.fz) {
+        const w = Anl.brauchtWasser(S, Z, v);
+        if (w) {
+          im += !!w.drin;
+          Anl.wechsle(S, Z, w.c);
+        }
+      }
+    });
+    // beide verlangen das Gegenteil, darum in der einfachen Schleuse nur zusammen mit dem Vorrang für das Schiff in der Kammer
+    if (x === "doppelschleuse") assert(da(A).every(Boolean) && im, x + ": bedient kommen beide durch");
+    assert(zuEnde(pruefe(S, G.gehnetz(S), z, 3000)), x + ": «Lösbar?» bedient selber");
+    assert.equal(S.anl, 1);
+  }
+  /* Kein Schiff fährt durch ein geschlossenes Tor, auch rückwärts nicht */
+  {
+    const S = reihe(9, "f", { 4: "schleuse" });
+    S.anl = 1;
+    stelle(S, "boot", "8,0", "0,0");
+    const Z = spiel(S, 12).at(-1),
+      v = Z.fz[0],
+      f = Z.fz[0].f;
+    assert(Anl.brauchtWasser(S, Z, v).drin);
+    assert.equal(Anl.warumNicht(S, Z, "4,0"), "");
+    assert(Anl.wechsle(S, Z, "4,0"));
+    assert.equal(F.erlaubt(S, v, F.GAS), 0, "vorne ist zu");
+    let r = 0;
+    while (F.erlaubt(S, v, -1) && r++ < 9) v.f--;
+    assert(v.f - F.FAHRZEUGE.boot.L / F.FELD >= f - 5 - 0.1, "hinten ist auch zu");
+  }
+  /* Tower: immer nur eines auf der Piste, ohne Freigabe steht es davor */
+  {
+    const S = reihe(10, "l");
+    for (const q of [4, 5]) S.teile[q + ",0"].t.e = ["p", "m", "p", "m"];
+    S.teile["3,0"].t.e = ["p", "m", "l", "m"];
+    S.teile["6,0"].t.e = ["l", "m", "p", "m"];
+    assert.equal(new Set(Object.values(Anl.flughaefen(S))).size, 1);
+    stelle(S, "jet", "0,0", "9,0");
+    stelle(S, "helikopter", "2,0", "9,0");
+    S.anl = 1;
+    let A = spiel(S, 30);
+    assert.equal(da(A)[0], null, "ohne Freigabe geht es nicht weiter");
+    assert(da(A)[1], "der Helikopter braucht keine");
+    A = spiel(S, 40, Z => Z.fz[0].frei === undefined && Anl.gibFrei(S, Z, Z.fz[0]));
+    assert(da(A).every(Boolean), "mit Freigabe schon");
+    assert(A.at(-2).fz[0].frei === undefined, "nach der Piste ist die Freigabe zurück");
+    const Z = spiel(S, 5, Z => Anl.gibFrei(S, Z, Z.fz[0])).at(-1),
+      kopie = { ...JSON.parse(JSON.stringify(Z.fz[0])), nr: 77 };
+    delete kopie.frei;
+    Z.fz.push(kopie);
+    assert(!Anl.gibFrei(S, Z, kopie), "nur eines hat die Piste");
+    assert(zuEnde(pruefe(S, G.gehnetz(S), z, 3000)));
+  }
+  /* Umladen: der Zweite startet erst, wenn der Erste da ist, auch von Fahrzeug zu Fuss */
+  {
+    const S = reihe(10, "q"),
+      a = stelle(S, "lastwagen", "0,0", "5,0"),
+      b = stelle(S, "auto", "6,0", "9,0"),
+      p = G.neuePerson(G.gehnetz(S), [], "kind", "8,0", "6,0");
+    S.leute.push(p);
+    p.nr = 50;
+    assert(Anl.vorgaenger(S, b).includes(a) && !Anl.vorgaenger(S, a).includes(b));
+    b.nach = a.nr;
+    p.nach = b.nr;
+    Anl.pruefe(S);
+    F.pruefeFz(S);
+    assert.equal(S.fz[1].nach, a.nr);
+    assert(!Anl.vorgaenger(S, a).includes(p), "keine Kette im Kreis");
+    const A = spiel(S, 40),
+      los = A.findIndex(Z => Z.fz[1].f !== A[0].fz[1].f);
+    assert(A[los].t > da(A)[0], "wartet auf die Ankunft");
+    const e = zuEnde(pruefe(S, G.gehnetz(S), z, 3000));
+    assert(e.an.get(a.nr) < e.an.get(b.nr) && e.an.get(b.nr) < e.an.get(p.nr), "alle der Reihe nach");
+    S.fz.shift();
+    Anl.pruefe(S);
+    assert.equal(S.fz[0].nach, undefined, "ohne Vorgänger fällt es weg");
+  }
+  /* Störungen */
+  for (const [art, netz, wer, frei] of [
+    ["gleis", "g", "zug"],
+    ["treibholz", "f", "boot"],
+    ["niedrig", "f", "frachter", "boot"],
+    ["gewitter", "l", "jet"],
+    ["schnee", "p", "jet"]
+  ]) {
+    const S = reihe(9, netz);
+    assert(Ev.moeglich(S.teile["4,0"]).includes(art), art + " geht auf " + netz);
+    S.teile["4,0"].ev = { ...Ev.neu(art), von: 0, bis: 25 };
+    Ev.pruefe(S);
+    stelle(S, wer, "0,0", "8,0");
+    let A = spiel(S, 70);
+    assert(da(A)[0] > 25, art + ": wartet bis zum Ende");
+    if (frei) {
+      S.fz = [];
+      stelle(S, frei, "0,0", "8,0");
+      A = spiel(S, 70);
+      assert(da(A)[0] && da(A)[0] <= 25, art + ": hält nur schwere Schiffe auf");
+    }
+  }
+  for (const [netz, wer] of [
+    ["q", "auto"],
+    ["g", "ic"],
+    ["f", "boot"],
+    ["l", "propeller"]
+  ]) {
+    const S = reihe(9, netz);
+    stelle(S, wer, "0,0", "8,0");
+    const ohne = da(spiel(S, 60))[0];
+    S.teile["4,0"].ev = { ...Ev.neu("nebel"), von: 0, bis: 90 };
+    const mit = da(spiel(S, 60))[0];
+    assert(mit >= ohne && (netz === "f" || mit > ohne), "Nebel bremst " + wer);
+  }
+  /* Jedes neue Fahrzeug kommt an und an seinesgleichen vorbei */
+  for (const [a, netz] of Object.entries({
+    ic: "z",
+    faehre: "f",
+    container: "f",
+    segelboot: "c",
+    paddelboot: "c",
+    gross: "l",
+    helikopter: "l",
+    zeppelin: "l"
+  })) {
+    const S = reihe(7, netz);
+    stelle(S, a, "0,0", "6,0");
+    stelle(S, a, "6,0", "0,0");
+    assert(da(spiel(S, 60)).every(Boolean), a + " kommt an " + a + " vorbei");
+    assert(alle(S).length === 7);
+  }
 }
 console.log("Landschaft: alles gut");
