@@ -3,6 +3,7 @@
    Zeichenwelt, Kamera, Fahrzeuge und Cockpits sind die des Spiels (src/welt3d). 1 Einheit = 8,5 cm, x nach Osten, z nach Süden.
    K = Zugriff auf die Karte (siehe seite.js): R, kachel, boden, blatt, lage, fahrzeuge … */
 import { neueWelt, THREE as T } from "../../src/welt3d/lade.js";
+import CODE from "virtual:welt3d-teile";
 import { macheAnsicht } from "../../src/welt3d/ansicht.js";
 
 const F = 0.085,
@@ -63,7 +64,10 @@ function baumformen() {
 }
 
 export function starte(kasten, K, modus) {
-  const AV = neueWelt(modus, Math.max(2, kasten.clientWidth), Math.max(2, kasten.clientHeight)), mat = AV.M.misch, BAUM = baumformen(), schoen = modus === "schoen",
+  const AV = neueWelt(modus, Math.max(2, kasten.clientWidth), Math.max(2, kasten.clientHeight));
+  /* lade.js bringt die besonderen Schiffe und Flugzeuge nicht mit: gleiche Hülle, dieselbe Datei des Spiels */
+  AV.SCHAU = AV.SCHAU || { wasser: [0, []], luft: [0, []] }; new Function("THREE", "AV", "AVADR", "window", CODE.weltfahrzeuge)(T, AV, {}, { AV });
+  const mat = AV.M.misch, BAUM = baumformen(), schoen = modus === "schoen",
     welt = new T.Group(), oben = new T.Group(), unten = new T.Group(), boeden = new Map(), stuecke = new Map(), M = { stuecke: 0, zeit: 0, max: 0 };
   welt.add(oben, unten);
   let WEIT = schoen ? 4 : 3, /* so viele Stücke rundum */
@@ -102,6 +106,8 @@ export function starte(kasten, K, modus) {
   const steil = (u, flach) => (flach ? Math.min(1, u / 0.27) : u * 2);
   const fahrhoehe = (v, i, u) => { const h = hoehe(v.K[i], v.E[i], "s"), n = j => (j < 0 || j >= v.K.length ? h : seite(v.K[i], v.E[i], "s", R().richtung(v.K[i], v.K[j]))); const x = kreuzt(K.kachel(v.K[i]), v.E[i]), a = n(u < 0.5 ? i - 1 : i + 1); return a + (h - a) * steil(u < 0.5 ? u : 1 - u, x); };
 
+  /* Schiffe schwimmen, Flugzeuge fliegen (Höhe verkleinert), Züge stehen auf dem Gleis */
+  const LUFT = 0.3, hoeheVon = (v, i, u) => (v.w === "wasser" ? SEE + 0.02 : v.w === "flug" ? (v.hoch || 0) * LUFT : v.zug ? bahnhoehe(v, i, u) + 0.11 : fahrhoehe(v, i, u));
   /* ---------- Bänder: Streifen entlang von Punkten [x, z, y, nx, nz] ---------- */
   const band = (G, P, a, b, dy, farbe, tusche) => { for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i]; G.eck([[p[0] + p[3] * a, p[2] + dy, p[1] + p[4] * a], [p[0] + p[3] * b, p[2] + dy, p[1] + p[4] * b], [q[0] + q[3] * b, q[2] + dy, q[1] + q[4] * b], [q[0] + q[3] * a, q[2] + dy, q[1] + q[4] * a]], farbe, tusche, true); } };
   const mauer = (G, P, a, von, bis, farbe, tusche) => { for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], u = p[2] + von, v = q[2] + von, x = bis === null ? Math.min(-0.05, u) : p[2] + bis, y = bis === null ? Math.min(-0.05, v) : q[2] + bis; G.eck([[p[0] + p[3] * a, x, p[1] + p[4] * a], [q[0] + q[3] * a, y, q[1] + q[4] * a], [q[0] + q[3] * a, v, q[1] + q[4] * a], [p[0] + p[3] * a, u, p[1] + p[4] * a]], farbe, tusche); } };
@@ -221,17 +227,35 @@ export function starte(kasten, K, modus) {
     });
   }
 
+  /* ---------- Feste Dinge der anderen Welten: Piste, Rollweg, Landeplatz, Steg, Perron, Schleuse, Signale, Tower ---------- */
+  function weltdinge(G, H, X0, Z0, x1, z1, x2, z2, st) {
+    const W = K.WELT, drin = (x, y) => x >= x1 && x < x2 && y >= z1 && y < z2, reihe = P => P.map(p => [(p[0] - X0) * F, (p[1] - Z0) * F, 0, -p[3], p[2]]);
+    W.flaechen().forEach(q => {
+      if (q.netz !== "flug" || q.box[2] < x1 || q.box[0] > x2 || q.box[3] < z1 || q.box[1] > z2) return; const L = reihe(q.P), b = (q.b / 2) * F, dy = q.art === "piste" ? 0.07 : 0.05;
+      for (let i = 1; i < q.P.length; i++) { if (!drin(q.P[i][0], q.P[i][1])) continue; const S = [L[i - 1], L[i]]; band(G, S, -b - 0.5, b + 0.5, dy - 0.03, SAUM, 170); band(G, S, -b, b, dy, q.art === "piste" ? "#b9bdc6" : "#cdd0d6", 200); if (q.art !== "piste") band(H, S, -0.12, 0.12, dy + 0.03, "#e0b400", 60); else if (i % 4 < 2) band(H, S, -0.25, 0.25, dy + 0.03, WEISS, 60); if (q.art === "piste" && i % 3 === 0) [-b - 0.8, b + 0.8].forEach(s => H.kiste(L[i][0] + L[i][3] * s, 0, L[i][1] + L[i][4] * s, 0.25, 0.4, 0.25, "#fff2c0", 160)); if (q.art === "piste" && (i === 2 || i === q.P.length - 3)) for (let n = -4; n < 4; n++) band(H, S, n * 1.9 + 0.35, n * 1.9 + 1.5, dy + 0.035, WEISS, 60); }
+    });
+    W.PLATZ.forEach(o => { const x = o.x * f1(), y = o.y * f1(); if (!drin(x, y)) return; const u = (x - X0) * F, v = (y - Z0) * F, kreis = (r, h, c) => G.eck(Array.from({ length: 24 }, (_, i) => [u + r * Math.cos((i * Math.PI) / 12), h, v + r * Math.sin((i * Math.PI) / 12)]), c, 190, true);
+      if (o.art === "heli") { kreis(7, 0.09, "#d8241c"); kreis(6.4, 0.11, "#cfd3d9"); [[-1.9, 0, 0.8, 6], [1.9, 0, 0.8, 6], [0, 0, 3.6, 0.8]].forEach(([a, b, l, t]) => H.eck([[u + a - l / 2, 0.14, v + b - t / 2], [u + a + l / 2, 0.14, v + b - t / 2], [u + a + l / 2, 0.14, v + b + t / 2], [u + a - l / 2, 0.14, v + b + t / 2]], WEISS, 60, true)); } });
+    { const p = W.STAND[5].e.p, x = p[0] * f1() + 260, y = p[1] * f1() - 200; if (drin(x, y)) { const u = (x - X0) * F, v = (y - Z0) * F; G.kiste(u, 0, v, 4.2, 15, 4.2, "#e9e6de", 220); G.kiste(u, 15, v, 7.4, 0.5, 7.4, "#8d98a5", 220); G.kiste(u, 15.5, v, 6.4, 2.6, 6.4, "#8fb7d6", 220); G.kiste(u, 18.1, v, 7.2, 0.6, 7.2, "#e0705f", 220); G.kiste(u, 18.7, v, 0.2, 4, 0.2, "#5b646b", 150); G.kiste(u + 11, 0, v + 2, 15, 6, 9, "#f6efe4", 220); G.kiste(u + 11, 6, v + 2, 16, 0.5, 10, "#aeb4c0", 220); } }
+    const ort = o => { const q = W.ortVon(o); return drin(q.x, q.y) ? { ...q, P: eben((q.x - X0) * F, (q.y - Z0) * F, [q.tx, q.ty], [-q.ty, q.tx]) } : null; }, block = (P, u0, u1, v0, v1, y0, y1, c) => { const A = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]; G.eck(A.map(([a, b]) => P(a, b, y1)), c, 220, true); A.forEach(([a, b], i) => { const [d, e] = A[(i + 1) % 4]; beidseitig(G, [P(a, b, y0), P(d, e, y0), P(d, e, y1), P(a, b, y1)], c, 220); }); };
+    W.haefen.forEach(o => { const q = ort(o); if (!q) return; const v = 95 * F; block(q.P, -9.5, 9.5, v - 1.1, v + 1.1, 0.1, 0.35, "#c9a26a"); [-8, -2.7, 2.7, 8].forEach(u => { [v - 0.9, v + 0.9].forEach(w => { const c = q.P(u, w, 0); H.kiste(c[0], SEE - 0.4, c[2], 0.35, 2, 0.35, "#7a5c3c", 200); }); }); const c = q.P(-6, v + 0.6, 0); H.kiste(c[0], 0.35, c[2], 0.12, 2.6, 0.12, "#5b646b", 150); beidseitig(H, [q.P(-6.9, v + 0.6, 2.2), q.P(-5.1, v + 0.6, 2.2), q.P(-5.1, v + 0.6, 2.95), q.P(-6.9, v + 0.6, 2.95)], "#2f62b8", 200); });
+    W.halte.forEach(o => { const q = ort(o); if (!q) return; const a = ((q.n * 30) / 2 + 26) * F; [-1, 1].forEach(e => { block(q.P, -16, 16, e * a - 0.9, e * a + 0.9, 0, 0.6, "#d5cfc2"); block(q.P, -6, 6, e * a - 0.8, e * a + 0.8, 3.4, 3.6, "#7f93a8"); [-5, 0, 5].forEach(u => { const c = q.P(u, e * a, 0); H.kiste(c[0], 0.6, c[2], 0.16, 2.8, 0.16, "#5b646b", 150); }); }); });
+    W.tore.forEach(o => { const q = ort(o); if (!q) return; const v = 74 * F, l = o.i < o.S.n ? Math.max(4, Math.hypot(W.ortVon(o.S.tore[o.i + 1]).x - q.x, W.ortVon(o.S.tore[o.i + 1]).y - q.y) * F) : 3; [-1, 1].forEach(e => block(q.P, -3, 3, e * v - 1.4, e * v + 1.4, SEE - 0.3, 0.9, "#c2bbad")); if (o.i < o.S.n) { const n = W.ortVon(o.S.tore[o.i + 1]), d = [n.x - q.x, n.y - q.y], h = Math.hypot(...d), P = eben((q.x - X0) * F, (q.y - Z0) * F, [d[0] / h, d[1] / h], [-d[1] / h, d[0] / h]); [-1, 1].forEach(e => block(P, 0, l, e * v - 0.9, e * v + 0.9, SEE - 0.3, 0.7, "#cfc8ba")); } st.tore.push({ o, x: q.x, y: q.y, w: -Math.atan2(q.ty, q.tx) }); });
+    W.signale.forEach(o => { const q = W.ortVon(o); if (!drin(q.x, q.y) || q.e < 0) return; const a = (q.n * 30) / 2 + 16, x = q.x + q.ty * a, y = q.y - q.tx * a, h = hoehe(q.k, q.e, "g"), u = (x - X0) * F, v = (y - Z0) * F; H.kiste(u, h, v, 0.16, 3, 0.16, "#5b646b", 150); H.kiste(u, h + 2.35, v, 0.5, 1.4, 0.5, "#2b2e33", 200); st.signale.push({ o, x, y, h: h + 0.12, w: Math.atan2(-q.tx, q.ty) + Math.PI, tx: q.tx, ty: q.ty }); });
+  }
+  const f1 = () => R().f || K.f();
+
   /* ---------- Ein Stück: 8 × 8 Kacheln ---------- */
   const lege = m => { m.updateMatrix(); m.matrixWorldNeedsUpdate = true; };
   function baue(a, b) {
-    const t0 = performance.now(), G = new Guss(), H = new Guss(), U = new Guss(), r = R(), c = r.mitte(r.key(a * ST, b * ST)), X0 = c[0], Z0 = c[1], st = { x: X0, z: Z0, a, b, netze: [], fern: null, ampeln: [], schranken: [] };
+    const t0 = performance.now(), G = new Guss(), H = new Guss(), U = new Guss(), r = R(), c = r.mitte(r.key(a * ST, b * ST)), X0 = c[0], Z0 = c[1], st = { x: X0, z: Z0, a, b, netze: [], fern: null, ampeln: [], schranken: [], signale: [], tore: [] };
     for (let z = b * ST; z < (b + 1) * ST; z++) for (let s = a * ST; s < (a + 1) * ST; s++) {
       const k = r.key(s, z), t = K.kachel(k), m = r.mitte(k), X = m[0] - X0, Z = m[1] - Z0, bo = K.boden(k);
       if (t) { [0, 1].forEach(e => { if (t["g" + e]) gleis(G, H, t, e, X, Z); if (t["s" + e]) strasse(G, H, t, e, X, Z); }); if (t["s-1"]) tunnel(U, G, t, X, Z); }
       dinge(G, H, k, t, X0, Z0, st);
       if (bo > 1 && !(t && (t.s0 || t.g0 || t.s1))) { const n = bo === 2 ? (schoen ? 4 : 3) : hash(k, 9) < 0.4 ? 1 : 0; for (let j = 0; j < n; j++) { const L = hash(k, j + 50) < 0.55 && bo === 2 ? BAUM.tanne : BAUM.laub; G.form(L[Math.floor(hash(k, j + 60) * L.length)], (X + (hash(k, j + 20) - 0.5) * 115) * F, -0.05, (Z + (hash(k, j + 30) - 0.5) * 115) * F, 0.85 + 0.55 * hash(k, j + 40), hash(k, j + 70) * 6, 0.9 + 0.1 * hash(k, j + 80)); } }
     }
-    const x1 = X0 - 75, z1 = Z0 - 75, x2 = x1 + ST * 150, z2 = z1 + ST * r.RH; K.haeuser(x1, z1, x2, z2).forEach(h => haus(G, H, h, X0, Z0));
+    const x1 = X0 - 75, z1 = Z0 - 75, x2 = x1 + ST * 150, z2 = z1 + ST * r.RH; weltdinge(G, H, X0, Z0, x1, z1, x2, z2, st); K.haeuser(x1, z1, x2, z2).forEach(h => haus(G, H, h, X0, Z0));
     [[G, oben, 1], [H, oben, 0], [U, unten, 0]].forEach(([g, ort, s], i) => { const n = g.fertig(mat, s); if (!n) return; n.position.set(X0 * F - ox, 0, Z0 * F - oz); lege(n); ort.add(n); st.netze.push(n); if (i === 1) st.fein = n; });
     const dt = performance.now() - t0; M.stuecke++; M.zeit += dt; M.max = Math.max(M.max, dt); return st;
   }
@@ -257,13 +281,30 @@ export function starte(kasten, K, modus) {
 
   /* ---------- Fahrzeuge ---------- */
   const O = { w: new T.Group(), beweg: [], sicht: { x: 0, z: 0 }, P: { x0: -20, x1: 20, z0: -20, z1: 20, zurueck: (x, z) => [(x + ox) / F, (z + oz) / F] } };
-  const wagen = (v, ich) => { const q = { farbe: v.farbe, ...(ich ? { ich: 1 } : {}) }, f = v.typ === "auto" ? AV.auto({ typ: "kombi", leute: 1, ...q }) : v.typ === "bus" ? AV.bus({ ...q, oben: v.farbe, linie: "1", ziel: v.name === "Beat" ? "Thun" : "" }) : AV.velo(q), s = (v.L * F) / f.laenge; f.g.scale.setScalar(s); return { f, s }; };
-  const FZ = K.fahrzeuge.map(v => { const w = wagen(v), g = new T.Group(); g.add(w.f.g); O.beweg.push(g); return { v, g, ...w, werk: AV.fahrwerk(w.f), weg: 0, tempo: 0, alt: null, w: null }; });
+  const leer = l => ({ g: new T.Group(), laenge: l, tick() {} }), SCHLUESSEL = { "Autofähre": "Autofaehre" }, SITZE = { velo: "velo", "töff": "moto", pizza: "moto", bus: "bus", gelenkbus: "bus", lastwagen: "bus", feuerwehr: "bus", kleinbus: "bus", lieferwagen: "bus", tram: "lok" };
+  /* Raum eines vorhandenen Cockpits so verschieben und strecken, dass seine Front an der Front dieses Fahrzeugs liegt */
+  const innen = (c, L, dx, q = 1) => { const h = new T.Group(); h.add(c.g); c.g.position.x = dx; c.g.scale.setScalar(q); if (c.spiegel && c.spiegel.gr) c.spiegel.gr.visible = false; let z = 0; return { g: h, laenge: L, augen: [c.augen[0] * q + dx, c.augen[1] * q, c.augen[2] * q], tief: c.tief, tick(w, v = 0) { const n = K.zeit(), dt = Math.min(0.2, Math.max(0, n - z)); z = n; try { c.tick && c.tick(dt, { v, dreh: 0, soll: 60, zeit: n, halt: "" }); } catch (e) { c.tick = null; } } }; };
+  function wagen(v, ich) {
+    const o = { farbe: v.farbe, ...(ich ? { ich: 1 } : {}) }; let f;
+    if (ich) {
+      const L = FZ[K.fahrzeuge.indexOf(v)].f.laenge, S = v.w === "strasse" && (SITZE[v.typ] || "auto");
+      if (v.zug || S === "lok") f = innen(AV.raumLok(), L, L / 2 - 7.7);
+      else if (v.w === "wasser") { if (["Paddelboot", "Segelboot"].includes(v.typ)) { const q = AV.weltfahrzeug(v.typ, v.farbe); f = { g: q.g, laenge: L, augen: v.typ === "Paddelboot" ? [0.75, 1.15, 0] : [-1.6, 2.1, 0.35], tief: 0.14, tick: q.tick }; } else { const s = AV.salonschiff({ farbe: v.farbe, ich: 1 }), c = AV.raumSchiff(), q = L / s.laenge; (Array.isArray(s.haus) ? s.haus : [s.haus]).forEach(x => x && (x.visible = false)); f = innen(c, L, 0, 1); f.g.add(s.g); f.g.children.forEach(x => x.scale.setScalar(q)); f.augen = c.augen.map(a => a * q); } }
+      else if (v.w === "flug") f = innen(AV.raumFlugzeug(), L, L / 2 - 10.9);
+      else if (v.w === "fuss") f = { ...leer(1), augen: [0.12, 1.5, 0], tief: 0.12 };
+      else { const q = S === "velo" ? AV.velo(o) : S === "moto" ? AV.motorrad(o) : S === "bus" ? AV.bus({ ...o, oben: v.farbe, linie: "1" }) : AV.auto({ typ: "kombi", leute: 1, ...o }), k = Math.min(L, v.glieder ? 11 : L) / q.laenge; if (k > 0.97 && k < 1.03) f = q; else { const h = new T.Group(); q.g.scale.setScalar(1); h.add(q.g); q.g.position.x = (L - q.laenge) / 2; f = { ...q, g: h, laenge: L, augen: [q.augen[0] + (L - q.laenge) / 2, q.augen[1], q.augen[2]], tick: w => q.tick(w), sp: null }; } }
+    } else if (v.zug) f = leer(AV.lok({ farbe: v.farbe }).laenge); else if (v.w === "fuss") f = leer(1);
+    else f = v.typ === "auto" ? AV.auto({ typ: "kombi", leute: 1, ...o }) : v.typ === "bus" ? AV.bus({ ...o, oben: v.farbe, linie: "1", ziel: v.name === "Beat" ? "Thun" : "" }) : v.typ === "velo" ? AV.velo(o) : v.typ === "traktor" ? AV.traktor(o) : v.typ === "lieferwagen" ? AV.lieferwagen(o) : AV.weltfahrzeug(SCHLUESSEL[v.typ] || v.typ, v.farbe, { line: "1", to: "Thun" });
+    const s = v.w === "fuss" ? 1 : ((v.zug ? v.teile[0][1] - 5 : v.L) * F) / f.laenge; f.g.scale.setScalar(s); return { f, s };
+  }
+  /* Die Modelle der eigenen Fahrzeuge entstehen erst, wenn man in ihre Nähe kommt */
+  const FZ = K.fahrzeuge.map(v => { const g = new T.Group(); g.visible = false; O.beweg.push(g); return { v, g, f: null, s: 1, weg: 0, tempo: 0, alt: null, w: null }; });
+  function modell(c) { if (c.f) return; const w = wagen(c.v); Object.assign(c, w); c.g.add(w.f.g); c.werk = c.v.w === "strasse" ? AV.fahrwerk(w.f) : { rad: 2, tick() {} }; if (c.v.glieder && w.f.glieder) c.gl = w.f.glieder.map(q => { const r = q.rotation.y; return { q, r, x: q.position.x }; }); }
   /* grauer Verkehr: von jeder Sorte wenige Formen, die Fahrzeuge sind Kopien davon */
   const GRAU = [], grauG = new T.Group(), muster = {}, TON = ["#a9adb5", "#c3c6cc", "#8e939d"]; welt.add(grauG);
   function form(typ, i) {
     const w = typ === "auto" ? i % 3 : 0, n = typ + w; if (muster[n]) return muster[n];
-    const o = { farbe: TON[w], leute: 1 }, f = typ === "bus" ? AV.bus({ farbe: TON[1], oben: "#eceef1", linie: "4", ziel: "Thun" }) : typ === "lastwagen" ? AV.lastwagen({ farbe: TON[1] }) : typ === "neunplätzer" ? AV.neunplaetzer({ farbe: TON[0] }) : typ === "töff" ? AV.motorrad({ farbe: TON[2] }) : typ === "velo" ? AV.velo({ farbe: TON[2] }) : AV.auto({ typ: ["kombi", "limousine", "kombi"][w], ...o });
+    const o = { farbe: TON[w], leute: 1 }, f = typ === "bus" ? AV.bus({ farbe: TON[1], oben: "#eceef1", linie: "4", ziel: "Thun" }) : typ === "lastwagen" ? AV.lastwagen({ farbe: TON[1] }) : typ === "neunplätzer" ? AV.neunplaetzer({ farbe: TON[0] }) : typ === "töff" ? AV.motorrad({ farbe: TON[2] }) : typ === "velo" ? AV.velo({ farbe: TON[2] }) : typ === "auto" ? AV.auto({ typ: ["kombi", "limousine", "kombi"][w], ...o }) : AV.weltfahrzeug(typ, TON[1]);
     return (muster[n] = f);
   }
   function graue() {
@@ -271,7 +312,7 @@ export function starte(kasten, K, modus) {
     L.forEach((v, i) => {
       let q = GRAU[i]; if (!v.K || (q && q.typ !== v.typ)) { if (q) q.g.visible = false; return; }
       if (!q) { if (GRAU.length < i || (!muster[v.typ + (v.typ === "auto" ? i % 3 : 0)] && neu++)) return; const f = form(v.typ, i), g = new T.Group(), c = f.g.clone(); c.scale.setScalar((v.L * F) / f.laenge); g.add(c); g.rotation.order = "YXZ"; grauG.add(g); q = GRAU[i] = { g, typ: v.typ }; }
-      const g = q.g; g.visible = v.E[v.i] !== -1; if (!g.visible) return; const p = K.lage(v), a = fahrhoehe(v, p.vorn.i, p.vorn.u), b = fahrhoehe(v, p.hinten.i, p.hinten.u); g.position.set(p.x * F - ox, (a + b) / 2 + 0.13, p.y * F - oz); g.visible = Math.hypot(g.position.x - O.hier[0], g.position.z - O.hier[1]) < WEIT * ST * 150 * F * 1.1; g.rotation.y = -Math.atan2(p.ty, p.tx); g.rotation.z = Math.atan2(a - b, v.L * 0.64 * F);
+      const g = q.g; g.visible = v.E[v.i] !== -1; if (!g.visible) return; const p = K.lage(v), a = v.w ? 0 : fahrhoehe(v, p.vorn.i, p.vorn.u), b = v.w ? 0 : fahrhoehe(v, p.hinten.i, p.hinten.u); g.position.set(p.x * F - ox, v.w ? SEE : (a + b) / 2 + 0.13, p.y * F - oz); g.visible = Math.hypot(g.position.x - O.hier[0], g.position.z - O.hier[1]) < WEIT * ST * 150 * F * 1.1; g.rotation.y = -Math.atan2(p.ty, p.tx); g.rotation.z = Math.atan2(a - b, v.L * 0.64 * F);
     });
   }
   O.hier = [0, 0];
@@ -293,16 +334,17 @@ export function starte(kasten, K, modus) {
   const ZUG = [], zugG = new T.Group(); welt.add(zugG);
   const bahnhoehe = (z, i, u) => { const e = z.E[i], h = hoehe(z.K[i], e, "g"), n = j => (j < 0 || j >= z.K.length ? h : seite(z.K[i], e, "g", R().richtung(z.K[i], z.K[j]))), a = n(u < 0.5 ? i - 1 : i + 1); return a + (h - a) * 2 * (u < 0.5 ? u : 1 - u); };
   function zuege() {
-    const L = K.zuege; while (ZUG.length > L.length) ZUG.pop().forEach(w => w.g.removeFromParent());
-    L.forEach((z, i) => {
-      if (Math.abs(z.s) < 0) return; const p = K.punkt(z, Math.max(0, Math.min(z.ende - 1, z.s))), weit = WEIT * ST * 150 * F + 60, d = Math.hypot(p.x * F - ox - O.hier[0], p.y * F - oz - O.hier[1]); z.i = p.i;
-      if (d > weit) { if (ZUG[i]) ZUG[i].forEach(w => (w.g.visible = false)); return; }
-      if (!ZUG[i]) { if (ZUG.length < i) return; ZUG[i] = z.teile.map(([art, l], n) => { const f = art === "lok" ? AV.lok({ farbe: z.farbe }) : art === "gueter" ? AV.gueterwagen({ typ: n % 3, ende: n === z.teile.length - 1 }) : AV.personenwagen({ farbe: z.farbe, nr: n, ende: n === z.teile.length - 1 }), k = ((l - 5) * F) / f.laenge, g = new T.Group(); f.g.scale.setScalar(k); g.add(f.g); g.rotation.order = "YXZ"; zugG.add(g); return { g, f, k, weg: 0, alt: null }; }); }
-      K.zugWagen(z).forEach((o, n) => { const w = ZUG[i][n], ha = bahnhoehe(z, o.vorn.i, o.vorn.u), hb = bahnhoehe(z, o.hinten.i, o.hinten.u); w.g.visible = z.E[o.vorn.i] !== -1 || z.E[o.hinten.i] !== -1; w.g.position.set(o.x * F - ox, (ha + hb) / 2 + 0.24, o.y * F - oz); w.g.rotation.y = -Math.atan2(o.ty, o.tx); w.g.rotation.z = Math.atan2(ha - hb, o.l * 0.64 * F); w.f.tick((z.s * F) / w.k); });
+    const L = K.zuege; ZUG.forEach(q => { if (!L.includes(q.z)) { q.forEach(w => w.g.removeFromParent()); q.tot = true; } }); for (let i = ZUG.length - 1; i >= 0; i--) if (ZUG[i].tot) ZUG.splice(i, 1); let neu = 0;
+    L.forEach(z => {
+      const p = K.punkt(z, Math.max(0, Math.min(z.ende - 1, z.s))), weit = WEIT * ST * 150 * F + 60, d = Math.hypot(p.x * F - ox - O.hier[0], p.y * F - oz - O.hier[1]); z.i = p.i; let q = ZUG.find(q => q.z === z);
+      if (d > weit) { if (q) q.forEach(w => (w.g.visible = false)); return; }
+      if (!q) { if (neu++) return; q = z.teile.map(([art, l], n) => { const f = art === "lok" ? AV.lok({ farbe: z.farbe }) : art === "gueter" ? AV.gueterwagen({ typ: n % 3, ende: n === z.teile.length - 1 }) : AV.personenwagen({ farbe: z.farbe, nr: n, ende: n === z.teile.length - 1 }), k = ((l - 5) * F) / f.laenge, g = new T.Group(); f.g.scale.setScalar(k); g.add(f.g); g.rotation.order = "YXZ"; zugG.add(g); return { g, f, k, weg: 0, alt: null }; }); q.z = z; ZUG.push(q); }
+      const ich = sicht === "cockpit" && FZ[wer].v === z;
+      K.zugWagen(z).forEach((o, n) => { const w = q[n], ha = bahnhoehe(z, o.vorn.i, o.vorn.u), hb = bahnhoehe(z, o.hinten.i, o.hinten.u); w.g.visible = !(ich && !n) && (z.E[o.vorn.i] !== -1 || z.E[o.hinten.i] !== -1); w.g.position.set(o.x * F - ox, (ha + hb) / 2 + 0.24, o.y * F - oz); w.g.rotation.y = -Math.atan2(o.ty, o.tx); w.g.rotation.z = Math.atan2(ha - hb, o.l * 0.64 * F); w.f.tick((z.s * F) / w.k); });
     });
   }
   /* ---------- Ampellichter und Schrankenbäume: wenige Formen, je nach Lage umgehängt ---------- */
-  const regelG = new T.Group(), LICHT = {}, lampen = [], baeume = new Map(); welt.add(regelG);
+  const regelG = new T.Group(), LICHT = {}, lampen = [], baeume = new Map(), extra = new Map(); welt.add(regelG);
   [["rot", "#ff3b30", 3.32], ["gelb", "#ffc42e", 2.98], ["gruen", "#35d06a", 2.64]].forEach(([n, f, y]) => { const G = new Guss(); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.16 * Math.sin((i * Math.PI) / 5), -0.16 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.16 * Math.sin((i * Math.PI) / 5), 0.16 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); LICHT[n] = G.fertig(mat, 0).geometry; });
   function regelbild(dt) {
     let n = 0; const S = new Set(), nah = 190;
@@ -312,22 +354,38 @@ export function starte(kasten, K, modus) {
         if (!g) { const G = new Guss(), N = Math.max(3, Math.round(o.lang / 0.7)); for (let i = 0; i < N; i++) G.kiste(((i + 0.5) * o.lang) / N, -0.05, 0, o.lang / N, 0.11, 0.09, i % 2 ? "#ffffff" : "#d8241c", 180); g = new T.Group(); const m = G.fertig(mat, 1); m.matrixAutoUpdate = true; g.add(m); g.rotation.order = "YXZ"; g.w = 1.35; regelG.add(g); baeume.set(o, g); }
         const soll = K.V.zu.has(o.k) ? 0 : 1.35; g.w += Math.max(-dt * 0.9, Math.min(dt * 0.9, soll - g.w)); g.position.set(x, o.h + 1.12, z); g.rotation.y = -Math.atan2(o.l[1], o.l[0]); g.rotation.z = g.w; });
     });
-    for (; n < lampen.length; n++) lampen[n].visible = false; baeume.forEach((g, o) => { if (!S.has(o)) { g.children[0].geometry.dispose(); g.removeFromParent(); baeume.delete(o); } });
+    stuecke.forEach(s => {
+      s.signale.forEach(o => { const x = o.x * F - ox, z = o.y * F - oz; if (Math.hypot(x - O.hier[0], z - O.hier[1]) > 260) return; let m = lampen[n]; if (!m) { m = lampen[n] = new T.Mesh(LICHT.rot, mat); regelG.add(m); } n++; m.visible = true; m.geometry = LICHT[K.WELT.zeigtRot(o.o) ? "rot" : "gruen"]; m.position.set(x - o.tx * 0.1, o.h, z - o.ty * 0.1); m.rotation.y = Math.atan2(o.ty, -o.tx); });
+      s.tore.forEach(o => { const x = o.x * F - ox, z = o.y * F - oz; if (Math.hypot(x - O.hier[0], z - O.hier[1]) > 330) return; S.add(o); let g = baeume.get(o); if (!g) { g = new T.Group(); [-1, 1].forEach(e => { const G = new Guss(), l = 6.1; for (let i = 0; i < 4; i++) G.kiste(0, SEE - 0.2 + i * 0.42, -e * l / 2, 0.45, 0.4, l, i % 2 ? "#b98a55" : "#a5714a", 220); G.kiste(0, 1.45, -e * l / 2, 0.7, 0.1, l, "#5b646b", 160); const m = G.fertig(mat, 1); m.matrixAutoUpdate = true; m.position.z = e * l; m.userData.e = e; g.add(m); }); g.w = 0; regelG.add(g); baeume.set(o, g); } const soll = o.o.zu ? 0 : 1.45; g.w += Math.max(-dt, Math.min(dt, soll - g.w)); g.position.set(x, 0, z); g.rotation.y = o.w; g.children.forEach(m => (m.rotation.y = m.userData.e * (0.16 + g.w))); });
+    });
+    /* offene Klappbrücken, Hindernisse, Fallschirm: je ein kleines Modell, solange es dauert */
+    const E = new Map(); K.WELT.KLAPP.forEach((_, k) => E.set("k" + k, [k, "klapp"])); K.WELT.EREIGNIS.forEach(e => K.zeit() > e.ab && E.set("e" + e.k + e.art, [e.k, e.art])); if (K.WELT.fallschirm) E.set("schirm", [0, "schirm"]);
+    extra.forEach((g, k) => { if (!E.has(k)) { g.traverse(m => m.geometry && m.geometry.dispose()); g.removeFromParent(); extra.delete(k); } });
+    E.forEach(([k, art], key) => { let g = extra.get(key); if (!g) { g = new T.Group(); const G = new Guss(); if (art === "klapp") { [-1, 1].forEach(e => { for (let i = 0; i < 6; i++) G.kiste(e * (4.2 - i * 0.25), 0.4 + i * 1.1, 0, 0.35, 1.1, 5.4, i % 2 ? "#d8241c" : "#ffffff", 200); }); } else if (art === "schirm") { const s = AV.schirm("#ff6a55"); s.scale.setScalar(7); g.add(s); const p = AV.person({ stufen: 1, jacke: "#3aa0ff" }); p.position.y = -1.8; g.add(p); } else { [[-4, 0], [4, 0], [0, -4], [0, 4]].forEach(([a, b]) => { for (let i = 0; i < 4; i++) G.kiste(a + (a ? 0 : (i - 1.5) * 0.7), 0.7, b + (b ? 0 : (i - 1.5) * 0.7), a ? 0.15 : 0.7, 0.35, b ? 0.15 : 0.7, i % 2 ? "#ffffff" : "#d8241c", 180); }); if (art === "fels") { G.kiste(0, 0, 0, 2.4, 1.5, 2, "#8d8681", 230); G.kiste(0.4, 1.5, 0.1, 1.4, 0.7, 1.3, "#9b948e", 230); } if (art === "bau") { G.kiste(0, 0, 0, 2.6, 0.5, 2.2, "#b08a5c", 230); G.kiste(0, 0.5, 0, 1.6, 0.5, 1.3, "#c09a6a", 230); } if (art === "unfall") { G.kiste(-0.9, 0.3, 0, 3.4, 0.9, 1.6, "#e0705f", 230); G.kiste(-0.9, 1.2, 0, 1.8, 0.6, 1.4, "#cfe3ee", 230); G.kiste(1.7, 0.3, 1.2, 1.6, 0.9, 3.4, "#7f93b8", 230); G.kiste(1.7, 1.2, 1.2, 1.4, 0.6, 1.8, "#cfe3ee", 230); } if (art === "umzug") for (let i = 0; i < 5; i++) { const p = AV.person({ stufen: 1, jacke: ["#d8432f", "#ffd23a", "#3aa0ff", "#41a05a", "#a777ff"][i] }); p.position.set(-1.6 + i * 0.8, 0.1, i % 2 ? 0.7 : -0.7); g.add(p); } } const m = G.fertig(mat, 1); if (m) { m.matrixAutoUpdate = true; g.add(m); } regelG.add(g); extra.set(key, g); }
+      if (art === "schirm") { const q = K.WELT.fallschirm; g.position.set(q.x * F - ox, q.h * LUFT + 2, q.y * F - oz); return; } const c = R().mitte(k), t = K.kachel(k), e = t && t.s1 ? 1 : 0; g.position.set(c[0] * F - ox, t && t["s" + e] ? hoehe(k, e, "s") + 0.12 : 0.1, c[1] * F - oz); if (art === "klapp" && t && t["s" + e]) { const d = t["s" + e].findIndex(w => w); g.rotation.y = -Math.atan2(R().ri[d][1], R().ri[d][0]); } });
+    for (; n < lampen.length; n++) lampen[n].visible = false; baeume.forEach((g, o) => { if (!S.has(o)) { g.children.forEach(m => m.geometry.dispose()); g.removeFromParent(); baeume.delete(o); } });
   }
   let wegNetz = null, wegKey = ""; const wegGruppe = new T.Group(); welt.add(wegGruppe);
   /* gepunkteter Weg vor dem Fahrzeug, wie in der Draufsicht */
   function wegzeichen(v) {
     const key = [wer, v.i, v.K.length, raster].join(); if (key === wegKey) return; wegKey = key;
     if (wegNetz) { wegNetz.removeFromParent(); wegNetz.geometry.dispose(); wegNetz = null; }
-    const G = new Guss(), p0 = K.punkt(v, v.s); let n = 0;
-    for (let s = Math.ceil(v.s / 45) * 45 + 45; s < Math.min(v.ende - 10, v.s + 2600) && n < 60; s += 45, n++) { const p = K.punkt(v, s), y = fahrhoehe(v, p.i, p.u) + 0.19, x = (p.x - p0.x) * F, z = (p.y - p0.y) * F, a = p.tx * 0.75, b = p.ty * 0.75, c = -p.ty * 0.16, d = p.tx * 0.16, q = K.spur(v) * F; G.eck([[-a - c, -b - d], [-a + c, -b + d], [a + c, b + d], [a - c, b - d]].map(([u, w]) => [x + u - p.ty * q, y, z + w + p.tx * q]), v.farbe, 0, true); }
+    const G = new Guss(), p0 = K.punkt(v, v.s); let n = v.zug || v.w === "flug" && v.hoch > 0 ? 99 : 0;
+    for (let s = Math.ceil(v.s / 45) * 45 + 45; s < Math.min(v.ende - 10, v.s + 2600) && n < 60; s += 45, n++) { const p = K.punkt(v, s), y = hoeheVon(v, p.i, p.u) + 0.19, x = (p.x - p0.x) * F, z = (p.y - p0.y) * F, a = p.tx * 0.75, b = p.ty * 0.75, c = -p.ty * 0.16, d = p.tx * 0.16, q = (v.zug ? 0 : K.spur(v)) * F; G.eck([[-a - c, -b - d], [-a + c, -b + d], [a + c, b + d], [a - c, b - d]].map(([u, w]) => [x + u - p.ty * q, y, z + w + p.tx * q]), v.farbe, 0, true); }
     v.i = p0.i; wegNetz = G.fertig(mat, 0); if (wegNetz) { wegNetz.userData.x = p0.x; wegNetz.userData.z = p0.y; wegNetz.position.set(p0.x * F - ox, 0, p0.y * F - oz); lege(wegNetz); wegGruppe.add(wegNetz); }
   }
   O.sitz = i => {
-    const c = FZ[i];
-    if (c.ich === undefined) { const a = AV.ohneNah, q = AV.QU.q; AV.ohneNah = false; AV.QU.q = 2; try { const n = wagen(c.v, 1); c.ich = n.f.augen ? n : null; if (c.ich) { n.f.g.visible = false; if (n.f.tausch) n.f.tausch(true); if (!schoen && n.f.sp) n.f.sp.aussen = null; /* auf dem Handy nur ein Spiegel */ n.f.g.traverse(m => (m.castShadow = false)); c.g.add(n.f.g); } } finally { AV.ohneNah = a; AV.QU.q = q; } }
+    const c = FZ[i]; modell(c);
+    if (c.ich === undefined) { const a = AV.ohneNah, q = AV.QU.q; AV.ohneNah = false; AV.QU.q = 2; try { const n = wagen(c.v, 1); c.ich = n.f.augen ? n : null; if (c.ich) { n.f.g.visible = false; if (n.f.tausch) n.f.tausch(true); if (n.f.sp === null) delete n.f.sp; if (!schoen && n.f.sp) n.f.sp.aussen = null; /* auf dem Handy nur ein Spiegel */ n.f.g.traverse(m => (m.castShadow = false)); c.g.add(n.f.g); } } finally { AV.ohneNah = a; AV.QU.q = q; } }
     return c;
   };
+  /* Blaulicht und Blinker: kleine Leuchten am Fahrzeug */
+  const leuchte = farbe => { const G = new Guss(); G.kiste(0, 0, 0, 0.42, 0.24, 0.3, farbe, 60); for (let i = 0; i < G.a.length; i += 4) G.a[i] = 64; return G.fertig(mat, 0).geometry; }; let BLAU = null, GELBL = null;
+  function signallampen(c) {
+    const v = c.v, bl = v.w === "strasse" ? K.blinker(v) : 0; if (!v.sirene && !bl && !c.lampen) return; if (!BLAU) { BLAU = leuchte("#2f6fff"); GELBL = leuchte("#ff9a1f"); }
+    if (!c.lampen) { c.lampen = [BLAU, BLAU, GELBL, GELBL].map(g => { const m = new T.Mesh(g, mat); c.g.add(m); return m; }); } const t = performance.now(), L = v.L * F, B = v.W * F, h = { ambulanz: 2.6, feuerwehr: 3.2 }[v.typ] || 1.6;
+    c.lampen.forEach((m, i) => { if (i < 2) { m.visible = !!v.sirene && Math.floor(t / 260) % 2 === i; m.position.set(L * 0.06, h, (i ? 1 : -1) * B * 0.28); } else { m.visible = !!bl && Math.floor(t / 380) % 2 === 0; m.position.set((i === 2 ? 1 : -1) * L * 0.47, 0.75, bl * B * 0.46); } });
+  }
   O.mitte = () => { const g = FZ[wer].g.position; return [g.x, g.z]; };
   O.ducke = () => {};
   O.auge = () => null;
@@ -341,12 +399,16 @@ export function starte(kasten, K, modus) {
       [boeden, stuecke].forEach(m => m.forEach(s => s.netze.forEach(n => { n.position.x += dx; n.position.z += dz; lege(n); }))); if (wegNetz) { wegNetz.position.x += dx; wegNetz.position.z += dz; lege(wegNetz); }
       if (A) [A.K, A.Z].forEach(k => { k.x += dx; k.z += dz; }); nah = null; FZ.forEach(c => (c.alt = null));
     }
+    let gebaut = 0; const wx = p.x, wy = p.y;
     FZ.forEach((c, i) => {
-      const q = K.lage(c.v), y1 = fahrhoehe(c.v, q.vorn.i, q.vorn.u), y2 = fahrhoehe(c.v, q.hinten.i, q.hinten.u), x = q.x * F - ox, z = q.y * F - oz, w = Math.atan2(q.ty, q.tx), drin = c.v.E[c.v.i] === -1; let m = 0;
-      if (c.alt) m = Math.hypot(x - c.alt[0], z - c.alt[1]); c.alt = [x, z]; if (m < 12) c.weg += m; c.tempo = c.v.v / 3.6 / 2.35; /* macheAnsicht rechnet × 3,6 × 2,35 */
+      { const v = c.v, r = v.K && !v.in && K.punkt(v, v.s); if (r) v.i = r.i; const nahe = r && Math.hypot(r.x - wx, r.y - wy) * F < (WEIT + 0.5) * ST * 150 * F * (v.hoch > 20 ? 2 : 1); if (i !== wer && (!nahe || (!c.f && gebaut++))) { c.g.visible = false; c.alt = null; return; } if (v.in && i !== wer) { c.g.visible = false; return; } modell(c); }
+      const q = K.lage(c.v), hv = c.v.in || c.v, y1 = hoeheVon(hv, q.vorn.i, q.vorn.u), y2 = hoeheVon(hv, q.hinten.i, q.hinten.u), x = q.x * F - ox, z = q.y * F - oz, w = Math.atan2(q.ty, q.tx), drin = c.v.E[c.v.i] === -1; let m = 0;
+      if (c.alt) m = Math.hypot(x - c.alt[0], z - c.alt[1]); c.alt = [x, z]; if (m < 12) c.weg += m; if (c.v.w === "flug" && c.f.dreh) { c.dreh = (c.dreh || 0) + (c.v.hoch > 0 || c.v.faehrt ? dt * 22 : 0); c.f.dreh(c.dreh); } c.tempo = c.v.v / 3.6 / 2.35; /* macheAnsicht rechnet × 3,6 × 2,35 */
       c.g.position.set(x, (y1 + y2) / 2 + 0.13, z); c.g.rotation.order = "YXZ"; c.g.rotation.y = -w; c.g.rotation.z = Math.atan2(y1 - y2, Math.max(1, c.v.L * 0.64 * F)); c.g.visible = !drin || (i === wer && sicht === "cockpit"); c.drin = drin;
       if (dt > 0) { let d = c.w === null ? 0 : w - c.w; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const l = m < 1e-4 || m > 12 ? 0 : Math.max(-0.6, Math.min(0.6, Math.atan((d / m) * (c.werk.rad || 2) * c.s))); c.werk.tick(dt, c.v.v / 3.6, l, c.s); /* Neigung nach echtem Tempo, nicht nach dem Zeitraffer */ c.lenk = (c.lenk || 0) + (l - (c.lenk || 0)) * Math.min(1, dt * 6); if (c.ich && c.ich.f.lenkrad && c.ich.f.lenkrad.userData.dreh) c.ich.f.lenkrad.userData.dreh(c.v.typ === "velo" ? Math.max(-0.5, Math.min(0.5, c.lenk)) : Math.max(-1.7, Math.min(1.7, c.lenk * 3.5))); }
-      c.w = w; c.f.tick(c.weg / c.s);
+      c.w = w; c.f.tick(c.v.w === "wasser" ? K.zeit() : c.weg / c.s); if (c.ich && i === wer && sicht === "cockpit" && c.v.w !== "strasse") c.ich.f.tick(c.weg / c.s, c.v.v / 3.6);
+      if (c.gl) { const C = Math.cos(w), S = Math.sin(w), Z = K.glieder(c.v), V = [...Z]; c.gl.forEach((q, j) => { const o = V[Math.min(j, V.length - 1)], dx = (o.x * F - ox - x) / c.s, dz = (o.y * F - oz - z) / c.s; q.q.position.x = dx * C + dz * S; q.q.position.z = -dx * S + dz * C; q.q.rotation.y = q.r - (Math.atan2(o.ty, o.tx) - w); }); }
+      signallampen(c);
     });
     const drin = sicht === "cockpit" && FZ[wer].drin; oben.visible = !drin; unten.visible = drin;
     wegzeichen(v); offen = fuelle(v, p, 7); O.hier = [p.x * F - ox, p.y * F - oz]; graue(); personen(); zuege(); regelbild(dt); [grauG, leuteG, zugG, regelG].forEach(g => (g.visible = !drin));
@@ -388,7 +450,7 @@ export function starte(kasten, K, modus) {
   const stelleWeit = (w, fein = 2.3) => { WEIT = w; FEIN = fein; };
   return {
     A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit, schaerfe(n) { const d = devicePixelRatio || 1; stufe0 = Math.min(d, [AV.QU.dichte, schoen ? 2 : 1.6, 3][n]); fest = 0; stelleWeit(schoen ? [4, 5, 6][n] : [3, 4, 5][n], [2.3, 2.7, 3.3][n]); setzDichte(grund); },
-    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => fahrhoehe(v, v.i, 0.5), seite, hoeheBei: hoehe,
+    /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) wegKey = ""; wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },
     mitte() { sicht === "cockpit" ? A.gradaus() : Object.assign(A.Z, { a: 0.12, d: 95, h: 0.7 }); }

@@ -16,6 +16,9 @@ button,select{font:inherit;color:var(--ink);background:#fff;border:2px solid var
 button.an{background:#ffe9a8}
 button:focus-visible,select:focus-visible{outline:3px solid #ffd23a;outline-offset:2px}
 #raum{position:fixed;left:0;right:0;background:#eef6e6;overflow:hidden}#laedt{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--hand);font-size:23px}
+.blatt{z-index:6}.fzl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.fzl button{font-family:var(--hand);font-size:19px;text-align:left}.fzl i,.fz i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink);margin-right:6px}
+.auf{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 12px}.auf b{font:400 21px/1.2 var(--hand);display:block}.auf span{display:block}.auf small,.rol small{color:var(--muted);display:block}.rol{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #ddd;padding:6px 0;min-height:58px}#winhalt .reihe{margin:6px 0}
+#fzwahl{flex:1.5 1 0}#uhr{float:right;width:38px;height:38px;margin:3px -4px 0 6px}#taten button{font-family:var(--hand);font-size:19px;background:#ffe9a8;min-height:42px;padding:2px 6px}
 #sichten button{min-height:42px;font-family:var(--hand);font-size:19px}
 #oben{position:fixed;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));display:grid;gap:6px;pointer-events:none}
 #oben>*{pointer-events:auto}
@@ -33,10 +36,10 @@ button:focus-visible,select:focus-visible{outline:3px solid #ffd23a;outline-offs
 #fahr{font-family:var(--hand);font-size:24px;background:var(--ink);color:#fff;flex:1.6 1 0}
 #wahl{flex:1.7 1 0;min-width:0}#raffer,#mehr{flex:.55 1 0;padding:4px 2px}#uebersicht{flex:1.25 1 0;padding:4px 2px}
 .pf{font-size:24px}
-#blatt{position:fixed;inset:0;background:#fff;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 16px 30px;z-index:5}
-#blatt>div{max-width:560px;margin:0 auto}
-#blatt h2{font:400 26px/1.1 var(--hand);margin:20px 0 8px}#blatt p{margin:6px 0 10px}
-#blatt .kopf{display:flex;justify-content:space-between;align-items:center}#blatt .kopf h2{margin:0}
+#blatt,.blatt{position:fixed;inset:0;background:#fff;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 16px 30px;z-index:5}
+#blatt>div,.blatt>div{max-width:560px;margin:0 auto}
+#blatt h2,.blatt h2{font:400 26px/1.1 var(--hand);margin:20px 0 8px}#blatt p,.blatt p{margin:6px 0 10px}
+#blatt .kopf,.blatt .kopf{display:flex;justify-content:space-between;align-items:center}#blatt .kopf h2,.blatt .kopf h2{margin:0}
 table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px solid #ddd}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 #ueber{position:fixed;inset:0;background:#fff;z-index:4;display:flex;flex-direction:column}
 #ueber .kopf{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:max(8px,env(safe-area-inset-top)) 10px 8px}
@@ -57,7 +60,7 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 <body>
 <canvas id="karte" aria-label="Karte"></canvas>
 <div id="raum" hidden><div id="laedt" hidden>3D wird gezeichnet …</div></div>
-<div id="oben"><div class="reihe" id="leute"></div><div id="schild" role="status"><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div></div>
+<div id="oben"><div class="reihe" id="leute"><button class="fz" id="fzwahl"></button><button class="fz" id="auftrag">Aufträge</button><button class="fz" id="rollenk">Rollen</button></div><div id="schild" role="status"><svg id="uhr" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="18" fill="#fff" stroke="#1d1d1d" stroke-width="2.4"/><path d="M0-17v4M0 17v-4M17 0h-4M-17 0h4" stroke="#1d1d1d" stroke-width="2"/><path id="zeigerh" d="M0 2V-9" stroke="#1d1d1d" stroke-width="3.4" stroke-linecap="round"/><path id="zeigerm" d="M0 3V-14" stroke="#1d1d1d" stroke-width="2" stroke-linecap="round"/></svg><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div><div class="reihe" id="taten" hidden></div></div>
 <div id="rechts"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="mitte" aria-label="Zum Fahrzeug">◎</button></div>
 <div id="quelle">© OpenStreetMap-Mitwirkende, Overture Maps</div>
 <div id="unten">
@@ -70,12 +73,15 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
   <div class="kopf"><h2>Karte</h2><button id="bzu">Schliessen</button></div>
   <h2>Spielart</h2><div class="reihe"><button data-spiel="0">Fliessend</button><button data-spiel="1">In Runden</button></div><p><small>1 Runde ist 1 Minute. 1 Feld ist 3 cm und bedeutet 10 km/h, wie auf dem Boden.</small></p>
   <h2>Verkehr rundherum</h2><div class="reihe"><button data-verkehr="0">Keiner</button><button data-verkehr="1">Normal</button><button data-verkehr="2">Viel</button></div>
+  <h2>Überraschungen auf der Strasse</h2><div class="reihe"><button data-ueber="1">An</button><button data-ueber="0">Aus</button></div><p><small>Felsbrocken, Baustelle, Umzug oder Unfall, immer 3 Minuten vorher angekündigt.</small></p>
+  <h2>Wiederholung</h2><button id="wieder">Die letzte Minute anschauen</button>
   <h2>Bild in 3D</h2><div class="reihe"><button data-schaerfe="0">Sparsam</button><button data-schaerfe="1">Schärfer</button><button data-schaerfe="2">Voll</button></div>
   <h2>Form</h2><div class="reihe"><button data-form="0">Kacheln</button><button data-form="1">Waben</button></div>
   <h2>Grösse einer Kachel in echt</h2><div class="reihe"><button data-m="13.05">13 m (echtes 1:87)</button><button data-m="25">25 m (wie Altstadt)</button></div>
   <h2>Benchmark</h2><button id="zumbench">Benchmark öffnen</button>
   <h2>Messung auf diesem Gerät</h2><table id="mess"></table>
 </div></div>
+<div id="wblatt" class="blatt" hidden><div><div class="kopf"><h2 id="wtitel"></h2><button id="wzu">Schliessen</button></div><div id="winhalt"></div></div></div>
 <div id="bench" hidden><div id="binhalt"></div></div>
 <div id="blauf" hidden><div><b id="btitel"></b><span id="bzeit"></span></div><div class="balken"><i id="bbalken"></i></div><button id="bstopp">Abbrechen</button></div>
 <div id="meld" role="status" hidden></div>
@@ -83,7 +89,8 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 <script>const FZBILD = /*FAHRZEUGE*/0;
 const DATEN = "/*DATEN*/";
 const DREI = "/*DREI*/";
-const DINGE = "/*DINGE*/";</script>
+const DINGE = "/*DINGE*/";
+const WELTDATEN = "/*WELTDATEN*/";</script>
 <script>/*VERKEHR*/</script>
 <script>/*BENCH*/</script>
 <script>/*SEITE*/</script>

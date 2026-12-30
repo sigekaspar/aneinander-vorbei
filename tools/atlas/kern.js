@@ -35,7 +35,17 @@ const KERN = (() => {
     for (let k = u(); k--; ) { x += i(); y += i(); H.push([x, y, u(), u(), u()]); }
     o = start + l1 + l2 + l3;
     const namen = JSON.parse(new TextDecoder().decode(roh.subarray(o, o + l4)));
-    return { br, ho, x0, y0, L, F, H, namen };
+    verbinde(L); return { br, ho, x0, y0, L, F, H, namen };
+  }
+  /* Gleise, die kurz vor einem anderen Gleis aufhören (dort liegt in echt eine Weiche), bis dorthin verlängern */
+  function verbinde(L) {
+    const G = L.filter(e => e.k === 7), neu = [];
+    G.forEach(e => [0, 1].forEach(z => {
+      const n = e.p.length, x = z ? e.p[n - 2] : e.p[0], y = z ? e.p[n - 1] : e.p[1]; let b = null;
+      G.forEach(o => { if (o === e || b === 0) return; const p = o.p; for (let j = 2; j < p.length; j += 2) { const ax = p[j - 2], ay = p[j - 1], dx = p[j] - ax, dy = p[j + 1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), u = ax + t * dx, v = ay + t * dy, d = Math.hypot(u - x, v - y); if (d < 1) return (b = 0); if (d < 75 && (!b || d < b[0])) b = [d, u, v]; } });
+      if (b) neu.push([x, y, b[1], b[2], b[0]]);
+    }));
+    neu.forEach(q => { const p = Float64Array.from(q.slice(0, 4)); L.push({ nr: L.length, k: 7, ein: 0, n: 0, eb: [], p, len: q[4], box: kasten(p), zusatz: true }); });
   }
   function kasten(p) {
     const b = [1e9, 1e9, -1e9, -1e9];

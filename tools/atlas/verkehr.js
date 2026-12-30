@@ -5,7 +5,7 @@
 function VERKEHR(K) {
   const ENG = 2, LUFT = 9, SCHAU = 230, WARTEN = 40;
   let uhr = 0, alle = [], leute = [], zuege = [];
-  const belegt = new Map(), naht = new Map(), zu = new Map(), anlage = new Map(), rang = new Map(), konf = new Map();
+  const belegt = new Map(), naht = new Map(), zu = new Map(), sperre = new Map(), dienst = new Map(), anlage = new Map(), rang = new Map(), konf = new Map();
   let engste = [];
   const key = (k, e) => k * 3 + e + 1;
   const breite = (k, e) => { const t = K.kachel(k), A = t && (t["s" + e] || t.s0 || t.s1); if (!A) return 99; let b = 0; for (const w of A) if (w) b = Math.max(b, KERN.BREITE[(w & 15) - 1] || 0); return b < 20 ? 30 : b; };
@@ -39,7 +39,8 @@ function VERKEHR(K) {
     const s = key(k, e) * 6 + a; let r = rang.get(s); if (r !== undefined) return r;
     const t = K.kachel(k), A = t && t["s" + e], tafel = K.tafel(k, a); if (!A) return 1;
     const kl = (A[a] & 15) - 1; let best = 9; A.forEach(w => { if (w) best = Math.min(best, (w & 15) - 1); });
-    r = tafel === "stopp" ? 3 : tafel === "kein" ? 2 : best <= 2 && kl > 2 ? 2 : kl >= 4 && best < 4 ? 2 : best <= 2 && kl <= 2 ? 0 : 1;
+    const kr = K.kreisel(k, a); /* im Kreisel hat der Ring Vortritt */
+    r = kr !== undefined ? kr : tafel === "stopp" ? 3 : tafel === "kein" ? 2 : best <= 2 && kl > 2 ? 2 : kl >= 4 && best < 4 ? 2 : best <= 2 && kl <= 2 ? 0 : 1;
     if (rang.size > 4000) rang.clear(); rang.set(s, r); return r;
   }
   /* hat o (von c nach d) Vortritt vor v (von a nach b)? */
@@ -53,6 +54,7 @@ function VERKEHR(K) {
   /* ---------- Ampel: jede Strassenachse der Kreuzung ist der Reihe nach grün ---------- */
   function ampel(k, e, a) {
     const n = K.R.n / 2, t = K.kachel(k), A = t && t["s" + e]; if (!A) return "gruen"; const achsen = []; for (let d = 0; d < n; d++) if (A[d] || A[d + n]) achsen.push(d);
+    if (dienst.has(k)) { const q = dienst.get(k), d = K.R.ri[a]; return q !== "halt" && (Math.abs(d[1]) > Math.abs(d[0])) === (q === "ns") ? "gruen" : "rot"; } /* Verkehrsdienst winkt */
     const T = 9, P = (uhr + (k % 7)) % (achsen.length * T), i = Math.floor(P / T), r = P - i * T; return achsen[i] !== a % n || r > T - 1.6 ? "rot" : r > T - 3 ? "gelb" : "gruen";
   }
 
@@ -72,6 +74,7 @@ function VERKEHR(K) {
           continue;
         }
         const gleich = (oi + 1 < o.K.length && o.K[oi + 1] === v.K[j + 1]) || (oi > 0 && j > 0 && o.K[oi - 1] === v.K[j - 1]) || (j === v.i && oi === o.i && o.K.length < 2);
+        if (o === v.ueber || (v.sirene && o.v < 6 && (o.aus || 0) > 0.4 && breite(k, e) + 30 > v.W + o.W)) continue; /* das Blaulicht fährt an den Wartenden vorbei */
         if (gleich && !(oi > 0 && o.K[oi - 1] === v.K[j + 1])) {
           const os = v.C[j] + (o.s - o.C[oi]); if (os > v.s + 0.5 || (Math.abs(os - v.s) <= 0.5 && o.nr < v.nr)) halt(os - o.L / 2 - vorn - LUFT, o.zeigt || "Fahrzeug voraus", o); continue;
         }
@@ -81,6 +84,8 @@ function VERKEHR(K) {
         }
       }
       if (!eintritt) continue;
+      const sp = sperre.get(k); if (sp && K.zeit() > sp.ab && !(v.sirene && sp.blau)) halt(davor - (sp.blau && v.blau ? 6 : 14), sp.name);
+      if (K.klapp(k) && davor > -1) halt(davor - 6, "Die Klappbrücke ist offen");
       /* Bahnübergang */
       if (gleis(k, e) && !gleis(v.K[j - 1], v.E[j - 1])) { const s = zu.get(k); if (s) halt(davor - 6, "Die Schranke ist zu"); }
       /* Fussgängerstreifen: Leute, die warten, haben Vortritt */
@@ -94,8 +99,8 @@ function VERKEHR(K) {
       }
       /* Kreuzung */
       if (kreuzung(k, e) && davor < 90) {
-        const [a, c] = seiten(v, j), M = F && F.ampel;
-        if (M && ampel(k, e, a) === "rot") { halt(davor - 6, "Die Ampel ist rot"); continue; }
+        const [a, c] = seiten(v, j), M = (F && F.ampel) || dienst.has(k); if (v.sirene) continue;
+        if (M && ampel(k, e, a) === "rot") { halt(davor - 6, dienst.has(k) ? "Der Verkehrsdienst sagt Halt" : "Die Ampel ist rot"); continue; }
         const r = zufahrt(k, e, a); if (r === 3 && !M && v.gehalten !== k) { if (davor < 14 && v.v < 2) v.gehalten = k; else halt(davor - 5, "Stopp"); }
         const N = naht.get(q); let grund = null, wem = null;
         if (N) for (const [o, oi, d] of N) {
@@ -126,7 +131,9 @@ function VERKEHR(K) {
   function ausweichen(v, dt) {
     const o = v.stirn; v.stirn = null;
     if (o && v.v < 2) { v.nase = (v.nase || 0) + dt; if (v.nase > (v.grau || o.grau ? 1.6 : 3) && !(o.ausSoll > 0) && ((v.grau && !o.grau) || (!!v.grau === !!o.grau && v.nr > o.nr))) { v.ausSoll = 7; v.nase = 0; } } else v.nase = 0;
-    if (v.ausSoll > 0) v.ausSoll -= dt; const z = v.ausSoll > 0 ? 1 : 0; v.aus = (v.aus || 0) + Math.max(-dt * 1.2, Math.min(dt * 1.6, z - (v.aus || 0)));
+    if (v.ausSoll > 0) v.ausSoll -= dt; let z = v.ausSoll > 0 ? 1 : v.sirene ? -0.9 : 0;
+    /* Überholen: eine Spur nach links, bis man vorbei ist */
+    if (v.ueber) { const u = v.ueber; z = -breite(v.K[v.i], v.E[v.i]) / 34; if (!u.K || K.zeit() > v.ueberBis || K.vorbei(v, u)) v.ueber = null; } v.aus = (v.aus || 0) + Math.max(-dt * 1.8, Math.min(dt * 1.6, z - (v.aus || 0)));
   }
 
   /* ---------- Leute am Fussgängerstreifen ---------- */
@@ -150,8 +157,8 @@ function VERKEHR(K) {
     zu.forEach((t, k) => (t - dt <= 0 ? zu.delete(k) : zu.set(k, t - dt)));
     for (const z of zuege) {
       const vorn = z.s + z.L / 2; let i = z.i; while (i > 0 && z.C[i] > z.s - z.L / 2) i--; z.frei = 1e9;
-      for (; i < z.K.length && z.C[i] < vorn + 60 + z.v * 9; i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person) z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
+      for (; i < z.K.length && z.C[i] < vorn + 160 + z.v * (z.grau ? 9 : 15); i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person) z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
     }
   }
-  return { neu: () => rang.clear(), belege, grenze, ausweichen, streifen, schranken, ampel, zufahrt, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
+  return { neu: () => rang.clear(), belege, grenze, ausweichen, streifen, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
 }
