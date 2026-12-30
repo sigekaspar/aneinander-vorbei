@@ -145,7 +145,7 @@
     return null;
   }
   /* A* auf dem echten Netz. von: [{e, s}], nach: {e, s, x, y} → Kachelweg */
-  function route(v, von, nach) {
+  function route(v, von, nach, notfalls) { /* notfalls: aus einer Einbahn, die nirgends hinführt, darf man auch rückwärts hinaus */
     const dauer = (e, l) => l / Math.min(v.max, KERN.TEMPO[e.k]) , best = new Map(), vor = new Map(), H = [];
     const rein = (q, w) => { let i = H.length; H.push(null); while (i) { const o = (i - 1) >> 1; if (H[o][0] <= w) break; H[i] = H[o]; i = o; } H[i] = [w, q]; };
     const raus = () => { const o = H[0], l = H.pop(); if (H.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= H.length) break; if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (H[c][0] >= l[0]) break; H[i] = H[c]; i = c; } H[i] = l; } return o; };
@@ -155,8 +155,8 @@
     const schluss = (c, a) => { if (c < ec) { ec = c; ende = a; } };
     von.forEach(({ e, s }) => {
       const [a, b] = enden[e.nr];
-      if (e === nach.e && (s <= nach.s || !e.ein)) schluss(dauer(e, Math.abs(s - nach.s)), { direkt: e, s });
-      setz(b, dauer(e, e.len - s), { e, s, vor: null, hin: 1 }); if (!e.ein) setz(a, dauer(e, s), { e, s, vor: null, hin: 0 });
+      if (e === nach.e && (s <= nach.s || !e.ein || notfalls)) schluss(dauer(e, Math.abs(s - nach.s)), { direkt: e, s });
+      setz(b, dauer(e, e.len - s), { e, s, vor: null, hin: 1 }); if (!e.ein || notfalls) setz(a, dauer(e, s), { e, s, vor: null, hin: 0 });
     });
     const zu = new Set();
     while (H.length) {
@@ -165,12 +165,12 @@
       for (const e of knoten.get(k) || []) {
         if (!erlaubt(v, e.k)) continue;
         const [a, b] = enden[e.nr], hin = a === k;
-        if (!hin && e.ein && v.typ !== "velo" && !v.person) continue; if (gesperrt.has(e.nr) && e !== nach.e) continue;
+        if (!hin && e.ein && !notfalls && v.typ !== "velo" && !v.person) continue; if (gesperrt.has(e.nr) && e !== nach.e) continue;
         if (e === nach.e) schluss(c + dauer(e, hin ? nach.s : e.len - nach.s), { e, vor: k, hin: hin ? 1 : 0, letzte: true });
         setz(hin ? b : a, c + dauer(e, e.len), { e, vor: k, hin: hin ? 1 : 0 });
       }
     }
-    if (!ende) return null;
+    if (!ende) return notfalls ? null : route(v, von, nach, true);
     /* Kachelweg zusammensetzen */
     const K = [], E = [], Q = [], teile = [];
     if (ende.direkt) teile.push({ e: ende.direkt, a: ende.s, b: nach.s });
@@ -321,7 +321,7 @@
     if (v.s >= v.ende - 0.5) {
       v.s = v.ende - 0.01;
       if (v.faehrt && !v.wartet && (v.ziel || !weiter(v))) {
-        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; if (!v.grau) melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.${(v.gewartet || 0) * f > 5.4 ? ` Unterwegs ${Math.round((v.gewartet * f) / 10.8)} Min. gewartet.` : ""}` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; if (!v.grau) zeige(); }
+        const da = kachel(v.K[v.K.length - 1]) !== undefined; if (v.ziel || da) { v.faehrt = false; v.v = 0; if (!v.grau && (v.ziel || v === akt())) melde(v.ziel ? `${v.name} ist angekommen${v.ziel.n ? ": " + v.ziel.n : ""}.${(v.gewartet || 0) * f > 5.4 ? ` Unterwegs ${Math.round((v.gewartet * f) / 10.8)} Min. gewartet.` : ""}` : "Hier geht es nicht weiter. Du kannst wenden."); v.ziel = null; if (!v.grau) zeige(); }
       }
     }
     v.i = bei(v, v.s);

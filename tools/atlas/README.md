@@ -16,9 +16,16 @@ Dinge und Regeln (30.12.2026):
 - `dinge.py` holt Fussgängerstreifen, Ampeln, Tafeln, Haltestellen, Laternen, Bänke, Brunnen und Bäume aus OpenStreetMap (`thun-spiez-dinge.json.gz`). `seite.js` hängt sie beim Laden eines Blatts an die richtige Kachel (`setzDing`).
 - `verkehr.js`: eine Auswertung pro Zeitschritt für alle Fahrzeuge (`grenze`: wie weit darf es fahren und warum nicht weiter). Rechtsvortritt, Kein Vortritt, Stopp, Ampel, Fussgängerstreifen, Schranke, Engstelle, Ausweichen. Am Schluss zählt die echte Form der anderen («Kein Platz»).
 - «In Runden»: dieselbe Rechnung, sie hält nach jeder Runde an. 1 Runde = 1 Minute = 1 Feld (30 Einheiten) pro 10 km/h.
-- Züge fahren Thun–Spiez auf den Gleisbändern, links (`bahn`, `zugWagen`). Grauer Verkehr, Leute und Züge sind Hintergrund und fahren selbst.
+- Graue Züge fahren Thun–Spiez auf den Gleisbändern, links (`bahn`, `zugWagen`). Grauer Verkehr, Leute und graue Züge sind Hintergrund und fahren selbst.
 - 3D: `dinge` (feste Teile pro Stück), `graue`, `personen`, `zuege`, `regelbild` (Ampellichter, Schranken), `schaerfe` (Ausgangsschärfe, das Bild regelt bei Bedarf selbst zurück).
 
-`bench.js`: Benchmark mit acht Stufen (alle mit Regeln) und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
+Alle Welten (30.12.2026):
 
-Noch nicht dabei: Aufträge und Fristen, Mehrspieler, Gelände mit echten Höhen. Bei sehr dichtem Verkehr berühren sich graue Fahrzeuge selten kurz. Nahe parallele Strassen können sich auf den Kacheln noch berühren.
+- `welten.py` baut `thun-spiez-welten.json.gz`: Wasserlinien, 12 Häfen, 2 Schleusen, Piste, Rollwege, Landeplätze, Bahnhöfe. Erfunden sind die Schleusen (an echten Wehren), «Kieswerk Kanderdelta», «Flusshafen Nord», Standplätze und Flugwege.
+- `welten.js` wird von `baue.mjs` in `seite.js` eingesetzt. Netz aus Strecken und Knoten für Bahn, Wasser, Flug und zu Fuss; Regeln aus `src/engine`: Weichen und Signale, Schleusentore und Wasser, Klappbrücken, Schlepper, Startfreigabe, Warteschlaufe, Nebel, Fracht mit Frist und Umladen, Ein- und Aussteigen, Überholen, Ereignisse (Fels, Baustelle, Umzug, Unfall), Blaulicht, Verkehrsdienst.
+- 41 eigene Fahrzeuge in `FZ` (`v.w` = strasse, bahn, wasser, flug, fuss). Auf der Strasse stehen neue Fahrzeuge zuerst parkiert (`parkPlatz` sucht Platz ohne Haus).
+- 3D: Modelle entstehen erst in der Nähe (`modell`), feste Dinge in `weltdinge`. Wege über einer Schiffslinie werden zu Brücken (`ueberSchiff`). Cockpits sind die des Spiels (`innen` verschiebt sie an die Front).
+
+`bench.js`: Benchmark 3 mit zehn Stufen durch alle Welten und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). `rechnen_ms` ist die Rechenzeit der Seite pro Bild. Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
+
+Noch nicht dabei: fertige Levels, Baumodus, Mehrspieler, Gelände mit echten Höhen. Bei sehr dichtem Verkehr berühren sich Fahrzeuge selten kurz. Nahe parallele Strassen können sich auf den Kacheln noch berühren.

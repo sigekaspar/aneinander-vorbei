@@ -165,7 +165,7 @@
       const ende = n => { const h = v.kette[n + 1]; return h ? v.C[Math.min(h.i0, v.C.length - 1)] : v.ende; }, n = gliedBei(v, v.i), rest = ende(n) - v.s;
       if (v.netz === "heli") { const a = v.s - v.C[g.i0], b = rest, k = Math.max(0, Math.min(a, b)); v.hoch = k < 8 ? 0 : Math.min(HOCHW.nebel ? 200 : 300, k / f * 0.9); halt(v.ende - v.s - 1, "Landeplatz"); lim = F1[0] * 100; soll = Math.min(lim, v.tempo * 100, 30 + frei / f * 1.2, 40 + a / f * 2); return { frei, warum: frei < 80 ? warum : null, lim, soll }; }
       if (art === "stand" || art === "rollweg") {
-        v.hoch = 0; v.gelandet = v.gelandet && art !== "stand"; if (art === "rollweg") { if (v.schlepp) { v.schlepp = false; melde("Der Schlepper hängt ab."); } } else if (!v.schlepp) { halt(0, F1[4] > 1 ? "Braucht zwei Schlepper" : "Braucht einen Schlepper"); }
+        v.hoch = 0; v.gelandet = v.gelandet && art !== "stand"; if (art === "rollweg") { if (v.schlepp) { v.schlepp = false; v === akt() && melde("Der Schlepper hängt ab."); } } else if (!v.schlepp) { halt(0, F1[4] > 1 ? "Braucht zwei Schlepper" : "Braucht einen Schlepper"); }
         if (v.schlepp) soll = Math.min(50, v.tempo * 10);
         /* vor der Piste halten */
         const h = v.kette[n + 1]; if (h && h.s.art === "piste" || (g.s.B === SEG.find(s => s.art === "piste").A && g.hin)) { v.wartetStart = rest < 700; if (!v.frei) halt(ende(n) - vorn - 30, "Warten auf die Startfreigabe"); }
