@@ -1,5 +1,5 @@
 /* Welt «Zu Fuss»: Pfeile, darunter die Leute dort, wo sonst die Fahrzeuge sind. Fahrzeuge fahren selbst: keine Tempowahl */
-.zufuss #dchips,.zufuss .dock .dctl,.zufuss #dnote,.zufuss #daufg,.zufuss #people,.zufuss #verkehrinfo,.zufuss #trafficBtn,.zufuss #dienstBtn,.zufuss .regelbox{display:none!important}
+.zufuss #dchips,.zufuss .dock .dctl,.zufuss #dnote,.zufuss #daufg,.zufuss #people,.zufuss #verkehrinfo,.zufuss #trafficBtn,.zufuss #dienstBtn,.zufuss #nettrafficbtn,.zufuss .regelbox{display:none!important}
 .wfleute[hidden],.wfdienst[hidden]{display:none!important}
 .wfdienst{min-height:44px;padding:2px 12px;font-size:16px}.wfdienst[aria-pressed=true]{background:#ffe11a}
 .wfpad{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border-bottom:1.5px dashed #bbb;padding-bottom:5px;margin-bottom:2px}
