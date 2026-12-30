@@ -2,6 +2,8 @@
 import * as R from "./regeln.js";
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
+import * as V from "./verkehr.js";
+import { pruefe, mitLuft } from "./loesung.js";
 import { Flotte } from "./flotte.js";
 import { Leute } from "./figuren.js";
 import { $ } from "./dom.js";
@@ -27,6 +29,14 @@ export function fahrspiel(h) {
     zahl = 5,
     zahlP = 3,
     ideal = 0,
+    offen = false, // Aufgabe der gewählten Person wird geändert
+    waehlt = "", // auf der Karte wird ausgesucht: halt, ziel oder linie
+    linie = [], // Haltestellen der neuen Buslinie
+    soll = null, // offene Auswahl, wer mitspielt: Art → Zahl
+    rest = null,
+    probe = null, // Ergebnis von «Lösbar?»
+    beweis = null, // letzter gefundener Weg, gilt weiter, solange nur Zeiten ändern
+    sicher = "", // wartet auf das zweite Antippen, bevor eigene Aufgaben ersetzt werden
     K = null; // K: wo man gehen kann
   const el = (t, k, x) => {
     const e = document.createElement(t);
@@ -49,14 +59,38 @@ export function fahrspiel(h) {
     alle = () => [...S.leute, ...S.fz],
     stehtVon = nr => Z.fz.find(x => x.nr === nr) || Z.leute.find(x => x.nr === nr),
     artVon = x => FAHRZEUGE[x.art] || G.LEUTE[x.art],
-    fertig = () => [...Z.fz, ...Z.leute].every(x => x.an !== null),
+    eigene = () => Z.fz.slice(0, S.fz.length), // ohne grauen Verkehr
+    nameVon = nr => kf(nr)?.name || "Das graue Auto",
+    fertig = () => [...eigene(), ...Z.leute].every(x => x.an !== null),
     ruhig = () => matchMedia("(prefers-reduced-motion: reduce)").matches,
     min = n => n + (n === 1 ? " Minute" : " Minuten");
-  const ortVon = k => {
-    const t = S.teile[k].t;
-    if (t.a) return t.a.name;
-    if (t.x) return SONDER[t.x].n;
-    return "";
+  // Sonderteile, die kein Ziel mit Namen sind
+  const OHNE_ORT = "kreisel zebra bank bauT insel ausweich eng parkiert bauS tunnelS klapp wechsel tunnelG fernG ausweichF fernL".split(
+    " "
+  );
+  // Ort auf einem Stück. Bei mehreren im gleichen Haus der, zu dem x will
+  const ortVon = (k, x) => {
+    const p = S.teile[k],
+      L = R.orte(p);
+    return (L.includes(x?.wo?.[k]) ? x.wo[k] : L[0]) || (OHNE_ORT.includes(p.t.x) ? "" : SONDER[p.t.x]?.n) || "";
+  };
+  // Auftrag in einem Satz
+  function auftrag(x) {
+    const V = (x.via || []).map((k, i) => (ortVon(k, x) ? `«${ortVon(k, x)}»` : x.via.length > 1 ? `Halt ${i + 1}` : "den Halt")),
+      z = ortVon(x.zu, x),
+      T = [artVon(x).n];
+    if (x.linie)
+      return `${x.name}: Linie ${x.linie} mit ${x.via?.length ? x.via.length + 2 : 2} Haltestellen${x.frist ? ", bis " + uhr(x.frist) : ""}`;
+    if (x.text) T.push(x.text);
+    if (S.hin) T.push(parseInt(x.zu) > parseInt(x.von) ? "will nach rechts hinüber" : "will nach links hinüber");
+    else if (V.length) T.push(`über ${V.join(", ")} ${z ? `zu «${z}»` : "ans Ziel"}`);
+    else if (z) T.push(`will zu «${z}»`);
+    if (x.frist) T.push("bis " + uhr(x.frist));
+    return `${x.name}: ${T.join(", ")}`;
+  }
+  const spaet = f => {
+    const x = kf(f.nr);
+    return x.frist && f.an > x.frist ? f.an - x.frist : 0;
   };
   function marke(id, text, x, y, z, klasse, farbe, tun) {
     const e = tun ? knopf(text, tun, "marke " + klasse) : el("div", "marke " + klasse, text);
@@ -69,46 +103,95 @@ export function fahrspiel(h) {
   function schieb() {
     if (!an) return;
     $("#marken").classList.toggle("weit", feldPx() < 62);
+    const schon = [];
     for (const m of marken.values()) {
       let [a, b] = W.schirm(m.x, m.y, m.z);
       if (m.rand) {
         const r = m.e.offsetWidth / 2 + 6;
         a = Math.max(r, Math.min(W.w - r, a));
         b = Math.max(56, Math.min(W.h - 60, b));
+      } else if (m.klemm) a = Math.max(m.e.offsetWidth / 2 + 3, Math.min(W.w - m.e.offsetWidth / 2 - 3, a));
+      // Schilder für Halt und Ziel nicht übereinander
+      if (m.rand) {
+        const w = m.e.offsetWidth / 2;
+        for (let i = 0; i < schon.length; i++)
+          if (Math.abs(schon[i][0] - a) < schon[i][2] + w + 2 && Math.abs(schon[i][1] - b) < 24) {
+            b = schon[i][1] + 25;
+            i = -1;
+          }
+        schon.push([a, b, w]);
       }
       m.e.style.transform = `translate(${a.toFixed(1)}px,${b.toFixed(1)}px) translate(-50%,-50%)`;
     }
   }
   const farbeBlass = "#ffe08a";
   function lageZeigen() {
-    S.fz.forEach((x, i) => B.stelle(S, x.nr, Z.fz[i].an === null ? F.koerper(S, Z.fz[i]) : null));
+    Z.fz.forEach(f => B.stelle(S, f.nr, f.an === null ? F.koerper(S, f) : null));
     Z.leute.forEach(p => M.stelle(S.n, p.nr, p.an === null ? p : null));
+  }
+  function flotteDazu() {
+    S.fz.forEach(x => B.dazu(x));
+    Z.fz.slice(S.fz.length).forEach(f => B.dazu(f));
+    S.leute.forEach(x => M.dazu(x));
   }
   function flotteNeu() {
     B.leeren();
     M.leeren();
-    S.fz.forEach(x => B.dazu(x));
-    S.leute.forEach(x => M.dazu(x));
     K = G.gehnetz(S);
+    rest = F.restMerker(S);
     Z = F.lauf(S);
     Z.leute = G.stand(S.leute);
+    V.dazu(S, Z);
+    flotteDazu();
     alt = [];
     lageZeigen();
   }
 
   // ---------- Karte: Namen, Ziel, Pfeile, geplante Wege
+  // Schild am Halt (i < n) oder am Ziel (i = n)
+  function zielMarke(x, i, n, a, b) {
+    const text = i < n ? `Halt${n > 1 ? " " + (i + 1) : ""}` : `Ziel ${x.name}${x.frist ? " bis " + uhr(x.frist) : ""}`;
+    marke("ziel" + i, text, a, 7, b, "ziel", x.farbe);
+    marken.get("ziel" + i).rand = true;
+  }
+  const hoch3 = k => {
+    const [a, b] = R.mitte(S.n, S.teile[k].q, S.teile[k].r);
+    return [a, 8, b];
+  };
   function karte(Q) {
     marken.clear();
     $("#marken").replaceChildren();
     const wege = [],
       felder = [];
     if (start && !art) felder.push({ ...S.teile[start], n: S.n, farbe: "#ff9a3a" });
-    if (ziele) for (const k of ziele.keys()) felder.push({ n: S.n, q: S.teile[k].q, r: S.teile[k].r, farbe: farbeBlass });
+    // Was man antippen kann: gelb und mit Plus, benannte Orte mit Namen
+    $("#schilder").hidden = !!ziele;
+    if (ziele)
+      for (const k of ziele.keys()) {
+        const p = S.teile[k],
+          [a, b] = R.mitte(S.n, p.q, p.r);
+        felder.push({ n: S.n, q: p.q, r: p.r, farbe: farbeBlass });
+        marke("z" + k, ["＋", R.orte(p).join(", ")].join(" ").trim().slice(0, 30), a, 4, b, "plus");
+        marken.get("z" + k).klemm = true;
+      }
+    if (waehlt === "linie") {
+      linie.forEach((k, i) => marke("l" + i, String(i + 1), ...hoch3(k), "wer an"));
+      const y = linie.length > 1 && F.neuesFahrzeug({ ...S, fz: [] }, "bus", linie[0], linie.at(-1), linie.slice(1, -1));
+      if (y) wege.push({ p: F.linienweg(S, y), farbe: "#ffd23a", breit: 3 });
+    } else if (!ziele) {
+      // Haltestellen der Buslinien
+      const H = new Map();
+      for (const x of S.fz) if (x.linie) for (const k of [x.von, ...F.etappen(x)]) H.set(k, new Set([...(H.get(k) || []), x.linie]));
+      const g = !Q && v(),
+        hier = g ? F.etappen(g) : [];
+      for (const [k, L] of H) if (!hier.includes(k)) marke("h" + k, "H " + [...L].sort().join(", "), ...hoch3(k), "hs");
+    }
     S.fz.forEach((x, i) => {
       const f = Z.fz[i];
       if (f.an !== null) return;
       const k = (Q ? Q[i] : F.koerper(S, f))[0];
-      marke("n" + x.nr, x.name, k.x, 34 + k.hoch * 95, k.y, "wer" + (x.nr === wahl ? " an" : ""), x.farbe);
+      if (!ziele || (x.nr === wahl && waehlt !== "linie"))
+        marke("n" + x.nr, x.name, k.x, 34 + k.hoch * 95, k.y, "wer" + (x.nr === wahl ? " an" : ""), x.farbe);
       if (Q || start || art) return;
       const e = laeuft ? F.erlaubt(S, f, f.w) : 0;
       if (laeuft && e) {
@@ -122,11 +205,14 @@ export function fahrspiel(h) {
     });
     const x = kf(wahl),
       f = v();
-    if (x && f && f.an === null && !start && !Q) {
-      const [zx, zz] = R.mitte(S.n, S.teile[x.zu].q, S.teile[x.zu].r);
-      marke("ziel", "Ziel " + x.name, zx, 6, zz, "ziel", x.farbe);
-      marken.get("ziel").rand = true;
-      felder.push({ n: S.n, q: S.teile[x.zu].q, r: S.teile[x.zu].r, farbe: x.farbe });
+    if (x && f && f.an === null && !start && !Q && waehlt !== "linie") {
+      if (x.linie && !laeuft && !ziele) wege.push({ p: F.linienweg(S, x), farbe: x.farbe, breit: 2.4 });
+      const O = f.via || [];
+      [...O, x.zu].forEach((k, i) => {
+        const p = S.teile[k];
+        zielMarke(x, i, O.length, ...R.mitte(S.n, p.q, p.r));
+        if (!ziele) felder.push({ n: S.n, q: p.q, r: p.r, farbe: x.farbe });
+      });
       if (laeuft) {
         const A = F.abzweigung(S, f);
         if (A) {
@@ -151,12 +237,13 @@ export function fahrspiel(h) {
       const y = kf(p.nr),
         b = G.LEUTE[p.art].breit,
         [a, c] = G.punkt(S.n, b, p.x, p.y);
-      marke("n" + p.nr, y.name, a, 22, c, "wer fuss" + (p.nr === wahl ? " an" : ""), y.farbe);
-      if (p.nr !== wahl || start || Q) return;
-      const z = G.punkt(S.n, b, ...y.ziel),
+      if (!ziele || (p.nr === wahl && waehlt !== "linie"))
+        marke("n" + p.nr, y.name, a, 22, c, "wer fuss" + (p.nr === wahl ? " an" : ""), y.farbe);
+      if (p.nr !== wahl || start || Q || waehlt === "linie") return;
+      const O = (y.halte || []).slice(p.h || 0),
+        z = G.punkt(S.n, b, ...G.wohin(p, y)),
         P = [...p.zug, [p.x, p.y]].map(([u, w]) => G.punkt(S.n, b, u, w)).map(([u, w]) => ({ x: u, y: w }));
-      marke("ziel", "Ziel " + y.name, z[0], 8, z[1], "ziel", y.farbe);
-      marken.get("ziel").rand = true;
+      [...O, y.ziel].forEach((q, i) => zielMarke(y, i, O.length, ...G.punkt(S.n, b, ...q)));
       wege.push({ p: P, farbe: y.farbe, breit: 1.2, ende: { x: z[0], y: z[1] } });
     });
     B.zeigeWege(wege, felder);
@@ -215,9 +302,9 @@ export function fahrspiel(h) {
         b.setAttribute("aria-pressed", x.nr === wahl && !start);
         b.disabled = f.an !== null;
         let t;
-        if (f.an !== null) t = "da um " + uhr(f.an);
-        else if (!laeuft) t = artVon(x).n;
-        else if (fuss) t = G.amZiel(S.n, f, x) ? "am Ziel" : "noch " + schritte(G.rest(f));
+        if (f.an !== null) t = "da um " + uhr(f.an) + (spaet(f) ? ", zu spät" : "");
+        else if (!laeuft) t = artVon(x).n + (x.frist ? " bis " + uhr(x.frist) : "");
+        else if (fuss) t = G.amZiel(S.n, f, x) ? dort(f, x) : "noch " + schritte(G.rest(f));
         else {
           const A = F.abzweigung(S, f),
             e = F.erlaubt(S, f, f.w);
@@ -234,10 +321,12 @@ export function fahrspiel(h) {
     L.hidden = !alle().length;
   }
   const schritte = n => n + (n === 1 ? " Schritt" : " Schritte");
+  const dort = (p, x) => ((p.h || 0) < (x.halte?.length || 0) ? "am Halt" : "am Ziel");
   function nimm(nr) {
     if (stehtVon(nr).an !== null) return;
     wahl = nr;
-    start = art = ziele = null;
+    start = art = ziele = soll = null;
+    waehlt = "";
     zeige();
     hin(1);
   }
@@ -248,8 +337,12 @@ export function fahrspiel(h) {
       T = $("#fahrtun");
     D.replaceChildren();
     T.replaceChildren();
+    D.classList.toggle("hoch", !!soll && !laeuft);
     $("#uhr").textContent = laeuft ? uhr(Z.t) : "";
     if (start) aufstellen(D, T);
+    else if (!laeuft && waehlt) aussuchen(D, T);
+    else if (!laeuft && soll) werSpielt(D, T);
+    else if (!laeuft && offen && kf(wahl)) aufgabe(D, T);
     else if (!laeuft) bereit(D, T);
     else if (fertig()) ende(D, T);
     else steuern(D, T);
@@ -261,44 +354,53 @@ export function fahrspiel(h) {
     if (x)
       D.append(
         feld(
-          el("span", "satz", `${x.name}: ${artVon(x).n}${ortVon(x.zu) ? ", will zu «" + ortVon(x.zu) + "»" : ""}`),
-          knopf("Wegnehmen", () => {
-            S.fz = S.fz.filter(y => y !== x);
-            S.leute = S.leute.filter(y => y !== x);
-            wahl = alle()[0]?.nr ?? 0;
-            h.sichere();
-            flotteNeu();
+          el("span", "satz", auftrag(x)),
+          knopf("Ändern", () => {
+            offen = true;
             zeige();
           })
         )
       );
-    const zaehler = (n, wort, tief, hoch, tun) => {
-      const z = el("div", "zahl"),
-        a = knopf("−", () => {
-          tun(n - 1);
-          zeige();
-        }),
-        b = knopf("+", () => {
-          tun(n + 1);
-          zeige();
+    if (x && S.hin) {
+      const tausch = (wort, d) => {
+        const b = knopf(wort, () => {
+          F.reihenfolge(S, x, d);
+          geaendert();
         });
-      a.disabled = n <= tief;
-      b.disabled = n >= hoch;
-      a.setAttribute("aria-label", "weniger " + wort);
-      b.setAttribute("aria-label", "mehr " + wort);
-      z.append(a, el("span", "", n + " " + wort), b);
-      return z;
-    };
+        b.disabled = !F.reihenfolge(S, x, d, true);
+        return b;
+      };
+      D.append(feld(tausch("Weiter nach vorne", 1), tausch("Weiter nach hinten", -1)));
+    }
     D.append(
       feld(
-        zaehler(zahl, "Fahrzeuge", 0, 8, n => (zahl = n)),
-        zaehler(zahlP, "zu Fuss", 0, 6, n => (zahlP = n))
-      ),
-      feld(knopf(alle().length ? "Neu verteilen" : "Verteilen", verteilen), knopf("Beispiel", h.beispiel))
+        gross && knopf("Wer spielt mit?", () => ((soll = gezaehlt()), zeige())),
+        gross && Object.keys(S.teile).some(k => F.netzeAuf(S, k).includes("S")) && knopf("＋ Buslinie", neueLinie),
+        knopf(alle().length ? "Neu verteilen" : "Verteilen", () => ersetze("neu", verteilen)),
+        S.form === "strecke" && knopf("Hinüber", () => ersetze("hin", hinueber)),
+        !gross && knopf("Beispiel", h.beispiel)
+      )
     );
+    if (probe?.best) {
+      const { an, spaet } = probe.best,
+        ohne = alle().some(y => !y.frist);
+      if (spaet || ohne)
+        D.append(
+          feld(
+            knopf(spaet ? "Zeiten anpassen" : "Allen eine Zeit geben", () => {
+              for (const y of alle()) if (y.frist ? an.get(y.nr) > y.frist : !spaet) y.frist = mitLuft(an.get(y.nr));
+              geaendert();
+              h.sage("Die Zeiten sind gesetzt, und es geht auf.", "gut");
+            })
+          )
+        );
+    }
     const los = knopf("Los!", losfahren, "haupt");
-    los.disabled = !alle().length;
-    T.append(los);
+    const frage = knopf("Lösbar?", loesbar);
+    los.disabled = frage.disabled = !alle().length;
+    T.append(frage, los);
+    if (sicher) return h.sage("Eure Aufgaben gehen verloren. Nochmals antippen?", "nein");
+    if (probe) return h.sage(probe.text, probe.wie);
     h.sage(
       alle().length
         ? "Tippe auf ein Stück, wenn noch jemand starten soll."
@@ -306,6 +408,404 @@ export function fahrspiel(h) {
           ? "Tippe an, wo jemand starten soll."
           : "Baue zuerst eine Landschaft oder nimm das Beispiel."
     );
+  }
+  function zaehler(n, wort, tief, hoch, tun, text = n + " " + wort) {
+    const z = el("div", "zahl"),
+      a = knopf("−", () => {
+        tun(n - 1);
+        zeige();
+      }),
+      b = knopf("+", () => {
+        tun(n + 1);
+        zeige();
+      });
+    a.disabled = n <= tief;
+    b.disabled = n >= hoch;
+    a.setAttribute("aria-label", "weniger " + wort);
+    b.setAttribute("aria-label", "mehr " + wort);
+    z.append(a, el("span", "", text), b);
+    return z;
+  }
+  // Nach jeder Änderung an Leuten und Fahrzeugen: speichern, neu aufstellen
+  function geaendert() {
+    probe = null;
+    sicher = waehlt = "";
+    ziele = null;
+    h.sichere();
+    flotteNeu();
+    zeige();
+  }
+  // Eigene Aufgaben nicht aus Versehen ersetzen: beim ersten Antippen nur fragen
+  function ersetze(was, tun) {
+    if (sicher !== was && alle().some(x => x.frist || x.text || x.via)) {
+      sicher = was;
+      return zeige();
+    }
+    sicher = "";
+    tun();
+  }
+
+  // ---------- Aufgabe ändern: Name, Auftrag, Halte, Ankunftszeit
+  let merkMin = ["", 1];
+  const mindest = x => {
+    const k = JSON.stringify([x.nr, x.art, x.von, x.zu, x.via]);
+    if (merkMin[0] !== k) merkMin = [k, Math.max(1, (FAHRZEUGE[x.art] ? F.allein(S, x) : G.alleinP(x)) || 1)];
+    return merkMin[1];
+  };
+  // Dieselbe Person mit anderen Halten; null, wenn das nicht geht
+  function mitHalten(x, via, zu = x.zu) {
+    const fz = !!FAHRZEUGE[x.art],
+      andere = (fz ? S.fz : S.leute).filter(y => y !== x),
+      T = { ...S, fz: andere },
+      y = fz ? F.neuesFahrzeug(T, x.art, x.von, zu, via) : G.neuePerson(K, andere, x.art, x.von, zu, via);
+    if (!y) return null;
+    Object.assign(y, F.behalte(x));
+    return fz && !F.platzFrei(T, y) ? null : y;
+  }
+  function setzeHalte(x, via, zu = x.zu) {
+    const vorher = mindest(x),
+      y = mitHalten(x, via, zu);
+    if (!y) return false;
+    if (y.wo) y.wo = Object.fromEntries(Object.entries(y.wo).filter(([k]) => k === zu || via.includes(k)));
+    if (zu !== x.zu) delete S.hin;
+    const L = FAHRZEUGE[x.art] ? S.fz : S.leute;
+    L[L.indexOf(x)] = y;
+    if (y.frist) y.frist += mindest(y) - vorher; // gleich viel Luft wie vorher
+    geaendert();
+    return true;
+  }
+  const haltOrte = (x, zu = x.zu) =>
+    FAHRZEUGE[x.art]
+      ? F.halteFuer(S, { ...x, zu })
+      : new Set(
+          [
+            ...G.ziele(
+              K,
+              x.art,
+              x.von,
+              S.leute.filter(y => y !== x).map(y => ({ ...y, x: y.start[0], y: y.start[1] }))
+            ).ziele.keys()
+          ].filter(k => k !== zu && !x.via?.includes(k))
+        );
+  function aufgabe(D, T) {
+    const x = kf(wahl);
+    const eingabe = (wort, feldName, lang, leer) => {
+      const z = el("div", "zeile"),
+        l = el("label", "", wort),
+        e = el("input");
+      e.id = "e-" + feldName;
+      l.htmlFor = e.id;
+      e.value = x[feldName] || "";
+      e.maxLength = lang;
+      e.placeholder = leer;
+      e.autocomplete = "off";
+      // Nur Liste und Karte neu zeichnen, sonst ginge ein Antippen direkt danach verloren
+      e.onchange = () => {
+        const n = e.value.trim();
+        if (n) x[feldName] = n;
+        else if (feldName === "text") delete x.text;
+        e.value = x[feldName] || "";
+        h.sichere();
+        wer();
+        karte();
+      };
+      e.onkeydown = v => {
+        if (v.key === "Enter") e.blur();
+      };
+      z.append(l, e);
+      return z;
+    };
+    const H = x.via || [],
+      m = mindest(x);
+    D.append(eingabe("Name", "name", 14, ""), eingabe("Auftrag", "text", 40, "zum Beispiel Pizza holen"));
+    const dazu = knopf("＋ Halte", () => sucheAus("halt"));
+    dazu.disabled = H.length >= HALTE;
+    D.append(
+      feld(...halteKnoepfe(x), dazu),
+      feld(
+        el("span", "wort", "Ziel"),
+        knopf((ortVon(x.zu, x) || "auf der Karte") + " ändern", () => sucheAus("ziel"))
+      )
+    );
+    // Mehrere Orte im gleichen Haus: welcher ist gemeint?
+    for (const k of [...H, x.zu]) {
+      const L = R.orte(S.teile[k]);
+      if (L.length < 2) continue;
+      D.append(
+        feld(
+          el("span", "wort", "Genau:"),
+          ...L.map(n => {
+            const b = knopf(n, () => {
+              x.wo = { ...x.wo, [k]: n };
+              h.sichere();
+              zeige();
+            });
+            b.setAttribute("aria-pressed", ortVon(k, x) === n);
+            return b;
+          })
+        )
+      );
+    }
+    if (x.linie && S.fz.length < 8 && !S.fz.some(y => y !== x && y.linie === x.linie))
+      D.append(feld(knopf("＋ Bus in Gegenrichtung", () => busDazu([x.zu, ...[...H].reverse(), x.von], x.linie))));
+    const zeit = knopf(x.frist ? "Ohne Zeit" : "＋ Ankunftszeit", () => {
+      if (x.frist) delete x.frist;
+      else x.frist = m + 3;
+      geaendert();
+    });
+    D.append(
+      feld(
+        x.frist &&
+          zaehler(
+            x.frist,
+            "Zeit",
+            m,
+            120,
+            n => {
+              x.frist = n;
+              probe = null;
+              h.sichere();
+            },
+            "bis " + uhr(x.frist)
+          ),
+        zeit
+      )
+    );
+    T.append(
+      knopf("Wegnehmen", () => {
+        S.fz = S.fz.filter(y => y !== x);
+        S.leute = S.leute.filter(y => y !== x);
+        if (!S.fz.length) delete S.hin;
+        wahl = alle()[0]?.nr ?? 0;
+        offen = false;
+        geaendert();
+      }),
+      knopf(
+        "Fertig",
+        () => {
+          offen = false;
+          zeige();
+        },
+        "haupt"
+      )
+    );
+    h.sage(`${x.name} braucht allein mindestens ${min(m)}.`);
+  }
+  // ---------- Auf der Karte aussuchen: Halte, Ziel oder Haltestellen einer Buslinie
+  const HALTE = 8;
+  const halteKnoepfe = x =>
+    (x.via || []).map((k, i) => {
+      const wo = ortVon(k, x) || "Halt",
+        b = knopf(`${i + 1} ${wo} ✕`, () => {
+          const w = waehlt,
+            L = x.via.filter((_, j) => j !== i);
+          if (!setzeHalte(x, L)) h.sage("Ohne diesen Halt hat es am Start keinen Platz.", "nein");
+          else if (w) sucheAus(w);
+        });
+      b.setAttribute("aria-label", wo + " wegnehmen");
+      return b;
+    });
+  const haltestellen = () => Object.keys(S.teile).filter(k => ["halt", "busbahnhof"].includes(S.teile[k].t.x));
+  function neueLinie() {
+    if (S.fz.length >= 8) return h.sage("Mehr Fahrzeuge haben nicht Platz. Nimm zuerst eines weg.", "nein");
+    if (haltestellen().length < 2)
+      return h.sage("Es braucht zwei Bushaltestellen: Bauen, Strasse antippen, «＋ Hindernis, Haltestelle».", "nein");
+    linie = [];
+    sucheAus("linie");
+  }
+  function sucheAus(was) {
+    const x = kf(wahl);
+    let L;
+    if (was === "linie") {
+      const H = haltestellen(),
+        [von, ...via] = linie,
+        O = linie.length ? F.halteFuer(S, { art: "bus", von, via, zu: null }) : null;
+      // nur wo der Bus am Anfang auch Platz hat
+      const frei = (a, v, b) => {
+        const y = F.neuesFahrzeug(S, "bus", a, b, v);
+        return !!y && F.platzFrei(S, y);
+      };
+      L = H.filter(k => (O ? O.has(k) && frei(von, via, k) : H.some(b => b !== k && frei(k, [], b))));
+    } else L = was === "ziel" && FAHRZEUGE[x.art] ? F.halteFuer(S, { ...x, zu: null }) : haltOrte(x);
+    waehlt = was;
+    ziele = new Map([...L].map(k => [k, 1]));
+    zeige();
+  }
+  function busDazu(H, nr) {
+    const n = nr || [1, 2, 3, 4, 5, 6, 7, 8, 9].find(i => !S.fz.some(x => x.linie === i)),
+      x = F.neuesFahrzeug(S, "bus", H[0], H.at(-1), H.slice(1, -1));
+    if (!x || !F.platzFrei(S, x)) return h.sage("Dort steht schon jemand, der Bus hat keinen Platz zum Starten.", "nein");
+    x.linie = n;
+    x.name = nr ? `Bus ${n} zurück` : "Bus " + n;
+    S.fz.push(x);
+    wahl = x.nr;
+    delete S.hin;
+    offen = true;
+    geaendert();
+  }
+  function aussuchen(D, T) {
+    const x = kf(wahl),
+      zu = () => {
+        waehlt = "";
+        ziele = null;
+        zeige();
+      };
+    if (waehlt === "linie") {
+      if (linie.length)
+        D.append(
+          feld(
+            el("span", "satz", linie.map((k, i) => `${i + 1} ${ortVon(k)}`).join(", ")),
+            knopf("Letzte weg", () => {
+              linie.pop();
+              sucheAus("linie");
+            })
+          )
+        );
+      const f = knopf("Linie fertig", () => busDazu(linie), "haupt");
+      f.disabled = linie.length < 2;
+      T.append(knopf("Abbrechen", zu), f);
+      return h.sage(
+        !linie.length
+          ? ziele.size
+            ? "Wo startet der Bus? Tippe ein ＋ an."
+            : "An den Haltestellen steht schon jemand. Der Bus hat keinen Platz."
+          : ziele.size
+            ? "Wo hält er als Nächstes? Oder «Linie fertig»."
+            : linie.length > 1
+              ? "Weiter kommt der Bus nicht. Linie fertig?"
+              : "Von hier kommt der Bus zu keiner anderen Haltestelle.",
+        linie.length < 2 && !ziele.size ? "nein" : ""
+      );
+    }
+    const V = x.via || [];
+    if (waehlt === "halt" && V.length) D.append(feld(...halteKnoepfe(x)));
+    T.append(knopf(waehlt === "ziel" ? "Abbrechen" : "Fertig", zu, waehlt === "halt" && "haupt"));
+    h.sage(
+      !ziele.size
+        ? V.length
+          ? "Weitere Halte gehen auf diesem Weg nicht."
+          : `${x.name} kann unterwegs nirgends halten.`
+        : waehlt === "ziel"
+          ? `Wohin will ${x.name}? Tippe ein ＋ an.`
+          : V.length
+            ? "Noch ein Halt? Tippe ein ＋ an oder «Fertig»."
+            : `Wo hält ${x.name}? Tippe ein ＋ an.`,
+      ziele.size || V.length ? "" : "nein"
+    );
+  }
+  // Warum geht es dort nicht?
+  function warumNicht(k) {
+    if (!S.teile[k]) return "Hier ist noch nichts gebaut.";
+    if (waehlt === "linie")
+      return linie.includes(k)
+        ? "Hier hält die Linie schon."
+        : haltestellen().includes(k)
+          ? linie.length
+            ? "Dorthin kommt der Bus von hier nicht."
+            : "Hier steht schon jemand, der Bus hat keinen Platz."
+          : "Hier ist keine Bushaltestelle.";
+    const x = kf(wahl),
+      z = FAHRZEUGE[x.art]?.z;
+    if (k === x.von) return `Hier startet ${x.name}.`;
+    if (k === x.zu) return `Das ist schon das Ziel von ${x.name}.`;
+    if (x.via?.includes(k)) return `Hier hält ${x.name} schon.`;
+    if (z && !F.netzeAuf(S, k).includes(z)) return `Hier hat es für ${x.name} keinen Weg (${NETZNAME[z]}).`;
+    return z && waehlt === "halt" ? `Von dort käme ${x.name} nicht mehr zum Ziel.` : `Dorthin kommt ${x.name} nicht.`;
+  }
+
+  // ---------- Wer spielt mit? Arten zählen, Menge des grauen Verkehrs
+  const gezaehlt = () => {
+    const o = {};
+    for (const x of alle()) o[x.art] = (o[x.art] || 0) + 1;
+    return o;
+  };
+  function werSpielt(D, T) {
+    const schalter = (n, an, tun) => {
+        const b = knopf(n, () => {
+          tun();
+          zeige();
+        });
+        b.setAttribute("aria-pressed", an);
+        return b;
+      },
+      Z1 = new Set(Object.keys(S.teile).flatMap(k => F.netzeAuf(S, k)));
+    if (Z1.has("S"))
+      D.append(
+        feld(
+          el("span", "wort", "Verkehr"),
+          ...V.MENGE.map((n, i) =>
+            schalter(n, (S.grau || 0) === i, () => {
+              S.grau = i;
+              const s = soll;
+              geaendert();
+              soll = s;
+            })
+          )
+        )
+      );
+    D.append(
+      feld(
+        schalter("Zufällig", !S.mix, () => delete S.mix),
+        schalter("Selber wählen", !!S.mix, () => (S.mix = 1))
+      )
+    );
+    if (!S.mix)
+      D.append(
+        feld(
+          zaehler(zahl, "Fahrzeuge", 0, 8, n => (zahl = n)),
+          zaehler(zahlP, "zu Fuss", 0, 6, n => (zahlP = n))
+        )
+      );
+    else {
+      const d = el("div", "reihe viele"),
+        summe = L => Object.keys(L).reduce((s, a) => s + (soll[a] || 0), 0);
+      for (const [L, hoechst] of [
+        [Object.fromEntries(Object.entries(FAHRZEUGE).filter(([, x]) => Z1.has(x.z))), 8],
+        [K.F.size ? G.LEUTE : {}, 6]
+      ])
+        for (const a in L) {
+          const n = soll[a] || 0;
+          d.append(zaehler(n, L[a].n, 0, summe(L) >= hoechst ? n : hoechst, m => (soll[a] = m)));
+        }
+      D.append(d);
+    }
+    T.append(
+      knopf("Zurück", () => {
+        soll = null;
+        zeige();
+      }),
+      knopf(
+        S.mix ? "So aufstellen" : "Verteilen",
+        () => {
+          const s = soll;
+          if (!S.mix) return ersetze("neu", verteilen);
+          soll = null;
+          stelleAuf(s);
+        },
+        "haupt"
+      )
+    );
+    h.sage(sicher ? "Eure Aufgaben gehen verloren. Nochmals antippen?" : "Graue Autos fahren von selbst.", sicher ? "nein" : "");
+  }
+  // Stellt genau diese Arten auf. Wer schon da ist, behält seine Aufgabe
+  function stelleAuf(s) {
+    if (sucht) return;
+    const fz = S.fz,
+      leute = [];
+    flotteLeer();
+    delete S.hin;
+    rechne(F.ergaenze(S, s, Math.random), "Einen Moment, alle stellen sich auf …", () => {
+      const zaehl = {};
+      for (const p of S.leute) if ((zaehl[p.art] = (zaehl[p.art] || 0) + 1) <= (s[p.art] || 0)) leute.push(p);
+      const fehlt = Object.keys(G.LEUTE).flatMap(a => Array(Math.max(0, (s[a] || 0) - (zaehl[a] || 0))).fill(a));
+      S.leute = fehlt.length ? G.verteileLeute(S, K, 6, Math.random, fehlt, leute) : leute;
+      S.fz = fz;
+      wahl = alle()[0]?.nr ?? 0;
+      geaendert();
+      const will = Object.values(s).reduce((a, b) => a + b, 0),
+        da = alle().length;
+      if (da < will) h.sage(`Nur ${da} von ${will} haben Platz oder kommen aneinander vorbei.`, "nein");
+    });
   }
   function aufstellen(D, T) {
     T.append(
@@ -355,7 +855,7 @@ export function fahrspiel(h) {
   }
   function steuern(D, T) {
     if (!stehtVon(wahl) || stehtVon(wahl).an !== null) {
-      wahl = [...Z.leute, ...Z.fz].find(x => x.an === null).nr;
+      wahl = [...Z.leute, ...eigene()].find(x => x.an === null).nr;
       wer();
     }
     const f = v();
@@ -458,7 +958,12 @@ export function fahrspiel(h) {
         })
       );
     minutenKnoepfe(T);
-    if (!stand) h.sage(A && A.jetzt === undefined ? `Wohin fährt ${kf(wahl).name}?` : `Du steuerst ${kf(wahl).name}.`);
+    if (!stand)
+      h.sage(
+        A && A.jetzt === undefined
+          ? `Wohin fährt ${kf(wahl).name}?`
+          : `Du steuerst ${kf(wahl).name}${kf(wahl).text ? ": " + kf(wahl).text : ""}.`
+      );
   }
   function minutenKnoepfe(T) {
     const z = knopf("Minute zurück", () => {
@@ -470,7 +975,7 @@ export function fahrspiel(h) {
       h.sage("Eine Minute zurück.");
     });
     z.disabled = !alt.length;
-    T.append(z, knopf(Z.fz.some(x => x.an === null) ? "1 Minute fahren" : "Nächste Minute", fahre, "haupt"));
+    T.append(z, knopf(eigene().some(x => x.an === null) ? "1 Minute fahren" : "Nächste Minute", fahre, "haupt"));
   }
   // ---------- Zu Fuss: Schritt für Schritt mit Pfeilen (auf dem Bildschirm oder Tastatur)
   let halten = 0;
@@ -512,10 +1017,12 @@ export function fahrspiel(h) {
   function anfang(p, x) {
     h.sage(
       p.an === null && G.amZiel(S.n, p, x)
-        ? `${x.name} ist am Ziel.`
-        : G.rest(p)
-          ? `${x.name} geht mit den Pfeilen.`
-          : `${x.name} wartet auf die nächste Minute.`
+        ? `${x.name} ist ${dort(p, x)}.`
+        : !Z.t && x.text && !p.zug.length
+          ? `${x.name}: ${x.text}. Geh mit den Pfeilen.`
+          : G.rest(p)
+            ? `${x.name} geht mit den Pfeilen.`
+            : `${x.name} wartet auf die nächste Minute.`
     );
   }
   function zuFuss(D, T) {
@@ -577,7 +1084,7 @@ export function fahrspiel(h) {
     if (!p || !t) return;
     const n = G.rest(p),
       am = G.amZiel(S.n, p, kf(p.nr));
-    t.children[0].textContent = am ? "am Ziel" : n ? "noch " + schritte(n) : "wartet";
+    t.children[0].textContent = am ? dort(p, kf(p.nr)) : n ? "noch " + schritte(n) : "wartet";
     t.children[1].textContent = G.LEUTE[p.art].n + (G.LEUTE[p.art].breit === 2 ? ", braucht zwei Schritte Breite" : "");
     t.children[2].disabled = !p.zug.length;
     for (const k of $(".pad").children) k.classList.toggle("leer", !n || am);
@@ -596,14 +1103,14 @@ export function fahrspiel(h) {
     if (g) {
       if (g.art === "fertig") h.sage(`${x.name} hat für diese Minute keine Schritte mehr.`);
       else if (g.art === "person") h.sage(`Zu eng: Hier steht ${kf(g.nr).name}.`, "nein");
-      else if (g.art === "fahrzeug") h.sage(`${kf(g.nr).name} steht auf dem Übergang. ${x.name} muss warten.`, "nein");
+      else if (g.art === "fahrzeug") h.sage(`${nameVon(g.nr)} steht auf dem Übergang. ${x.name} muss warten.`, "nein");
       else h.sage("Dort kann man nicht gehen.");
       return false;
     }
     M.stelle(S.n, p.nr, p, ruhig() ? 0 : 1);
     stand = "";
     const da = !war && G.amZiel(S.n, p, x);
-    if (da) stand = `${x.name} ist am Ziel.`;
+    if (da) stand = `${x.name} ist ${dort(p, x)}.`;
     if (G.rest(p) && !da) {
       gangText();
       wer();
@@ -619,11 +1126,11 @@ export function fahrspiel(h) {
       h.sage(
         n
           ? `${x.name} ist gegangen. Jetzt ${kf(n.nr).name}.`
-          : Z.fz.some(q => q.an === null)
+          : eigene().some(q => q.an === null)
             ? "Alle sind gegangen. Jetzt die Fahrzeuge."
             : "Alle sind gegangen."
       );
-    const f = n || Z.fz.find(q => q.an === null);
+    const f = n || eigene().find(q => q.an === null);
     stand ||= "-";
     if (f) wahl = f.nr;
     zeige();
@@ -707,19 +1214,30 @@ export function fahrspiel(h) {
   }
   function ende(D, T) {
     D.append(el("p", "satz", `Alle sind da. Ihr habt ${min(Z.t)} gebraucht. Ohne die anderen auf dem Weg wären es ${min(ideal)}.`));
+    const mit = [...Z.leute, ...eigene()].filter(f => kf(f.nr).frist),
+      zu = mit.filter(spaet);
+    if (mit.length)
+      D.append(
+        el(
+          "p",
+          "satz",
+          `Pünktlich: ${mit.length - zu.length} von ${mit.length}.` +
+            (zu.length ? ` Zu spät: ${zu.map(f => `${kf(f.nr).name} (${min(spaet(f))})`).join(", ")}.` : "")
+        )
+      );
     T.append(
       knopf("Nochmals", losfahren),
       knopf(
-        "Neu verteilen",
+        "Zu den Aufgaben",
         () => {
           laeuft = false;
           flotteNeu();
-          verteilen();
+          zeige();
         },
         "haupt"
       )
     );
-    h.sage("Alle am Ziel!", "gut");
+    h.sage(mit.length && !zu.length ? "Alle pünktlich am Ziel!" : "Alle am Ziel!", "gut");
   }
   function biege(b) {
     const f = v(),
@@ -733,6 +1251,9 @@ export function fahrspiel(h) {
   function losfahren() {
     flotteNeu();
     laeuft = true;
+    offen = false;
+    soll = null;
+    sicher = waehlt = "";
     stand = "";
     start = art = ziele = null;
     ideal = Math.max(0, ...S.fz.map(x => F.allein(S, x) || 0), ...S.leute.map(G.alleinP));
@@ -743,7 +1264,7 @@ export function fahrspiel(h) {
   function fahre() {
     if (fahre.zu) return;
     aus();
-    const E = F.minute(S, Z, G.gesperrt(K, Z.leute));
+    const E = V.minute(S, K, Z, rest);
     G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);
     alt.push(JSON.stringify({ Z, wahl }));
     if (alt.length > 300) alt.shift();
@@ -756,7 +1277,7 @@ export function fahrspiel(h) {
       still ? 1 : E.e.some(Boolean) ? 1500 : 150,
       s => {
         const Q = E.bild(s);
-        S.fz.forEach((x, i) => {
+        Z.fz.forEach((x, i) => {
           B.stelle(S, x.nr, Q[i]);
           const m = marken.get("n" + x.nr);
           if (m && Q[i]) {
@@ -772,18 +1293,24 @@ export function fahrspiel(h) {
         Z = E.Z;
         lageZeigen();
         stand = "";
-        const neu = [
-            ...Z.fz.filter((f, i) => f.an !== null && vorher.fz[i].an === null),
+        const E0 = eigene(),
+          neu = [
+            ...E0.filter((f, i) => f.an !== null && vorher.fz[i].an === null),
             ...Z.leute.filter((f, i) => f.an !== null && vorher.leute[i].an === null)
           ].map(f => kf(f.nr).name),
-          i = E.grund.findIndex(g => g && g.nr !== undefined && !g.fuss),
-          zu = E.grund.findIndex(g => g && g.fuss),
-          w = E.grund.findIndex(g => g === "wohin");
+          i = E.grund.findIndex((g, j) => g && g.nr !== undefined && !g.fuss && Z.fz[j].nr < 100),
+          zu = E.grund.findIndex((g, j) => g && g.fuss && !Z.fz[j].grau),
+          w = E.grund.findIndex((g, j) => g === "wohin" && !Z.fz[j].grau),
+          halte = [
+            ...E0.map((f, i) => (f.via || []).length < (vorher.fz[i].via || []).length && [kf(f.nr), vorher.fz[i].via[0]]),
+            ...Z.leute.map((p, i) => (p.h || 0) > (vorher.leute[i].h || 0) && [kf(p.nr), kf(p.nr).via[p.h - 1]])
+          ].filter(Boolean),
+          vergessen = E0.find((f, i) => f.an === null && f.via?.length && E.e[i] && F.koerper(S, f)[0].seg[0] === f.zu);
         const wie = [...Z.leute].find(q => q.an === null);
         if (wie) wahl = wie.nr; // zuerst gehen die Leute
         if (i >= 0) {
           if (!wie) wahl = Z.fz[i].nr;
-          const g = kf(E.grund[i].nr).name;
+          const g = E.grund[i].nr < 200 ? kf(E.grund[i].nr).name : "das graue Auto";
           stand = `Hup! Hier ist es zu eng für ${kf(Z.fz[i].nr).name} und ${g}.`;
           h.sage(stand, "nein");
         } else if (w >= 0) {
@@ -793,6 +1320,12 @@ export function fahrspiel(h) {
         } else if (zu >= 0) {
           stand = `${kf(Z.fz[zu].nr).name} wartet, bis ${kf(E.grund[zu].nr).name} drüben ist.`;
           h.sage(stand);
+        } else if (halte.length && !neu.length) {
+          stand = halte.map(([x, k]) => `${x.name} war ${ortVon(k, x) ? `bei «${ortVon(k, x)}»` : "am Halt"}.`).join(" ");
+          h.sage(stand, "gut");
+        } else if (vergessen && !neu.length) {
+          stand = `${kf(vergessen.nr).name} ist am Ziel, war aber noch nicht am Halt.`;
+          h.sage(stand, "nein");
         } else if (neu.length) {
           stand = `${neu.join(" und ")} ${neu.length > 1 ? "sind" : "ist"} am Ziel.`;
           h.sage(stand, "gut");
@@ -830,23 +1363,18 @@ export function fahrspiel(h) {
     });
   }
   const flotteLeer = () => {
+    $("#schilder").hidden = false;
     B.leeren();
     M.leeren();
     marken.clear();
     $("#marken").replaceChildren();
   };
   let sucht = null;
-  function verteilen() {
+  // Rechnet in kleinen Schritten, damit die Seite nicht stockt
+  function rechne(V, text, danach) {
     if (sucht) return;
-    if (alt.length) alt = [];
-    laeuft = false;
-    start = art = ziele = null;
-    K = G.gehnetz(S);
-    const nun = S,
-      V = F.verteile(S, zahl, Math.random);
-    S.leute = [];
-    flotteLeer();
-    h.sage("Einen Moment, alle werden verteilt …");
+    const nun = S;
+    h.sage(text);
     $("#fahr").inert = true;
     const weiter = () => {
       if (S !== nun) {
@@ -861,20 +1389,87 @@ export function fahrspiel(h) {
       if (!q.done) return (sucht = setTimeout(weiter, 0));
       sucht = null;
       $("#fahr").inert = false;
+      danach(q.value);
+    };
+    sucht = setTimeout(weiter, 30);
+  }
+  function raeume() {
+    alt = [];
+    laeuft = offen = false;
+    waehlt = "";
+    start = art = ziele = soll = null;
+    delete S.hin;
+    K = G.gehnetz(S);
+    S.leute = [];
+    flotteLeer();
+  }
+  function verteilen() {
+    if (sucht) return;
+    if (S.mix && alle().length) {
+      const s = gezaehlt();
+      raeume();
+      S.fz = [];
+      return stelleAuf(s);
+    }
+    raeume();
+    rechne(F.verteile(S, zahl, Math.random), "Einen Moment, alle werden verteilt …", () => {
       S.leute = G.verteileLeute(S, K, zahlP, Math.random);
       wahl = alle()[0]?.nr ?? 0;
-      h.sichere();
-      flotteNeu();
-      zeige();
+      geaendert();
       if (!alle().length) h.sage("Noch kein Weg lang genug. Baue weiter.", "nein");
       else if (S.fz.length < zahl || S.leute.length < zahlP)
         h.sage(`Hier hat es Platz für ${S.fz.length} Fahrzeuge und ${S.leute.length} zu Fuss.`);
+    });
+  }
+  // Hinüber: zwei Gruppen an den beiden Enden, alle wollen auf die andere Seite
+  function hinueber() {
+    if (sucht) return;
+    raeume();
+    const soll = Math.max(2, zahl);
+    rechne(F.hinueber(S, soll, Math.random), "Einen Moment, beide Seiten stellen sich auf …", () => {
+      if (S.fz.length) S.hin = true;
+      wahl = alle()[0]?.nr ?? 0;
+      geaendert();
+      if (!S.fz.length) h.sage("Das geht nicht auf. Baue Platz zum Ausweichen.", "nein");
+      else if (S.fz.length < soll) h.sage(`Hier kommen ${S.fz.length} aneinander vorbei.`);
+      else h.sage("Alle wollen auf die andere Seite. Wer steht vorne?");
+    });
+  }
+  function loesbar() {
+    if (sucht) return;
+    sicher = "";
+    const fall = JSON.stringify([S.teile, ...alle().map(x => [x.nr, x.art, x.von, x.zu, x.via, x.start])]),
+      klar = beweis?.fall === fall && alle().every(x => x.frist >= beweis.best.an.get(x.nr));
+    const zeig = best => {
+      if (best) beweis = { fall, best };
+      const mit = alle().some(x => x.frist);
+      probe = !best
+        ? { text: "Kein Weg gefunden. Baue Platz zum Ausweichen.", wie: "nein" }
+        : best.spaet
+          ? { best, text: `${min(best.spaet)} zu spät. Zeiten anpassen?`, wie: "nein" }
+          : { best, text: `Es geht auf: Alle sind ${mit ? "pünktlich" : "in " + min(best.t)} am Ziel.`, wie: "gut" };
+      zeige();
     };
-    sucht = setTimeout(weiter, 30);
+    if (klar) zeig({ ...beweis.best, spaet: 0 });
+    else rechne(pruefe(S, K, Math.random), "Einen Moment, ich probiere es aus …", zeig);
   }
   function tippe(q, r, x, y) {
     if (fahre.zu || sucht) return;
     const k = R.key(q, r);
+    if (waehlt) {
+      if (!ziele.has(k)) return h.sage(warumNicht(k), "nein");
+      if (waehlt === "linie") {
+        linie.push(k);
+        return sucheAus("linie");
+      }
+      const o = kf(wahl),
+        w = waehlt,
+        da = o.via || [];
+      if (!(w === "ziel" ? setzeHalte(o, da, k) : setzeHalte(o, [...da, k]))) return h.sage("So hat es am Start keinen Platz.", "nein");
+      if (w === "halt" && da.length + 1 < HALTE) sucheAus("halt");
+      return;
+    }
+    if (soll) return;
     if (ziele) {
       if (!ziele.has(k)) return h.sage("Dorthin führt kein Weg.", "nein");
       if (G.LEUTE[art]) {
@@ -883,18 +1478,15 @@ export function fahrspiel(h) {
         S.leute.push(p);
         wahl = p.nr;
         start = art = ziele = null;
-        h.sichere();
-        flotteNeu();
-        return zeige();
+        return geaendert();
       }
       const n = F.neuesFahrzeug(S, art, start, k);
       if (!n || !F.platzFrei(S, n)) return h.sage("Am Start hat es dafür keinen Platz.", "nein");
       S.fz.push(n);
       wahl = n.nr;
       start = art = ziele = null;
-      h.sichere();
-      flotteNeu();
-      return zeige();
+      delete S.hin;
+      return geaendert();
     }
     let best = null;
     if (!start)
@@ -925,6 +1517,7 @@ export function fahrspiel(h) {
       return zeige();
     }
     if (!S.teile[k]) return;
+    if (offen) return h.sage("Tippe zuerst auf «Fertig».");
     if (S.fz.length >= 8 && S.leute.length >= 6) return h.sage("Mehr haben nicht Platz. Nimm zuerst jemanden weg.", "nein");
     start = k;
     art = ziele = null;
@@ -953,12 +1546,12 @@ export function fahrspiel(h) {
         wahl = alle()[0]?.nr ?? 0;
         flotteNeu();
       } else {
-        S.fz.forEach(x => B.dazu(x));
-        S.leute.forEach(x => M.dazu(x));
+        flotteDazu();
         lageZeigen();
       }
-      start = art = ziele = null;
-      stand = "";
+      start = art = ziele = probe = soll = null;
+      offen = false;
+      sicher = waehlt = stand = "";
       zeige();
     },
     schliesse() {

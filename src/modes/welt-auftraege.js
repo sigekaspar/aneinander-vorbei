@@ -12,7 +12,6 @@ import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlac
 import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
 import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
-import { openCards } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {

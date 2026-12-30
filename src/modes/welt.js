@@ -4,8 +4,8 @@ import { SPUR } from "../spur.js";
 import { hash } from "../adresse.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
-import { makeFussBau } from "./fuss-bauen.js";
-import { makeFuss, gewaehlterChip, waehleChip } from "./welt-fuss.js";
+import { makeFussBau, fussKarten } from "./fuss-bauen.js";
+import { makeFuss } from "./welt-fuss.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeKarte } from "./welt-karte.js";
 import { makeStrassenBild } from "./welt-strassen.js";
@@ -38,11 +38,12 @@ import {
   uff,
   tick,
   sound as SND,
-  uiAudio
+  uiAudio,
+  wiederholungImMenue
 } from "../ui.js";
 import { createNet } from "../net.js";
 import * as AU from "../engine/auftrag.js";
-import { openCards } from "../levelcards.js";
+import { openKarten } from "../levelcards.js";
 import { LERN_WELT } from "../levels/lernpfad.js";
 import { textWahl } from "../levels/auswahl.js";
 import { createCockpit } from "../welt3d.js";
@@ -345,7 +346,7 @@ export function start(root, OPTS) {
     },
     hasZentrale: () => AUF,
     take: (i, jid) => auftraege.auTake(i, jid),
-    hasDienst: () => !!(Wd && Wd.traffic && Wd.traffic.length),
+    hasDienst: () => !!(Wd && Wd.traffic && Wd.traffic.length) && (!FUSS || fuss().kannDienst()),
     /* Alles zusammen: Stellwerk, Tower, Kontrollschiff – die Spielleitung teilt sie zusätzlich zum Fahrzeug zu */
     rollen: () =>
       ALLE && Wd
@@ -355,24 +356,29 @@ export function start(root, OPTS) {
       `Du bist ${m.map(r => (ROLLEN.find(q => q.key === r.key) || { name: r.key }).name).join(" und ")}: Deine Karte ist unten. Danach «Bereit?».`,
     setLotse(l) {
       if (anim || finished) return;
-      Wd.lotse = l;
-      refreshNpc();
+      if (FUSS) fuss().setzeDienst(l);
+      else {
+        Wd.lotse = l;
+        refreshNpc();
+      }
       update();
     },
     onDienst() {
-      dienstUi();
+      if (FUSS) fuss().zeige(true);
+      else dienstUi();
     },
     ...(FUSS
       ? {
           ohneSicht: true,
+          dienstHint: "Du bist der Verkehrsdienst: Drück auf «👮», dann hält der Verkehr vor dem Zebrastreifen. Danach «Bereit?».",
           rollenLosen: true,
           rollen: () => (Wd ? fuss().rollen() : []),
           rollenHint: () => "Steuere deine Leute mit den Pfeilen zum Fähnchen. Danach «Bereit?».",
           worte: {
             hast: "Du bist dabei. Gleich gibt die Spielleitung den Start frei.",
-            plane: "Mach deine Schritte, stell dein Tempo ein und drück auf „Bereit?“.",
+            plane: "Mach deine Schritte und drück auf „Bereit?“.",
             warte: "Warte, bis die Spielleitung dir jemanden zuteilt.",
-            los: "Das Los hat Leute und Fahrzeuge verteilt."
+            los: "Das Los hat die Leute verteilt."
           },
           da: k => (typeof k === "number" ? !!(S[k] && (S[k].arrived || S[k].gone)) : fuss().angekommen(+k.slice(4))),
           schritte: (rolle, p) => fuss().fern(+rolle.slice(4), p)
@@ -866,10 +872,10 @@ export function start(root, OPTS) {
         geister: () =>
           Wd.vehicles.map((v, i) =>
             S[i].gone || S[i].lot || !plan[i] ? null : { ...bodyAt(v, S[i].s + plan[i], planOv(i)), ok: pathOk(i, plan[i]) }
-          ),
-        gewaehlt: gewaehlterChip,
-        waehle: waehleChip
+          )
       },
+      refreshNpc,
+      setLotse: l => G.setLotse(l),
       go: () => go(),
       netz: {
         eigen: i => NET.eigeneRolle("fuss" + i),
@@ -880,7 +886,9 @@ export function start(root, OPTS) {
         get laeuft() {
           return NET.started;
         },
-        sende: (i, p) => NET.schritte("fuss" + i, p)
+        sende: (i, p) => NET.schritte("fuss" + i, p),
+        dienst: () => NET.canDienst(),
+        lotse: l => NET.lotse(l)
       }
     }));
   /* Baumodus «Zu Fuss»: zeichnet auf der gleichen Karte */
@@ -900,6 +908,11 @@ export function start(root, OPTS) {
       },
       zurueck: () => loadLevel(fussVorher)
     }));
+  const eigeneFuss = t => {
+    if (lvl >= 0) fussVorher = lvl;
+    fussText = t;
+    loadLevel(-1);
+  };
   function loadLevel(i, keep) {
     if (i >= 0 && FB && FB.an()) return false; /* beim Bauen lädt nichts anderes dazwischen */
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
@@ -2057,7 +2070,7 @@ export function start(root, OPTS) {
     $("undo").disabled = !!anim || (RP && RP.running) || !history.length;
     $("kies").disabled = warned || !!anim || finished;
     $("kies").textContent = warned ? "Kies ist gewarnt" : "Achtung, Kies!";
-    dienstUi();
+    if (!FUSS) dienstUi();
     netUpdate();
     const gm = $("goMap");
     if (gm) {
@@ -2516,10 +2529,11 @@ export function start(root, OPTS) {
       anim = null;
       rpSet(f);
       planLn = f.planLn;
-      finished = true;
+      finished = rpEnde;
       fx = [];
       update();
-      if (endMsg) endMsg();
+      if (finished && endMsg) endMsg();
+      else say("");
     },
     say: (t, k, b) => say(t, k, b),
     redraw: () => update(),
@@ -2557,7 +2571,15 @@ export function start(root, OPTS) {
       });
     }
   });
-  const replay = () => RP.start();
+  /* auch mitten im Spiel: Während der Wiederholung ist «Los!» gesperrt, danach geht es am gleichen Ort weiter */
+  let rpEnde = true;
+  const replay = () => {
+    if (anim || RP.running || !history.length) return;
+    rpEnde = finished;
+    finished = true;
+    RP.start();
+  };
+  wiederholungImMenue(replay, () => !AUF && !anim && !RP.running && history.length > 0 && NET.mode !== "player");
   function undo() {
     if (anim || (RP && RP.running) || !history.length) return;
     bahnSicht.holdPos = bahnSicht.holdTr = null;
@@ -2676,29 +2698,34 @@ export function start(root, OPTS) {
       i => loadLevel(i),
       [
         [
-          "🗂 Hauptkarten",
-          () =>
-            openCards({
-              kind: "welt",
-              title: AUF ? "Aufträge: Hauptkarten" : FUSS ? "Zu Fuss: Hauptkarten" : "Kachelwelt: Hauptkarten",
-              cur: lvl,
-              items: LV.map((t, i) => ({ i, text: t, own: false })) /* «Levels» = die eingebauten; eigene unter «📁 Meine» */,
-              onPick: i => loadLevel(i)
-            }),
-          "cardsBtn"
-        ],
-        [
           "✎ Bauen",
           () => {
             if (FUSS) fussBau().oeffnen();
             else if (BAU) BAU.toggle();
           },
           "bauBtn"
-        ],
-        ...(FUSS ? [] : [["📁 Eigene Karten", () => MEINE.toggle(), "meineBtn"]]),
-        ...(AUF || FUSS ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld()]])
+        ]
       ],
-      { ordner: true }
+      () =>
+        openKarten({
+          kind: "welt",
+          title: (AUF ? "Aufträge" : FUSS ? "Zu Fuss" : "Kachelwelt") + ": Karten",
+          cur: lvl,
+          onPick: i => (i < -1 ? eigeneFuss(fussKarten(OPTS.fuss)[-2 - i].txt) : loadLevel(i)),
+          extra: AUF || FUSS || ALLE ? [] : [["⚄ Zufall", () => baukasten.newRandomWorld(), "zufallBtn"]],
+          haupt: { items: LV.map((t, i) => ({ i, text: t, own: false })) },
+          eigene: FUSS
+            ? {
+                items: fussKarten(OPTS.fuss).map((k, i) => ({ i: -2 - i, text: k.txt, own: true })),
+                leer: "Eigene Karten entstehen im Baumodus.",
+                extra: [["✎ Bauen", () => fussBau().oeffnen()]]
+              }
+            : {
+                items: customs.map((t, k) => ({ i: NB + k, text: t, own: true })),
+                leer: "Noch keine eigenen Karten.",
+                extra: [["📁 Verwalten und teilen", () => MEINE.toggle(), "meineBtn"]]
+              }
+        })
     );
     if (MEINE) MEINE.render();
   }
@@ -3077,7 +3104,7 @@ export function start(root, OPTS) {
       return say;
     },
     get verkehrHTML() {
-      return verkehrHTML;
+      return FUSS ? () => "" : verkehrHTML;
     }
   });
 
@@ -3631,8 +3658,7 @@ export function start(root, OPTS) {
         /* Im Bau-Modus steht der Baukasten direkt unter der Karte */ const ed = $("ed"),
           mb = $("mapbox");
         if (on && ed && mb) {
-          const tb = mb.nextElementSibling && mb.nextElementSibling.classList.contains("toolbar") ? mb.nextElementSibling : mb;
-          tb.after(ed);
+          mb.after(ed);
         }
       },
       openPanel: () => {

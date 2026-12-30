@@ -6,8 +6,8 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
-import { makeFussBau } from "./fuss-bauen.js";
-import { makeFuss, gewaehlterChip, waehleChip } from "./welt-fuss.js";
+import { makeFussBau, fussKarten } from "./fuss-bauen.js";
+import { makeFuss } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
@@ -39,7 +39,9 @@ import { zeichneWelt, bbox, hexPts, pts, lotSlots, setBerg } from "../draw/waben
 import { drawBerg } from "./welt-hilfen.js";
 setBerg(drawBerg);
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
-import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum } from "../ui.js";
+import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum, wiederholungImMenue } from "../ui.js";
+import { openKarten } from "../levelcards.js";
+import { createReplay } from "../wiederholung.js";
 import { createNet } from "../net.js";
 import * as CHAT from "../chat.js";
 import { makeWabenCockpit } from "./waben-cockpit.js";
@@ -102,6 +104,8 @@ export function start(root, OPTS = {}) {
     tipp = null,
     fx = [],
     CK = null /* 3D-Welt */,
+    RP = null /* Wiederholung */,
+    endMsg = null,
     trafficOn = FUSS || store.get("verkehr", "1") !== "0",
     trafficWenig = !FUSS && store.get("verkehr", "1") === "w",
     NST = [],
@@ -176,10 +180,10 @@ export function start(root, OPTS = {}) {
         const e1 = E.posAt(Wd, S, plan, 1, round),
           o1 = E.lanesAt(Wd, S, plan, 1, round, planLn);
         return Wd.vehicles.map((v, i) => (S[i].gone || S[i].arrived || !plan[i] ? null : E.bodyAt(v, e1[i], o1[i])));
-      },
-      gewaehlt: gewaehlterChip,
-      waehle: waehleChip
+      }
     },
+    refreshNpc,
+    setLotse: l => G.setLotse(l),
     go: () => $("go").click(),
     netz: {
       eigen: i => NET.eigeneRolle("fuss" + i),
@@ -190,7 +194,9 @@ export function start(root, OPTS = {}) {
       get laeuft() {
         return NET.started;
       },
-      sende: (i, p) => NET.schritte("fuss" + i, p)
+      sende: (i, p) => NET.schritte("fuss" + i, p),
+      dienst: () => NET.canDienst(),
+      lotse: l => NET.lotse(l)
     }
   });
 
@@ -241,6 +247,8 @@ export function start(root, OPTS = {}) {
     }));
   function loadLevel(i, text) {
     if (i >= 0 && FB && FB.an()) return false; /* beim Bauen lädt nichts anderes dazwischen */
+    if (RP) RP.reset();
+    endMsg = null;
     lvl = i;
     store.set(LVKEY, String(i));
     txt0 = text || alle()[i];
@@ -271,7 +279,7 @@ export function start(root, OPTS = {}) {
     levels();
     if (Wd.errors.length) say("Diese Welt hat Fehler: " + Wd.errors.slice(0, 3).join(" · "), "bad");
     else if (AUF) say("Neue Aufträge kommen laufend dazu. Ist ein Fahrzeug frei, wähle unten bei «Aufträge» den nächsten. Feierabend ist um " + hm(AUL_ende()) + ".");
-    else if (FUSS && round === 0) say("Zuerst gehen die Leute, dann wählt ihr das Tempo der Fahrzeuge und drückt «Los!».");
+    else if (FUSS) say("");
     else say(round === 0 ? "Stellt für jedes Fahrzeug das Tempo ein und drückt «Los!». Wer drin ist, hat im Kreisel Vortritt." : "");
     update();
   }
@@ -291,14 +299,29 @@ export function start(root, OPTS = {}) {
       lvl,
       items,
       loadLevel,
-      AUF
-        ? [["✎ Bauen", () => bauen(), "bauBtn"]]
-        : [
-            ["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen()), "bauBtn"],
-            ...(FUSS ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])
-          ]
+      [["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen()), "bauBtn"], ...(FUSS || AUF ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])],
+      () =>
+        openKarten({
+          kind: "waben",
+          title: (AUF ? "Aufträge" : FUSS ? "Zu Fuss" : "Wabenwelt") + ": Karten",
+          cur: lvl,
+          onPick(i) {
+            if (i > -2) return loadLevel(i);
+            if (lvl >= 0) fussVorher = lvl;
+            loadLevel(-1, fussKarten("waben")[-2 - i].txt);
+          },
+          haupt: { items: LEVELS.map((t, i) => ({ i, text: rein(t) })) },
+          eigene: {
+            items: FUSS
+              ? fussKarten("waben").map((k, i) => ({ i: -2 - i, text: k.txt, own: true }))
+              : meine().map((m, k) => ({ i: LEVELS.length + k, text: rein(m.txt), own: true })),
+            leer: "Eigene Karten entstehen im Baumodus.",
+            extra: [["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen())]]
+          }
+        })
     );
   }
+  const rein = t => (AUF ? auftragText(t).rest : t);
 
   /* ---------- Karte ---------- */
   function buildMap() {
@@ -635,7 +658,7 @@ export function start(root, OPTS = {}) {
       $("note" + i).textContent = note;
     });
     if (AUF) auPanel();
-    $("undo").disabled = !history.length || !!anim;
+    $("undo").disabled = !history.length || !!anim || (RP && RP.running);
     const go = $("go");
     go.disabled = !!anim || finished;
     Wd.vehicles.forEach((v, i) => {
@@ -933,15 +956,9 @@ export function start(root, OPTS = {}) {
     const m = (FU.an() ? "★".repeat(st) + "☆".repeat(3 - st) + " " : "") + (spaet.length
       ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => (i.zug ? i.zug : `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`)).join(", ")}. Schafft ihr es pünktlich?`
       : `${ende}Geschafft um ${hm(Wd.start + round)}, alle pünktlich!${tries ? ` (${tries}× gehupt)` : ""}`);
-    say(m, spaet.length ? "" : "good", [
-      ["Nochmals", () => loadLevel(lvl, txt0)],
-      ...(lvl < 0 ? [["✎ Weiter bauen", () => fussBau().oeffnen()]] : lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
-    ]);
-    /* Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026), im Mehrspiel auch bei allen */
-    NET.setMsg(m, spaet.length ? "" : "good");
-    if (!AUF)
-      anhaengen(
-        erklaereText({
+    const schnell = AUF
+      ? ""
+      : erklaereText({
           art: "waben",
           E,
           txt: txt0,
@@ -949,16 +966,24 @@ export function start(root, OPTS = {}) {
           fz: V.map((v, i) => ({ name: v.person || v.label, du: arrivedAt[i], wunsch: v.deadline })).concat(FU.ankunft()),
           fmt: hm,
           wort: FU.an() ? "Wer" : "Fahrzeug"
-        }),
-        NET
-      );
+        });
+    endMsg = () => {
+      say(m, spaet.length ? "" : "good", [
+      ["Nochmals", () => loadLevel(lvl, txt0)],
+      ...(lvl < 0 ? [["✎ Weiter bauen", () => fussBau().oeffnen()]] : lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
+    ].concat(!AUF && !BP && NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", () => replay()]] : []));
+      /* Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026), im Mehrspiel auch bei allen */
+      NET.setMsg(m, spaet.length ? "" : "good");
+      if (schnell) anhaengen(schnell, NET);
+    };
+    endMsg();
   }
   $("go").onclick = () => {
     if (NET.go()) return;
     runMove(plan, planLn);
   };
   $("undo").onclick = () => {
-    if (anim || !history.length) return;
+    if (anim || RP.running || !history.length) return;
     const hst = history.pop();
     S = hst.S;
     NST = hst.NST || NST;
@@ -974,6 +999,85 @@ export function start(root, OPTS = {}) {
     say("");
     update();
   };
+  /* Wiederholung im Menü (wie Strasse und Kachel, src/wiederholung.js), auch mitten im Spiel. Nicht bei Aufträgen und mit Bahn */
+  let rpEnde = true,
+    gTrail = null;
+  const rpSet = f => {
+    S = f.S;
+    NST = f.NST;
+    round = f.round;
+    arrivedAt = f.arrivedAt;
+    plan = f.plan;
+    planLn = f.planLn;
+    FU.setze(f);
+    refreshNpc();
+  };
+  RP = createReplay({
+    history: () => history,
+    busy: () => !!anim,
+    snapshot: () => ({ S, NST, round, arrivedAt, plan, planLn, ...FU.stand() }),
+    apply: rpSet,
+    /* fährt die Runde mit den damaligen Plänen nochmals */
+    animTo(f, ms, done) {
+      const h0 = history[history.indexOf(f) - 1] || history[history.length - 1];
+      plan = h0.plan;
+      planLn = h0.planLn;
+      const T = E.ticksOf(S, plan, Wd, round),
+        lt = E.simulate(Wd, S, plan, 10, round, planLn, { N: NST, sp: NP.sp }).lt;
+      anim = { sp: plan, lp: planLn, lt, T, t: 0, nsp: NP.sp.slice(), tEnd: 1, t0: performance.now(), dur: reduce ? 0 : ms * (FU.an() ? 1.8 : 1) };
+      const tick = () => {
+        if (!RP.running) return;
+        const k = anim.dur ? Math.min(1, (performance.now() - anim.t0) / anim.dur) : 1;
+        anim.t = k;
+        drawDyn(k);
+        drawNpc(k);
+        drawVehicles(k);
+        FU.render(performance.now());
+        if (k < 1) return requestAnimationFrame(tick);
+        anim = null;
+        rpSet(f);
+        update();
+        done();
+      };
+      requestAnimationFrame(tick);
+    },
+    finish(f) {
+      anim = null;
+      rpSet(f);
+      finished = rpEnde;
+      update();
+      say("");
+      if (finished && endMsg) endMsg();
+    },
+    say,
+    redraw: () => update(),
+    positions: () => {
+      const P = posNow(anim ? anim.t : 0);
+      return Wd.vehicles.map((v, i) => {
+        if (S[i].gone) return null;
+        const B = E.bodyAt(v, P.s[i], P.ln[i]);
+        return [B.cx, B.cy];
+      });
+    },
+    drawTrail(P) {
+      if (gTrail) gTrail.remove();
+      gTrail = null;
+      if (!P) return;
+      gTrail = el("g", { "pointer-events": "none" });
+      gVeh.parentNode.insertBefore(gTrail, gVeh);
+      P.forEach((p, i) => {
+        if (p.length > 1)
+          el("polyline", { points: p.map(q => q.map(n => n.toFixed(1)).join()).join(" "), fill: "none", stroke: col(i), "stroke-width": 4, "stroke-dasharray": "2 6", "stroke-linecap": "round", opacity: 0.75 }, gTrail);
+      });
+    }
+  });
+  const replay = () => {
+    if (anim || RP.running || !history.length) return;
+    rpEnde = finished;
+    finished = true;
+    RP.start();
+  };
+  wiederholungImMenue(replay, () => !AUF && !BP && !anim && !RP.running && history.length > 0 && NET.mode !== "player");
   $("restart").onclick = () => loadLevel(lvl, txt0);
   $("snd").onclick = () => {
     sound.on = !sound.on;
@@ -1416,18 +1520,27 @@ ${
       setTraffic(x !== "aus", false, x === "weniger");
     },
     hasZentrale: () => false,
-    hasDienst: () => false,
+    hasDienst: () => FUSS && !!(Wd && Wd.traffic && Wd.traffic.length) && FU.kannDienst(),
+    setLotse(l) {
+      if (!FUSS || anim || finished) return;
+      FU.setzeDienst(l);
+      update();
+    },
+    onDienst() {
+      if (FUSS) FU.zeige(true);
+    },
     ...(FUSS
       ? {
           ohneSicht: true,
+          dienstHint: "Du bist der Verkehrsdienst: Drück auf «👮», dann hält der Verkehr vor dem Zebrastreifen. Danach «Bereit?».",
           rollenLosen: true,
           rollen: () => (Wd ? FU.rollen() : []),
           rollenHint: () => "Steuere deine Leute mit den Pfeilen zum Fähnchen. Danach «Bereit?».",
           worte: {
             hast: "Du bist dabei. Gleich gibt die Spielleitung den Start frei.",
-            plane: "Mach deine Schritte, stell dein Tempo ein und drück auf „Bereit?“.",
+            plane: "Mach deine Schritte und drück auf „Bereit?“.",
             warte: "Warte, bis die Spielleitung dir jemanden zuteilt.",
-            los: "Das Los hat Leute und Fahrzeuge verteilt."
+            los: "Das Los hat die Leute verteilt."
           },
           da: k => (typeof k === "number" ? !!(S[k] && (S[k].arrived || S[k].gone)) : FU.angekommen(+k.slice(4))),
           schritte: (rolle, p) => FU.fern(+rolle.slice(4), p)

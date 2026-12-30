@@ -1,6 +1,5 @@
 /* Aus strasse.js herausgelöst (baukasten). X = Zugang zum Spielzustand der Spielart. */
 import { randomStreet } from "../zufall-strasse.js";
-import { openCards } from "../levelcards.js";
 import * as E from "../engine/strasse.js";
 import { LEVELS as LEVELS0, CUSTOM_TEMPLATE } from "../levels/strasse.js";
 import { HINUEBER } from "../levels/hinueber.js";

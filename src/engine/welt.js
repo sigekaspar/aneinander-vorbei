@@ -891,6 +891,7 @@ function parseWorld0(txt) {
     t.km = f.km;
   });
   delete W._fern;
+  FUSS.vomSystem(W);
   const persons = [];
   W.vehicles.forEach((v, i) => {
     v.id = i;
@@ -3534,6 +3535,11 @@ function npcSpawn(W, S, N, c) {
   TV.forEach((v, i) => {
     const st = N[i];
     if (st.on || st.gone || v.from > c) return;
+    if (W.maxGrau && N.filter(npcActive).length >= W.maxGrau) {
+      /* «Zu Fuss»: nie zu viele auf einmal, damit Lücken bleiben. Wer lange keinen Platz hat, kommt nicht mehr */
+      if (v.from < c - 1) st.gone = true;
+      return;
+    }
     const B = bodyAt(v, st.s);
     if (PB.some(b => b && touch(b, B))) return;
     if (TV.some((w, j) => j !== i && npcActive(N[j]) && touch(bodyAt(w, N[j].s), B))) return;
@@ -3611,6 +3617,7 @@ function npcRoadMax(v, s) {
   }
   return max;
 }
+const aufZebra = (W, B) => (W.zebraZonen || []).some(z => touch(B, z));
 /* Plan des Verkehrs für Runde r: so, als ob alle Spielenden stehen bleiben. */
 function npcPlan(W, S, N, r) {
   const TV = W.traffic || [],
@@ -3640,11 +3647,14 @@ function npcPlan(W, S, N, r) {
       }
     }
     for (const b of BL)
-      if (touch(B, b.zone))
+      /* wer schon auf dem Zebrastreifen steht, darf ihn räumen */
+      if (touch(B, b.zone) && !(b.zebra != null && statB[i] && touch(statB[i], b.zone)))
         return b.art === "baustelle"
           ? "Baustelle"
           : b.art === "fuss"
             ? "Fussgänger"
+            : b.art === "zebra"
+              ? "Zebrastreifen"
             : b.art === "fels"
               ? "Felsbrocken"
               : b.art === "brücke"
@@ -3701,6 +3711,13 @@ function npcPlan(W, S, N, r) {
     for (; k >= 1; k--) {
       last = feasible(i, k);
       if (!last) break;
+    }
+    /* «Zu Fuss»: nicht auf einem Zebrastreifen stehen bleiben, wenn es anders geht */
+    if (k > 0 && aufZebra(W, bodyAt(v, st.s + k))) {
+      let q = k - 1;
+      while (q > 0 && (aufZebra(W, bodyAt(v, st.s + q)) || feasible(i, q))) q--;
+      if (q > 0 || !aufZebra(W, bodyAt(v, st.s))) k = q > 0 || st.wait < 1 ? q : k;
+      if (!k) why[i] = why[i] || "Zebrastreifen";
     }
     sp[i] = Math.max(0, k);
     if (sp[i] === 0 && !why[i]) why[i] = last || "wartet";

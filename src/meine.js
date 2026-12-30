@@ -122,8 +122,7 @@ export function meine(api) {
       b = document.createElement("div");
       b.id = "meine";
       b.className = "meine box";
-      const hd = $("levels").closest("header") || $("levels");
-      hd.after(b);
+      $("toolbar").after(b);
     }
     return b;
   };

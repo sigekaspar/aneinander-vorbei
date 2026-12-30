@@ -4,20 +4,6 @@
 import * as P from "./welt-fuss.js";
 
 const { TAKTE, WARTEN } = P;
-/* Entfernung aller Felder zu einem Ziel */
-function felder(K, i, z) {
-  const d = new Map([[z + "", 0]]),
-    Q = [z];
-  for (let q = 0; q < Q.length; q++) {
-    const [x, y] = Q[q],
-      n = d.get(x + "," + y);
-    K.RICHT.forEach(([a, b]) => {
-      const k = x + a + "," + (y + b);
-      if (!d.has(k) && K.passt(i, x + a, y + b)) (d.set(k, n + 1), Q.push([x + a, y + b]));
-    });
-  }
-  return d;
-}
 /* Weg für i ab Takt 0, ohne die schon geplanten Wege zu berühren. belegt(x, y, von, bis) → true, wenn dort jemand ist */
 function weg(K, D, i, f, belegt, zu, grenze = 9000) {
   const A = K.L[i],
@@ -52,10 +38,17 @@ function weg(K, D, i, f, belegt, zu, grenze = 9000) {
         const x = n.x + a,
           y = n.y + b,
           warten = r === K.RICHT.length;
-        if (!warten && !D[i][k].has(x + "," + y)) return;
-        if (belegt(x, y, n.t * d, (n.t + 1) * d)) return;
-        if (!warten && n.t < A.schritte && zu(n, x, y)) return;
-        rein({ x, y, h: k, t: n.t + 1, v: n, r: warten ? WARTEN : r }, n.t + 1 + h(x, y, k));
+        if (warten) {
+          if (!belegt(x, y, n.t * d, (n.t + 1) * d)) rein({ x, y, h: k, t: n.t + 1, v: n, r: WARTEN }, n.t + 1 + h(x, y, k));
+          return;
+        }
+        const s = P.schritt(K, i, n.x, n.y, r);
+        /* ein Zebrastreifen muss in der gleichen Runde ganz überquert werden */
+        if (!s || (n.t % A.schritte) + s.kosten > A.schritte) return;
+        if (s.k >= 0 && n.t < A.schritte && zu(s.k)) return;
+        const z = s.wege.find(w => !belegt(w.x, w.y, n.t * d, (n.t + s.kosten) * d));
+        if (!z || !D[i][k].has(z.x + "," + z.y)) return;
+        rein({ x: z.x, y: z.y, h: k, t: n.t + s.kosten, v: n, r }, n.t + s.kosten + h(z.x, z.y, k));
       });
     }
   return pfad(beste);
@@ -71,7 +64,7 @@ export function lauf(txt, E, zufall, maxR = 45) {
   const K = P.vorbereiten(W, E);
   if (K.fehler.length) throw new Error(K.fehler.join(" · "));
   W.regelB = true;
-  const D = K.L.map((f, i) => f.halte.map(z => felder(K, i, z)));
+  const D = K.L.map((f, i) => f.halte.map(z => P.abstand(K, i, z)));
   let F = P.neu(K),
     S = E.newStates(W),
     N = E.npcSpawn(W, S, E.newNpc(W), W.start),
@@ -103,10 +96,10 @@ export function lauf(txt, E, zufall, maxR = 45) {
       wege.forEach(({ j, w }) => {
         const d = TAKTE / K.L[j].schritte;
         w.forEach((n, k) => {
-          const ende = k === w.length - 1 ? (w.fertig ? n.t * d : 1e9) : (n.t + 1) * d;
+          const ende = k === w.length - 1 ? (w.fertig ? n.t * d : 1e9) : w[k + 1].t * d;
           K.felder(j, n.x, n.y).forEach(([a, b]) => {
             const q = a + "," + b;
-            (besetzt.get(q) || besetzt.set(q, []).get(q)).push([n.t * d, ende]);
+            (besetzt.get(q) || besetzt.set(q, []).get(q)).push([n.t * d - (k ? (n.t - w[k - 1].t - 1) * d : 0), ende]);
           });
         });
       });
@@ -120,12 +113,12 @@ export function lauf(txt, E, zufall, maxR = 45) {
       });
       const belegt = (x, y, a, b) =>
         K.felder(i, x, y).some(([u, v]) => (besetzt.get(u + "," + v) || []).some(([p, q]) => p <= b && q >= a));
-      const w = weg(K, D, i, F[i], belegt, (n, x, y) => K.zebras(i, x, y).some(k => zu.has(k) && !K.zebras(i, n.x, n.y).includes(k)));
+      const w = weg(K, D, i, F[i], belegt, k => zu.has(k));
       const e = w[w.length - 1],
         z = K.L[i].halte[K.L[i].halte.length - 1];
       w.fertig = e.x === z[0] && e.y === z[1] && e.h >= K.L[i].halte.length - 1;
       wege.push({ j: i, w });
-      plan[i] = w.slice(1, 1 + K.L[i].schritte).map(n => n.r);
+      plan[i] = w.slice(1).filter(n => n.t <= K.L[i].schritte).map(n => n.r);
     });
     /* so eingeben wie im Spiel: eine Person nach der anderen, nur Schritte, die gehen */
     const ein = K.L.map(() => []);

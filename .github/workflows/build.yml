@@ -202,9 +202,18 @@ jobs:
     if: always() && needs.spiel.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     env: { DOWNLOAD_TOKEN: "${{ secrets.DOWNLOAD_TOKEN }}" }
+    concurrency: { group: neuste, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v5
+      - name: Ist schon ein neuerer Bau veröffentlicht?
+        # zwei Merges kurz nacheinander: der ältere Bau kann später fertig werden (Warten auf den Mac) und darf den neueren nicht überschreiben
+        id: stand
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          DA=$(gh release view neuste --json name --jq .name | grep -oE 'Bau [0-9]+' | grep -oE '[0-9]+' || true)
+          if [ "${DA:-0}" -gt "${{ github.run_number }}" ]; then echo "::warning::Bau $DA ist schon veröffentlicht, Bau ${{ github.run_number }} wird nicht veröffentlicht"; echo "neuer=ja" >> "$GITHUB_OUTPUT"; fi
       - name: Release «neuste» erneuern
+        if: steps.stand.outputs.neuer != 'ja'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p files
@@ -226,7 +235,7 @@ jobs:
             --notes "Automatisch gebaut aus ${{ github.sha }}. Windows: .exe doppelklicken. Mac: ZIP öffnen, «So starten.txt» lesen. Linux: entpacken, doppelklicken. Android: .apk öffnen und installieren. Nur allein spielen: «Aneinander-vorbei.html». Analog spielen: die Druckvorlagen (PDF), mit der Übersicht über alle möglichen Kacheln («5 Kachel-Sortiment»)."
       - name: Öffentlich zum Herunterladen (Repo «aneinander-vorbei-download»)
         # braucht das Secret DOWNLOAD_TOKEN: Fine-grained Token mit «Contents: Read and write» nur für sigekaspar/aneinander-vorbei-download
-        if: env.DOWNLOAD_TOKEN != ''
+        if: env.DOWNLOAD_TOKEN != '' && steps.stand.outputs.neuer != 'ja'
         env: { GH_TOKEN: "${{ env.DOWNLOAD_TOKEN }}" }
         run: |
           R=sigekaspar/aneinander-vorbei-download
