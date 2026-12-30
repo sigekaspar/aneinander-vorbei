@@ -114,22 +114,25 @@ function VERKEHR(K) {
         if (grund) halt(davor - 5, grund, wem);
       }
     }
+    const steht = !wer || wer.v < 6; /* rollt es vorne, darf man nachrücken */
+    /* Würde das Fahrzeug beim Warten eine Kreuzung verstellen, wenn seine Nase bei n steht? */
+    const verstellt = n => { for (let j = v.i; j < v.K.length && v.C[j] < n; j++) if ((j + 1 < v.C.length ? v.C[j + 1] : v.ende) > n - v.L && kreuzung(v.K[j], v.E[j])) return true; return false; };
     /* Grauer Verkehr bleibt nicht auf einem Zebrastreifen stehen, wenn es anders geht (wie in src/engine/welt.js). Wer schon darauf ist, darf ihn räumen */
-    if (v.grau && frei < weit && warum !== "Stopp" && (v.wartet2 || 0) < 9) for (let j = v.i; j < v.K.length && v.C[j] < vorn + frei; j++) {
+    if (v.grau && steht && frei < weit && warum !== "Stopp" && (v.wartet2 || 0) < 9) for (let j = v.i; j < v.K.length && v.C[j] < vorn + frei; j++) {
       const F = anlage.get(v.K[j]); if (!F || !F.streifen || v.E[j]) continue; const d = v.C[j] + 75 - 24 - vorn;
-      if (d > 0 && frei > d + 1 && frei - v.L < d + 48) { halt(d, "Der Zebrastreifen bleibt frei", wer); break; }
+      if (d > 0 && frei > d + 1 && frei - v.L < d + 48 && !verstellt(vorn + d)) { halt(d, "Der Zebrastreifen bleibt frei", wer); break; }
     }
     /* und nie auf den Gleisen */
-    if (v.grau && frei < weit && (v.wartet2 || 0) < 20) for (let j = v.i + 1; j < v.K.length && v.C[j] < vorn + frei; j++) {
+    if (v.grau && steht && frei < weit && (v.wartet2 || 0) < 12) for (let j = v.i + 1; j < v.K.length && v.C[j] < vorn + frei; j++) {
       if (!gleis(v.K[j], v.E[j])) continue; const a = v.C[j] - vorn; while (j + 1 < v.K.length && gleis(v.K[j + 1], v.E[j + 1])) j++; const z = (j + 1 < v.C.length ? v.C[j + 1] : v.ende) - vorn;
-      if (a > 2 && frei > a && frei - v.L < z + 4) { halt(a - 6, "Der Bahnübergang bleibt frei", wer); break; }
+      if (a > 2 && frei > a && frei - v.L < z + 4 && !verstellt(vorn + a - 6)) { halt(a - 6, "Der Bahnübergang bleibt frei", wer); break; }
     }
     /* Zum Schluss die echte Form: Steht vor der eigenen Nase irgendein Fahrzeug, zum Beispiel ein Heck, das noch in die Kreuzung ragt? */
     v.sperrt = null;
     if (frei > 0.5 && v.faehrt) {
       const i = v.i, nah = []; for (let j = Math.max(0, i - 1); j < v.K.length && v.C[j] < vorn + 34; j++) { const L = belegt.get(key(v.K[j], v.E[j])); if (L) for (let n = 0; n < L.length; n += 2) if (L[n] !== v && !L[n].person && !nah.includes(L[n])) nah.push(L[n]); }
       for (const o of nah) {
-        if (o.sperrt === v && v.nr < o.nr) continue; const q = o.form || (o.form = K.form(o)), W = (v.W + o.W) / 2 - 3;
+        if ((o.sperrt === v && v.nr < o.nr) || (v.sirene && (v.wartet2 || 0) > 8 && o.v < 6 && (o.aus || 0) > 0.4)) continue; const q = o.form || (o.form = K.form(o)), W = (v.W + o.W) / 2 - 3;
         for (const s of [4, 14, 24]) { if (vorn + s > v.ende || s - 6 > frei) break; const p = K.nase(v, vorn + s - v.W / 2), jetzt = K.nase(v, vorn - v.W / 2); let hit = false; for (const c of q) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < W && d < Math.hypot(c[0] - jetzt[0], c[1] - jetzt[1]) - 0.5) hit = true; } if (hit) { halt(Math.max(0, s - 6), "Kein Platz", o); v.sperrt = o; break; } }
       }
       v.i = i;

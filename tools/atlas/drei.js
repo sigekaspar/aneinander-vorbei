@@ -65,6 +65,8 @@ function baumformen() {
 
 export function starte(kasten, K, modus) {
   const AV = neueWelt(modus, Math.max(2, kasten.clientWidth), Math.max(2, kasten.clientHeight));
+  /* Der Führerstand der Lok ruft noch zwei Funktionen für Hände und Arme auf, die es im Spiel seit dem 30.12.2026 nicht mehr gibt. Ohne sie bliebe er leer */
+  if (!globalThis.griffHand) { globalThis.griffHand = () => [0, 0, 0]; globalThis.arm = () => {}; }
   /* lade.js bringt die besonderen Schiffe und Flugzeuge nicht mit: gleiche Hülle, dieselbe Datei des Spiels */
   AV.SCHAU = AV.SCHAU || { wasser: [0, []], luft: [0, []] }; new Function("THREE", "AV", "AVADR", "window", CODE.weltfahrzeuge)(T, AV, {}, { AV });
   const mat = AV.M.misch, BAUM = baumformen(), schoen = modus === "schoen",

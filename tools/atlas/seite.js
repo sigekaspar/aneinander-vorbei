@@ -422,7 +422,7 @@
     for (const v of L) {
       if (!v.faehrt && !v.grau) { v.warum = null; schritt(v, dt); continue; }
       const g = V.grenze(v), h = haltestelle(v, dt), frei = Math.min(g.frei, h); if (h > g.frei || h > 1e8) v.warum = frei < 26 ? g.warum : null; v.wer = frei < 60 ? g.wer : null;
-      let platz = false; if (sirenen.length && !v.sirene) { const q = lage(v); platz = sirenen.some(([o, p]) => o !== v && Math.hypot(p.x - q.x, p.y - q.y) < 420); if (platz) { v.ausSoll = 1; v.warum = "Platz machen für das Blaulicht"; } }
+      let platz = false; if (sirenen.length && !v.sirene) { const q = lage(v); platz = sirenen.some(([o, p]) => o !== v && (o.wartet2 || 0) % 7 < 3 && Math.hypot(p.x - q.x, p.y - q.y) < 420) /* steckt das Blaulicht fest, rollen die Wartenden zwischendurch weiter */; if (platz) { v.ausSoll = 1; v.warum = "Platz machen für das Blaulicht"; } }
       V.ausweichen(v, dt); schritt(v, dt, platz ? 0 : v.halt0 > 0 ? 0 : frei); if (v.halt0 > 0) v.halt0 -= dt;
       if (v.v < 1.5 && v.faehrt && frei < 26) { v.wartet2 = (v.wartet2 || 0) + dt; v.gewartet = (v.gewartet || 0) + dt; } else if (v.v > 4) v.wartet2 = 0;
     }

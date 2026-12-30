@@ -26,6 +26,15 @@ Alle Welten (30.12.2026):
 - 41 eigene Fahrzeuge in `FZ` (`v.w` = strasse, bahn, wasser, flug, fuss). Auf der Strasse stehen neue Fahrzeuge zuerst parkiert (`parkPlatz` sucht Platz ohne Haus).
 - 3D: Modelle entstehen erst in der Nähe (`modell`), feste Dinge in `weltdinge`. Wege über einer Schiffslinie werden zu Brücken (`ueberSchiff`). Cockpits sind die des Spiels (`innen` verschiebt sie an die Front).
 
-`bench.js`: Benchmark 3 mit zehn Stufen durch alle Welten und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). `rechnen_ms` ist die Rechenzeit der Seite pro Bild. Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
+`bench.js`: Benchmark 4 mit zehn Stufen durch alle Welten und Rechenaufgaben, Ergebnis als Textdatei (unten JSON). `rechnen_ms` ist die Rechenzeit der Seite pro Bild. Zum Prüfen vor dem Laden setzen: `window.__benchTest = { sek: 4, nur: [5, 8] }`, ohne Startseite `window.__still = 1`.
 
 Noch nicht dabei: fertige Levels, Baumodus, Mehrspieler, Gelände mit echten Höhen. Bei sehr dichtem Verkehr berühren sich Fahrzeuge selten kurz. Nahe parallele Strassen können sich auf den Kacheln noch berühren.
+
+## Stand 30.12.2026, Verkehrswege und neustes Spiel
+
+- `verbinde` und `muende` (kern.js): Gleise münden flach ins andere Gleis, erst die letzten 230 m laufen auf dessen Kacheln. Vorher bleiben parallele Bündel getrennt.
+- `schraeg`: beste Reihenfolge der Kachelschritte (lange gerade Stücke, wenig Knicke). Keine neuen Kachelformen, Übergänge immer in der Seitenmitte.
+- `neben`: Strassen und Wege rücken neben das Gleis, statt auf denselben Kacheln zu laufen. Kreuzungspunkte rücken für alle ihre Strassen gleich, darum passen die Blattränder weiter.
+- Regeln aus dem Spiel (Stand main d5e2cc7): grauer Verkehr hält nicht auf Zebrastreifen, wer darauf steht, räumt ihn; zu Fuss höchstens vier Fahrzeuge in der Nähe; in Runden wird eine Strasse in einer Runde ganz überquert; Navi im Cockpit mit echter Karte. Zusätzlich: kein Warten auf dem Bahnübergang.
+- `drei.js` ersetzt zwei fehlende Funktionen (`griffHand`, `arm`), die `src/welt3d/lib/cockpit2.js` im Führerstand noch aufruft. Wenn das im Spiel behoben ist, kann die Zeile weg.
+- Fehlt noch: fertige Levels, Baumodus, Mehrspieler, echte Höhen.
