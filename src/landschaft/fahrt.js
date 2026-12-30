@@ -30,6 +30,8 @@ export const FAHRZEUGE = {
   faehre: { n: "Autofähre", z: "F", W: 26, L: 78, max: 3, rv: 2 },
   container: { n: "Containerschiff", z: "F", W: 28, L: 116, max: 3, rv: 1 },
   segelboot: { n: "Segelboot", z: "F", W: 12, L: 34, max: 3, rv: 1 },
+  // bleibt: kommt nie an, sondern bedient die Schleusen und fährt über die Bootsrampe daneben
+  kontroll: { n: "Kontrollschiff", z: "F", W: 11, L: 32, max: 6, rv: 6, selten: 1, bleibt: 1 },
   paddelboot: { n: "Paddelboot", z: "F", W: 8, L: 24, max: 1, rv: 1 },
   jet: { n: "Jet", z: "P", W: 62, L: 78, max: 8, rv: 1 },
   propeller: { n: "Propellerflugzeug", z: "P", W: 44, L: 50, max: 5, rv: 1 },
@@ -39,6 +41,7 @@ export const FAHRZEUGE = {
   zeppelin: { n: "Zeppelin", z: "P", W: 28, L: 90, max: 2, rv: 1, frei: 1 }
 };
 export const KMH = { S: 10, G: 20, F: 5, L: 100 };
+export const bleibt = x => !!FAHRZEUGE[x.art]?.bleibt;
 const LIMIT = { a: 8, h: 6, s: 5, q: 3, e: 3, k: 2, b: 6, v: 5, g: 7, z: 7, f: 4, c: 3, o: 4, p: 6, r: 2, x: 2, l: 8 };
 const LX = {
   kreisel: 2,
@@ -526,6 +529,11 @@ function seite(S, g, w, s, F, ov) {
   o -= (w.vor * hart) / 2;
   if (w.ohneSpur) o *= weich((Math.abs(s - w.L / 2) - w.L / 2 + 22) / 22);
   if (g.a < 0) o *= weich(s / 45);
+  if (F.bleibt && istSchleuse(teil(S, g.k))) {
+    // Bootsrampe: immer auf der gleichen Seite neben der Kammer
+    const h = weich((w.L / 2 - Math.abs(s - w.L / 2)) / 34);
+    return o + (-w.vor * ((tt.x === "schleuse" ? bb / 2 : 33) + 16) - o) * h;
+  }
   // Doppelschleuse: jede Richtung in ihre Kammer
   if (tt.x === "doppelschleuse") o += (16 - o) * weich((w.L / 2 - Math.abs(s - w.L / 2)) / 14);
   const tief = g.bucht ? buchtTeil(tt) : 0;
@@ -720,7 +728,7 @@ export const aufPiste = (S, g) => {
 };
 // Bis hierhin darf die Nase wegen einer Schleuse oder einer Piste ohne Freigabe (anlagen.js)
 function torVor(S, v) {
-  if (!v.tore && !v.turm) return 1e9;
+  if ((!v.tore && !v.turm) || bleibt(v)) return 1e9;
   let f = 0;
   for (const g of v.weg) {
     const w = segInfo(S, g).felder;
@@ -736,7 +744,7 @@ function torVor(S, v) {
 }
 // Rückwärts nicht durch ein geschlossenes Tor
 function torHinten(S, v, r) {
-  if (!v.tore) return r;
+  if (!v.tore || bleibt(v)) return r;
   let f = 0;
   const h = v.f - FAHRZEUGE[v.art].L / FELD;
   for (const g of v.weg) {
@@ -985,7 +993,7 @@ export function minute(S, Z0, sperren = []) {
       if (x.k !== (halt ? v.via[0] : v.zu)) return;
       const m = felderBis(S, v, g) + segInfo(S, x).mitte;
       if (!(v.f >= m && (v.f - e[i] < m || !e[i]))) return;
-      if (!halt) v.an = Z1.t;
+      if (!halt) v.an = bleibt(v) ? null : Z1.t;
       else if (v.via.length === halt) {
         v.hz = { ...v.hz, [x.k]: Z1.t };
         v.via.shift();

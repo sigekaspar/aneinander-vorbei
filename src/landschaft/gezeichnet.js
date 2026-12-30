@@ -432,6 +432,7 @@ export class Gezeichnet {
         faehre: () => AV.faehre(o),
         container: () => AV.containerschiff(o),
         segelboot: () => AV.segelschiff(o),
+        kontroll: () => AV.kontrollschiff(o),
         paddelboot: () => AV.paddelboot(o),
         gross: () => AV.grossflugzeug({ ...o, typ: "Beluga" }),
         helikopter: () => AV.helikopter({ ...o, flug: 1 }),

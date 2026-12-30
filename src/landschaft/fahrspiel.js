@@ -65,7 +65,8 @@ export function fahrspiel(h) {
     artVon = x => FAHRZEUGE[x.art] || G.LEUTE[x.art],
     eigene = () => Z.fz.slice(0, S.fz.length), // ohne grauen Verkehr
     nameVon = nr => kf(nr)?.name || "Das graue Auto",
-    fertig = () => [...eigene(), ...Z.leute].every(x => x.an !== null),
+    fertig = () => [...eigene(), ...Z.leute].every(x => x.an !== null || F.bleibt(x)),
+    mitZiel = () => alle().filter(x => !F.bleibt(x)),
     // Schleusen und Tower, die man selber bedient: Nummern ab 900
     anlagen = () => {
       if (!laeuft || !S.anl || !Z.tor) return [];
@@ -92,6 +93,7 @@ export function fahrspiel(h) {
   };
   // Auftrag in einem Satz
   function auftrag(x) {
+    if (F.bleibt(x)) return `${x.name}: Kontrollschiff, bedient die Schleusen`;
     const V = (x.via || []).map((k, i) => {
         const o = ortVon(k, x) ? `«${ortVon(k, x)}»` : x.via.length > 1 ? `Halt ${i + 1}` : "den Halt";
         const wo = ortVon(k, x),
@@ -240,7 +242,7 @@ export function fahrspiel(h) {
           a.n + (Z.tor[a.c]?.chg ? `, noch ${Z.tor[a.c].chg} Min.` : ""),
           x,
           y,
-          z + (a.c?.endsWith("+") ? -46 : 46),
+          z + (a.c?.endsWith("+") ? -92 : 92),
           "hs",
           "",
           () => nimm(a.nr)
@@ -268,7 +270,7 @@ export function fahrspiel(h) {
     if (x && f && f.an === null && !start && !Q && waehlt !== "linie") {
       if (x.linie && !laeuft && !ziele) wege.push({ p: F.linienweg(S, x), farbe: x.farbe, breit: 2.4 });
       const O = f.via || [];
-      [...O, x.zu].forEach((k, i) => {
+      (F.bleibt(x) ? [] : [...O, x.zu]).forEach((k, i) => {
         const p = S.teile[k];
         zielMarke(x, i, O.length, ...R.mitte(S.n, p.q, p.r));
         if (!ziele) felder.push({ n: S.n, q: p.q, r: p.r, farbe: x.farbe });
@@ -532,13 +534,13 @@ export function fahrspiel(h) {
       );
     if (probe?.best) {
       const { an, spaet } = probe.best,
-        ohne = alle().some(y => !y.frist),
+        ohne = mitZiel().some(y => !y.frist),
         hz = probe.best.hz;
       if (spaet || ohne)
         D.append(
           feld(
             knopf(spaet ? "Zeiten anpassen" : "Allen eine Zeit geben", () => {
-              for (const y of alle()) if (y.frist ? an.get(y.nr) > y.frist : !spaet) y.frist = mitLuft(an.get(y.nr));
+              for (const y of mitZiel()) if (y.frist ? an.get(y.nr) > y.frist : !spaet) y.frist = mitLuft(an.get(y.nr));
               for (const y of alle()) for (const k in y.bis || {}) y.bis[k] = Math.max(y.bis[k], mitLuft(hz.get(y.nr)?.[k] || 0));
               geaendert();
               h.sage("Die Zeiten sind gesetzt, und es geht auf.", "gut");
@@ -548,7 +550,7 @@ export function fahrspiel(h) {
     }
     const los = knopf("Los!", losfahren, "haupt");
     const frage = knopf("Lösbar?", loesbar);
-    los.disabled = frage.disabled = !alle().length;
+    los.disabled = frage.disabled = !mitZiel().length;
     T.append(frage, los);
     if (sicher) return h.sage("Eure Aufgaben gehen verloren. Nochmals antippen?", "nein");
     if (probe) return h.sage(probe.text, probe.wie);
@@ -676,8 +678,13 @@ export function fahrspiel(h) {
       return z;
     };
     const H = x.via || [],
-      m = mindest(x);
-    D.append(eingabe("Name", "name", 14, ""), eingabe("Auftrag", "text", 40, "zum Beispiel Pizza holen"));
+      m = F.bleibt(x) ? 0 : mindest(x);
+    D.append(eingabe("Name", "name", 14, ""));
+    if (F.bleibt(x)) {
+      wegFertig(T, x);
+      return h.sage(`${x.name} bedient die Schleusen und hat kein Ziel.`);
+    }
+    D.append(eingabe("Auftrag", "text", 40, "zum Beispiel Pizza holen"));
     const dazu = knopf("＋ Halte", () => sucheAus("halt"));
     dazu.disabled = H.length >= HALTE;
     const bringen = knopf("＋ Lieferung", () => sucheAus("holen"));
@@ -789,6 +796,11 @@ export function fahrspiel(h) {
         })
       )
     );
+    wegFertig(T, x);
+    if (x.nach !== undefined) h.sage(`${x.name} ist frühestens um ${uhr(m)} am Ziel.`);
+    else h.sage(`${x.name} braucht allein mindestens ${min(m - (x.ab || 0))}.`);
+  }
+  function wegFertig(T, x) {
     T.append(
       knopf("Wegnehmen", () => {
         S.fz = S.fz.filter(y => y !== x);
@@ -807,8 +819,6 @@ export function fahrspiel(h) {
         "haupt"
       )
     );
-    if (x.nach !== undefined) h.sage(`${x.name} ist frühestens um ${uhr(m)} am Ziel.`);
-    else h.sage(`${x.name} braucht allein mindestens ${min(m - (x.ab || 0))}.`);
   }
   // ---------- Auf der Karte aussuchen: Halte, Ziel oder Haltestellen einer Buslinie
   const HALTE = 8;
@@ -1028,7 +1038,7 @@ export function fahrspiel(h) {
       const d = el("div", "reihe viele"),
         summe = L => Object.keys(L).reduce((s, a) => s + (soll[a] || 0), 0);
       for (const [L, hoechst] of [
-        [Object.fromEntries(Object.entries(FAHRZEUGE).filter(([, x]) => Z1.has(x.z))), 8],
+        [Object.fromEntries(Object.entries(FAHRZEUGE).filter(([, x]) => Z1.has(x.z) && (!x.bleibt || Anl.schleusen(S).length))), 8],
         [K.F.size ? G.LEUTE : {}, 6]
       ])
         for (const a in L) {
@@ -1068,6 +1078,7 @@ export function fahrspiel(h) {
       const fehlt = Object.keys(G.LEUTE).flatMap(a => Array(Math.max(0, (s[a] || 0) - (zaehl[a] || 0))).fill(a));
       S.leute = fehlt.length ? G.verteileLeute(S, K, 6, Math.random, fehlt, leute) : leute;
       S.fz = fz;
+      if (fz.some(F.bleibt)) S.anl = 1;
       wahl = alle()[0]?.nr ?? 0;
       geaendert();
       const will = Object.values(s).reduce((a, b) => a + b, 0),
@@ -1087,7 +1098,7 @@ export function fahrspiel(h) {
         L =
           S.fz.length < 8
             ? Object.entries(FAHRZEUGE)
-                .filter(([a, x]) => da.includes(x.z) && F.erreichbar(S, a, start).ziele.size)
+                .filter(([a, x]) => da.includes(x.z) && (!x.bleibt || Anl.schleusen(S).length) && F.erreichbar(S, a, start).ziele.size)
                 .map(([a, x]) => [a, x, () => F.erreichbar(S, a, start).ziele])
             : [],
         P =
@@ -1104,6 +1115,7 @@ export function fahrspiel(h) {
               knopf(x.n, () => {
                 art = a;
                 ziele = f();
+                if (F.bleibt({ art: a })) return kontrolleHin();
                 zeige();
               })
             )
@@ -1538,6 +1550,8 @@ export function fahrspiel(h) {
         "Zu den Aufgaben",
         () => {
           laeuft = false;
+          S = h.S();
+          h.neuZeichnen();
           flotteNeu();
           zeige();
         },
@@ -1556,6 +1570,7 @@ export function fahrspiel(h) {
     zeige();
   }
   function losfahren() {
+    S = JSON.parse(JSON.stringify(h.S())); // eigene Fassung, damit andere Geräte unterdessen weiterbauen können
     flotteNeu();
     laeuft = true;
     offen = false;
@@ -1564,7 +1579,7 @@ export function fahrspiel(h) {
     stand = "";
     start = art = ziele = null;
     gibt = null;
-    ideal = Math.max(0, ...alle().map(x => mindest(x)));
+    ideal = Math.max(0, ...mitZiel().map(x => mindest(x)));
     wahl = (S.leute[0] || S.fz[0]).nr;
     zeige();
     hin(1);
@@ -1777,7 +1792,7 @@ export function fahrspiel(h) {
         S.anl,
         ...Object.values(S.teile).map(p => [p.ev, p.stop])
       ]),
-      klar = beweis?.fall === fall && alle().every(x => x.frist && !verspaetung(x, beweis.best.an.get(x.nr), beweis.best.hz.get(x.nr)));
+      klar = beweis?.fall === fall && mitZiel().every(x => x.frist && !verspaetung(x, beweis.best.an.get(x.nr), beweis.best.hz.get(x.nr)));
     const zeig = best => {
       if (best) beweis = { fall, best };
       const mit = alle().some(x => x.frist);
@@ -1792,11 +1807,40 @@ export function fahrspiel(h) {
           }
         : best.spaet
           ? { best, text: `${min(best.spaet)} zu spät. Zeiten anpassen?`, wie: "nein" }
-          : { best, text: `Es geht auf: Alle sind ${mit ? "pünktlich" : "in " + min(best.t)} am Ziel.`, wie: "gut" };
+          : {
+              best,
+              text:
+                `Es geht auf: Alle sind ${mit ? "pünktlich" : "in " + min(best.t)} am Ziel.` +
+                (S.fz.some(F.bleibt) ? " Die Wege des Kontrollschiffs sind nicht mitgerechnet." : ""),
+              wie: "gut"
+            };
       zeige();
     };
     if (klar) zeig({ ...beweis.best, spaet: 0 });
     else rechne(pruefe(S, K, Math.random), "Einen Moment, ich probiere es aus …", zeig);
+  }
+  function fahrzeugHin(k) {
+    const n = F.neuesFahrzeug(S, art, start, k);
+    if (!n || !F.platzFrei(S, n)) return false;
+    S.fz.push(n);
+    if (gibt !== null && !F.bleibt(n)) n.nach = gibt;
+    wahl = n.nr;
+    start = art = ziele = null;
+    delete S.hin;
+    geaendert();
+    return true;
+  }
+  // Das Kontrollschiff hat kein Ziel, es schaut nur zu Beginn in eine Richtung: zur Schleuse
+  function kontrolleHin() {
+    const weit = k => Math.min(...Anl.schleusen(S).map(s => Math.hypot(...hoch3(k).map((x, i) => x - hoch3(s)[i])))),
+      L = [...ziele.keys()].sort((a, b) => weit(a) - weit(b)),
+      vorher = S.anl;
+    S.anl = 1;
+    if (L.some(fahrzeugHin)) return h.sage("Es bedient die Schleusen: Fahrt damit neben eine Schleuse und wechselt das Wasser.", "gut");
+    if (!vorher) delete S.anl;
+    start = art = ziele = null;
+    zeige();
+    h.sage("Hier hat es für das Kontrollschiff keinen Platz.", "nein");
   }
   function tippe(q, r, x, y) {
     if (fahre.zu || sucht) return;
@@ -1847,14 +1891,8 @@ export function fahrspiel(h) {
         start = art = ziele = null;
         return geaendert();
       }
-      const n = F.neuesFahrzeug(S, art, start, k);
-      if (!n || !F.platzFrei(S, n)) return h.sage("Am Start hat es dafür keinen Platz.", "nein");
-      S.fz.push(n);
-      if (gibt !== null) n.nach = gibt;
-      wahl = n.nr;
-      start = art = ziele = null;
-      delete S.hin;
-      return geaendert();
+      if (!fahrzeugHin(k)) h.sage("Am Start hat es dafür keinen Platz.", "nein");
+      return;
     }
     let best = null;
     if (!start)
@@ -1923,12 +1961,37 @@ export function fahrspiel(h) {
       sicher = waehlt = stand = "";
       zeige();
     },
+    // Ein anderes Gerät hat gebaut
+    frisch() {
+      if (!an || laeuft) return;
+      if (start && !S.teile[start]) start = art = ziele = gibt = null;
+      if (!kf(wahl)) {
+        wahl = alle()[0]?.nr ?? 0;
+        offen = false;
+        waehlt = "";
+        if (!start) ziele = null;
+      }
+      F.pruefeFz(S);
+      G.pruefeLeute(S, G.gehnetz(S));
+      Anl.pruefe(S);
+      probe = null;
+      flotteNeu();
+      if (waehlt) sucheAus(waehlt);
+      else zeige();
+    },
+    laeuft: () => an && laeuft,
+    rechnet: () => !!sucht || !!fahre.zu,
     schliesse() {
       an = false;
       aus();
       clearTimeout(sucht);
       sucht = null;
       $("#fahr").inert = false;
+      if (laeuft) {
+        laeuft = false; // auf der Fassung für diese Fahrt wird nicht weitergebaut
+        S = h.S();
+        Z = null;
+      }
       zuletzt = S ? fuer() : "";
       flotteLeer();
       W.neu();

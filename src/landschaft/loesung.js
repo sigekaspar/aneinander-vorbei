@@ -18,6 +18,7 @@ export function* pruefe(S0, K, zz, zeit = 5000, hoechst = 90) {
   const S = Ev.mitRaeumern(S0);
   if (!S) return null;
   if (S.anl) S.anl = 2; // der Computer bedient Schleusen und Tower
+  S.fz = S.fz.filter(x => !F.bleibt(x)); // darum braucht es dafür kein Kontrollschiff
   const ende = Date.now() + zeit,
     rest = F.restMerker(S),
     alle = [...S.leute, ...S.fz],

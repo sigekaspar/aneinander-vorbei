@@ -61,11 +61,18 @@ function anKammern(S, v) {
   }
   return o;
 }
-const schiffe = (S, Z) => Z.fz.filter(v => v.an === null && FAHRZEUGE[v.art].z === "F").map(v => ({ v, K: anKammern(S, v) }));
+const schiffe = (S, Z) =>
+  Z.fz.filter(v => v.an === null && !F.bleibt(v) && FAHRZEUGE[v.art].z === "F").map(v => ({ v, K: anKammern(S, v) }));
+// Mit einem Kontrollschiff auf der Karte bedient nur dieses die Schleusen, und zwar von der Kammer oder dem Stück daneben aus
+export const kontrolle = Z => Z.fz.filter(F.bleibt);
+const beiSchleuse = (S, v, k) =>
+  F.koerper(S, v).some(b => b.seg.some(s => s === k || Array.from({ length: S.n }, (_, a) => F.nachbar(S, s, a)).includes(k)));
 // Darf das Wasser jetzt wechseln? "" oder der Grund, warum nicht
 export function warumNicht(S, Z, c) {
   if (Z.tor[c].chg) return "Das Wasser wechselt gerade.";
-  return schiffe(S, Z).some(s => s.K.some(q => q.c === c && q.imTor)) ? "Ein Schiff steht im Tor." : "";
+  if (schiffe(S, Z).some(s => s.K.some(q => q.c === c && q.imTor))) return "Ein Schiff steht im Tor.";
+  const L = S.anl === 1 ? kontrolle(Z) : [];
+  return L.length && !L.some(v => beiSchleuse(S, v, c.replace("+", ""))) ? "Das Kontrollschiff muss zuerst zur Schleuse fahren." : "";
 }
 export function wechsle(S, Z, c) {
   if (warumNicht(S, Z, c)) return false;
@@ -77,7 +84,7 @@ export function wechsle(S, Z, c) {
 }
 // Die nächste Kammer, an der das Schiff nicht weiterkommt: { c, zu: braucht Wasser auf dieser Seite, drin }
 export function brauchtWasser(S, Z, v) {
-  if (FAHRZEUGE[v.art].z !== "F" || v.an !== null) return null;
+  if (FAHRZEUGE[v.art].z !== "F" || v.an !== null || F.bleibt(v)) return null;
   for (const q of anKammern(S, v)) {
     if (!q.drin && q.weit < 0) continue;
     const will = q.drin ? q.g.b : q.g.a;
@@ -86,7 +93,7 @@ export function brauchtWasser(S, Z, v) {
   }
   return null;
 }
-export const wasserKommt = (S, Z, v) => anKammern(S, v).find(q => (q.drin || q.weit >= 0) && Z.tor[q.c].chg)?.c;
+export const wasserKommt = (S, Z, v) => !F.bleibt(v) && anKammern(S, v).find(q => (q.drin || q.weit >= 0) && Z.tor[q.c].chg)?.c;
 // Nächste Piste auf dem Weg: { ort: Flughafen, drauf } oder null
 export function naechstePiste(S, v, H = flughaefen(S)) {
   if (FAHRZEUGE[v.art].z !== "P" || FAHRZEUGE[v.art].frei || v.an !== null) return null;
@@ -196,7 +203,8 @@ export function haengtAb(S, x, y) {
   }
   return false;
 }
-export const vorgaenger = (S, x) => [...S.fz, ...S.leute].filter(y => y !== x && nahe(S, y.zu, x.von) && !haengtAb(S, y, x));
+export const vorgaenger = (S, x) =>
+  [...S.fz, ...S.leute].filter(y => y !== x && !F.bleibt(y) && !F.bleibt(x) && nahe(S, y.zu, x.von) && !haengtAb(S, y, x));
 // Nach jeder Änderung: Wartet jemand auf niemanden oder liegt es zu weit auseinander, fällt es weg
 export function pruefe(S) {
   const L = [...S.fz, ...S.leute];
