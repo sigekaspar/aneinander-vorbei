@@ -1,4 +1,4 @@
-/* Welt «Zu Fuss» (ab 25.12.2026): Leute zu Fuss mit den Pfeiltasten, Fahrzeuge wie in der Strassenwelt. Je fünf Levels für Normal (eine
+/* Welt «Zu Fuss» (ab 25.12.2026): Leute zu Fuss mit den Pfeiltasten, alle Fahrzeuge fährt das System (ab 30.12.2026). Je fünf Levels für Normal (eine
    Strecke), Kachel und Wabe. Zeilen für Trottoir, Zebrastreifen usw.: src/engine/welt-fuss.js.
    Fristen: tools/fuss-welt-loesen.mjs sucht eine Lösung; die Wunschzeiten liegen 1 bis 3 Minuten nach der dort gefundenen Ankunft. */
 const reihe = (n, art, extra = {}) => Array.from({ length: n }, (_, x) => `kachel: ${x} 1 ${extra[x] || art + " EW"}`).join("\n");
@@ -24,10 +24,10 @@ trottoir: alle
 zebra: 2 1 M
 nische: 3 1 N 0
 hindernis: 3 1 S 4 abfall
-fahrzeug: Auto | Herr Rossi | Garage → Schule | 7:38 | Bringt Bälle in die Schule.
-fahrzeug: Velo | Lina | Brunnen → Bäckerei | 7:43 | Hat Hunger.
-fahrzeug: Kleinbus | Frau Frei | Garage → Kiosk | 7:44 | Bringt die zweite Post. | ab 7:36
-fahrzeug: Auto | Mama Huber | Brunnen → Garage | 7:48 | Fährt nach Hause. | ab 7:39
+verkehr: Auto | Garage → Schule | 7:30 | alle 9 bis 8:10
+verkehr: Velo | Brunnen → Bäckerei | 7:32 | alle 9 bis 8:10
+verkehr: Kleinbus | Garage → Kiosk | 7:36 | alle 9 bis 8:10
+verkehr: Auto | Brunnen → Garage | 7:39 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Bäckerei → Kiosk | 7:43 | Holt die Zeitung.
 zufuss: Kinderwagen | Lea | Kiosk → Bäckerei | 7:47 | Kauft Brot.
 zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:50 | Holt zuerst ein Gipfeli.`,
@@ -35,7 +35,7 @@ zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:50 | Holt zuerst e
 stufe: leicht
 start: 7:30
 karte: 7 3
-geschichte: In der Mitte gibt es nur auf einer Seite ein Trottoir, einmal oben und einmal unten. Alle müssen hinüber. Der Lieferwagen hält unterwegs beim Laden.
+geschichte: In der Mitte gibt es nur auf einer Seite ein Trottoir, einmal oben und einmal unten. Alle müssen hinüber.
 ende: Hinüber und herüber, alle sind angekommen.
 ${reihe(7, "Dorfstrasse")}
 kachel: 1 0 Park
@@ -55,10 +55,10 @@ zebra: 3 1 M
 zebra: 5 1 M
 nische: 3 1 S -4
 nische: 4 1 N 3
-fahrzeug: Kleinbus | Frau Frei | Post → Laden → Kita | 7:40 | Liefert Pakete aus.
-fahrzeug: Auto | Herr Rossi | Café → Post | 7:42 | Bringt einen Brief zur Post.
-fahrzeug: Auto | Mama Huber | Post → Spielplatz | 7:49 | Holt Tim ab. | ab 7:39
-fahrzeug: Velo | Lina | Café → Zuhause Rosa | 7:57 | Bringt Rosa die Brille nach. | ab 7:42
+verkehr: Kleinbus | Post → Laden → Kita | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Café → Post | 7:32 | alle 9 bis 8:10
+verkehr: Auto | Post → Spielplatz | 7:39 | alle 9 bis 8:10
+verkehr: Velo | Café → Zuhause Rosa | 7:42 | alle 9 bis 8:10
 zufuss: Rollator | Rosa | Zuhause Rosa → Café | 7:56 | Trifft ihre Freundin.
 zufuss: Kinderwagen | Lea | Kita → Post | 7:55 | Holt ein Paket.
 zufuss: Kind | Mia | Post → Spielplatz | 7:54 | Will auf die Schaukel.`,
@@ -66,7 +66,7 @@ zufuss: Kind | Mia | Post → Spielplatz | 7:54 | Will auf die Schaukel.`,
 stufe: mittel
 start: 7:30
 karte: 7 3
-geschichte: Das Trottoir ist an zwei Stellen aufgerissen. Durch die Lücke passt immer nur eine Person. Das Postauto fährt dreimal an den Rand.
+geschichte: Das Trottoir ist an zwei Stellen aufgerissen. Durch die Lücke passt immer nur eine Person. Und auf der Strasse fahren Postauto, Velo und Autos.
 ende: Trotz Baustelle sind alle da. Das Loch ist morgen zu.
 ${reihe(7, "Quartierstrasse")}
 kachel: 2 0 Wiese
@@ -87,10 +87,10 @@ hindernis: 4 1 N -4 velo
 nische: 2 1 N -4
 nische: 4 1 N 4
 nische: 2 1 S 0
-fahrzeug: Kleinbus | Frau Frei | Post → Laden → Schule | 7:44 | Fährt die Post aus.
-fahrzeug: Auto | Herr Rossi | Werkstatt → Zuhause Ott | 7:46 | Repariert den Lift.
-fahrzeug: Velo | Lina | Schule → Post | 7:46 | Bringt eine Karte zur Post.
-fahrzeug: Auto | Beni | Werkstatt → Laden → Post | 7:51 | Bringt eine Schaufel für das Loch. | ab 7:37
+verkehr: Kleinbus | Post → Laden → Schule | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Werkstatt → Zuhause Ott | 7:32 | alle 9 bis 8:10
+verkehr: Velo | Schule → Post | 7:34 | alle 9 bis 8:10
+verkehr: Auto | Werkstatt → Laden → Post | 7:37 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Zuhause Ott → Bibliothek | 7:50 | Bringt drei Bücher zurück.
 zufuss: Kinderwagen | Lea | Bibliothek → Apotheke → Zuhause Ott | 7:46 | Holt Hustensaft.
 zufuss: Kind | Mia | Post → Schule | 7:48 | Darf nicht zu spät kommen.
@@ -99,7 +99,7 @@ zufuss: Rollator | Rosa | Laden → Werkstatt | 7:47 | Holt ihren Rollator-Korb.
 stufe: schwer
 start: 7:30
 karte: 7 3
-geschichte: Jetzt fahren auch graue Autos durch, und die steuert niemand von euch. Sie halten nur, wenn jemand schon am Zebrastreifen wartet.
+geschichte: Am Morgen ist viel Verkehr. Die Autos halten, wenn jemand schon am Zebrastreifen wartet. Oder ihr stellt den Verkehrsdienst hin.
 ende: Luege, lose, laufe: Alle sind sicher drüben.
 ${reihe(7, "Dorfstrasse")}
 kachel: 1 2 Wiese
@@ -118,11 +118,11 @@ zebra: 4 1 M
 hindernis: 3 1 N 0 tisch
 nische: 3 1 N -4
 nische: 3 1 N 4
-fahrzeug: Kleinbus | Frau Frei | Garage → Bäckerei | 7:38 | Holt zwanzig Brote.
-fahrzeug: Auto | Herr Rossi | Coiffeur → Kiosk → Schule | 7:37 | Bringt Zeitungen.
+verkehr: Kleinbus | Garage → Bäckerei | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Coiffeur → Kiosk → Schule | 7:32 | alle 9 bis 8:10
 verkehr: Auto | Tor West → Tor Ost | 7:32 | alle 4 bis 7:50
 verkehr: Auto | Tor Ost → Tor West | 7:34 | alle 5 bis 7:50
-fahrzeug: Velo | Lina | Garage → Coiffeur | 7:50 | Will kurze Haare. | ab 7:37
+verkehr: Velo | Garage → Coiffeur | 7:37 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Bäckerei → Bank | 7:45 | Hebt Geld ab.
 zufuss: Kinderwagen | Lea | Bank → Coiffeur | 7:48 | Hat einen Termin.
 zufuss: Kind | Mia | Coiffeur → Bäckerei → Schule | 7:50 | Holt ein Gipfeli für die Pause.
@@ -131,7 +131,7 @@ zufuss: Rollator | Rosa | Schule → Kiosk | 7:40 | Kauft ein Los.`,
 stufe: schwer
 start: 9:00
 karte: 8 3
-geschichte: Markt an der Dorfstrasse! Überall stehen Tische, alle haben etwas zu erledigen, und dazwischen fährt der graue Verkehr.
+geschichte: Markt an der Dorfstrasse! Überall stehen Tische, alle haben etwas zu erledigen, und dazwischen fahren die Autos.
 ende: Der Markt ist aus. Alle haben, was sie brauchten.
 ${reihe(8, "Dorfstrasse")}
 kachel: 1 0 Park
@@ -157,9 +157,9 @@ nische: 3 1 N -4
 nische: 4 1 N 4
 nische: 4 1 S 3
 nische: 2 1 S -3
-fahrzeug: Kleinbus | Frau Frei | Kirche → Kiosk → Brunnen | 9:11 | Verteilt die Post.
-fahrzeug: Auto | Herr Rossi | Post → Blumenstand → Käsestand | 9:14 | Bringt Kisten an die Stände.
-fahrzeug: Velo | Lina | Brunnen → Schulhaus | 9:16 | Muss zur Probe.
+verkehr: Kleinbus | Kirche → Kiosk → Brunnen | 9:00 | alle 9 bis 9:40
+verkehr: Auto | Post → Blumenstand → Käsestand | 9:02 | alle 9 bis 9:40
+verkehr: Velo | Brunnen → Schulhaus | 9:04 | alle 9 bis 9:40
 verkehr: Auto | Tor West → Tor Ost | 9:03 | alle 5 bis 9:25
 verkehr: Töff | Tor Ost → Tor West | 9:05 | alle 6 bis 9:25
 zufuss: Rollstuhl | Herr Ott | Kirche → Blumenstand | 9:21 | Kauft Tulpen.
@@ -174,7 +174,7 @@ const KACHEL = [
 stufe: leicht
 start: 7:30
 karte: 5 4
-geschichte: Heute sind in Seebach auch Leute zu Fuss unterwegs. Solange jemand auf dem Zebrastreifen geht, warten die Fahrzeuge. Herr Ott und Lea kommen auf dem Trottoir nicht aneinander vorbei.
+geschichte: Heute sind in Seebach auch Leute zu Fuss unterwegs. Wer am Zebrastreifen wartet, wird durchgelassen. Herr Ott und Lea kommen auf dem Trottoir nicht aneinander vorbei.
 ende: Alle sind da, zu Fuss und auf Rädern. Niemand musste rennen.
 kachel: 2 0 Gasse NS bis=Dorfstrasse
 kachel: 4 0 Park
@@ -205,11 +205,11 @@ zebra: 3 1 M
 nische: 1 1 N 5
 nische: 3 1 N -5
 hindernis: 3 1 N -1 baustelle
-fahrzeug: Auto | Herr Rossi | Kiosk → Pfarrhaus | 7:40 | Bringt die Zeitung ins Pfarrhaus.
-fahrzeug: Velo | Lina | Turnhalle → Coiffeur Locke | 7:40 | Hat einen Termin beim Coiffeur.
-fahrzeug: Auto | Mama Huber | Kirche → Schulhaus | 7:38 | Bringt den vergessenen Turnsack.
-fahrzeug: Kleinbus | Frau Frei | Turnhalle → Kirche | 7:43 | Fährt den Chor zur Kirche. | ab 7:35
-fahrzeug: Auto | Herr Meili | Grosi → Schulhaus | 7:46 | Holt seine Enkelin. | ab 7:36
+verkehr: Auto | Kiosk → Pfarrhaus | 7:30 | alle 9 bis 8:10
+verkehr: Velo | Turnhalle → Coiffeur Locke | 7:32 | alle 9 bis 8:10
+verkehr: Auto | Kirche → Schulhaus | 7:34 | alle 9 bis 8:10
+verkehr: Kleinbus | Turnhalle → Kirche | 7:35 | alle 9 bis 8:10
+verkehr: Auto | Grosi → Schulhaus | 7:36 | alle 9 bis 8:10
 zufuss: Kind | Mia | Post → Turnhalle | 7:45 | Hat Turnen.
 zufuss: Rollstuhl | Herr Ott | Kirche → Turnhalle | 7:44 | Schaut beim Training zu.
 zufuss: Kinderwagen | Lea | Turnhalle → Coiffeur Locke | 7:46 | Will zum Coiffeur.
@@ -218,7 +218,7 @@ zufuss: Rollator | Rosa | Kiosk → Post | 7:42 | Bringt einen Brief zur Post.`,
 stufe: leicht
 start: 7:30
 karte: 5 4
-geschichte: Vier Strassen rund um den Park. Der Postbus dreht seine Runde und hält bei drei Häusern. Wer zu Fuss geht, sucht den kürzesten Weg.
+geschichte: Vier Strassen rund um den Park. Der Postbus dreht seine Runde. Wer zu Fuss geht, sucht den kürzesten Weg.
 ende: Einmal rundherum, und alle sind da.
 kachel: 1 1 Quartierstrasse ES
 kachel: 2 1 Quartierstrasse EW
@@ -248,9 +248,9 @@ zebra: 2 1 M
 nische: 2 1 N -5
 nische: 2 3 N 0
 hindernis: 2 1 N 3 abfall
-fahrzeug: Kleinbus | Frau Frei | Post → Bäckerei → Kita → Laden | 7:43 | Dreht die Postrunde.
-fahrzeug: Auto | Herr Rossi | Werkstatt → Schule | 7:43 | Bringt den Beamer zurück.
-fahrzeug: Velo | Lina | Werkstatt → Bäckerei → Schule | 7:54 | Holt Znüni für die Klasse. | ab 7:36
+verkehr: Kleinbus | Post → Bäckerei → Kita → Laden | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Werkstatt → Schule | 7:32 | alle 9 bis 8:10
+verkehr: Velo | Werkstatt → Bäckerei → Schule | 7:36 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Post → Bäckerei → Zuhause Rosa | 7:48 | Bringt Rosa Kuchen.
 zufuss: Kinderwagen | Lea | Zuhause Rosa → Kita | 7:40 | Bringt Tim in die Kita.
 zufuss: Kind | Mia | Bäckerei → Schule | 7:45 | Hat um Viertel vor acht Schule.
@@ -259,7 +259,7 @@ zufuss: Rollator | Rosa | Werkstatt → Bäckerei | 7:46 | Holt Brot.`,
 stufe: mittel
 start: 7:30
 karte: 6 4
-geschichte: In der Gasse gibt es nur auf einer Seite ein Trottoir. Die Autos kommen dort auch nicht aneinander vorbei. Wer wartet, wer geht zuerst?
+geschichte: In der Gasse gibt es nur auf einer Seite ein Trottoir. Wer wartet, wer geht zuerst?
 ende: Durch die Gasse gekommen, ohne Hupen.
 kachel: 0 1 Dorfstrasse EW
 kachel: 1 1 Dorfstrasse ESW quer=Gasse
@@ -295,11 +295,11 @@ nische: 1 2 E 0
 nische: 2 1 N 4
 hindernis: 3 1 S 0 velo
 hindernis: 3 1 N 5 abfall
-fahrzeug: Auto | Herr Rossi | Rathaus → Mühle | 7:39 | Holt zwei Säcke Mehl.
-fahrzeug: Auto | Mama Huber | Laden → Käserei | 7:45 | Bringt Milch.
-fahrzeug: Kleinbus | Frau Frei | Museum → Rathaus | 7:42 | Fährt eine Gruppe ins Rathaus.
-fahrzeug: Velo | Lina | Schule → Mühle | 7:56 | Mahlt Korn mit der Klasse. | ab 7:38
-fahrzeug: Auto | Herr Meili | Mühle → Rathaus | 7:48 | Bringt Brot ins Rathaus. | ab 7:40
+verkehr: Auto | Rathaus → Mühle | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Laden → Käserei | 7:32 | alle 9 bis 8:10
+verkehr: Kleinbus | Museum → Rathaus | 7:34 | alle 9 bis 8:10
+verkehr: Velo | Schule → Mühle | 7:38 | alle 9 bis 8:10
+verkehr: Auto | Mühle → Rathaus | 7:40 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Mühle → Rathaus | 7:50 | Bringt dem Gemeinderat Brot.
 zufuss: Kinderwagen | Lea | Rathaus → Laden | 7:47 | Geht einkaufen.
 zufuss: Kind | Mia | Zuhause Mia → Käserei → Schule | 7:45 | Holt ein Joghurt.
@@ -308,7 +308,7 @@ zufuss: Rollator | Rosa | Schule → Museum | 7:45 | Geht ins Museum.`,
 stufe: schwer
 start: 7:40
 karte: 6 4
-geschichte: Vor der Schule wollen alle gleichzeitig über die Strasse, und der graue Verkehr rollt. Wer am Zebrastreifen wartet, bekommt in der nächsten Runde Vortritt.
+geschichte: Vor der Schule wollen alle gleichzeitig über die Strasse, und der Verkehr rollt. Wer am Zebrastreifen wartet, bekommt in der nächsten Runde Vortritt.
 ende: Es läutet. Alle sind drinnen.
 kachel: 0 1 Dorfstrasse EW
 kachel: 1 1 Dorfstrasse NEW quer=Quartierstrasse
@@ -346,8 +346,8 @@ nische: 2 1 N 2
 nische: 3 2 W 0
 nische: 1 1 S 2
 hindernis: 2 1 N -3 baustelle
-fahrzeug: Kleinbus | Frau Frei | Post → Schule → Zuhause Mia | 7:55 | Bringt Bastelkisten und ein Paket.
-fahrzeug: Velo | Lina | Zuhause Rosa → Schule | 7:53 | Lina ist die Lehrerin.
+verkehr: Kleinbus | Post → Schule → Zuhause Mia | 7:40 | alle 9 bis 8:20
+verkehr: Velo | Zuhause Rosa → Schule | 7:42 | alle 9 bis 8:20
 verkehr: Auto | Tor West → Tor Ost | 7:42 | alle 4 bis 8:05
 verkehr: Auto | Tor Ost → Tor West | 7:43 | alle 5 bis 8:05
 zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:55 | Holt noch ein Gipfeli.
@@ -358,7 +358,7 @@ zufuss: Rollator | Rosa | Zuhause Rosa → Turnhalle | 7:56 | Macht beim Seniore
 stufe: schwer
 start: 14:00
 karte: 6 5
-geschichte: Das halbe Dorf ist auf den Beinen. Fünf Leute zu Fuss, drei Fahrzeuge, grauer Verkehr und viele Tische auf dem Trottoir.
+geschichte: Das halbe Dorf ist auf den Beinen. Fünf Leute zu Fuss, viel Verkehr und noch mehr Tische auf dem Trottoir.
 ende: Die Musik spielt, und alle sind da!
 kachel: 0 1 Dorfstrasse EW
 kachel: 1 1 Dorfstrasse ESW quer=Quartierstrasse
@@ -404,9 +404,9 @@ nische: 1 2 E 0
 hindernis: 3 1 S -5 tisch
 hindernis: 2 3 N 0 tisch
 hindernis: 3 1 N 5 tisch
-fahrzeug: Kleinbus | Frau Frei | Post → Schulhaus → Bühne → Festzelt | 14:18 | Bringt Bänke, Kabel und Lampen.
-fahrzeug: Auto | Herr Rossi | Käserei → Glacewagen | 14:09 | Bringt Rahm.
-fahrzeug: Velo | Lina | Festzelt → Käserei | 14:10 | Holt mehr Käse.
+verkehr: Kleinbus | Post → Schulhaus → Bühne → Festzelt | 14:00 | alle 9 bis 14:40
+verkehr: Auto | Käserei → Glacewagen | 14:02 | alle 9 bis 14:40
+verkehr: Velo | Festzelt → Käserei | 14:04 | alle 9 bis 14:40
 verkehr: Auto | Tor West → Tor Ost | 14:03 | alle 5 bis 14:30
 verkehr: Auto | Tor Ost → Tor West | 14:05 | alle 6 bis 14:30
 zufuss: Rollstuhl | Herr Ott | Bahnhof → Festzelt | 14:12 | Trifft alte Freunde.
@@ -449,10 +449,10 @@ zebra: 1 2 M
 zebra: 3 1 O
 nische: 1 2 NW 5
 nische: 3 1 NO 4
-fahrzeug: Auto | Herr Rossi | Garage → Kiosk | 7:40 | Bringt die Zeitungen.
-fahrzeug: Velo | Lina | Schule → Bäckerei | 7:40 | Holt Gipfeli für alle.
-fahrzeug: Kleinbus | Frau Frei | Garage → Schule | 7:48 | Bringt Bücher. | ab 7:35
-fahrzeug: Auto | Mama Huber | Kiosk → Zuhause Mia | 7:46 | Hat Mias Znüni dabei. | ab 7:37
+verkehr: Auto | Garage → Kiosk | 7:30 | alle 9 bis 8:10
+verkehr: Velo | Schule → Bäckerei | 7:32 | alle 9 bis 8:10
+verkehr: Kleinbus | Garage → Schule | 7:35 | alle 9 bis 8:10
+verkehr: Auto | Kiosk → Zuhause Mia | 7:37 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Bäckerei → Kiosk | 7:44 | Holt die Zeitung.
 zufuss: Kinderwagen | Lea | Kiosk → Bäckerei | 7:44 | Kauft Brot.
 zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:47 | Holt zuerst ein Gipfeli.`,
@@ -460,7 +460,7 @@ zufuss: Kind | Mia | Zuhause Mia → Bäckerei → Schule | 7:47 | Holt zuerst e
 stufe: leicht
 start: 7:30
 karte: 6 5
-geschichte: Drei Strassen, drei Zebrastreifen. An der Y-Kreuzung wollen alle in eine andere Ecke. Der Postbus hält unterwegs.
+geschichte: Drei Strassen, drei Zebrastreifen. An der Y-Kreuzung wollen alle in eine andere Ecke.
 ende: Alle Ecken erreicht!
 kachel: 0 2 Quartierstrasse W,O
 kachel: 1 2 Quartierstrasse W,O
@@ -495,10 +495,10 @@ nische: 1 2 NW 2
 nische: 3 1 W 0
 nische: 2 3 O 0
 hindernis: 1 2 SO 4 abfall
-fahrzeug: Kleinbus | Frau Frei | Post → Laden → Zuhause Rosa | 7:41 | Bringt die Post.
-fahrzeug: Auto | Herr Rossi | Zuhause Rosa → Museum | 7:41 | Hängt ein Bild auf.
-fahrzeug: Velo | Lina | Schule → Post | 7:46 | Schickt ein Paket.
-fahrzeug: Auto | Mama Huber | Schule → Zuhause Rosa | 7:46 | Bringt Rosa Suppe. | ab 7:35
+verkehr: Kleinbus | Post → Laden → Zuhause Rosa | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Zuhause Rosa → Museum | 7:32 | alle 9 bis 8:10
+verkehr: Velo | Schule → Post | 7:34 | alle 9 bis 8:10
+verkehr: Auto | Schule → Zuhause Rosa | 7:35 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Post → Museum | 7:48 | Schaut sich Bilder an.
 zufuss: Kinderwagen | Lea | Schule → Laden | 7:43 | Kauft Windeln.
 zufuss: Kind | Mia | Bäckerei → Schule | 7:42 | Kommt fast zu spät.
@@ -544,9 +544,9 @@ zebra: 3 2 M
 nische: 0 1 NW 3
 nische: 3 2 NO -3
 hindernis: 3 2 SO -3 baustelle
-fahrzeug: Kleinbus | Frau Frei | Post → Café → Bootshaus → Mühle | 7:46 | Bringt an jedes Haus ein Paket.
-fahrzeug: Auto | Herr Rossi | Schule → Post | 7:39 | Fährt zur Post.
-fahrzeug: Velo | Lina | Laden → Post | 7:49 | Verschickt eine Karte. | ab 7:36
+verkehr: Kleinbus | Post → Café → Bootshaus → Mühle | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Schule → Post | 7:32 | alle 9 bis 8:10
+verkehr: Velo | Laden → Post | 7:36 | alle 9 bis 8:10
 zufuss: Rollstuhl | Herr Ott | Post → Laden | 7:46 | Kauft Brot für die Enten.
 zufuss: Kinderwagen | Lea | Laden → Mühle | 7:45 | Will die Enten sehen.
 zufuss: Kind | Mia | Mühle → Café → Schule | 7:49 | Holt den Znüni.
@@ -555,7 +555,7 @@ zufuss: Rollator | Rosa | Café → Bootshaus | 7:45 | Setzt sich ans Wasser.`,
 stufe: schwer
 start: 7:30
 karte: 6 5
-geschichte: Mitten im Dorf liegt ein Kreisel, und der graue Verkehr dreht seine Runden. Die Zebrastreifen liegen gleich dahinter.
+geschichte: Mitten im Dorf liegt ein Kreisel, und der Verkehr dreht seine Runden. Die Zebrastreifen liegen gleich dahinter.
 ende: Rund ist rund. Alle sind durch.
 kachel: 0 2 Dorfstrasse W,O
 kachel: 1 2 Dorfstrasse W,O
@@ -591,8 +591,8 @@ zebra: 2 2 SW
 nische: 1 2 NW 3
 nische: 3 2 SO -2
 nische: 1 3 O 0
-fahrzeug: Kleinbus | Frau Frei | Rathaus → Post → Schule | 7:45 | Bringt Pakete.
-fahrzeug: Auto | Herr Rossi | Kita → Bäckerei → Zuhause Mia | 7:43 | Holt die Torte.
+verkehr: Kleinbus | Rathaus → Post → Schule | 7:30 | alle 9 bis 8:10
+verkehr: Auto | Kita → Bäckerei → Zuhause Mia | 7:32 | alle 9 bis 8:10
 verkehr: Auto | Tor West → Tor Ost | 7:32 | alle 5 bis 7:55
 verkehr: Auto | Tor Ost → Tor West | 7:34 | alle 6 bis 7:55
 zufuss: Rollstuhl | Herr Ott | Rathaus → Schule | 7:45 | Erzählt in der Schule von früher.
@@ -603,7 +603,7 @@ zufuss: Rollator | Rosa | Kita → Post | 7:39 | Verschickt einen Schal.`,
 stufe: schwer
 start: 9:00
 karte: 7 6
-geschichte: Zwei Kreuzungen, viele Wege und fünf Leute zu Fuss. Dazu drei Fahrzeuge und der graue Verkehr auf der Dorfstrasse.
+geschichte: Zwei Kreuzungen, viele Wege und fünf Leute zu Fuss. Dazu viel Verkehr auf der Dorfstrasse.
 ende: Das ganze Tal ist angekommen.
 kachel: 0 2 Dorfstrasse W,O
 kachel: 1 2 Dorfstrasse W,O,SO:quartierstrasse
@@ -638,9 +638,8 @@ ort: Mühle 2 3 O
 ort: Badi 1 5 O
 trottoir: alle
 zebra: 1 2 SO
-zebra: 1 2 O
+zebra: 2 2 M
 zebra: 3 2 SW
-zebra: 3 2 W
 zebra: 1 4 NW
 zebra: 1 4 NO
 zebra: 1 4 SO
@@ -650,9 +649,9 @@ nische: 3 2 NO 0
 nische: 1 3 W 2
 nische: 2 3 O 2
 hindernis: 3 2 NW -5 tisch
-fahrzeug: Kleinbus | Frau Frei | Post → Käserei → Schule | 9:15 | Fährt die Post aus.
-fahrzeug: Auto | Herr Rossi | Badi → Laden → Post | 9:18 | Bringt Handtücher.
-fahrzeug: Velo | Lina | Schule → Mühle → Badi | 9:14 | Geht schwimmen.
+verkehr: Kleinbus | Post → Käserei → Schule | 9:00 | alle 9 bis 9:40
+verkehr: Auto | Badi → Laden → Post | 9:02 | alle 9 bis 9:40
+verkehr: Velo | Schule → Mühle → Badi | 9:04 | alle 9 bis 9:40
 verkehr: Auto | Tor West → Tor Ost | 9:03 | alle 5 bis 9:30
 verkehr: Auto | Tor Ost → Tor West | 9:04 | alle 6 bis 9:30
 zufuss: Rollstuhl | Herr Ott | Kirche → Schule | 9:15 | Trifft seine Enkelin.

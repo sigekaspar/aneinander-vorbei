@@ -8,6 +8,9 @@
      hindernis: x y Seite [versatz] [art] [breit]   verstellt 1 oder 2 der drei Felder
      zufuss: Rollstuhl | Herr Ott | Kirche → Post → Turnhalle | 7:42 | Text
    Eine Runde = TAKTE; jede Person hat pro Runde eine Zahl Schritte. Plan = Schritte dieser Runde: Richtung (K.RICHT) oder WARTEN.
+   Zebrastreifen (ab 30.12.2026): Ein Schritt vom Trottoir auf den Streifen führt in derselben Runde ganz hinüber. Das kostet so viele Schritte,
+   wie der Streifen Felder hat, höchstens aber alle der Runde: Langsame bekommen genug. Reichen die Schritte nicht mehr, wartet man am Rand.
+   Fahrzeuge fahren in dieser Welt alle vom System aus (vomSystem): «fahrzeug:» wird zu grauem Verkehr.
    Alle gehen gleichzeitig. Zustand F = [{ x, y, h, an }]; h = Nummer des nächsten Halts, an = Ankunft (Uhrzeit in Minuten) oder null */
 export const FELD = 10,
   TAKTE = 120,
@@ -65,6 +68,28 @@ export function lies(W, key, val, zeit) {
   if (weg.length < 2) return "zufuss: Rollstuhl | Herr Ott | Kirche → Turnhalle | 7:42";
   Q.leute.push({ ...a, name: q[1] || a.n, weg, bis: q[3] ? zeit(q[3]) : null, text: q[4] || "" });
   return null;
+}
+/* Fahrzeuge steuert in dieser Welt niemand: Jedes «fahrzeug:» fährt seinen Weg als grauer Verkehr, alle 9 Minuten wieder */
+const GRAU = ["velo", "töff", "auto", "lastwagen", "bus", "neunplätzer", "kleinbus"],
+  TAKT_FZ = 9;
+export function vomSystem(W) {
+  if (!W.fuss) return;
+  /* so viele fahren höchstens gleichzeitig: Es bleiben grosse Lücken */
+  W.maxGrau = { leicht: 3, mittel: 3, schwer: 4 }[W.stufe] || 3;
+  W.trafficRaw.push(
+    ...W.vehicles.map((v, i) => ({
+      key: GRAU.includes(v.key) ? v.key : "auto",
+      nr: null,
+      pts: v.via.length > 1 ? v.via : [v.from, v.to],
+      halt: 0,
+      from: Math.max(v.ab || 0, W.start + (i % 3) * 2),
+      every: TAKT_FZ,
+      until: W.start + 45,
+      line: i,
+      raw: ""
+    }))
+  );
+  W.vehicles = [];
 }
 /* E = Motor der Kachel- oder Wabenwelt. Liefert das Gehnetz K (K.fehler: Orte, die nicht zu Fuss erreichbar sind) */
 export function vorbereiten(W, E) {
@@ -330,38 +355,93 @@ export function vorbereiten(W, E) {
     felder: (i, x, y) => felderVon(L[i].breit, x, y),
     passt: (i, x, y) => passtB(L[i].breit, x, y),
     mitte: (i, x, y) => mitteB(L[i].breit, x, y),
+    lokal: (k, p) => lokal(zebra[k], p),
     /* Nummern der Zebrastreifen unter der Person */
     zebras: (i, x, y) => [...new Set(felderVon(L[i].breit, x, y).map(([a, c]) => art.get(a + "," + c)))].filter(k => k >= 0)
   };
+  W.zebraZonen = zebra.map((_, k) => zebraZone(K, k).zone);
   if (!fehler.length)
     L.forEach((f, i) => {
       let a = f.start;
       f.halte.forEach((z, k) => {
-        if (!kuerzester(K, i, a, z)) fehler.push(`${f.name}: Von «${f.weg[k]}» nach «${f.weg[k + 1]}» gibt es keinen Weg zu Fuss`);
+        if (!abstand(K, i, z).has(a + "")) fehler.push(`${f.name}: Von «${f.weg[k]}» nach «${f.weg[k + 1]}» gibt es keinen Weg zu Fuss`);
         a = z;
       });
     });
   return K;
 }
-/* Schritte des kürzesten Wegs (ohne andere Leute) oder null */
-export function kuerzester(K, i, a, z) {
-  const von = new Map([[a + "", null]]),
-    Q = [a];
-  for (let q = 0; q < Q.length; q++) {
-    const [x, y] = Q[q];
-    if (x === z[0] && y === z[1]) {
-      const w = [];
-      for (let k = x + "," + y; von.get(k); k = von.get(k)[0]) w.unshift(von.get(k)[1]);
-      return w;
+/* Über den Zebrastreifen k, erster Schritt in Richtung r. Liefert die möglichen Wege, der geradeste zuerst: [{ x, y, felder: [[x, y], …] }] */
+function hinueber(K, i, x, y, r, k) {
+  const m = (K.merk = K.merk || new Map()),
+    key = [K.L[i].breit, x, y, r].join();
+  if (m.has(key)) return m.get(key);
+  const [l0, q0] = K.lokal(k, K.mitte(i, x, y)),
+    dirs = [K.RICHT[r], ...K.RICHT.filter((_, j) => j !== r)],
+    a = [x + K.RICHT[r][0], y + K.RICHT[r][1]],
+    von = new Map([[a + "", null]]),
+    Q = [a],
+    ziele = [];
+  for (let n = 0; n < Q.length; n++) {
+    const [u, v] = Q[n];
+    for (const [dx, dy] of dirs) {
+      const b = [u + dx, v + dy];
+      if (von.has(b + "") || (b[0] === x && b[1] === y) || !K.passt(i, ...b)) continue;
+      const [l, q] = K.lokal(k, K.mitte(i, ...b)),
+        frei = !K.zebras(i, ...b).length;
+      if (frei && q * q0 > 0) continue;
+      von.set(b + "", [u, v]);
+      if (!frei) {
+        Q.push(b);
+        continue;
+      }
+      const felder = [b];
+      for (let w = [u, v]; w; w = von.get(w + "")) felder.unshift(w);
+      ziele.push({ x: b[0], y: b[1], felder, ab: Math.abs(l - l0) });
     }
-    K.RICHT.forEach(([dx, dy], r) => {
-      const k = x + dx + "," + (y + dy);
-      if (von.has(k) || !K.passt(i, x + dx, y + dy)) return;
-      von.set(k, [x + "," + y, r]);
-      Q.push([x + dx, y + dy]);
-    });
   }
-  return null;
+  ziele.sort((p, q) => p.felder.length - q.felder.length || p.ab - q.ab);
+  const kurz = ziele.length ? ziele[0].felder.length : 0,
+    gut = ziele.filter(z => z.felder.length <= kurz + 1);
+  m.set(key, gut);
+  return gut;
+}
+/* Ein Schritt in Richtung r: null = geht nicht, sonst { kosten, k, wege: [{ x, y, felder }] } (k = Zebrastreifen oder -1) */
+export function schritt(K, i, x, y, r) {
+  const a = x + K.RICHT[r][0],
+    b = y + K.RICHT[r][1];
+  if (!K.passt(i, a, b)) return null;
+  const z = K.zebras(i, a, b);
+  if (!z.length || K.zebras(i, x, y).length) return { kosten: 1, k: -1, wege: [{ x: a, y: b, felder: [[a, b]] }] };
+  const wege = hinueber(K, i, x, y, r, z[0]);
+  return wege.length ? { kosten: Math.min(K.L[i].schritte, wege[0].felder.length), k: z[0], wege } : null;
+}
+/* Entfernung (in Schritten) von allen Feldern zu einem Ziel */
+export function abstand(K, i, z) {
+  const rueck = new Map(),
+    d = new Map([[z + "", 0]]),
+    eimer = [[z + ""]];
+  K.art.forEach((_, s) => {
+    const [x, y] = s.split(",").map(Number);
+    if (!K.passt(i, x, y)) return;
+    K.RICHT.forEach((_, r) => {
+      const q = schritt(K, i, x, y, r);
+      if (q)
+        q.wege.forEach(w => {
+          const t = w.x + "," + w.y;
+          (rueck.get(t) || rueck.set(t, []).get(t)).push([s, q.kosten]);
+        });
+    });
+  });
+  for (let n = 0; n < eimer.length; n++)
+    (eimer[n] || []).forEach(s => {
+      if (d.get(s) !== n) return;
+      (rueck.get(s) || []).forEach(([v, c]) => {
+        if (d.has(v) && d.get(v) <= n + c) return;
+        d.set(v, n + c);
+        (eimer[n + c] = eimer[n + c] || []).push(v);
+      });
+    });
+  return d;
 }
 export const neu = K => K.L.map(f => ({ x: f.start[0], y: f.start[1], h: 0, an: null, w: [] }));
 export const fertig = F => F.every(f => f.an != null);
@@ -393,10 +473,12 @@ export const danach = (K, F, R, zeit) =>
     n.w = daneben(K, i, n).filter(k => !(f.w || []).includes(k));
     return n;
   });
-/* Eine Runde für alle zusammen. Liefert spur[i] = [{ t, d, x0, y0, x, y }] (Schritt ab Takt t, d Takte lang), ende[i] = { x, y, h },
-   da[i] = angekommen, gemacht[i] = ausgeführte Schritte, halt[i] = wer im Weg stand (oder -1), zebras = benützte Zebrastreifen */
+/* Eine Runde für alle zusammen. Liefert spur[i] = [{ t, d, x0, y0, x, y, k }] (Feld ab Takt t, d Takte lang, k = Zebrastreifen),
+   ende[i] = { x, y, h }, da[i] = angekommen, gemacht[i] = ausgeführte Schritte des Plans, braucht[i] = Schritte, die sie kosten,
+   halt[i] = wer im Weg stand (oder -1), zebras = benützte Zebrastreifen.
+   Auf dem Zebrastreifen gehen Leute aneinander vorbei; belegt ist nur das Feld, auf dem jemand ankommt */
 export function runde(K, F, plan) {
-  const Q = F.map(f => ({ x: f.x, y: f.y, h: f.h, frei: 0, k: 0, weg: f.an != null })),
+  const Q = F.map(f => ({ x: f.x, y: f.y, h: f.h, frei: 0, k: 0, n: 0, weg: f.an != null })),
     spur = F.map(() => []),
     halt = F.map(() => -1),
     da = F.map(() => false),
@@ -416,24 +498,45 @@ export function runde(K, F, plan) {
       }
       const d = TAKTE / f.schritte,
         r = (plan[i] || [])[q.k];
-      if (r == null || t + d > TAKTE) return;
+      if (r == null || q.n >= f.schritte) return;
       if (r === WARTEN) {
         q.frei = t + d;
         q.k++;
+        q.n++;
         return;
       }
-      const neu = { x: q.x + K.RICHT[r][0], y: q.y + K.RICHT[r][1] },
-        j = Q.findIndex((p, m) => m !== i && !p.weg && beruehrt(K, i, neu, m, p));
-      if (j >= 0) {
+      const s = schritt(K, i, q.x, q.y, r);
+      if (!s || q.n + s.kosten > f.schritte) return;
+      let j = -1;
+      const w = s.wege.find(w => {
+        const m = Q.findIndex((p, n) => n !== i && !p.weg && beruehrt(K, i, w, n, p));
+        if (m >= 0 && j < 0) j = m;
+        return m < 0;
+      });
+      if (!w) {
         halt[i] = j;
         return;
       }
       halt[i] = -1;
-      spur[i].push({ t, d, x0: q.x, y0: q.y, ...neu });
-      Object.assign(q, neu, { frei: t + d, k: q.k + 1 });
-      K.zebras(i, q.x, q.y).forEach(k => zebras.add(k));
+      const dauer = s.kosten * d,
+        n = w.felder.length;
+      let [x0, y0] = [q.x, q.y];
+      w.felder.forEach(([x, y], m) => {
+        spur[i].push({ t: t + (dauer * m) / n, d: dauer / n, x0, y0, x, y, k: s.k, m, n });
+        [x0, y0] = [x, y];
+      });
+      Object.assign(q, { x: w.x, y: w.y, frei: t + dauer, k: q.k + 1, n: q.n + s.kosten });
+      if (s.k >= 0) zebras.add(s.k);
     });
-  return { spur, da, halt, zebras: [...zebras], gemacht: Q.map(q => q.k), ende: Q.map(q => ({ x: q.x, y: q.y, h: q.h })) };
+  return {
+    spur,
+    da,
+    halt,
+    zebras: [...zebras],
+    gemacht: Q.map(q => q.k),
+    braucht: Q.map(q => q.n),
+    ende: Q.map(q => ({ x: q.x, y: q.y, h: q.h }))
+  };
 }
 /* Wo ist i zum Takt t? Liefert { x, y, dx, dy, geht } in mm */
 export function lage(K, F, spur, i, t) {
@@ -443,7 +546,14 @@ export function lage(K, F, spur, i, t) {
     if (s.t > t) break;
     const u = Math.min(1, (t - s.t) / s.d),
       a = K.mitte(i, s.x0, s.y0),
-      b = K.mitte(i, s.x, s.y);
+      b = K.mitte(i, s.x, s.y),
+      /* auf dem Zebrastreifen etwas rechts gehen: Wer entgegenkommt, hat Platz */
+      rechts = s.k >= 0 ? 6 * Math.sin((Math.PI * (s.m + u)) / s.n) : 0;
+    if (rechts) {
+      const z = K.zebra[s.k],
+        q = Math.sign((b[0] - a[0]) * z.n[0] + (b[1] - a[1]) * z.n[1]);
+      [a, b].forEach(o => ((o[0] -= z.n[1] * q * rechts), (o[1] += z.n[0] * q * rechts)));
+    }
     p = { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, dx: b[0] - a[0], dy: b[1] - a[1], geht: u < 1 };
   }
   return p;

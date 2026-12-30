@@ -161,6 +161,7 @@ function parseWorld(txt){
     lots.forEach(t=>{const d=lotRoadW(W,t);if(!d)return;
       const rx=t.x+DIR[d][0],ry=t.y+DIR[d][1];if(Object.values(W.places).some(p=>p.kind==="ort"&&p.x===rx&&p.y===ry&&p.side===OPP[d]))return;
       n++;const name=lots.length>1?`Parkplatz ${n}`:"Parkplatz";if(!W.places[name])W.places[name]={name,x:rx,y:ry,side:OPP[d],kind:"ort",auto:true};});}
+  FUSS.vomSystem(W);
   const persons=[];
   W.vehicles.forEach((v,i)=>{v.id=i;if(!persons.includes(v.person))persons.push(v.person);v.pi=persons.indexOf(v.person);
     const wps=v.line&&W.lines[v.line]?W.lines[v.line].slice():(v.via&&v.via.length>=2?v.via.slice():[v.from,v.to]);
@@ -624,7 +625,9 @@ const npcActive=st=>st.on&&!st.gone;
 function playerBodies(W,S){return W.vehicles.map((v,i)=>S[i].gone||S[i].lot?null:bodyAt(v,S[i].s,S[i].ln||0));}
 /* Wer neu dran ist, kommt auf die Strasse, sobald am Rand Platz ist. c = Uhrzeit */
 function npcSpawn(W,S,N,c){const TV=W.traffic||[];if(!TV.length)return N;N=N.map(s=>({...s}));const PB=playerBodies(W,S);
-  TV.forEach((v,i)=>{const st=N[i];if(st.on||st.gone||v.from>c)return;const B=bodyAt(v,st.s);
+  TV.forEach((v,i)=>{const st=N[i];if(st.on||st.gone||v.from>c)return;
+    if(W.maxGrau&&N.filter(npcActive).length>=W.maxGrau){if(v.from<c-1)st.gone=true;return;} /* wie in welt.js: Lücken im Verkehr */
+    const B=bodyAt(v,st.s);
     if(PB.some(b=>b&&touch(b,B)))return;
     if(TV.some((w,j)=>j!==i&&npcActive(N[j])&&touch(bodyAt(w,N[j].s),B)))return;st.on=true;});
   return N;}
@@ -656,6 +659,7 @@ function npcYield(W,S,N,i){const v=W.traffic[i],st=N[i];
     return null;}
   return null;}
 function npcRoadMax(v,s){let max=0;for(let k=v.t.max;k>=1;k--){let ok=true;for(let j=1;j<=k;j++){if(sample(v.route,s+j-.02).v<k*10){ok=false;break;}}if(ok){max=k;break;}}return max;}
+const aufZebra=(W,B)=>(W.zebraZonen||[]).some(z=>touch(B,z));
 /* Plan des Verkehrs für Runde r: so, als ob alle Spielenden stehen bleiben. */
 function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=>"");if(!TV.length)return{sp,why,T:0};
   const PB=playerBodies(W,S),TR=W.trains||[],BL=activeBlocks(W,r,S),trT=trainTicks(W,r),decided=TV.map(()=>false);
@@ -677,6 +681,9 @@ function npcPlan(W,S,N,r){const TV=W.traffic||[],sp=TV.map(()=>0),why=TV.map(()=
   TV.forEach((v,i)=>{const st=N[i];if(!npcActive(st)){decided[i]=true;return;}
     let max=npcRoadMax(v,st.s);const y=npcYield(W,S,N,i);if(y&&y.cap<max){max=y.cap;why[i]=y.why;}
     let k=max,last=null;for(;k>=1;k--){last=feasible(i,k);if(!last)break;}
+    /* «Zu Fuss»: nicht auf einem Zebrastreifen stehen bleiben, wenn es anders geht */
+    if(k>0&&aufZebra(W,bodyAt(v,st.s+k))){let q=k-1;while(q>0&&(aufZebra(W,bodyAt(v,st.s+q))||feasible(i,q)))q--;
+      if(q>0||!aufZebra(W,bodyAt(v,st.s)))k=q>0||st.wait<1?q:k;if(!k)why[i]=why[i]||"Zebrastreifen";}
     sp[i]=Math.max(0,k);if(sp[i]===0&&!why[i])why[i]=last||"wartet";if(sp[i]>0&&sp[i]<max&&last)why[i]="";
     decided[i]=true;});
   return{sp,why,T:Math.max(0,...sp)};}
