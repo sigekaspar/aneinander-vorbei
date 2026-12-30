@@ -163,21 +163,15 @@ const ALLE = ["alle", "Alles zusammen", "🌍"];
 const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug", fuss: "fuss" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
 /* Bauen (einzeln) geschieht für alle Formen und Verkehrsmittel im Landschaftsbauer (src/landschaft, Wunsch 26.12.2026).
-   Im bisherigen Baukasten bleiben: gemeinsam bauen, Hinüber, Aufträge und bereits gespeicherte eigene Karten. */
+   Im bisherigen Baukasten bleiben: Hinüber, Aufträge und bereits gespeicherte eigene Karten. */
 const landschaftUrl = (form, welt, server) => (server ? `/landschaft/allein?form=${form}&welt=${welt}` : `#landschaft/${form}/${welt}`);
 /* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» */
 const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
-/* Gemeinsam bauen (Mehrspieler + Bauen) */
+/* Gemeinsam bauen (Mehrspieler + Bauen): alles im Landschaftsbauer, ausser Hinüber und Aufträgen */
 const GEMEINSAM_BAUEN = {
-  strasse: "/bauen-strasse/leitung",
   hinueber: "/bauen-hinueber/leitung",
-  welt: "/bauen/leitung",
   auftrag: "/bauen-auftrag/leitung",
-  waben: "/bauen-waben/leitung",
-  "waben-auftrag": "/bauen-waben-auftrag/leitung",
-  bahn: "/bauen-bahn/leitung",
-  kanal: "/bauen-kanal/leitung",
-  flug: "/bauen-flug/leitung"
+  "waben-auftrag": "/bauen-waben-auftrag/leitung"
 };
 function wahl(el, multi, server, extra) {
   const pick = (k, d, ok) => {
@@ -218,9 +212,9 @@ function wahl(el, multi, server, extra) {
       if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
       return `#${r}${f ? "/" + f : ""}`;
     }
-    if (multi !== "leitung" || (["alle", "fuss"].includes(k) && was === "bauen")) return null;
+    if (multi !== "leitung") return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
-    return GEMEINSAM_BAUEN[k] ? GEMEINSAM_BAUEN[k] + (f ? "?form=" + f : "") : null;
+    return GEMEINSAM_BAUEN[k] || `/bauen-landschaft/leitung?form=${WFORM[form]}&welt=${vm}`;
   };
   /* Welche Dokumente passen zur Wahl? */
   const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : vm === "alle" ? ["alle"] : [vm, "alle"]);
@@ -349,6 +343,7 @@ function leitung(p) {
     bauens: "Strasse · Normal bauen",
     bauenh: "Strasse · Normal · Hinüber bauen",
     bauena: "Strasse · Kachel · Aufträge bauen",
+    bauenl: "Landschaft bauen",
     bauenw: "Strasse · Wabe bauen",
     bauenwa: "Strasse · Wabe · Aufträge bauen",
     wabena: "Strasse · Wabe · Aufträge",
@@ -418,7 +413,8 @@ const SPIEL = {
   bauenwa: ["Strasse · Wabe · Aufträge bauen", "/bauen-waben-auftrag", "mitbauen"],
   bauenb: ["Schiene bauen", "/bauen-bahn", "mitbauen"],
   bauenk: ["Wasser bauen", "/bauen-kanal", "mitbauen"],
-  bauenf: ["Luft bauen", "/bauen-flug", "mitbauen"]
+  bauenf: ["Luft bauen", "/bauen-flug", "mitbauen"],
+  bauenl: ["Landschaft bauen", "/bauen-landschaft", "mitbauen"]
 };
 /* Andere Geräte (Kinder): mitspielen (laufende Spiele) oder allein; Druckvorlagen und Spiel als Datei */
 function hub() {
@@ -499,16 +495,17 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(landschaft|strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(landschaft|strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-landschaft|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = hash().slice(1).split("/");
   const r = m ? m[1] : hr;
   const form = ["strecke", "kachel", "waben"].find(f => f === (new URLSearchParams(location.search).get("form") || hf));
-  if (r === "landschaft") {
+  if (r === "landschaft" || r === "bauen-landschaft") {
     document.title = "Aneinander vorbei · Bauen";
     const q = new URLSearchParams(location.search);
     Landschaft.start(root, {
+      gemeinsam: r === "bauen-landschaft",
       form,
       welt: q.get("welt") || hash().split("/")[2],
       heim: () => (m ? location.assign("/") : geheZu(""))

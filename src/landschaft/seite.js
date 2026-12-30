@@ -49,7 +49,7 @@ header{justify-content:space-between}
 @media(prefers-reduced-motion:reduce){.teil canvas{transition:none}}
 `;
 export const HTML = `<div id="app">
-<header><button id="heim" aria-label="Zurück zur Startseite" hidden>‹</button><button id="titel" title="Meine Landschaften"></button><div class="paar" id="modus"><button data-modus="bauen" aria-pressed="true">Bauen</button><button data-modus="fahren" aria-pressed="false">Spielen</button></div></header>
+<header><button id="heim" aria-label="Zurück zur Startseite" hidden>‹</button><button id="titel" title="Meine Landschaften"></button><button id="mit" aria-label="Gemeinsam bauen: Geräte und Aufteilung" hidden>👥</button><div class="paar" id="modus"><button data-modus="bauen" aria-pressed="true">Bauen</button><button data-modus="fahren" aria-pressed="false">Spielen</button></div></header>
 <div id="oben"><div id="sag" role="status"></div><div id="sicht"><button data-sicht="2" aria-pressed="true">Draufsicht</button><button data-sicht="3" aria-pressed="false">3D</button></div></div>
 <div id="mitte"><div id="karte"><canvas id="c"></canvas><div id="schilder"></div><div id="marken"></div><div id="uhr"></div><div id="mehr"><button id="rueck" aria-label="Einen Schritt zurück">↶</button><button id="ganz">Alles zeigen</button></div></div>
 <div id="bau"><div class="reihe" id="welten" role="group" aria-label="Welt"><button data-welt="land">Land</button><button data-welt="strasse">Strasse</button><button data-welt="fuss">Zu Fuss</button><button data-welt="schiene">Schiene</button><button data-welt="wasser">Wasser</button><button data-welt="luft">Luft</button><button id="ort" aria-pressed="false">Name</button></div>
