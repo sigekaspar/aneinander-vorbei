@@ -271,7 +271,7 @@
   }
   function neuesRaster(w, mm) {
     const wo = FZ.map(v => { if (!v.K) return ort(v.start); const p = punkt(v, v.s); return { x: p.x / f, y: p.y / f }; });
-    form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; V.leer(); tafeln.clear(); lose.clear(); gesetzt.clear(); spaeter = []; streifenNah = []; verkehr.forEach(v => (v.K = null)); fussvolk.forEach(v => (v.K = null)); { const n = zuege.length; zuege.length = 0; bahnStand = -1; zugNeu = n; } blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
+    form = w; m = mm; R = KERN.raster(w); f = 150 / m; stand++; BAHN.clear(); V.leer(); tafeln.clear(); lose.clear(); gesetzt.clear(); spaeter = []; streifenNah = []; verkehr.forEach(v => (v.K = null)); fussvolk.forEach(v => (v.K = null)); { const n = zuege.length; zuege.length = 0; bahnStand = -1; zugNeu = n; } blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
     Object.assign(M, { blaetter: 0, zeit: 0, max: 0, warten: 0, wartezeit: 0, stueck: 0, stueckZeit: 0, stueckMax: 0 });
     FZ.forEach((v, i) => { v.K = null; v.ort = wo[i]; const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
     FZ.forEach(v => Object.assign(v, { eng: null, aus: 0, ausSoll: 0, wartet2: 0, warum: null })); while (zuege.length < zugNeu && bahn()) zuege.push(neuerZug(zuege.length));
@@ -377,7 +377,7 @@
   }
   function welt(dt) {
     const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? Math.max(2600, Math.min(5200, (0.75 * ansicht.w) / z)) : 1200 * raum.weit; a.i = bei(a, a.s); let neu = 0; spielzeit += dt;
-    for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * 1.3 && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, W); }
+    for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * (v.person ? 0.6 : 1.3) && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, v.person ? W * 0.4 : W); }
     if (--streifenTakt < 0) { streifenTakt = 40; streifenNah = []; V.anlage.forEach(F => { if (F.streifen && Math.hypot(F.x - p.x, F.y - p.y) < W) streifenNah.push(F); }); }
     const L = [...FZ, ...verkehr.filter(v => v.K)], P = fussvolk.filter(v => v.K);
     if (!regeln) { L.forEach(v => schritt(v, dt)); P.forEach(v => schritt(v, dt)); zuege.forEach(z => zugSchritt(z, dt)); return; }
@@ -548,15 +548,14 @@
   $("wahl").innerHTML = '<option value="-1">Ziel wählen</option>' + ORTE.map((o, i) => `<option value="${i}">${o.n}</option>`).join("");
   function zeige() {
     const v = akt(); $("leute").querySelectorAll("button").forEach((b, i) => { b.classList.toggle("an", i === nun); b.setAttribute("aria-pressed", i === nun); });
-    $("fahr").textContent = runden ? "Runde" : v.faehrt ? "Halt" : "Fahren"; $("fahr").disabled = runden && rundeRest > 0; $("raffer").textContent = runden ? "Runden" : raffer + "×"; $("raffer").classList.toggle("an", runden); $("tempo").textContent = v.tempo ? `${v.tempo} ${v.tempo === 1 ? "Feld" : "Felder"} · ${v.tempo * 10} km/h` : "Halt"; document.querySelectorAll("[data-spiel]").forEach(b => b.classList.toggle("an", !!+b.dataset.spiel === runden)); document.querySelectorAll("[data-verkehr]").forEach(b => b.classList.toggle("an", +b.dataset.verkehr === dichte)); document.querySelectorAll("[data-schaerfe]").forEach(b => b.classList.toggle("an", +b.dataset.schaerfe === schaerfe)); $("wahl").value = v.ziel ? ORTE.indexOf(v.ziel) : -1;
+    $("fahr").textContent = runden ? "Runde" : v.faehrt ? "Halt" : "Fahren"; $("fahr").disabled = runden && rundeRest > 0; $("raffer").textContent = raffer + "×"; $("raffer").hidden = runden; $("tempo").textContent = v.tempo ? `${v.tempo} ${v.tempo === 1 ? "Feld" : "Felder"} · ${v.tempo * 10} km/h` : "Halt"; document.querySelectorAll("[data-spiel]").forEach(b => b.classList.toggle("an", !!+b.dataset.spiel === runden)); document.querySelectorAll("[data-verkehr]").forEach(b => b.classList.toggle("an", +b.dataset.verkehr === dichte)); document.querySelectorAll("[data-schaerfe]").forEach(b => b.classList.toggle("an", +b.dataset.schaerfe === schaerfe)); $("wahl").value = v.ziel ? ORTE.indexOf(v.ziel) : -1;
     document.querySelectorAll("[data-form]").forEach(b => b.classList.toggle("an", !!+b.dataset.form === form)); document.querySelectorAll("[data-m]").forEach(b => b.classList.toggle("an", +b.dataset.m === m)); schild();
   }
   function schild() {
     const v = akt(), t = kachel(v.K[v.i]), rest = (((v.ende - v.s) * (v.real || 1 / f)) / 1000).toFixed(1).replace(".", ",");
     $("strasse").textContent = v.wartet ? "Nächstes Blatt wird gebaut …" : (t && t.n && D.namen[t.n]) || (v.kl === 0 ? "Autobahn" : v.kl === 6 ? "Weg" : "Strasse ohne Namen");
     const uhr = 450 + (spielzeit * f) / 10.8, zeit = `${Math.floor(uhr / 60) % 24}:${String(Math.floor(uhr % 60)).padStart(2, "0")}`, spaet = Math.round(((v.gewartet || 0) * f) / 10.8);
-    $("grund").textContent = v.warum || ""; $("grund").hidden = !v.warum;
-    $("ziel").textContent = `${zeit} · ${spaet ? spaet + " Min. gewartet · " : ""}${Math.round(v.v)} km/h · ` + (v.ziel ? `noch ${rest} km bis ${v.ziel.n || "zum Ziel"}` : v.faehrt ? "freie Fahrt" : "steht");
+    $("ziel").innerHTML = `${zeit} · ` + (v.warum ? `<b id="grund"></b>` : `${Math.round(v.v)} km/h · ${v.ziel ? `noch ${rest} km` : v.faehrt ? "freie Fahrt" : "steht"}${spaet ? ` · ${spaet} Min. gewartet` : ""}`); if (v.warum) $("grund").textContent = v.warum;
   }
   $("leute").onclick = e => { const b = e.target.closest("button"); if (!b) return; nun = +b.dataset.i; folgen = true; if (raum) raum.setze(sicht, nun); zeige(); };
   /* Tempo in Feldern pro Runde: 1 Feld = 3 cm = 10 km/h, wie auf dem Boden */
@@ -571,7 +570,7 @@
   $("links").onclick = () => lenke(-1); $("gerade").onclick = () => lenke(0); $("rechtsab").onclick = () => lenke(1);
   $("wenden").onclick = () => { const v = akt(); v.ziel = null; v.lenk = null; wende(v); v.faehrt = true; zeige(); };
   $("wahl").onchange = e => { const o = ORTE[+e.target.value]; if (o) { folgen = true; fahreZu(akt(), o); } };
-  $("raffer").onclick = () => { if (runden) { runden = false; raffer = 1; FZ.forEach(v => { v.faehrt = false; v.v = 0; }); return zeige(); } raffer = RAFFER[(RAFFER.indexOf(raffer) + 1) % 3]; zeige(); };
+  $("raffer").onclick = () => { raffer = RAFFER[(RAFFER.indexOf(raffer) + 1) % 3]; zeige(); };
   $("plus").onclick = () => (sicht === "oben" ? setzStufe(stufe + 1) : raum.zoom(0.75)); $("minus").onclick = () => (sicht === "oben" ? setzStufe(stufe - 1) : raum.zoom(1.33)); $("mitte").onclick = () => { folgen = true; if (sicht !== "oben" && raum) raum.mitte(); };
   /* Schieben und Tippen auf der Karte */
   const F = new Map(); let weitF = 0, bewegt = 0;
@@ -647,5 +646,5 @@
   };
   requestAnimationFrame(bild);
   if (typeof BENCH === "function") setTimeout(BENCH, 0);
-  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), setRunden: n => { runden = n; rundeRest = 0; }, runde, get rundeRest() { return rundeRest; }, setRegeln: n => (regeln = n), fussvolk, zuege, V, tafeln, lose, bahn, zugPunkt, setzVerkehr, akteure: () => [verkehr.filter(v => v.K).length, fussvolk.filter(v => v.K).length, zuege.length], neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
+  window.__atlas = { M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), setRunden: n => { runden = n; rundeRest = 0; }, runde, get rundeRest() { return rundeRest; }, setRegeln: n => (regeln = n), fussvolk, zuege, V, tafeln, lose, bahn, zugPunkt, setzVerkehr, welt, kachel, get schaerfe() { return schaerfe; }, akteure: () => [verkehr.filter(v => v.K).length, fussvolk.filter(v => v.K).length, zuege.length], neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
 })();

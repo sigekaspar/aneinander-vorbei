@@ -303,7 +303,7 @@ export function starte(kasten, K, modus) {
   }
   /* ---------- Ampellichter und Schrankenbäume: wenige Formen, je nach Lage umgehängt ---------- */
   const regelG = new T.Group(), LICHT = {}, lampen = [], baeume = new Map(); welt.add(regelG);
-  [["rot", "#ff3b30", 3.32], ["gelb", "#ffc42e", 2.98], ["gruen", "#35d06a", 2.64]].forEach(([n, f, y]) => { const G = new Guss(); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.14 * Math.sin((i * Math.PI) / 5), -0.14 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.14 * Math.sin((i * Math.PI) / 5), 0.14 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); LICHT[n] = G.fertig(mat, 0).geometry; });
+  [["rot", "#ff3b30", 3.32], ["gelb", "#ffc42e", 2.98], ["gruen", "#35d06a", 2.64]].forEach(([n, f, y]) => { const G = new Guss(); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.16 * Math.sin((i * Math.PI) / 5), -0.16 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); G.eck(Array.from({ length: 10 }, (_, i) => [0.2, y + 0.16 * Math.sin((i * Math.PI) / 5), 0.16 * Math.cos((i * Math.PI) / 5)]), f, 60, false, true); LICHT[n] = G.fertig(mat, 0).geometry; });
   function regelbild(dt) {
     let n = 0; const S = new Set(), nah = 190;
     stuecke.forEach(s => {

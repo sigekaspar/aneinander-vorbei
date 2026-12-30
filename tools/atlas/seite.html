@@ -24,7 +24,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #ffd23a;outline-offs
 .fz{font-family:var(--hand);font-size:19px}.fz i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink);margin-right:6px}
 #schild{background:#ffffffee;border:2px solid var(--ink);border-radius:10px 14px 8px 12px;padding:5px 12px}
 #strasse{font-family:var(--hand);font-size:23px;line-height:1.1}
-#ziel{color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}#grund{font-family:var(--hand);font-size:18px;line-height:1.2;color:#a8301f}
+#ziel{color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:22px;line-height:22px}#grund{font-weight:600;color:#a8301f}
 #tempo{flex:3 1 0;text-align:center;font-family:var(--hand);font-size:21px}#gang button{flex:1 1 0;font-size:24px;padding:0;min-height:40px}
 #rechts{position:fixed;right:8px;top:50%;transform:translateY(-60%);display:grid;gap:6px}
 #rechts button{font-size:22px;padding:0;width:48px;height:48px}
@@ -57,7 +57,7 @@ table{border-collapse:collapse;width:100%}td{padding:6px 0;border-bottom:1px sol
 <body>
 <canvas id="karte" aria-label="Karte"></canvas>
 <div id="raum" hidden><div id="laedt" hidden>3D wird gezeichnet …</div></div>
-<div id="oben"><div class="reihe" id="leute"></div><div id="schild" role="status"><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div><div id="grund" hidden></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div></div>
+<div id="oben"><div class="reihe" id="leute"></div><div id="schild" role="status"><div id="strasse">Karte wird ausgepackt …</div><div id="ziel"></div></div><div class="reihe" id="sichten"><button data-sicht="oben" class="an">Oben</button><button data-sicht="drei">3D</button><button data-sicht="cockpit">Cockpit</button></div></div>
 <div id="rechts"><button id="plus" aria-label="Näher">+</button><button id="minus" aria-label="Weiter weg">−</button><button id="mitte" aria-label="Zum Fahrzeug">◎</button></div>
 <div id="quelle">© OpenStreetMap-Mitwirkende, Overture Maps</div>
 <div id="unten">
