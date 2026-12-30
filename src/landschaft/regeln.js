@@ -97,6 +97,8 @@ export function verschiebe(S, ab, d) {
   for (const x of [...(S.fz || []), ...(S.leute || [])]) {
     x.von = um(x.von);
     x.zu = um(x.zu);
+    if (x.via) x.via = x.via.map(um);
+    if (x.wo) x.wo = Object.fromEntries(Object.entries(x.wo).map(([k, n]) => [um(k), n]));
   }
 }
 // Lücke bei q schliessen, wenn links und rechts zusammenpassen. Liefert true, wenn sie weg ist
@@ -368,6 +370,25 @@ function suche(S, q, r, wunsch, weich) {
       return { t: g.t, rots: [g.rot, ...R.filter(z => z !== g.rot)] };
     });
 }
+// orte: eigene Namen (mehrere im gleichen Haus), bleiben beim Austauschen des Teils
 export const setze = (S, q, r, t, rot) => {
-  S.teile[key(q, r)] = { q, r, rot, t };
+  const orte = S.teile[key(q, r)]?.orte;
+  S.teile[key(q, r)] = { q, r, rot, t, ...(orte ? { orte } : {}) };
 };
+export const orte = p => p?.orte || (p?.ort ? [p.ort] : p?.t.a ? [p.t.a.name] : []); // p.ort: Karten aus der Testdatei vom 30.12.
+// Sonderteile, die auf ein gelegtes Stück passen, ohne dass sich seine Kanten ändern: Hindernisse, Haltestelle, Zebrastreifen …
+export function zusaetze(S, p) {
+  if (p.t.x && !SONDER[p.t.x]) return []; // Weichen auf der Kachel
+  const e = p.t.e,
+    N = netze(e),
+    o = [{ x: "", rots: [] }];
+  for (const x in SONDER) if ((S.form !== "strecke" || aufStrecke(x)) && SONDER[x].ok(N, e)) o.push({ x, rots: [] });
+  if (o.length < 2) return [];
+  return o
+    .map(({ x }) => {
+      const t = { e, s: p.t.s, ...(p.t.a ? { a: p.t.a } : {}), ...(x ? { x } : {}) },
+        r = drehungen(S, p.q, p.r, t);
+      return { t, rots: r.includes(p.rot) ? [p.rot, ...r.filter(z => z !== p.rot)] : r, n: x ? SONDER[x].n : "ohne" };
+    })
+    .filter(g => g.rots.length);
+}

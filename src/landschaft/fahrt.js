@@ -354,14 +354,64 @@ export function erreichbar(S, art, k) {
   for (const [i, x] of M) if (x.g.k !== k && (!o.has(x.g.k) || M.get(o.get(x.g.k)).d > x.d)) o.set(x.g.k, i);
   return { M, ziele: o };
 }
-function pfadZu(S, art, von, ziel) {
+// Schnellster Weg, der die Teile in Z der Reihe nach besucht: { d: Zeit, P: Segmente } oder null
+function kette(S, art, von, Z, merk = new Map()) {
   const M = dijkstra(S, art, von);
   let best = null;
-  for (const [i, x] of M) if (x.g.k === ziel && (!best || x.d < M.get(best).d)) best = i;
+  for (const [i, x] of M) {
+    if (x.g.k !== Z[0]) continue;
+    let nach = null;
+    if (Z.length > 1) {
+      // Am Kartenrand kehrt nur ein Zug um, alle anderen kommen von dort nicht mehr weg
+      if (x.g.ende && FAHRZEUGE[art].z !== "G") continue;
+      const m = Z.length + "|" + i;
+      if (!merk.has(m)) merk.set(m, kette(S, art, [x.g], Z.slice(1), merk));
+      if (!(nach = merk.get(m))) continue;
+    }
+    const d = x.d + (nach ? nach.d : 0);
+    if (!best || d < best.d) best = { d, i, nach };
+  }
   if (!best) return null;
-  const o = [];
-  for (let i = best; i; i = M.get(i).vor) o.unshift(M.get(i).g);
+  const P = best.nach ? best.nach.P.slice(1) : [];
+  for (let i = best.i; i; i = M.get(i).vor) P.unshift(M.get(i).g);
+  return { d: best.d, P };
+}
+const pfadZu = (S, art, von, ...Z) => kette(S, art, von, Z)?.P || null;
+// Alles, was noch zu besuchen ist: Halte unterwegs, dann das Ziel
+export const etappen = x => [...(x.via || []), x.zu];
+// Wo kann ein Fahrzeug noch einen Halt einlegen (nach den bisherigen), sodass es danach das Ziel erreicht?
+// Mit zu = null: wohin geht es nach den Halten überhaupt weiter?
+export function halteFuer(S, x) {
+  const z = FAHRZEUGE[x.art].z,
+    da = etappen(x),
+    o = new Set();
+  let L = anfaenge(S, x.von, z);
+  const bei = (M, k) => [...M.values()].filter(y => y.g.k === k && (!y.g.ende || z === "G")).map(y => y.g);
+  for (const k of x.via || []) L = bei(dijkstra(S, x.art, L), k);
+  const M = dijkstra(S, x.art, L);
+  for (const k of new Set([...M.values()].map(y => y.g.k))) {
+    if (k === x.von || da.includes(k)) continue;
+    if (x.zu === null) {
+      o.add(k);
+      continue;
+    }
+    const W = bei(M, k);
+    if (W.length && [...dijkstra(S, x.art, W).values()].some(y => y.g.k === x.zu)) o.add(k);
+  }
   return o;
+}
+// Endet hier eine Strasse (am Kartenrand oder auf einem Wendeplatz)?
+export const strassenende = (S, k) => {
+  const N = wege(teil(S, k).t).S;
+  return !!N && (N.weg.length === 1 || N.weg.some(i => !nachbar(S, k, mod(i + teil(S, k).rot, S.n))));
+};
+// Fahrweg eines aufgestellten Fahrzeugs über alle Halte, als Punkte zum Zeichnen
+export function linienweg(S, x) {
+  const P = pfadZu(S, x.art, anfaenge(S, x.von, FAHRZEUGE[x.art].z), ...etappen(x));
+  if (!P) return [];
+  const v = { art: x.art, weg: P, f: 0, ov: 0 },
+    m = segInfo(S, P[0]).mitte;
+  return wegPunkte(S, v, m, felderBis(S, v, P.length - 1) + segInfo(S, P.at(-1)).mitte);
 }
 
 // ---------- Lage eines Fahrzeugs: v.weg = Segmente, v.f = Feld der Nase ab Anfang des ersten Segments
@@ -633,6 +683,22 @@ export function buchtVoraus(S, v) {
   for (let i = i0 + 1; i < v.weg.length; i++) if (buchtTeil(teil(S, v.weg[i].k).t)) return i;
   return -1;
 }
+// Feld, auf dem der nächste Halt liegt, wenn er schon auf dem gewählten Weg ist
+function haltVor(S, v) {
+  if (!v.via?.length) return null;
+  for (let i = 0; i < v.weg.length; i++)
+    if (v.weg[i].k === v.via[0]) {
+      const m = felderBis(S, v, i) + segInfo(S, v.weg[i]).mitte;
+      if (m > v.f) return m;
+    }
+  return null;
+}
+// Was nach dem schon gewählten Weg (bis Segment bis) noch zu besuchen bleibt
+function offen(S, v, bis) {
+  const Z = etappen(v);
+  for (let i = 0; i < bis && Z.length > 1; i++) if (v.weg[i].k === Z[0] && felderBis(S, v, i) + segInfo(S, v.weg[i]).mitte > v.f) Z.shift();
+  return Z;
+}
 export const zNetz = (S, v) => segInfo(S, v.weg[segBei(S, v, v.f)]).z;
 // So viele Felder darf das Fahrzeug in dieser Minute höchstens fahren (Tempostab)
 export function erlaubt(S, v, wunsch = GAS) {
@@ -656,7 +722,7 @@ export function erlaubt(S, v, wunsch = GAS) {
       }
       f += w.felder;
     }
-    if (ok) return Math.min(T, Math.max(0, ende - v.f));
+    if (ok) return Math.min(T, Math.max(0, ende - v.f), (haltVor(S, v) ?? 1e9) - v.f); // am Halt bleibt es für diese Minute stehen
   }
   return 0;
 }
@@ -666,9 +732,9 @@ export const spurFrei = (S, v) => {
     w = segInfo(S, g);
   return F.z === "S" || F.z === "F" ? true : F.z === "G" ? teil(S, g.k).t.x === "wechsel" : false;
 };
-export function neuesFahrzeug(S, art, von, zu) {
+export function neuesFahrzeug(S, art, von, zu, via = []) {
   const F = FAHRZEUGE[art],
-    P = pfadZu(S, art, anfaenge(S, von, F.z), zu);
+    P = pfadZu(S, art, anfaenge(S, von, F.z), ...via, zu);
   if (!P) return null;
   const g = P[0],
     w = segInfo(S, g),
@@ -688,7 +754,18 @@ export function neuesFahrzeug(S, art, von, zu) {
     if (da < F.L / FELD - 0.7) return null;
     f0 = Math.min(f0, da);
   }
-  return { nr, name: NAMEN[nr % 8] + (nr > 7 ? " 2" : ""), farbe: FARBEN[nr % 8], art, von, zu, start: g, mit, f0 };
+  return {
+    nr,
+    name: NAMEN[nr % 8] + (nr > 7 ? " 2" : ""),
+    farbe: FARBEN[nr % 8],
+    art,
+    von,
+    zu,
+    ...(via.length ? { via } : {}),
+    start: g,
+    mit,
+    f0
+  };
 }
 export function lauf(S) {
   // Spielstand der Fahrt aus den aufgestellten Fahrzeugen
@@ -699,6 +776,7 @@ export function lauf(S) {
         nr: x.nr,
         art: x.art,
         zu: x.zu,
+        ...(x.via ? { via: [...x.via] } : {}),
         weg: [x.start, ...(x.mit || [])].map(g => ({ ...g })),
         f: x.f0,
         ov: 0,
@@ -747,7 +825,7 @@ export function minute(S, Z0, sperren = []) {
       for (let i = 0; i < n; i++)
         if (K[i] && e[i])
           for (const q of sperren)
-            if (trifftZone(K[i], q)) {
+            if ((!q.grau || Z.fz[i].grau) && trifftZone(K[i], q)) {
               e[i] -= Math.sign(e[i]);
               if (Math.abs(e[i]) < 2) l1[i] = Z.fz[i].ov;
               grund[i] = { nr: q.nr, fuss: 1 };
@@ -801,10 +879,13 @@ export function minute(S, Z0, sperren = []) {
     v.f += e[i];
     v.ov = l1[i];
     if (v.w < 0) v.w = 0;
+    const halt = v.via?.length;
     v.weg.forEach((x, g) => {
-      if (x.k !== v.zu) return;
+      if (x.k !== (halt ? v.via[0] : v.zu)) return;
       const m = felderBis(S, v, g) + segInfo(S, x).mitte;
-      if (v.f >= m && (v.f - e[i] < m || !e[i])) v.an = Z1.t;
+      if (!(v.f >= m && (v.f - e[i] < m || !e[i]))) return;
+      if (!halt) v.an = Z1.t;
+      else if (v.via.length === halt) v.via.shift();
     });
     if (v.ov && FAHRZEUGE[v.art].z === "G" && koerper(S, v).every(b => b.seg.every(k => !S.teile[k].t.e.includes("z")))) v.ov = v.l = 0;
     if (e[i]) {
@@ -847,6 +928,7 @@ export function kehre(S, v, alle = []) {
 }
 // Minuten, die ein Fahrzeug allein auf dem schnellsten Weg braucht
 export function allein(S, x) {
+  if (x.via) return loese({ ...S, fz: [x] }, () => 0.99, 0, 200) || null;
   const Z = lauf({ ...S, fz: [x] }),
     v = Z.fz[0],
     letzt = x.mit?.at(-1) || x.start,
@@ -861,33 +943,37 @@ export function allein(S, x) {
   }
   return null;
 }
-// Probiert, ob alle ankommen können: fährt den kürzesten Weg und wartet, weicht aus oder fährt zurück, wenn es eng wird.
-// Gibt die Zahl der Minuten zurück oder 0. zeit = Millisekunden, die dafür da sind.
-export function loese(S, zz, zeit = 300, hoechst = 60) {
-  const ende = Date.now() + zeit,
-    M = new Map(),
-    rest = (x, g) => {
-      const k = x.art + x.zu + "|" + g.k + g.a + "|" + g.b;
-      if (!M.has(k)) M.set(k, restzeit(S, x.art, g, x.zu));
-      return M.get(k);
-    };
-  let best = 0;
-  do {
-    let Z = lauf(S),
-      stau = Z.fz.map(() => 0),
-      rang = Z.fz.map(() => zz()),
-      ruhe = Z.fz.map(() => 0);
-    while (Z.t < (best ? best - 1 : hoechst) && Z.fz.some(v => v.an === null)) {
+// Restzeit mit Gedächtnis, damit viele Versuche schnell gehen
+export function restMerker(S) {
+  const M = new Map();
+  return (art, g, Z) => {
+    const k = art + Z.join(";") + "|" + g.k + g.a + "|" + g.b;
+    if (!M.has(k)) M.set(k, restzeit(S, art, g, Z));
+    return M.get(k);
+  };
+}
+// Steuert alle Fahrzeuge selber: fährt den kürzesten Weg und wartet, weicht aus oder fährt zurück, wenn es eng wird.
+// lenke(Z) stellt vor jeder Minute die Steuer, nach(Z, E) merkt sich, wo es klemmte.
+export function fahrer(S, Z0, zz, rest) {
+  let stau = Z0.fz.map(() => 0),
+    rang = Z0.fz.map(() => zz());
+  const ruhe = Z0.fz.map(() => 0);
+  return {
+    lenke(Z) {
       Z.fz.forEach((v, i) => {
         if (v.an !== null) return;
+        if (v.grau) return; // steuert verkehr.js
         const x = S.fz[i];
         if (ruhe[i] > 0) {
           ruhe[i]--;
           return;
         }
+        // Zug steht nach einem Halt am Prellbock: hinten wird vorne
+        if (x.via && FAHRZEUGE[x.art].z === "G" && v.weg.at(-1).ende && v.f >= felderBis(S, v, v.weg.length)) kehre(S, v, Z.fz);
         const A = abzweigung(S, v);
         if (A) {
-          const L = A.wahl.map(b => [rest(x, { k: A.k, a: A.a, b }), b]).sort((p, q) => p[0] - q[0]);
+          const Y = v.via ? offen(S, v, A.i) : [x.zu],
+            L = A.wahl.map(b => [rest(x.art, { k: A.k, a: A.a, b }, Y), b]).sort((p, q) => p[0] - q[0]);
           const w = L[stau[i] > 1 && zz() < 0.25 && L[1][0] < 1e8 ? 1 : 0];
           waehle(S, v, A, w[1]);
         }
@@ -902,25 +988,32 @@ export function loese(S, zz, zeit = 300, hoechst = 60) {
           if (v.w < 0 && zz() < 0.4 && kehre(S, v, Z.fz)) ruhe[i] = 1 + Math.floor(zz() * 4);
         }
       });
+    },
+    nach(Z, E) {
+      stau = E.e.map((e, i) => (Z.fz[i].an !== null ? stau[i] : E.grund[i] && !e ? stau[i] + 1 : 0));
+      E.Z.fz.forEach((v, i) => {
+        if (ruhe[i] && Z.fz[i].w < 0) v.w = -9;
+      });
+      if (E.Z.t % 20 === 0) rang = rang.map(() => zz());
+    }
+  };
+}
+// Probiert, ob alle Fahrzeuge ankommen können. Gibt die Zahl der Minuten zurück oder 0. zeit = Millisekunden, die dafür da sind.
+export function loese(S, zz, zeit = 300, hoechst = 60) {
+  const ende = Date.now() + zeit,
+    rest = restMerker(S);
+  do {
+    let Z = lauf(S);
+    const f = fahrer(S, Z, zz, rest);
+    while (Z.t < hoechst && Z.fz.some(v => v.an === null)) {
+      f.lenke(Z);
       const E = minute(S, Z);
-      E.e.forEach((e, i) => {
-        if (Z.fz[i].an !== null) return;
-        stau[i] = E.grund[i] && !e ? stau[i] + 1 : 0;
-      });
-      const W = Z;
+      f.nach(Z, E);
       Z = E.Z;
-      Z.fz.forEach((v, i) => {
-        if (ruhe[i] && W.fz[i].w < 0) v.w = -9;
-      });
-      if (Z.t % 20 === 0) rang = rang.map(() => zz());
     }
-    if (Z.fz.every(v => v.an !== null)) {
-      best = Z.t;
-      hoechst = best;
-      if (best <= 1) break;
-    }
-  } while (Date.now() < ende && !best);
-  return best;
+    if (Z.fz.every(v => v.an !== null)) return Z.t;
+  } while (Date.now() < ende);
+  return 0;
 }
 // Fahrzeuge verteilen: immer zwei, die einander entgegenkommen. Nur was nachweislich aufgeht.
 // Als Schrittfolge, damit das Handy dazwischen zeichnen kann.
@@ -959,16 +1052,122 @@ export function* verteile(S, zahl, zz) {
   }
   return S.fz.length;
 }
+// Selber gewählte Fahrzeuge: soll = { art: Zahl }. Was schon da ist, bleibt; Überzähliges geht, Fehlendes kommt dazu
+export function* ergaenze(S, soll, zz) {
+  const T = Object.keys(S.teile),
+    wahl = l => l[Math.floor(zz() * l.length)],
+    ab = Date.now();
+  for (const a in FAHRZEUGE) {
+    const da = S.fz.filter(x => x.art === a);
+    for (const x of da.slice(soll[a] || 0)) S.fz.splice(S.fz.indexOf(x), 1);
+  }
+  // Lange zuerst, sie finden schwerer Platz
+  const fehlt = Object.keys(FAHRZEUGE)
+    .flatMap(a => Array(Math.max(0, (soll[a] || 0) - S.fz.filter(x => x.art === a).length)).fill(a))
+    .sort((a, b) => FAHRZEUGE[b].L - FAHRZEUGE[a].L);
+  for (const a of fehlt) {
+    const z = FAHRZEUGE[a].z,
+      K = T.filter(k => netzeAuf(S, k).includes(z)),
+      bis = Date.now() + Math.min(2500, 7000 / fehlt.length);
+    for (let v = 0; v < 200 && Date.now() < bis && Date.now() - ab < 9000; v++) {
+      yield;
+      // Am liebsten kommt es jemandem entgegen
+      const g = zz() < 0.6 && wahl(S.fz.filter(x => FAHRZEUGE[x.art].z === z)),
+        k = g ? g.zu : wahl(K);
+      if (!k || S.fz.some(x => x.von === k)) continue;
+      let zu = g?.von;
+      if (!zu) {
+        const { M, ziele } = erreichbar(S, a, k),
+          Z = [...ziele].sort((x, y) => M.get(y[1]).d - M.get(x[1]).d);
+        if (!Z.length) continue;
+        zu = Z[Math.floor(zz() * Math.max(1, Z.length * (v < 60 ? 0.35 : 1)))][0];
+      }
+      const x = neuesFahrzeug(S, a, k, zu);
+      if (!x || !platzFrei(S, x)) continue;
+      S.fz.push(x);
+      if (loese(S, zz, 150)) break;
+      S.fz.pop();
+    }
+  }
+}
+// Hinüber (nur auf der Strecke): zwei Gruppen stehen hintereinander an den Enden, alle wollen auf die andere Seite
+export function* hinueber(S, zahl, zz) {
+  S.fz = [];
+  const Q = Object.keys(S.teile).sort((a, b) => parseInt(a) - parseInt(b)),
+    n = Q.length,
+    z = netzeAuf(S, Q[0])[0],
+    arten = Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z),
+    ab = Date.now();
+  let wieviel = Math.min(zahl, 2 * Math.floor((n - 1) / 2));
+  for (let v = 1; wieviel > 1 && Date.now() - ab < 8000; v++) {
+    S.fz = [];
+    for (let i = 0; i < wieviel; i++) {
+      const j = i >> 1,
+        rechts = i % 2,
+        x = neuesFahrzeug(S, arten[Math.floor(zz() * arten.length)], Q[rechts ? n - 1 - j : j], Q[rechts ? 0 : n - 1]);
+      if (x && platzFrei(S, x)) S.fz.push(x);
+    }
+    if (S.fz.length === wieviel && loese(S, zz, 250, 45)) return wieviel;
+    if (v % 7 === 0) wieviel--;
+    yield wieviel;
+  }
+  S.fz = [];
+  return 0;
+}
+// Reihenfolge in der eigenen Gruppe: d = 1 nach vorne, -1 nach hinten. Liefert, ob getauscht wurde
+export function reihenfolge(S, x, d, nur) {
+  const G = S.fz
+      .filter(y => y.zu === x.zu)
+      .sort((a, b) => Math.abs(parseInt(a.von) - parseInt(a.zu)) - Math.abs(parseInt(b.von) - parseInt(b.zu))),
+    y = G[G.indexOf(x) - d];
+  if (!y) return false;
+  const fz = S.fz,
+    neu = { ...S, fz: fz.filter(f => f !== x && f !== y) };
+  for (const [f, von] of [
+    [x, y.von],
+    [y, x.von]
+  ]) {
+    const g = neuesFahrzeug(
+      neu,
+      f.art,
+      von,
+      f.zu,
+      (f.via || []).filter(k => k !== von)
+    );
+    if (!g) return false;
+    Object.assign(g, behalte(f));
+    if (!platzFrei(neu, g)) return false;
+    neu.fz.push(g);
+  }
+  if (!nur) S.fz = fz.map(f => neu.fz.find(g => g.nr === f.nr));
+  return true;
+}
+// Was beim Neuaufstellen gleich bleibt: Name, Farbe, Zeit und Auftrag
+export const behalte = x => {
+  const o = { nr: x.nr, name: x.name, farbe: x.farbe };
+  if (x.frist) o.frist = x.frist;
+  if (x.text) o.text = x.text;
+  if (x.linie) o.linie = x.linie;
+  if (x.wo) o.wo = x.wo;
+  return o;
+};
 export const pruefeFz = S => {
   const alle = S.fz || [];
   S.fz = [];
+  if (S.hin) {
+    // Die Strecke kann länger oder kürzer geworden sein: Ziel ist immer das Ende
+    const Q = Object.keys(S.teile).sort((a, b) => parseInt(a) - parseInt(b));
+    for (const x of alle) x.zu = parseInt(x.zu) > parseInt(x.von) ? Q.at(-1) : Q[0];
+  }
   for (const x of alle) {
     if (!S.teile[x.von] || !S.teile[x.zu] || !FAHRZEUGE[x.art]) continue;
-    const y = neuesFahrzeug(S, x.art, x.von, x.zu);
+    const via = (x.via || []).filter(k => S.teile[k]),
+      y = neuesFahrzeug(S, x.art, x.von, x.zu, via) || (x.von !== x.zu && via.length && neuesFahrzeug(S, x.art, x.von, x.zu));
     if (!y) continue;
-    Object.assign(y, { nr: x.nr, name: x.name, farbe: x.farbe });
+    Object.assign(y, behalte(x));
     if (platzFrei(S, y)) S.fz.push(y);
   }
+  if (!S.fz.length) delete S.hin;
 };
 export const wegPunkte = (S, v, a, b, ov = v.ov) => {
   const o = [],
@@ -999,9 +1198,5 @@ export function verdeckt(S, kk, z) {
   return null;
 }
 void SONDER;
-export function restzeit(S, art, g, zu) {
-  const M = dijkstra(S, art, [g]);
-  let d = 1e9;
-  for (const x of M.values()) if (x.g.k === zu) d = Math.min(d, x.d);
-  return d;
-}
+// Zeit von einer Lage bis zum Ziel. zu: ein Teil oder mehrere der Reihe nach
+export const restzeit = (S, art, g, zu) => kette(S, art, [g], [].concat(zu))?.d ?? 1e9;

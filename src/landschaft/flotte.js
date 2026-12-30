@@ -84,7 +84,7 @@ export class Flotte {
     for (let i = 0; i < n; i++) {
       const roh =
         x.art === "bus"
-          ? fahrzeugTeil3d("gelenkbus", { W: F.W, line: String(x.nr + 1) }, x.farbe, l, i === 0, i === n - 1)
+          ? fahrzeugTeil3d("gelenkbus", { W: F.W, line: String(x.linie || x.nr + 1) }, x.farbe, l, i === 0, i === n - 1)
           : F.z === "G"
             ? fahrzeugTeil3d("zug", { W: F.W, label: x.art === "gueterzug" ? "güter" : "" }, x.farbe, l - 2, i === 0, i === n - 1)
             : fahrzeug3d(MODELL[x.art][0], { L: F.L, W: F.W, label: MODELL[x.art][1], line: "" }, x.farbe, x.nr);

@@ -1,5 +1,5 @@
 // Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
-// Kartenformat S = { n: 6 | 4, form?: "strecke", teile: { "q,r": { q, r, rot, t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+// Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, orte?: [eigene Namen], t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
 import { Welt } from "./welt3d.js";
@@ -39,6 +39,7 @@ const da = () => feld && S.teile[R.key(...feld)];
 const sage = (t, art = "") => {
   $("#sag").textContent = t;
   $("#sag").className = art;
+  $("#sag").classList.toggle("lang", t.length > 54);
 };
 
 function merke() {
@@ -56,6 +57,80 @@ function knoepfe() {
   $("#drehen").disabled = !(g && g.rots.length > 1);
   $("#weg").disabled = !p || Object.keys(S.teile).length < 2;
   $("#davor").disabled = $("#danach").disabled = !p;
+  $("#benenne").hidden = !p;
+  $("#zusatz").hidden = !p || !R.zusaetze(S, p).length;
+}
+// Eigene Namen für den gewählten Platz, auch mehrere im gleichen Haus
+function benennen() {
+  const p = da();
+  if (!p) return;
+  const z = el("div", "zeile namen"),
+    e = el("input");
+  e.maxLength = 24;
+  e.placeholder = "zum Beispiel Pizzeria";
+  e.setAttribute("aria-label", "Name des Ortes");
+  const setze = l => {
+      if (S.teile[R.key(p.q, p.r)] !== p) return;
+      merke();
+      delete p.ort;
+      if (l.length || p.t.a) p.orte = l;
+      else delete p.orte;
+      gelaende();
+      sichere();
+      knoepfe();
+      sage(l.length ? `Hier: ${l.join(", ")}.` : "Hier ist kein Ort mehr.", "gut");
+    },
+    dazu = () => {
+      const n = e.value.trim(),
+        l = R.orte(p);
+      e.value = "";
+      if (n && !l.includes(n)) setze([...l, n]);
+    },
+    male = () => {
+      const l = R.orte(p);
+      z.replaceChildren(
+        ...l.map(n => {
+          const b = kn(n + " ✕", () => {
+            setze(R.orte(p).filter(x => x !== n));
+            male();
+          });
+          b.setAttribute("aria-label", n + " wegnehmen");
+          return b;
+        }),
+        ...(l.length < 5 ? [e, kn("Dazu", () => (dazu(), male(), e.focus()))] : []),
+        kn("Fertig", () => {
+          dazu();
+          z.remove();
+        })
+      );
+    };
+  e.onkeydown = v => {
+    if (v.key === "Escape") return z.remove();
+    if (v.key !== "Enter") return;
+    v.preventDefault();
+    dazu();
+    male();
+    e.focus();
+  };
+  $("#kopf .zeile")?.remove();
+  male();
+  $("#kopf").append(z);
+  e.focus();
+}
+// Hindernis, Haltestelle und anderes auf das gelegte Stück setzen, ohne es sonst zu ändern
+function zusatz() {
+  const p = da(),
+    L = p ? R.zusaetze(S, p) : [];
+  if (!L.length) return sage("Das geht nur auf geraden Stücken ohne Kreuzung.", "nein");
+  lauf++;
+  liste = L;
+  sichtbar = 0;
+  $("#kopf .zeile")?.remove();
+  $("#liste").replaceChildren();
+  $("#liste").scrollTop = $("#liste").scrollLeft = 0;
+  $("#zahl").textContent = "";
+  mehr();
+  sage("Was kommt auf dieses Stück?");
 }
 // Zu einem gelegten Teil: alle Drehungen, die an seinem Platz passen
 function gruppe(p) {
@@ -74,6 +149,7 @@ function anderesNetz() {
 function suche() {
   const L = $("#liste");
   lauf++;
+  $("#kopf .zeile")?.remove();
   L.replaceChildren();
   L.scrollTop = L.scrollLeft = 0;
   liste = [];
@@ -119,9 +195,9 @@ function mehr() {
       c.style.transform = `rotate(${(g.rots[0] * 360) / S.n}deg)`;
       b.className = "teil";
       b.append(c);
-      if (g.t.a) {
+      if (g.n || g.t.a) {
         const s = document.createElement("small");
-        s.textContent = g.t.a.name;
+        s.textContent = g.n || g.t.a.name;
         b.append(s);
       }
       b.setAttribute("aria-label", [SONDER[g.t.x]?.n, ...[...new Set(g.t.e)].map(k => ARTEN[k].n)].filter(Boolean).join(", "));
@@ -355,7 +431,7 @@ function wuensche() {
     $("#arten").append(...sonder);
     halte($("#form"), formen);
   } else halte($("#form"), [...formen, ...sonder]);
-  $("#leeren").disabled = leer();
+  $("#leeren").hidden = leer();
   suche();
 }
 let wechsel = false;
@@ -385,15 +461,15 @@ function welt(id) {
 let schildEl = new Map();
 function schilder() {
   for (const [k, e] of schildEl)
-    if (S.teile[k]?.t.a?.name !== e.textContent) {
+    if (R.orte(S.teile[k]).join("\n") !== e.textContent) {
       e.remove();
       schildEl.delete(k);
     }
   for (const [k, p] of Object.entries(S.teile))
-    if (p.t.a && !schildEl.has(k)) {
+    if (R.orte(p).length && !schildEl.has(k)) {
       const e = document.createElement("div");
       e.className = "schild";
-      e.textContent = p.t.a.name;
+      e.textContent = R.orte(p).join("\n");
       $("#schilder").append(e);
       schildEl.set(k, e);
     }
@@ -811,6 +887,8 @@ export function start(root, o = {}) {
   $("#rueck").onclick = zurueckholen;
   $("#ganz").onclick = () => einpassen();
   $("#leeren").onclick = leereWuensche;
+  $("#benenne").onclick = benennen;
+  $("#zusatz").onclick = zusatz;
   $("#titel").onclick = () => ordner();
   $("#davor").onclick = () => einfuegen(true);
   $("#danach").onclick = () => einfuegen(false);
