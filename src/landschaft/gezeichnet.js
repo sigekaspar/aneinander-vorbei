@@ -6,6 +6,7 @@ import { neueWelt } from "../welt3d/lade.js";
 import { teilBild, dinge, ecken } from "./zeichnen.js";
 import { Bau as Einfach, berg, turm } from "./welt3d.js";
 import { FAHRZEUGE } from "./fahrt.js";
+import { stoppBild } from "./ereignisbild.js";
 const M = 0.085,
   HAUS = 1.5, // die Häuser der 3D-Welt sind grösser als die auf der Karte
   RUHE = 22; // so viele Bilder braucht die Zeichnung, bis sie ganz ruhig ist
@@ -57,6 +58,7 @@ export class Gezeichnet {
     this.teile = new Map();
     this.fz = new Map();
     this.leute = new Map();
+    this.dinge = new Map();
     this.zeichen = new Map();
     this.flach = new Map();
     this.beweg = [];
@@ -335,6 +337,11 @@ export class Gezeichnet {
         velo: () => AV.velo(o),
         toeff: () => AV.motorrad(o),
         auto: () => AV.auto({ ...o, leute: 1 }),
+        taxi: () => AV.auto({ ...o, farbe: "#f4efe2", taxi: 1, leute: 1 }),
+        pizza: () => AV.pizza(o),
+        polizei: () => AV.polizei({}),
+        ambulanz: () => AV.ambulanz({}),
+        feuerwehr: () => AV.feuerwehr({}),
         kleinbus: () => AV.kleinbus(o),
         lastwagen: () => AV.lastwagen({ ...o, typ: "plane" }),
         bus: () => AV.gelenkbus(o)
@@ -354,6 +361,54 @@ export class Gezeichnet {
       return aussen;
     });
     return { teile, v, s, weg: 0 };
+  }
+  // Unfall, Brand, Absperrung, Stopptafel … (Stücke aus ereignisbild.js)
+  ereignis(f) {
+    const AV = this.AV,
+      g = new T.Group(),
+      b = new AV.Bau(1),
+      stell = (v, o, s, y = 0) => {
+        v.position.set(o.x * M, y, o.z * M);
+        v.rotation.y += o.a || 0;
+        v.scale.setScalar(s);
+        g.add(v);
+      };
+    for (const o of f.liste) {
+      const x = o.x * M,
+        z = o.z * M;
+      if (o.f === "kiste") b.kiste("lack", o.c, x, o.y * M, z, o.l * M, o.h * M, o.w * M);
+      else if (o.f === "platte") b.kiste("licht", o.c, x, 0.05, z, o.l * M, 0.06, o.w * M);
+      else if (o.f === "kegel") b.zyl(o.hell ? "licht" : "lack", o.c, [x, o.y * M, z], [x, (o.y + o.h) * M, z], o.r * M, 0.02, 10);
+      else if (o.f === "stein") b.kugel("matt", o.c, x, o.r * 0.55 * M, z, o.r * M, o.r * 0.8 * M, o.r * 0.9 * M, 7);
+      else if (o.f === "klappe")
+        b.bei(x, 0.3, z, 0, 0, -o.s * 0.75, 1, () => b.kiste("matt", o.c, (-o.s * o.l * M) / 2, 0, 0, o.l * M, 0.25, o.w * M));
+      else if (o.f === "tafel") {
+        b.zyl("metall", "#8b9197", [x, 0, z], [x, 2.7, z], 0.05, 0.05, 8);
+        const t = new T.CanvasTexture(stoppBild());
+        t.colorSpace = T.SRGBColorSpace;
+        const m = new T.Mesh(
+          new T.CircleGeometry(0.62, 8, Math.PI / 8),
+          AV.farbstift({ map: t, vertexColors: false, side: T.DoubleSide }, 0, { tusche: 0 })
+        );
+        m.userData.eigen = true;
+        m.position.set(x - 0.07, 2.7, z);
+        m.rotation.y = -Math.PI / 2;
+        g.add(m);
+      } else if (o.f === "mensch") stell(AV.person({ jacke: o.c }), o, 1);
+      else if (o.f === "liegt") {
+        const p = AV.person({ jacke: o.c });
+        p.rotation.z = Math.PI / 2;
+        stell(p, o, 1, 0.25);
+      } else if (o.f === "velo") stell(AV.velo({ farbe: o.c }).g, o, 1);
+      else {
+        const v = AV.auto({ farbe: o.c, leute: 0 });
+        stell(v.g, o, (44 * M) / v.laenge);
+      }
+    }
+    g.add(b.fertig(false));
+    const aussen = new T.Group();
+    aussen.add(g);
+    return { teile: [aussen], v: null, s: 1, weg: 0 };
   }
   // Züge, Schiffe und Flugzeuge der 3D-Welt, eingepasst in die Masse der Karte
   gleisWasserLuft(f, F, o) {
@@ -548,6 +603,13 @@ export class Gezeichnet {
         this.leute,
         new Set(W.leute.da.values()),
         f => this.figur(f.x),
+        f => [f.m]
+      );
+    if (W.ereignis)
+      this.folge(
+        this.dinge,
+        new Set(W.ereignis.da.values()),
+        f => this.ereignis(f),
         f => [f.m]
       );
     this.markiere();
