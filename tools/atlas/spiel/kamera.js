@@ -16,7 +16,7 @@ export function kamera(t) {
     const p = F.get(e.pointerId); if (!p) return; e.stopPropagation(); const n = pos(e), dx = n[0] - p[0], dy = n[1] - p[1]; weg += Math.hypot(dx, dy); n.taste = p.taste; F.set(e.pointerId, n); if (weg < 9) return;
     if (W.sitz) { if (F.size === 1) W.sitz.blick = klemm(W.sitz.blick - dx * 0.005, -1.9, 1.9); }
     else if (F.size > 1 || p.taste === 2 || e.shiftKey) { const [m, a] = mitte(); if (Math.hypot(m[0] - lage[0], m[1] - lage[1]) > 0.5) { zieh(lage, m); if (anf && Math.hypot(m[0] - anf[0], m[1] - anf[1]) > 24) los(); } if (abst && a) W.d = klemm((W.d * abst) / a, 420, 6000); [lage, abst] = [m, a]; }
-    else { W.yaw -= dx * 0.006; W.kipp = W.schraeg = klemm(W.schraeg - dy * 0.005, 0.12, 1.36); }
+    else { W.yaw -= dx * 0.006; W.kipp = W.schraeg = klemm(W.schraeg - dy * 0.005, 0.12, W.fliegt ? 1.44 : 1.36); }
     W.neu();
   }), true);
   

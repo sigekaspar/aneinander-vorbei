@@ -59,8 +59,8 @@ export function cockpit(t, kam, daten, tempo) {
     } else {
       zu(zuletzt); zuletzt = null; spiegel.setze(null); const l = g3.leute.get(o.p); if (l) l.teile.forEach(q => (q.visible = false)); const y = (AUGE[o.p.x.art] || 1.55) + (W.hoch ? W.hoch.y(m.position.x, m.position.z) : 0), w = -kurs - blick; cam.fov = hoch ? 84 : 72; cam.position.set(m.position.x * M + Math.cos(-kurs) * 0.16, y, m.position.z * M + Math.sin(-kurs) * 0.16); cam.lookAt(cam.position.x + Math.cos(w), y - (hoch ? 0.42 : 0.34), cam.position.z + Math.sin(w)); W.yaw = Math.atan2(-Math.cos(w), -Math.sin(w)); z3.set(cam.position.x + Math.cos(w) * 7, 0, cam.position.z + Math.sin(w) * 7);
     }
-    cam.aspect = W.w / W.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); g3.wetter.kuppel.visible = g3.wetter.wolken.visible = true;
-    g3.wetter.tick(dt, jetzt / 1000, cam, z3, [], o.f ? { bus: 1 } : null); AV.U.uNebel.value = 1 / 75; g3.wetter.sonne.position.copy(g3.wetter.licht); g3.s.updateMatrixWorld(); g3.schatten.male(z3, 26, g3.wetter.licht); spiegel.male(); g3.tusche.male(g3.s, cam, g3.beweg); AV.sparen.tick(4); return --g3.rest > 0;
+    cam.aspect = W.w / W.h; cam.near = m.userData.luft ? 0.2 : 0.1; cam.far = m.userData.luft ? 32000 : 900; /* Fernsicht, siehe fernsicht.js */ cam.updateProjectionMatrix(); cam.updateMatrixWorld(); g3.wetter.kuppel.visible = g3.wetter.wolken.visible = true;
+    g3.wetter.tick(dt, jetzt / 1000, cam, z3, [], o.f ? { bus: 1 } : null); AV.U.uNebel.value = m.userData.luft ? 1 / 2600 : 1 / 75; g3.wetter.sonne.position.copy(g3.wetter.licht); g3.s.updateMatrixWorld(); g3.schatten.male(z3, 26, g3.wetter.licht); spiegel.male(); g3.tusche.male(g3.s, cam, g3.beweg); AV.sparen.tick(4); return --g3.rest > 0;
   }
   /* Das weisse Blatt unter der Karte wandert mit, die Karte ist grösser als das Blatt */
   const zeichnung = W.zeichnung; W.zeichnung = function () {

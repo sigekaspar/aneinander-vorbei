@@ -60,7 +60,7 @@ export function hoehen(r, G, grad) {
   }
   /* Flughöhe entlang der Luftstrecke: über allem, was in der Nähe liegt, sanft steigend und sinkend, an den Enden auf der Piste */
   const FH = new Map(); if (r.FLUG) {
-    const { P, start, ziel } = r.FLUG, L = P.length, A = P.map(i => { let h = H[i]; for (let d = 0; d < n; d++) h = Math.max(h, H[NB[i * n + d]]); return h; }), E = A.map((_, j) => { let h = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) h = Math.max(h, A[k]); return h + 22; });
+    const { P, start, ziel } = r.FLUG, L = P.length, A = P.map(i => { let h = H[i]; for (let d = 0; d < n; d++) h = Math.max(h, H[NB[i * n + d]]); return h; }), E = A.map((_, j) => { let h = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) h = Math.max(h, A[k]); return h + 70; });
     let F = E.map((_, j) => { let s = 0, c = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) { s += E[k]; c++; } return s / c; }); const h0 = H[P[0]], h1 = H[P[L - 1]], r0 = start - 4, r1 = L - 1 - (ziel - 4);
     F = F.map((h, j) => { const a = Math.max(0, Math.min(1, (j - r0) / 26)), b = Math.max(0, Math.min(1, (r1 - j) / 26)); h = h0 + (h - h0) * a * a * (3 - 2 * a); return h1 + (h - h1) * b * b * (3 - 2 * b); }); P.forEach((i, j) => FH.set(i, [j, F[j]]));
   }

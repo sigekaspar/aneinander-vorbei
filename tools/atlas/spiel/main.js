@@ -17,6 +17,7 @@ import { tafeln } from "./tafeln.js";
 import { hoehen, lies as liesHoehen } from "./hoehen.js";
 import { hoehenlinien } from "./hoehenlinien.js";
 import { hoch3d } from "./hoch3d.js";
+import { fernsicht, liesFern } from "./fernsicht.js";
 import { vorschlaege } from "./vorschlag.js";
 import ORTSLISTE from "./orte.json";
 import FEST from "./aenderungen.json";
@@ -25,6 +26,7 @@ import kern from "../kern.js?raw";
 import uBin from "./oberland.bin?url";
 import uNetz from "./oberland-netz.gz?url";
 import uHoch from "./oberland-hoehen.gz?url";
+import uFern from "./fern.gz?url";
 import uWelt from "./oberland-welten.json.gz?url";
 
 const KERN = new Function(kern + ";return KERN")(), WEIT = 15, warte = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s);
@@ -38,7 +40,7 @@ const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGW
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* Höhen: einmal pro Form gerechnet, wenn die erste Karte aufgeht */
-let HD = null; const HO = {}, grad = (x, y) => { let l = 7.7, b = 46.74; for (let k = 0; k < 6; k++) { const p = landkarte(l, b); l += (x - p.x) / 76500; b -= (y - p.y) / 111200; } return [l, b]; }, HOEHEN = f => HD && (HO[f] ||= hoehen(REGION(f), HD, grad));
+let HD = null, FERN = null; const HO = {}, grad = (x, y) => { let l = 7.7, b = 46.74; for (let k = 0; k < 6; k++) { const p = landkarte(l, b); l += (x - p.x) / 76500; b -= (y - p.y) / 111200; } return [l, b]; }, HOEHEN = f => HD && (HO[f] ||= hoehen(REGION(f), HD, grad));
 
 /* ---------- Übersicht ---------- */
 const FARBE = { m: [238, 243, 214], w: [172, 208, 170], u: [205, 232, 200], d: [243, 214, 203], t: [226, 214, 204] };
@@ -134,11 +136,11 @@ const kmh = () => { const q = text().find(q => q.b.getAttribute("aria-pressed") 
 let art = "2", folge, navi;
 function sicht(a) {
   if (!t) return; if (a === "c" && !kam.ort()) a = "3"; if (a === art) return; const alt = art; art = a; if (alt === "c") ck.aus(); if (a === "c" && !ck.an()) { art = a = "3"; }
-  if (a !== "c") { t.W.schraeg = 0.98; t.W.ansicht(a === "3"); } t.$("#karte").classList.toggle("sitz", a === "c"); zeigSicht();
+  if (a !== "c") { t.W.schraeg = t.fahrt.S && fahrt && fahrt.plan && fahrt.plan.z === "L" ? 1.3 : 0.98; t.W.ansicht(a === "3"); } t.$("#karte").classList.toggle("sitz", a === "c"); zeigSicht();
 }
 function zeigSicht() { for (const b of t.$("#sicht").children) b.setAttribute("aria-pressed", b.dataset.sicht === art); folge.hidden = art === "c"; folge.setAttribute("aria-pressed", kam.folgen); t.$("#ganz").hidden = art === "c"; }
 function richteEin() {
-  fluss = strom(t.W); const holH = () => R0 && HOEHEN(R0.n === 6 ? "waben" : "kachel"); hoch = hoch3d(t.W, holH); kam = kamera(t); hoch.wer = () => { const o = (kam.folgen || t.W.sitz) && kam.ort(); return o ? o.m : null; };
+  fluss = strom(t.W); const holH = () => R0 && HOEHEN(R0.n === 6 ? "waben" : "kachel"); hoch = hoch3d(t.W, holH); kam = kamera(t); hoch.fern = fernsicht(t.W, () => R0, holH, FERN, grad, landkarte, [D.br, D.ho]); hoch.gewaehlt = () => { const o = kam.ort(); return o ? o.m : null; }; hoch.wer = () => { const o = (kam.folgen || t.W.sitz) && kam.ort(); return o ? o.m : null; };
   ck = cockpit(t, kam, () => { const S = t.fahrt.S || t.S, Z = t.fahrt.Z, v = Z && Z.fz.find(q => q.nr === kam.wer), x = S.fz.find(q => q.nr === kam.wer), P = fahrt && fahrt.plan && v && v.nr === fahrt.plan.nr ? fahrt.plan.P.slice(fahrt.plan.c, fahrt.plan.c + 16) : [], m = k => { const [a, b] = k.split(",").map(Number); return mitte(S.n, a, b); }; return { S, weg: P.length ? P.map(m) : v ? v.weg.map(g => m(g.k)) : [], ziel: x && S.teile[x.zu] ? m(x.zu) : null, name: x ? x.fern || "" : "" }; }, kmh);
   kam.vorBild(() => { if (!kam.ort()) { setTimeout(() => sicht("3")); return; } ck.mit(); }); kam.bei(() => zeigSicht());
   const stil = el("style"); stil.textContent = ".sitz #marken,.sitz #schilder{display:none}#mehr button[aria-pressed=true]{background:#ffe7a3}#sicht button{padding-left:10px;padding-right:10px}#fahrtun{flex-wrap:nowrap}"; t.$("#app").before(stil);
@@ -151,7 +153,7 @@ function richteEin() {
   B.addEventListener("click", () => { stopp(); if (art === "c") sicht("3"); c.hidden = true; kam.folgen = false; if (!wahl.hidden) return; t.$("#sag").textContent = "Was du hier änderst, wird ein Vorschlag für die Gesamtkarte."; });
   P.addEventListener("click", () => { c.hidden = false; if (!wahl.hidden) return; const n = merkeVorschlag(); if (n) t.$("#sag").textContent = n === 1 ? "1 Änderung als Vorschlag gemerkt." : n + " Änderungen als Vorschlag gemerkt."; });
   /* Beim Weiterfahren gleichmässig und schneller, sonst wie im Spiel */
-  const bewege = t.W.bewege; t.W.bewege = function (dauer, f, ende) { if (!laeuft || dauer !== 1500) return bewege.call(this, dauer, f, ende); return bewege.call(this, art === "c" ? 1000 : art === "3" ? 700 : 480, s => f(s <= 0 ? 0 : s >= 1 ? 1 : 0.5 - Math.sin(Math.asin(1 - 2 * s) / 3)), ende); };
+  const bewege = t.W.bewege; t.W.bewege = function (dauer, f, ende) { if (!laeuft || dauer !== 1500) return bewege.call(this, dauer, f, ende); const flug = fahrt && fahrt.plan && fahrt.plan.z === "L"; return bewege.call(this, art === "c" ? (flug ? 1200 : 1000) : art === "3" ? (flug ? 1100 : 700) : flug ? 700 : 480, s => f(s <= 0 ? 0 : s >= 1 ? 1 : 0.5 - Math.sin(Math.asin(1 - 2 * s) / 3)), ende); };
   zeigSicht();
 }
 
@@ -182,7 +184,7 @@ setInterval(() => wahl.hidden && knopfWeiter(), 250);
 /* ---------- Beginn ---------- */
 (async () => {
   try {
-    const [b, n, w, h] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt), hol(uHoch)]); HD = liesHoehen(h); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
+    const [b, n, w, h, f] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt), hol(uHoch), hol(uFern)]); FERN = liesFern(f); HD = liesHoehen(h); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
     const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; V.bereinige(FEST); ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
     /* die beiden Flugplätze, nur zum Suchen und für den Knopf */
     const PI = WD.flug.piste.map(p => ({ x: (p[0] + p[p.length - 2]) / 2, y: (p[1] + p[p.length - 1]) / 2, r: 4 })); ORTE.push({ ...PI[1], n: "Flugplatz Thun" }, { ...PI[0], n: "Flugplatz Reichenbach" });

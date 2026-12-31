@@ -38,7 +38,7 @@ export function hoch3d(W, hol) {
     blick(g3) {
       let Y = y(W.x, W.z); if (Math.abs(Y) > 30) { nul += Y; Y = 0; for (const e of g3.teile.values()) { e.g.position.y = e.q.position.y * M + api.mitte(e.q); e.g.updateMatrixWorld(true); } for (const [q, m] of g3.zeichen) if (m.geometry !== q.geometry) { g3.s.remove(m); m.geometry.dispose(); g3.zeichen.delete(q); } g3.gleiche(); g3.pflanze(); g3.schatten.neu(); }
       /* wer fliegt, bleibt in der Mitte des Bildes */
-      const m = api.wer && api.wer(), soll = m && m.userData.luft && W.kipp > 0.02 ? flug(m.position.x, m.position.z) + (m.userData.hoch || 0) * M - y(W.x, W.z) : 0; hub += (soll - hub) * (Math.abs(soll - hub) > 60 ? 1 : 0.25); if (Math.abs(soll - hub) > 0.05) W.neu(); return Y + hub;
+      const m = api.wer && api.wer(), soll = m && m.userData.luft && W.kipp > 0.02 ? flug(m.position.x, m.position.z) + (m.userData.hoch || 0) * M - y(W.x, W.z) : 0; hub += (soll - hub) * (Math.abs(soll - hub) > 60 ? 1 : 0.25); if (Math.abs(soll - hub) > 0.05) W.neu(); const w = api.gewaehlt && api.gewaehlt(); W.fliegt = !!(w && w.userData.luft); if (api.fern) api.fern.bild(g3, nul, w); return Y + hub;
     },
     tief(g3) { unten = 0; for (const e of g3.teile.values()) unten = Math.min(unten, e.g.position.y); return unten - 6; },
     /* Meter über Meer für die Anzeige: wer fliegt, sieht die Flughöhe */

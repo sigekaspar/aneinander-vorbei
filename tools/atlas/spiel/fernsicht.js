@@ -1,0 +1,76 @@
+/* Fernsicht beim Fliegen: Wo keine Stücke des Spiels liegen, zeigt eine einfache Landschaft das echte Gelände.
+   Nah (6,4 km): Höhen und Farben der Karte, dazu einfache Tannen und Häuser. Fern: grobe Höhen rundum (fern.gz) mit den echten Bergen.
+   Beides lässt genau die Felder frei, auf denen ein Stück des Spiels liegt. Neu gerechnet wird in kleinen Portionen, damit nichts ruckt. */
+import * as T from "three";
+import { JE_METER as J } from "./hoehen.js";
+import { feldBei, mitte } from "../../../src/landschaft/regeln.js";
+const M = 0.085, WEIT = 38400, ZELL = 160, BILD = 256, MASKE = 128, RUND = 58;
+export function liesFern(u8) { let j = 0; while (u8[j] !== 10) j++; const k = JSON.parse(new TextDecoder().decode(u8.subarray(0, j))), A = new Float32Array(k.b * k.h); for (let z = 0, o = j + 1; z < k.h; z++) for (let s = 0, v = 0; s < k.b; s++, o++) { v = (v + u8[o]) & 255; A[z * k.b + s] = v * k.m; } return { ...k, A }; }
+const FARBE = { m: [246, 247, 236], u: [216, 233, 206], w: [172, 203, 168], d: [241, 224, 214], t: [232, 210, 202] }, WASSER = [180, 212, 235], GLEIS = [130, 130, 136], AST = [236, 222, 190], STRASSE = [203, 203, 203];
+const KOPF = `uniform sampler2D uMaske; uniform float uForm;
+  bool belegt(vec2 p) { vec2 f; if (uForm < 5.) f = floor(p / 150. + .5); else { float s = p.y / 129.9038, q = p.x / 150. - s * .5; vec3 c = vec3(q, s, -q - s), r = floor(c + .5), d = abs(r - c); if (d.x > d.y && d.x > d.z) r.x = -r.y - r.z; else if (d.y > d.z) r.y = -r.x - r.z; f = r.xy; } return texelFetch(uMaske, ivec2(mod(f, ${MASKE}.)), 0).r > .5; }
+`, LUFT = `uniform vec3 uDunst; uniform float uWeit;
+  void fertig(vec3 c, float dist, float linie) { float neb = 1. - exp(-pow(dist / uWeit, 1.25)); aus = vec4(mix(c, uDunst, neb * .93), 1.); gInfo = vec4(.5, .5, 0., linie * (1. - smoothstep(3000., 15000., dist))); }
+`, BODEN = `in vec3 w; in vec3 nn; in float hh;
+  vec3 berg(vec3 c) { float steil = 1. - nn.y; c = mix(c, vec3(.80, .79, .77), smoothstep(1450., 1850., hh)); c = mix(c, vec3(.66, .67, .70), smoothstep(.12, .4, steil) * smoothstep(1300., 1700., hh)); c = mix(c, vec3(.98, .985, 1.), smoothstep(1800., 2150., hh + 500. * (.2 - steil))); return c * (.70 + .36 * clamp((dot(nn, vec3(-.55, .55, -.62)) + .1) / .7, 0., 1.)); }
+`;
+/* r(): Region, hol(): Höhen, ort(x, y): Meter der Karte → [Länge, Breite], karte(l, b): zurück */
+export function fernsicht(W, r, hol, F, ort, karte, gross) {
+  const maske = new T.DataTexture(new Uint8Array(MASKE * MASKE), MASKE, MASKE, T.RedFormat); maske.unpackAlignment = 1; maske.needsUpdate = true; let G = null, g3 = null, R0 = null, lage = null, arbeit = null, stand = "", an = false, U = null;
+  /* Karte des Spiels ↔ Meter: 6 Einheiten je Meter */
+  let ux = 0, uz = 0; const meter = (x, z) => [(x - ux) / 6, (z - uz) / 6];
+  const grob = (x, z) => { const [l, b] = ort(...meter(x, z)), a = Math.max(0, Math.min(F.b - 1.01, (l - F.lon) / F.dx)), c = Math.max(0, Math.min(F.h - 1.01, (F.lat - b) / F.dy)), i = Math.floor(a), j = Math.floor(c), s = a - i, t = c - j, o = j * F.b + i, A = F.A; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + F.b] * (1 - s) + A[o + F.b + 1] * s) * t; };
+  const drin = (x, z) => { const [a, b] = meter(x, z); return a > 60 && b > 60 && a < gross[0] - 60 && b < gross[1] - 60; }, hoehe = (x, z) => (drin(x, z) ? hol().bei(x, z) : grob(x, z));
+  const wuerfel = (i, k) => { const h = Math.imul(i * 7 + k * 13 + 5, 2654435761) >>> 0; return ((h ^ (h >>> 13)) >>> 0) % 1000 / 1000; };
+  const normalen = (p, nx, nz, N) => { for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const a = 3 * (z * nx + Math.max(0, x - 1)), b = 3 * (z * nx + Math.min(nx - 1, x + 1)), c = 3 * (Math.max(0, z - 1) * nx + x), d = 3 * (Math.min(nz - 1, z + 1) * nx + x), ax = p[b] - p[a], ay = p[b + 1] - p[a + 1], az = p[b + 2] - p[a + 2], bx = p[d] - p[c], by = p[d + 1] - p[c + 1], bz = p[d + 2] - p[c + 2]; let u = az * by - ay * bz, v = ax * bz - az * bx, w = ay * bx - ax * by; if (v < 0) { u = -u; v = -v; w = -w; } const l = Math.hypot(u, v, w) || 1, o = 3 * (z * nx + x); N[o] = u / l; N[o + 1] = v / l; N[o + 2] = w / l; } };
+  const flaechen = (nx, nz) => { const I = []; for (let z = 0; z < nz - 1; z++) for (let x = 0; x < nx - 1; x++) { const a = z * nx + x; I.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1); } return I; };
+  function richteEin(g) {
+    g3 = g; const AV = g.AV; U = { uMaske: { value: maske }, uForm: { value: 4 }, uDunst: { value: new T.Vector3(1, 1, 1) }, uWeit: { value: 6500 }, uBild: { value: null }, uFeld: { value: new T.Vector4() } };
+    const VERT = "in float meer; out vec3 w; out vec3 nn; out float hh; void main() { w = (modelMatrix * vec4(position, 1.)).xyz; nn = normal; hh = meer; /* Berge in der Ferne kräftiger, sonst verschwinden sie im flacher gemachten Gelände */ w.y += max(0., hh - 750.) * .5 * smoothstep(500., 6000., distance(w.xz, cameraPosition.xz)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }";
+    const nah = AV.eigen({ uniforms: U, side: T.DoubleSide }, VERT, KOPF + LUFT + BODEN + `uniform sampler2D uBild; uniform vec4 uFeld;
+      void main() { vec2 p = w.xz / ${M}; const float r = 28.; if (belegt(p + vec2(r, r)) && belegt(p - vec2(r, r)) && belegt(p + vec2(r, -r)) && belegt(p + vec2(-r, r))) discard; vec3 c = berg(texture(uBild, (p - uFeld.xy) / uFeld.z).rgb); fertig(c, distance(w, cameraPosition), .7); }`);
+    const fern = AV.eigen({ uniforms: U, side: T.DoubleSide }, VERT, KOPF + LUFT + BODEN + `uniform vec4 uFeld;
+      void main() { vec2 p = w.xz / ${M}, q = (p - uFeld.xy) / uFeld.z; if (min(min(q.x, q.y), min(1. - q.x, 1. - q.y)) > .012) discard; float wald = smoothstep(750., 950., hh) * (1. - smoothstep(1550., 1850., hh)); fertig(berg(mix(vec3(.94, .955, .90), vec3(.74, .84, .73), wald * .8)), distance(w, cameraPosition), .8); }`);
+    const ding = AV.eigen({ uniforms: U, side: T.DoubleSide }, KOPF + "in vec3 farbe; out vec3 c; out vec3 w; void main() { w = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vec2 o = instanceMatrix[3].xz / " + M + "; c = farbe; float d = distance(w, cameraPosition); gl_Position = belegt(o) ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.); }", LUFT + "in vec3 c; in vec3 w; void main() { float d = distance(w, cameraPosition); fertig(c, d, .75 * (1. - .85 * smoothstep(150., 700., d))); }");
+    const netz = (nx, nz, m) => { const q = new T.BufferGeometry(); for (const [k, s] of [["position", 3], ["normal", 3], ["meer", 1]]) q.setAttribute(k, new T.BufferAttribute(new Float32Array(nx * nz * s), s)); q.setIndex(flaechen(nx, nz)); const e = new T.Mesh(q, m); e.frustumCulled = false; return e; };
+    /* Dreiecke mit fester Schattierung: Tanne als Kegel, Haus mit Dach */
+    const form = D => { const p = [], f = []; for (const [c, ...E] of D) for (let i = 1; i < E.length - 1; i++) for (const e of [E[0], E[i], E[i + 1]]) { p.push(...e); f.push(...c); } const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(p, 3)); q.setAttribute("farbe", new T.Float32BufferAttribute(f, 3)); return q; };
+    const ring = [0, 1, 2, 3, 4].map(i => [Math.cos(i * 1.2566) * 2.1, 0.6, Math.sin(i * 1.2566) * 2.1]), baum = form(ring.map((a, i) => [[0.36 + i * 0.03, 0.6 + (i % 3) * 0.05, 0.4 + i * 0.02], a, ring[(i + 1) % 5], [0, 6.4, 0]]));
+    const x = 2.3, z = 1.7, h = 2.6, d = 4.2, wand = [0.95, 0.93, 0.89], w2 = [0.86, 0.84, 0.81], rot = [0.88, 0.45, 0.38], rot2 = [0.78, 0.38, 0.33], haus = form([[wand, [-x, -2, z], [x, -2, z], [x, h, z], [-x, h, z]], [w2, [-x, -2, -z], [x, -2, -z], [x, h, -z], [-x, h, -z]], [w2, [x, -2, -z], [x, -2, z], [x, h, z], [x, d, 0], [x, h, -z]], [wand, [-x, -2, -z], [-x, -2, z], [-x, h, z], [-x, d, 0], [-x, h, -z]], [rot, [-x, h, z], [x, h, z], [x, d, 0], [-x, d, 0]], [rot2, [-x, h, -z], [x, h, -z], [x, d, 0], [-x, d, 0]]]);
+    const viele = (q, n) => { const e = new T.InstancedMesh(q, ding, n); e.count = 0; e.frustumCulled = false; return e; };
+    G = new T.Group(); G.nah = netz(ZELL + 1, ZELL + 1, nah); G.fern = netz(F.b, F.h, fern); G.baum = viele(baum, 5200); G.haus = viele(haus, 4200); G.add(G.nah, G.fern, G.baum, G.haus); G.visible = false; g.s.add(G); lage = null; R0 = null;
+  }
+  function form(R) {
+    R0 = R; const i = R.ix(...feldBei(R.n, 60000, 60000)), [mx, mz] = mitte(R.n, ...R.qr(i)), [a, b] = R.xy(i); ux = mx - 6 * a; uz = mz - 6 * b; U.uForm.value = R.n;
+    const p = G.fern.geometry.attributes.position.array, h = G.fern.geometry.attributes.meer.array; for (let z = 0; z < F.h; z++) for (let s = 0; s < F.b; s++) { const o = z * F.b + s, k = karte(F.lon + s * F.dx, F.lat - z * F.dy); p[3 * o] = (k.x * 6 + ux) * M; p[3 * o + 2] = (k.y * 6 + uz) * M; h[o] = F.A[o]; p[3 * o + 1] = F.A[o] * J - 2; }
+    normalen(p, F.b, F.h, G.fern.geometry.attributes.normal.array); for (const q of Object.values(G.fern.geometry.attributes)) q.needsUpdate = true; lage = null; arbeit = null;
+  }
+  /* die nahe Landschaft um einen Punkt, in Portionen */
+  function* baue(cx, cz) {
+    const R = R0, X0 = cx - WEIT / 2, Z0 = cz - WEIT / 2, N = ZELL + 1, sz = WEIT / ZELL, p = new Float32Array(N * N * 3), h = new Float32Array(N * N), nn = new Float32Array(N * N * 3), B = new Uint8Array(BILD * BILD * 4), Bm = [], Hs = [], tr = new T.Matrix4(), dreh = new T.Quaternion(), oben = new T.Vector3(0, 1, 0), gr = new T.Vector3(), pos = new T.Vector3();
+    for (let z = 0; z < N; z++) { for (let x = 0; x < N; x++) { const o = z * N + x, a = X0 + x * sz, b = Z0 + z * sz, e = hoehe(a, b), rd = !x || !z || x === ZELL || z === ZELL; h[o] = e; p[3 * o] = a * M; p[3 * o + 1] = e * J - 0.35 - (rd ? 50 : 0); p[3 * o + 2] = b * M; } yield; }
+    normalen(p, N, N, nn); yield;
+    for (let z = 0; z < BILD; z++) { for (let x = 0; x < BILD; x++) { const a = X0 + ((x + 0.5) * WEIT) / BILD, b = Z0 + ((z + 0.5) * WEIT) / BILD, o = 4 * (z * BILD + x); let f = FARBE.m; if (drin(a, b)) { const i = R.ix(...feldBei(R.n, a, b)); let k = 9, g = 0, v = 0; for (let d = 0; d < R.n; d++) { const c = R.KL[i * R.n + d]; if (c && c < k) k = c; if (R.GL[i * R.n + d]) g = 1; if (R.wass(i, d)) v = 1; } f = R.nass[i] || R.N.boden[i] === 1 || v ? WASSER : g ? GLEIS : k < 4 ? STRASSE : k < 7 ? AST : FARBE[R.land(i)]; } B[o] = f[0]; B[o + 1] = f[1]; B[o + 2] = f[2]; B[o + 3] = 255; } if (z % 2) yield; }
+    /* Tannen und Häuser rund um die Mitte */
+    const [q0, s0] = feldBei(R.n, cx, cz); for (let s = -RUND; s <= RUND; s++) { for (let q = -RUND; q <= RUND; q++) {
+      const Q = q0 + q - (R.n === 6 ? Math.round(s / 2) : 0), S = s0 + s, [mx, mz] = mitte(R.n, Q, S); if (!drin(mx, mz) || q * q + s * s > RUND * RUND) continue; const i = R.ix(Q, S), l = R.land(i); if (R.nass[i] || !"wdt".includes(l)) continue; let weg = 0; for (let d = 0; d < R.n && !weg; d++) weg = R.KL[i * R.n + d] || R.GL[i * R.n + d]; const L = l === "w" ? Bm : Hs, n = l === "w" ? (weg ? 1 : 2) : l === "t" && !weg ? 2 : 1, max = l === "w" ? 5200 : 4200;
+      for (let k = 0; k < n && L.length < max; k++) { const a = mx + (weg ? (wuerfel(i, k) < 0.5 ? -58 : 58) : (k ? 34 : -34) + 30 * (wuerfel(i, k) - 0.5)), b = mz + (weg ? (wuerfel(i, k + 3) < 0.5 ? -58 : 58) : 90 * (wuerfel(i, k + 5) - 0.5)), u = 0.8 + wuerfel(i, k + 9) * 0.45; if (Math.abs(a - mx) > 62 || Math.abs(b - mz) > 62) continue; pos.set(a * M, hoehe(a, b) * J - 0.2, b * M); gr.set(u, u, u); dreh.setFromAxisAngle(oben, wuerfel(i, k + 7) * 3.14); L.push(tr.compose(pos, dreh, gr).toArray()); }
+    } yield; }
+    const A = G.nah.geometry.attributes; A.position.array.set(p); A.normal.array.set(nn); A.meer.array.set(h); for (const q of Object.values(A)) q.needsUpdate = true;
+    if (U.uBild.value) U.uBild.value.dispose(); const t = new T.DataTexture(B, BILD, BILD); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; U.uBild.value = t; U.uFeld.value.set(X0, Z0, WEIT, 0);
+    for (const [e, L] of [[G.baum, Bm], [G.haus, Hs]]) { L.forEach((m, i) => e.instanceMatrix.array.set(m, 16 * i)); e.count = L.length; e.instanceMatrix.needsUpdate = true; } lage = [cx, cz];
+  }
+  return {
+    get an() { return an; }, get gruppe() { return G; }, get lage() { return lage; },
+    /* vor jedem Bild: g Zeichnung, nul Höhe des Nullpunkts, m Flugzeug oder null */
+    bild(g, nul, m) {
+      const R = r(); an = !!(m && m.userData.luft && R && hol()); if (g.blatt) g.blatt.visible = !an; if (!W.sitz) g.wetter.kuppel.visible = an; if (!an) { if (G && g === g3) G.visible = false; return; }
+      if (g !== g3) richteEin(g); if (R !== R0) form(R); const x = m.position.x, z = m.position.z, a = m.rotation.y, zx = Math.round((x + Math.cos(a) * 3500) / 1500) * 1500, zz = Math.round((z - Math.sin(a) * 3500) / 1500) * 1500;
+      if (!lage || Math.max(Math.abs(lage[0] - x), Math.abs(lage[1] - z)) > 16000) { arbeit = null; for (const q of baue(zx, zz)) void q; }
+      else if (!arbeit && Math.hypot(lage[0] - zx, lage[1] - zz) > 3600) arbeit = baue(zx, zz);
+      if (arbeit) { const ab = performance.now(); let q; do q = arbeit.next(); while (!q.done && performance.now() - ab < 3); if (q.done) arbeit = null; W.neu(); }
+      const D = maske.image.data; let s = ""; for (const k of W.teile.keys()) s += k + ";"; if (s !== stand) { stand = s; D.fill(0); for (const k of W.teile.keys()) { const [u, v] = k.split(",").map(Number), f = j => ((j % MASKE) + MASKE) % MASKE; D[f(v) * MASKE + f(u)] = 255; } maske.needsUpdate = true; }
+      G.visible = true; G.position.y = -nul; U.uDunst.value.copy(W.sitz ? g.AV.U.uDunst.value : new T.Vector3(1, 1, 1)); U.uWeit.value = 26000;
+    }
+  };
+}

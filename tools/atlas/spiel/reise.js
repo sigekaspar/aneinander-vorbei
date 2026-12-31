@@ -44,7 +44,7 @@ export function reise(t, r, V, fluss) {
     /* vom Weg abgekommen: neu suchen */
     if (c < 0 && x.zu !== plan.P.at(-1) && S.teile[x.zu] && rund(k, x.zu) > 7 && F.restzeit(S, v.art, g, x.zu) < 1e8) return;
     if (c < 0 && !neuerWeg()) return;
-    plan.c = c; const Q = plan.P; if (plan.j >= Q.length - 1 && x.zu === Q.at(-1)) return; if (plan.j - c > 8 && S.teile[x.zu]) return;
+    plan.c = c; const Q = plan.P; if (plan.j >= Q.length - 1 && x.zu === Q.at(-1)) return; if (plan.j - c > 10 && S.teile[x.zu]) return;
     const such = () => zwischenziel(S, v.art, k, plan.P, c, z => F.restzeit(S, v.art, g, z) < 1e8); let j = such(); if (j < 0 && neuerWeg()) j = such(); if (j < 0) return; plan.j = j; x.zu = v.zu = plan.P[j]; if (j === plan.P.length - 1) delete x.fern; else x.fern = plan.name;
   }
   /* noch keine Richtung gewählt: die schnellste zum Ziel einstellen. Wer selber antippt, fährt anders */

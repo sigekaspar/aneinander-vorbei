@@ -8,7 +8,20 @@ const AENDERUNG = {
     /* Fehler im Spiel (main e795b21): Ein Stück, das ringsum an Wasser grenzt, bleibt weiss */
     ["export const laeufe = (e, liste) =>\n  liste", "export const laeufe = (e, liste) =>\n  liste.length === e.length ? [[...liste]] : liste"]
   ],
+  /* Auf der echten Karte sind alle Felder gleich lang (1 Feld = 10 km/h). Im Spiel zählt eines in der Luft 100 km/h, darum waren Flugzeuge hier langsamer als Autos */
+  "landschaft/fahrt.js": [
+    ["F: 5, L: 100 }", "F: 5, L: 10 }"],
+    ["p: 6, r: 2, x: 2, l: 8 }", "p: 20, r: 2, x: 2, l: 40 }"],
+    ['z: "P", W: 62, L: 78, max: 8,', 'z: "P", W: 62, L: 78, max: 40,'],
+    ['z: "P", W: 44, L: 50, max: 5,', 'z: "P", W: 44, L: 50, max: 25,'],
+    ['z: "P", W: 65, L: 90, max: 8,', 'z: "P", W: 65, L: 90, max: 40,'],
+    ['z: "P", W: 26, L: 38, max: 4,', 'z: "P", W: 26, L: 38, max: 20,'],
+    ['z: "P", W: 28, L: 90, max: 2,', 'z: "P", W: 28, L: 90, max: 12,']
+  ],
   "landschaft/fahrspiel.js": [
+    /* Tempo beim Fliegen in grösseren Schritten */
+    ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 9 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 9 ? 5 : 1))"],
+    ["setze(Math.max(0, e - 1))", "setze(Math.max(0, e - (hoechst > 9 ? 5 : 1)))"],
     /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
     /* auch bei «Los!» */
@@ -38,6 +51,7 @@ const AENDERUNG = {
     ["((w.m.userData.hoch = w.hoch * 95), w.m)", "((w.m.userData.hoch = w.hoch * 95), (w.m.userData.luft = f.z === \"P\"), (w.m.userData.frei = /helikopter|zeppelin/.test(f.x.art)), w.m)"],
     ["    this.miss(jetzt);\n    if (bewegt) {", "    this.miss(jetzt);\n    const Y = this.W.hoch ? this.W.hoch.blick(this) : 0;\n    if (bewegt) {"],
     ["    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, 0, W.z * M);", "    k.position.y += Y;\n    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, Y, W.z * M);"],
+    ["k.far = W.d * M * 5 + 200;", "k.far = this.W.fliegt ? 32000 : W.d * M * 5 + 200;"],
     ["    this.ziel.set(W.x * M, 0, W.z * M);", "    this.ziel.set(W.x * M, Y, W.z * M);"]
   ],
   /* Schatten: die Mitte folgt der Höhe */
