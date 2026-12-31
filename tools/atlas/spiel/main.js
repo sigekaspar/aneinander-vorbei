@@ -40,11 +40,11 @@ async function hol(u) {
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
 let D, WD, EC = null, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, hoch = null, suchliste = null;
-const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGWEG[f], 25, { ...EC[f], kreuz: EC.kreuz })), LI = {}, LINIEN = f => (LI[f] ||= linien(EC, REGION(f), f)), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
+const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGWEG[f], 25, { ...EC[f], kreuz: EC.kreuz, meer })), LI = {}, LINIEN = f => (LI[f] ||= linien(EC, REGION(f), f)), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* Höhen: einmal pro Form gerechnet, wenn die erste Karte aufgeht */
-let HD = null, FERN = null; const HO = {}, grad = (x, y) => { let l = 7.7, b = 46.74; for (let k = 0; k < 6; k++) { const p = landkarte(l, b); l += (x - p.x) / 76500; b -= (y - p.y) / 111200; } return [l, b]; }, HOEHEN = f => HD && (HO[f] ||= hoehen(REGION(f), HD, grad));
+let HD = null, FERN = null; const meer = (x, y) => { if (!HD) return 800; const [l, b] = grad(x, y), i = Math.max(0, Math.min(HD.b - 1, Math.round((l - HD.lon) / HD.grad))), j = Math.max(0, Math.min(HD.h - 1, Math.round((HD.lat - b) / HD.grad))); return HD.A[j * HD.b + i]; }; const HO = {}, grad = (x, y) => { let l = 7.7, b = 46.74; for (let k = 0; k < 6; k++) { const p = landkarte(l, b); l += (x - p.x) / 76500; b -= (y - p.y) / 111200; } return [l, b]; }, HOEHEN = f => HD && (HO[f] ||= hoehen(REGION(f), HD, grad));
 
 /* ---------- Übersicht ---------- */
 const FARBE = { m: [238, 243, 214], w: [172, 208, 170], u: [205, 232, 200], d: [243, 214, 203], t: [226, 214, 204] };

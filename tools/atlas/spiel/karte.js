@@ -1,6 +1,7 @@
 /* Macht aus der echten Karte (thun-spiez.bin und das fertige Kachelnetz) Karten im Format des Spiels (src/landschaft/spiel.js).
    Das Spiel zeichnet und spielt sie danach selbst: Hier gibt es keine eigene Grafik und keine eigenen Regeln.
    Buchstaben der Kanten: src/landschaft/teile.js. Ohne Bildschirm, damit prüfbar. */
+import { TIEFE as UFERWEIT, stufe } from "./natur.js";
 import { SONDER, netze, istNetz } from "../../../src/landschaft/teile.js";
 const STRASSE = ["a", "h", "s", "q", "e", "k", "n"], /* Klasse 0 bis 6 der Karte */
   WASSER = 1, WALD = 2, HAUS = 4;
@@ -106,6 +107,10 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   W.bahnhof.forEach(([x, y, name]) => { if (!name) return; const i = such(x, y, i => grad(arme(GL, i)) && !arme(KL, i).length && !HALT.has(i)); if (i !== null) HALT.set(i, { x: "bahnhof", name: "Bahnhof " + name }); });
   W.schleuse.forEach(([x, y, name]) => { const i = such(x, y, i => nass[i] && quer[i] < 0 && nw[i] === 2 && SONDER.schleuse.ok(netze(kanten(i)), kanten(i))); if (i !== null) HALT.set(i, { x: "schleuse", name }); });
 
+  /* Tiefe der Seen (0 am Ufer bis 7) nach dem Abstand zum Ufer, sonst Höhenstufe für den Wald. Siehe natur.js */
+  const SEE = new Uint8Array(Z); { let L = []; for (let i = 0; i < Z; i++) if (nass[i] && drin(i)) { let v = 1; for (let d = 0; d < n && v; d++) v = nass[N.nb(i, d)]; if (v) SEE[i] = 255; else L.push(i); } for (let w = 1; L.length; w++) { const M = [], s = UFERWEIT.filter(u => w >= u).length; for (const i of L) for (let d = 0; d < n; d++) { const j = N.nb(i, d); if (SEE[j] === 255) { SEE[j] = s; M.push(j); } } L = M; } }
+  const zone = i => (nass[i] ? SEE[i] || "" : EC.meer ? stufe(EC.meer(...xy(i))) : "");
+
   /* Ein Stück im Format des Spiels. s: kleiner Zufallswert, damit gleiche Stücke nur einmal gezeichnet werden müssen */
   function stueck(i) {
     const e = kanten(i), N1 = netze(e), t = { e, s: Math.floor(hash(i, 1) * 5) }, S = N1.S, h = hash(i, 2), stadt = "dt".includes(land(i)), H = HALT.get(i), geht = x => SONDER[x].ok(N1, e); let orte = null, r = 0;
@@ -122,6 +127,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
       if (t.x && SONDER[t.x].seite && hash(i, 3) < 0.5) r = n / 2;
     }
     if (WAHR.has(i) && !e.some(istNetz)) { [orte, t.w] = [[WAHR.get(i)[0]], WAHR.get(i)[1]]; t.s = 0; }
+    const zo = nass[i] || e.some(k => "wum".includes(k)) ? zone(i) : ""; if (zo) t.g = String(zo);
     /* gedreht ablegen, damit gleiche Muster gleich aussehen */
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
     t.e = [...b]; const B = BR.get(i); if (B) t.b = [B.o, G(B.o)].map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const V = S && S.weg.length > 2 && t.x !== "kreisel" && vorfahrt(i); if (V) t.v = arme(KL, i).filter(d => !V.includes(d)).map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) && !(B && B.oS && B.uS) ? { lim: TEMPO[i] } : {}) };
@@ -168,5 +174,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     /* Wo dieselbe Kante bei einem Stück oben und beim nächsten unten wäre, bleibt nur eine Brücke */
     for (const [i, b] of [...BR]) for (const [d, oben] of [[b.o, 1], [G(b.o), 1], [b.u, 0], [G(b.u), 0]]) { const c = BR.get(N.nb(i, d)); if (c && ((c.o % (n / 2) === d % (n / 2)) ? 1 : 0) !== oben) { BR.delete(i); break; } }
   }
-  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
+  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, SEE, zone, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }
