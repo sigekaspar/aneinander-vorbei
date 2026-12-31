@@ -139,6 +139,12 @@ async function bilderHoch(t) {
 export const holeBilder = hs => rest("GET", `?hash=in.(${hs.join(",")})&select=hash,data`, null, null, BURL);
 export const mitBildern = t => zusammensetzen(t, holeBilder);
 
+/* Für den neuen Baukasten: alle geteilten Karten, und der ganze Text einer Karte */
+export const geteilt = {
+  liste: () => rest("GET", "?order=geaendert.desc&limit=300&select=id,art,name,autor,geaendert"),
+  hole: async id => mitBildern((await rest("GET", `?id=eq.${id}&select=inhalt`))[0].inhalt)
+};
+
 /* api: kind ("strasse"|"welt"), template, customs() → Texte, add(text) → Index, load(i), changed() (Liste neu zeichnen) */
 export function sammlung(api) {
   const IDX = "av-karten-" + api.kind,

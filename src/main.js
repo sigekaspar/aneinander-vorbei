@@ -13,6 +13,7 @@ import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
 import * as Landschaft from "./landschaft/spiel.js";
+import { geteilt } from "./sammlung.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -504,6 +505,7 @@ function route() {
       form,
       welt: q.get("welt") || hash().split("/")[2],
       art: q.get("art") || hash().split("/")[3],
+      online: geteilt,
       heim: () => (m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
