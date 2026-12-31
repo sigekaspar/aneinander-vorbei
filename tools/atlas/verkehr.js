@@ -27,10 +27,10 @@ function VERKEHR(K) {
   const an = (q, v, i, d) => { const L = naht.get(q); L ? L.push([v, i, d]) : naht.set(q, [[v, i, d]]); };
 
   /* ---------- Wege zweier Fahrzeuge über eine Kreuzung: kommen sie sich zu nahe? ---------- */
-  function konflikt(a, b, c, d) {
-    const R = K.R; if (a === c) return false; const s = (R.wabe ? 1e5 : 0) + (a + 1) * 1000 + (b + 1) * 100 + (c + 1) * 10 + d + 1; let r = konf.get(s); if (r !== undefined) return r;
+  function konflikt(a, b, c, d, rund) {
+    const R = K.R; if (a === c) return false; const s = (R.wabe ? 1e5 : 0) + (rund ? 2e5 : 0) + (a + 1) * 1000 + (b + 1) * 100 + (c + 1) * 10 + d + 1; let r = konf.get(s); if (r !== undefined) return r;
     const linie = (x, y) => { const g = x >= 0 ? KERN.kurve(R, x, y, null).g : KERN.kurve(R, y, -1, null).g; return Array.from({ length: 9 }, (_, i) => { const p = g(i / 8), z = x >= 0 ? 1 : -1; return [p[0] - p[3] * 14 * z, p[1] + p[2] * 14 * z]; }); };
-    r = false; if (a >= 0 || b >= 0) { const P = linie(a, b), Q = c >= 0 || d >= 0 ? linie(c, d) : [[0, 0]]; for (const p of P) for (const q of Q) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 23) r = true; }
+    r = false; if (rund) { const n = R.n, z = (x, y) => ((x - y + n) % n) || n; r = a >= 0 && c >= 0 && (d < 0 || z(c, a) < z(c, d)); } else if (a >= 0 || b >= 0) { const P = linie(a, b), Q = c >= 0 || d >= 0 ? linie(c, d) : [[0, 0]]; for (const p of P) for (const q of Q) if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 23) r = true; }
     konf.set(s, r); return r;
   }
   const seiten = (v, i) => [i ? K.R.richtung(v.K[i], v.K[i - 1]) : -1, i + 1 < v.K.length ? K.R.richtung(v.K[i], v.K[i + 1]) : -1];
@@ -39,13 +39,12 @@ function VERKEHR(K) {
     const s = key(k, e) * 6 + a; let r = rang.get(s); if (r !== undefined) return r;
     const t = K.kachel(k), A = t && t["s" + e], tafel = K.tafel(k, a); if (!A) return 1;
     const kl = (A[a] & 15) - 1; let best = 9; A.forEach(w => { if (w) best = Math.min(best, (w & 15) - 1); });
-    const kr = K.kreisel(k, a); /* im Kreisel hat der Ring Vortritt */
-    r = kr !== undefined ? kr : tafel === "stopp" ? 3 : tafel === "kein" ? 2 : best <= 2 && kl > 2 ? 2 : kl >= 4 && best < 4 ? 2 : best <= 2 && kl <= 2 ? 0 : 1;
+    r = K.kreisel(k, e) ? 1 : /* im Kreisel hat Vortritt, wer schon drin ist */ tafel === "stopp" ? 3 : tafel === "kein" ? 2 : best <= 2 && kl > 2 ? 2 : kl >= 4 && best < 4 ? 2 : best <= 2 && kl <= 2 ? 0 : 1;
     if (rang.size > 4000) rang.clear(); rang.set(s, r); return r;
   }
   /* hat o (von c nach d) Vortritt vor v (von a nach b)? */
   function vorrang(k, e, a, b, c, d) {
-    const x = zufahrt(k, e, a), y = zufahrt(k, e, c); if (x !== y) return y < x ? (x === 3 ? "Stopp" : "Kein Vortritt") : null;
+    const x = zufahrt(k, e, a), y = zufahrt(k, e, c); if (K.kreisel(k, e)) return null; if (x !== y) return y < x ? (x === 3 ? "Stopp" : "Kein Vortritt") : null;
     const R = K.R, A = R.ri[a], C = R.ri[c]; if (!A || !C) return null;
     const kreuz = -A[0] * C[1] + A[1] * C[0], gegen = A[0] * C[0] + A[1] * C[1] < -0.7; /* von rechts: Zufahrt c liegt rechts der Fahrtrichtung −A */
     if (gegen) { const B = R.ri[b], D = R.ri[d]; if (!B) return null; const links = (p, q) => -p[0] * q[1] + p[1] * q[0] < -0.3; return links(A, B) && !(D && links(C, D)) ? "Gegenverkehr beim Linksabbiegen" : null; }
@@ -104,7 +103,7 @@ function VERKEHR(K) {
         const r = zufahrt(k, e, a); if (r === 3 && !M && v.gehalten !== k) { if (davor < 14 && v.v < 2) v.gehalten = k; else halt(davor - 5, "Stopp"); }
         const N = naht.get(q); let grund = null, wem = null;
         if (N) for (const [o, oi, d] of N) {
-          if (o === v || o.parkt) continue; const [oa, ob] = seiten(o, oi); if (oa === a || !konflikt(a, c, oa, ob)) continue;
+          if (o === v || o.parkt) continue; const [oa, ob] = seiten(o, oi); if (oa === a || !konflikt(a, c, oa, ob, K.kreisel(k, e))) continue;
           if (d <= -3) { if (o.s - o.L / 2 < (oi + 1 < o.C.length ? o.C[oi + 1] : o.ende) - 12) { grund = "Die Kreuzung ist besetzt"; wem = o; break; } continue; }
           if (d > 110 || (o.v < 3 && d > 14) || !o.faehrt) continue; if (M) { const g = K.R.ri[a], h = K.R.ri[oa]; if (!g || !h || g[0] * h[0] + g[1] * h[1] > -0.7) continue; }
           const w = vorrang(k, e, a, c, oa, ob); if (w) { grund = w; wem = o; }

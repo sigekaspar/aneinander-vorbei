@@ -15,8 +15,8 @@ const F = 0.085,
 
 /* Farben wie in der Draufsicht, etwas kräftiger, damit sich helle Flächen im Licht unterscheiden */
 const LADEN = ["#6f9a7c", "#7f93b8", "#b9776a", "#8f7a5e"], GELB = "#ffd23a";
-const BODEN = ["#cfe9b8", "", "#b5dba6", "#bfe3a2"],
-  STRASSE = ["#c3c8d2", "#cdd0d5", "#cdd0d5", "#d3d5d8", "#d9d3c7", "#e3cd9f", "#ead7ab"],
+const BODEN = ["#cfe9b8", "", "#b5dba6", "#bfe3a2", "#e6dfd2"],
+  STRASSE = ["#c3c8d2", "#cdd0d5", "#cdd0d5", "#d3d5d8", "#d3d5d8", "#dcd8cf", "#ead7ab"], TROTTOIR = "#f3efe6",
   SAUM = "#efe4cc", WEISS = "#fbfbf6", STEIN = "#c9c2b4",
   WAND = ["#fffdf6", "#fff3d2", "#fffdf6", "#f6efe4", "#fbe6d2"], DACH = ["#e0705f", "#c08a63", "#e0705f", "#aeb4c0", "#c08a63"];
 
@@ -123,12 +123,16 @@ export function starte(kasten, K, modus) {
 
   /* ---------- Strassen einer Kachel ---------- */
   function strasse(G, H, t, e, X, Z) {
-    const A = t["s" + e], tief = e === 1 && (t.s0 || t.g0), wasser = K.boden(t.k) === 1, hm = hoehe(t.k, e, "s"), teile = [], kr = kreuzt(t, e);
+    const A = t["s" + e], trott = e === 0 && K.inStadt(t), tief = e === 1 && (t.s0 || t.g0), wasser = K.boden(t.k) === 1, hm = hoehe(t.k, e, "s"), teile = [], kr = kreuzt(t, e);
     K.striche(t, A, teile, t["q" + e]);
+    if (e === 0 && K.imKreisel(t.k)) { /* Ring mit Insel */
+      const x = X * F, z = Z * F, kreis = (rr, y, f) => G.eck(Array.from({ length: 28 }, (_, i) => [x + rr * F * Math.cos((i * Math.PI) / 14), hm + y, z + rr * F * Math.sin((i * Math.PI) / 14)]), f, 190, true); if (trott) kreis(75, 0.032, TROTTOIR); kreis(64, 0.16, STRASSE[1]); kreis(24, 0.2, "#d9d2c3"); kreis(16, 0.3, BODEN[3]); G.form(BAUM.laub[0], x, hm + 0.2, z, 0.9, 1); }
+    else if (e === 0 && A.filter(Boolean).length === 1 && teile[0] && teile[0].k < 6) { /* Wendeplatz am Ende der Strasse */
+      const x = X * F, z = Z * F, g = R().wabe ? 45 : 55, kreis = (rr, y, f) => G.eck(Array.from({ length: 24 }, (_, i) => [x + rr * F * Math.cos((i * Math.PI) / 12), hm + y, z + rr * F * Math.sin((i * Math.PI) / 12)]), f, 190, true); kreis(g, 0.155, STRASSE[teile[0].k]); kreis(R().wabe ? 12 : 20, 0.19, BODEN[3]); }
     teile.forEach(q => {
       const br = (K.breite(q) / 2) * F, geradeaus = q.b >= 0 && q.kv.gerade;
       const ha = seite(t.k, e, "s", q.a), P = q.b >= 0 ? linie(q.kv.g, geradeaus && !kr ? 2 : 8, ha, hm, seite(t.k, e, "s", q.b), X, Z, kr) : linie(q.kv.g, 6, 0, 0, 0, X, Z).map((p, j) => { p[2] = ha + (hm - ha) * steil(j / 12, kr); return p; }), aussen = q.b < 0 && kr ? P.slice(0, 4) : P;
-      const saum = q.k > 0 && q.k < 4 ? 0.85 : 0, dy = 0.05 + (q.k > 4 ? 0 : 0.016 * (6 - q.k)) - (q.ecke ? 0.006 : 0), hoch = Math.max(ha, hm, P[P.length - 1][2]) > 0.05 || tief || (e === 1 && wasser);
+      const saum = trott && q.k > 0 && q.k < 5 ? 30 * F : q.k > 0 && q.k < 4 ? 0.85 : 0, SAUM = trott ? TROTTOIR : "#efe4cc", dy = 0.05 + (q.k > 4 ? 0 : 0.016 * (6 - q.k)) - (q.ecke ? 0.006 : 0), hoch = Math.max(ha, hm, P[P.length - 1][2]) > 0.05 || tief || (e === 1 && wasser);
       if (saum) band(G, P, -br - saum, br + saum, 0.03, SAUM, 170);
       band(G, P, -br, br, dy, STRASSE[q.k], 200);
       /* Ende der Strasse und ganz enge Kurve (Wabe, 60°): runde Fläche, sonst bleibt aussen ein Loch */
@@ -229,8 +233,8 @@ export function starte(kasten, K, modus) {
     });
     const L = K.lose.get(k); if (L && K.boden(k) !== 1 && !(t && t.g0) && !amWasserweg(k)) L.forEach(([a, u, v]) => {
       const x = (u - X0) * F, z = (v - Z0) * F, w = hash(u, v) * 6.28;
-      if (a === "baum") G.form(BAUM.laub[hash(v, u) < 0.5 ? 0 : 1], x, 0, z, 0.95 + 0.45 * hash(u + 3, v), w);
-      else if (a === "bank") { const q = [Math.cos(w), Math.sin(w)], P = eben(x, z, q, [-q[1], q[0]]), B = (u0, u1, v0, v1, y0) => H.eck([P(u0, v0, y0), P(u1, v0, y0), P(u1, v1, y0), P(u0, v1, y0)], "#b5533a", 230, true); B(-0.9, 0.9, 0, 0.2, 0.47); B(-0.9, 0.9, 0.24, 0.45, 0.47); beidseitig(H, [P(-0.9, -0.04, 0.58), P(0.9, -0.04, 0.58), P(0.9, -0.14, 0.95), P(-0.9, -0.14, 0.95)], "#b5533a", 230); [-0.7, 0.7].forEach(e => { const c = P(e, 0.2, 0); H.kiste(c[0], 0, c[2], 0.07, 0.46, 0.07, "#2d3338", 160); }); }
+      if (a === "baum") return; /* Bäume: K.pflanzen */
+      if (a === "bank") { const q = [Math.cos(w), Math.sin(w)], P = eben(x, z, q, [-q[1], q[0]]), B = (u0, u1, v0, v1, y0) => H.eck([P(u0, v0, y0), P(u1, v0, y0), P(u1, v1, y0), P(u0, v1, y0)], "#b5533a", 230, true); B(-0.9, 0.9, 0, 0.2, 0.47); B(-0.9, 0.9, 0.24, 0.45, 0.47); beidseitig(H, [P(-0.9, -0.04, 0.58), P(0.9, -0.04, 0.58), P(0.9, -0.14, 0.95), P(-0.9, -0.14, 0.95)], "#b5533a", 230); [-0.7, 0.7].forEach(e => { const c = P(e, 0.2, 0); H.kiste(c[0], 0, c[2], 0.07, 0.46, 0.07, "#2d3338", 160); }); }
       else { const N = 12, o = (g, y) => Array.from({ length: N }, (_, i) => [x + g * Math.cos((i * 2 * Math.PI) / N), y, z + g * Math.sin((i * 2 * Math.PI) / N)]); const A = o(1.25, 0), B = o(1.25, 0.6); for (let i = 0; i < N; i++) { const j = (i + 1) % N; beidseitig(H, [A[i], A[j], B[j], B[i]], "#cfc8ba", 220); } H.eck(B, "#cfc8ba", 220, true); H.eck(o(1.02, 0.62), "#8fd0ff", 120, true); H.kiste(x, 0.6, z, 0.34, 1.1, 0.34, "#cfc8ba", 220); }
     });
   }
@@ -264,7 +268,7 @@ export function starte(kasten, K, modus) {
       const k = r.key(s, z), t = K.kachel(k), m = r.mitte(k), X = m[0] - X0, Z = m[1] - Z0, bo = K.boden(k);
       if (t) { [0, 1].forEach(e => { if (t["g" + e]) gleis(G, H, t, e, X, Z); if (t["s" + e]) strasse(G, H, t, e, X, Z); }); if (t["s-1"]) tunnel(U, G, t, X, Z); }
       dinge(G, H, k, t, X0, Z0, st);
-      if (bo > 1 && !(t && (t.s0 || t.g0 || t.s1)) && !amWasserweg(k)) { const n = bo === 2 ? (schoen ? 4 : 3) : hash(k, 9) < 0.4 ? 1 : 0; for (let j = 0; j < n; j++) { const L = hash(k, j + 50) < 0.55 && bo === 2 ? BAUM.tanne : BAUM.laub; G.form(L[Math.floor(hash(k, j + 60) * L.length)], (X + (hash(k, j + 20) - 0.5) * 115) * F, -0.05, (Z + (hash(k, j + 30) - 0.5) * 115) * F, 0.85 + 0.55 * hash(k, j + 40), hash(k, j + 70) * 6, 0.9 + 0.1 * hash(k, j + 80)); } }
+      if (!amWasserweg(k)) { const wald = bo === 2, L = K.pflanzen(k, bo, t); L.forEach(([u, v, art, n, g], j) => { if (wald && L.length > 9 && (schoen ? j % 4 : j % 6)) return; /* im Wald nur einen Teil, sonst wird es auf dem Handy zu viel */ const S = art && wald ? BAUM.tanne : BAUM.laub; G.form(S[n % S.length], (X + u) * F, -0.05, (Z + v) * F, (wald ? 0.95 : 0.8) * g + 0.2 * hash(k, j + 40), n, 0.9 + 0.1 * hash(k, j + 80)); }); }
     }
     const x1 = X0 - 75, z1 = Z0 - 75, x2 = x1 + ST * 150, z2 = z1 + ST * r.RH; weltdinge(G, H, X0, Z0, x1, z1, x2, z2, st); K.haeuser(x1, z1, x2, z2).forEach(h => haus(G, H, h, X0, Z0));
     [[G, oben, 1], [H, oben, 0], [U, unten, 0]].forEach(([g, ort, s], i) => { const n = g.fertig(mat, s); if (!n) return; n.position.set(X0 * F - ox, 0, Z0 * F - oz); lege(n); ort.add(n); st.netze.push(n); if (i === 1) st.fein = n; });
