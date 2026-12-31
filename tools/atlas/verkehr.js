@@ -151,20 +151,7 @@ function VERKEHR(K) {
   /* Wer steht direkt hinter v? (rückwärts fahren) */
   function hinten(v) { const i = v.i, s = v.s - v.L / 2 + v.W / 2, a = K.nase(v, s), b = K.nase(v, s - 9); v.i = i; return alle.find(o => o !== v && o.K && K.form(o).some(c => { const d = Math.hypot(c[0] - b[0], c[1] - b[1]); return d < (v.W + o.W) / 2 + 2 && d < Math.hypot(c[0] - a[0], c[1] - a[1]) - 0.5; })); }
 
-  /* ---------- Leute am Fussgängerstreifen ---------- */
-  function streifen(dt, S, rnd) {
-    for (const F of S) {
-      F.leute = F.leute || []; F.naechste = (F.naechste ?? 2 + rnd() * 14) - dt;
-      if (F.naechste < 0 && F.leute.length < 2) { F.naechste = 9 + rnd() * 22; const z = rnd() < 0.5 ? 1 : -1; F.leute.push({ person: true, quert: true, u: -1.25 * z, z, K: [F.k], E: [0], i: 0, art: Math.floor(rnd() * 12), warte: 0.8, weg: 0, x: 0, y: 0, tx: 0, ty: 0, geht: false }); }
-      F.wartet = false;
-      F.leute = F.leute.filter(p => {
-        const h = F.halb + 13;
-        if (p.warte > 0) { p.warte -= dt; F.wartet = true; if (p.warte <= 0) { const L = belegt.get(key(F.k, 0)); if (L && L.some((o, i) => !(i & 1) && !o.person && o.K && o.C && nahe(o, F))) p.warte = 0.3; } }
-        else { p.geht = true; const d = (dt * K.schritt()) / h; p.u += d * p.z; p.weg += dt * K.schritt(); }
-        p.x = F.x + F.qx * p.u * h; p.y = F.y + F.qy * p.u * h; p.tx = F.qx * p.z; p.ty = F.qy * p.z; p.quert = Math.abs(p.u) < 1.1 && p.geht; return p.u * p.z < 1.3;
-      });
-    }
-  }
+  /* ---------- Steht oder fährt ein Fahrzeug auf dem Fussgängerstreifen? ---------- */
   const nahe = (o, F) => { for (let u = -1; u <= 1; u += 0.5) { const p = K.punkt(o, Math.max(0, Math.min(o.ende - 0.01, o.s + (u * o.L) / 2))); if (Math.hypot(p.x - F.x, p.y - F.y) < 26) return true; } return false; };
 
   /* ---------- Züge: Schranken schliessen, vor besetzten Übergängen halten ---------- */
@@ -175,5 +162,5 @@ function VERKEHR(K) {
       for (; i < z.K.length && z.C[i] < vorn + 160 + z.v * (z.grau ? 9 : 15); i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person && (L[n].v < 5 || z.C[i] - vorn < 60 + z.v * 5)) /* wer noch rollt, ist weg, bevor der Zug da ist */ z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
     }
   }
-  return { neu: () => rang.clear(), belege, hinten, grenze, ausweichen, streifen, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
+  return { neu: () => rang.clear(), belege, hinten, grenze, ausweichen, nahe: F => { const L = belegt.get(key(F.k, 0)); return !!L && L.some((o, i) => !(i & 1) && !o.person && o.K && o.C && nahe(o, F)); }, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
 }

@@ -337,7 +337,7 @@ export function starte(kasten, K, modus) {
   const menschen = [];
   function personen() {
     menschen.length = 0; const weit = 105 / F, hx = (O.hier[0] + ox) / F, hz = (O.hier[1] + oz) / F, nimm = p => { if (p.x === undefined || !p.K || p.E[p.i] === -1) return; const d = Math.hypot(p.x - hx, p.y - hz); if (d < weit) menschen.push([d, p]); };
-    K.fussvolk.forEach(nimm); K.streifen().forEach(f => (f.leute || []).forEach(nimm)); menschen.sort((a, b) => a[0] - b[0]); menschen.length = Math.min(menschen.length, maxFigur);
+    K.fussvolk.forEach(nimm); menschen.sort((a, b) => a[0] - b[0]); menschen.length = Math.min(menschen.length, maxFigur);
     const da = new Set(menschen.map(m => m[1])); wem.forEach((f, p) => { if (!da.has(p)) { f.frei = true; f.g.visible = false; wem.delete(p); } });
     let neu = 0;
     for (const [, p] of menschen) {
@@ -489,6 +489,7 @@ export function starte(kasten, K, modus) {
   const stelleWeit = (w, fein = 2.3) => { WEIT = w; FEIN = fein; };
   return {
     A, AV, M, stuecke, boeden, FZ, get offen() { return offen; }, get weit() { return WEIT; }, stelleWeit, schaerfe(n) { const d = devicePixelRatio || 1; stufe0 = Math.min(d, [AV.QU.dichte, schoen ? 2 : 1.6, 3][n]); fest = 0; stelleWeit(schoen ? [4, 5, 6][n] : [3, 4, 5][n], [2.3, 2.7, 3.3][n]); setzDichte(grund); },
+    /* ein neuer Fussgängerstreifen: dieses Stück neu bauen */ neuBei(k) { const [a, b] = R().sz(k), q = Math.floor(a / ST) * 10000 + Math.floor(b / ST), n = stuecke.get(q); if (n) { weg(n); stuecke.delete(q); } },
     /* Benchmark: feste Bildschärfe, 0 = wieder von selbst */ fest(d) { fest = d; setzDichte(grund); }, get dichte() { return A.R.getPixelRatio(); }, stelleFiguren(n) { maxFigur = n; }, FIGUR, ZUG, GRAU, vorbauen: () => O.vorbauen(), vergiss: v => O.vergiss(v), fuelle: ms => fuelle(FZ[wer].v, K.lage(FZ[wer].v), ms), hoehe: v => hoeheVon(v, v.i, 0.5), get wer() { return wer; }, regelG, extra, seite, hoeheBei: hoehe,
     setze(s, i) { if (i !== wer) { wegKey = ""; A.Z.d = abst(i); A.Z.h = FZ[i].v.w === "fuss" ? 1.05 : 0.7; } wer = i; sicht = s; if (s === "oben") return; const d = A.Z.d, h = A.Z.h, a = A.Z.a; A.setze(s, i); Object.assign(A.Z, { d, h, a }); if (s === "drei") A.K.d = Math.max(A.K.d, d * 0.8); A.weiter(); },
     zoom(k) { A.Z.d = Math.max(9, Math.min(140, A.Z.d * k)); },

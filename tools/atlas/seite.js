@@ -100,6 +100,8 @@
     if (alt.length) { alt.forEach(o => setzDing(o) || spaeter.push(o)); if (spaeter.length < alt.length) stuecke.forEach(s => (s.alt = true)); }
     if (gesetzt.has(nr(b.sx, b.sy))) return; gesetzt.add(nr(b.sx, b.sy));
     for (let a = Math.floor(x0 / RASTER); a <= x1 / RASTER; a++) for (let c = Math.floor(y0 / RASTER); c <= y1 / RASTER; c++) (DING.get(a * 1000 + c) || []).forEach(o => { if (o.x >= x0 && o.x < x1 && o.y >= y0 && o.y < y1 && !setzDing(o)) spaeter.push(o); });
+    /* In den Orten hat etwa jede zweite Kreuzung einen Fussgängerstreifen, auch wenn in den Kartendaten keiner steht */
+    for (let y = 0; y < BL; y++) for (let x = 0; x < BL; x++) { const k = R.key(b.sx * BL + x, b.sy * BL + y), t = kachel(k); if (!t || !t.s0 || hash(k, 77) > 0.4 || !inStadt(t) || fgStreifen(k, 0) !== 2 || t.s0.some(w => w && klasse(w) > 3)) continue; if (t.s0.some((w, d) => { const u = w && kachel(R.nb(k, d)); return u && u.s0 && fgZahl(u.s0) > 2; }) && !t.s0.some((w, d) => w && V.anlage.get(R.nb(k, d))?.streifen)) fgNeu(k, true); }
   }
   const gesetzt = new Set();
   /* ---------- Fahrzeuge ---------- */
@@ -240,6 +242,7 @@
   const winkel = (v, i, b) => { const a = R.richtung(v.K[i], v.K[i - 1]), P = R.ri[a], Q = R.ri[b]; return (Math.atan2(-P[0] * Q[1] + P[1] * Q[0], -(P[0] * Q[0] + P[1] * Q[1])) * 180) / Math.PI; };
   /* weiterfahren ohne Ziel: möglichst geradeaus auf der wichtigsten Strasse. lenk: −1 links, 0 gerade, 1 rechts an der nächsten Kreuzung */
   function weiter(v) {
+    if (v.person) return fgWeiter(v, v.grau);
     const i = v.K.length - 1, k = v.K[i], t = kachel(k); if (t === undefined) return false;
     const A = arme(t, v.E[i]); if (!A) return false;
     const vonA = i ? R.richtung(k, v.K[i - 1]) : -1, W = [];
@@ -257,7 +260,7 @@
     v.K.push(n); v.E.push(eb ?? 0); v.Q.push(r); messe(v, i); return true;
   }
   function lenke(r) {
-    const v = akt(); if (!strassenFz(v)) return WELT.lenkeW(v, r); if (v.in) return; v.parkt = false; v.ziel = null; v.lenk = r;
+    const v = akt(); if (!strassenFz(v)) return WELT.lenkeW(v, r); if (v.in) return; if (v.person) return fgLenke(v, r); v.parkt = false; v.ziel = null; v.lenk = r;
     /* ab der nächsten Kreuzung neu entscheiden */
     let j = v.i + (v.s > v.C[v.i] + 55 ? 1 : 0);
     if (j < v.K.length - 1) { v.K.length = Math.max(j + 1, 1); v.E.length = v.Q.length = v.K.length; messe(v, Math.max(0, v.K.length - 1)); v.s = Math.min(v.s, v.ende); }
@@ -265,15 +268,17 @@
     if (v.lenk != null) { v.lenk = null; melde("Hier gibt es in der Nähe keine solche Abzweigung."); }
     v.faehrt = true; zeige();
   }
+/*FUSS*/
   /* In einem kurzen Auftrag kann ein langes Fahrzeug nicht mitten in der engen Strasse umkehren */
   const zuEng = v => { const e = v.L > 30 && V.breite(v.K[v.i], v.E[v.i]) < 60; if (e) melde("Zum Umkehren ist es hier zu eng. Fahr rückwärts."); return e; };
   function wende(v) {
+    if (v.person) { if (v.S && v.q == null) { v.i = bei(v, v.s); fgDreh(v); v.ziel = null; } return; }
     if (!strassenFz(v)) { if (v.v > 1) return melde("Zuerst anhalten, dann umkehren."); if (v.w === "flug") return melde("Ein Flugzeug kann nicht umkehren."); return WELT.wendeW(v) || melde("Hier kann man nicht umkehren."); }
     const s = v.s, i = v.i, a = v.C[i], l = teil(v, i).len; v.Q = [null, ...v.Q.slice(1, i + 2).reverse().map(q => q && [-q[0], -q[1]])].slice(0, Math.min(v.K.length, i + 2)); v.K = v.K.slice(0, i + 2).reverse(); v.E = v.E.slice(0, i + 2).reverse(); v.C = null; v.i = 0; messe(v);
     const j = Math.min(v.K.length - 1, v.K.length - 1 - i); v.s = Math.min(v.ende, v.C[j] + Math.max(0, teil(v, j).len - (s - a))); v.i = bei(v, v.s); void l;
   }
   function fahreZu(v, ziel, still) {
-    if (!strassenFz(v)) return WELT.fahreZuW(v, ziel.x, ziel.y, ziel.n); if (v.in) return melde("Zuerst aussteigen."), false; if (!still) v.parkt = false;
+    if (!strassenFz(v)) return WELT.fahreZuW(v, ziel.x, ziel.y, ziel.n); if (v.in) return melde("Zuerst aussteigen."), false; if (v.person) { v.ziel = { x: ziel.x, y: ziel.y, n: ziel.n }; v.plan = 1; v.ganz = false; v.halt = null; if (!still) { v.faehrt = true; if (v.S && v.q == null && !fgPlan(v)) { v.ziel = null; v.faehrt = false; melde("Dorthin gibt es keinen Weg zu Fuss."); return false; } zeige(); } return true; } if (!still) v.parkt = false;
     const nach = naechste(v, ziel.x, ziel.y); if (!nach) { melde("Dort gibt es keine Strasse."); return false; }
     const p = v.K ? punkt(v, v.s) : null; let von = []; if (p) v.i = p.i;
     if (p) {
@@ -312,7 +317,7 @@
     const alt = R && WELT.merkeOrte(), wo = FZ.map((v, i) => { if (!strassenFz(v)) return null; if (!v.K) { const o = ort(v.start), q = v.parkt ? 55 * (i % 7) : 0; return { x: o.x + q * Math.cos(i * 2.4), y: o.y + q * Math.sin(i * 2.4) }; } const p = punkt(v, v.s); return { x: p.x / f, y: p.y / f }; });
     form = w; m = mm; R = KERN.raster(w); f = 150 / m; KERN.netz(D, R, m, FORMNR(w, m)); netze();  stand++; BAHN.clear(); V.leer(); tafeln.clear(); lose.clear(); gesetzt.clear(); spaeter = []; streifenNah = []; verkehr.forEach(v => (v.K = null)); fussvolk.forEach(v => (v.K = null)); { const n = zuege.length; zuege.length = 0; bahnStand = -1; zugNeu = n; } blaetter.clear(); stuecke.clear(); spalten = Math.ceil((D.br * f) / 150 / BL); zeilen = Math.ceil((D.ho * f) / R.RH / BL);
     Object.assign(M, { blaetter: 0, zeit: 0, max: 0, warten: 0, wartezeit: 0, stueck: 0, stueckZeit: 0, stueckMax: 0 });
-    FZ.forEach((v, i) => { if (!strassenFz(v)) return; v.K = null; v.ort = wo[i]; if (v.parkt || v.in) { parkPlatz(v, wo[i]); return; } const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
+    FZ.forEach((v, i) => { if (!strassenFz(v)) return; v.K = null; v.ort = wo[i]; if (v.person && !v.in) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e), j = Math.min(t.K.length - 1, stelle(q.e, t, q.s)); Object.assign(v, { K: t.K.slice(j), E: t.E.slice(j), Q: t.Q.slice(j), S: null, X: null, C: null, i: 0, s: 0, q: null, halt: null, plan: 0 }); v.Q[0] = null; messe(v); return; } if (v.parkt || v.in) { parkPlatz(v, wo[i]); return; } const z = v.ziel; if (!fahreZu(v, z || wo[i], true)) { const q = naechste(v, wo[i].x, wo[i].y), t = KERN.weg(R, f, q.e); v.K = [...t.K]; v.E = [...t.E]; v.Q = [...t.Q]; v.C = null; v.i = 0; v.s = 0; messe(v); } v.ziel = z; });
     WELT.aufstellen(alt); if (sch) WELT.graue(sch);
     FZ.forEach(v => Object.assign(v, { ueber: null, eng: null, aus: 0, ausSoll: 0, wartet2: 0, warum: null })); while (zuege.length < zugNeu && bahn()) zuege.push(neuerZug(zuege.length));
     folgen = true; const p = punkt(akt(), akt().s); cam = { x: p.x, y: p.y }; zeige();
@@ -357,6 +362,7 @@
   /* graues Fahrzeug oder Person irgendwo in der Nähe auf die Strasse setzen */
   const nahVoll = p => verkehr.filter(o => o.K && Math.hypot(R.mitte(o.K[o.i])[0] - p.x, R.mitte(o.K[o.i])[1] - p.y) < 900).length >= 4;
   function setz(v, p, W) {
+    if (v.person) return fgGrau(v, p, W);
     const duenn = akt().w === "fuss"; /* zu Fuss: nie zu viele Fahrzeuge in der Nähe, damit Lücken bleiben (W.maxGrau im Spiel) */
     for (let n = 0; n < 24; n++) {
       const w = Math.random() * 6.283, d = Math.sqrt(Math.random()) * W, k = R.bei(p.x + d * Math.cos(w), p.y + d * Math.sin(w)), t = kachel(k), A = t && t.s0; if (!A || (v.person && !t.s0) || V.belegt.has(V.key(k, 0))) continue;
@@ -418,20 +424,14 @@
     for (let j = v.i; j < Math.min(v.K.length, v.i + 3); j++) { const F = V.anlage.get(v.K[j]); if (!F || !F.halt || v.hielt === v.K[j] || v.E[j]) continue; const d = v.C[j] + 75 - v.s, p = punkt(v, Math.min(v.ende - 0.01, v.C[j] + 75)), H = F.halt.find(h => -p.ty * h.qx + p.tx * h.qy > 0); if (!H || d < -20) continue; if (d < 3) { v.hielt = v.K[j]; v.haltet = 5; v.haltName = H.name; } return Math.max(0, d); }
     return 1e9;
   }
-  /* In Runden: eine Strasse wird in derselben Runde ganz überquert. Reicht es nicht mehr, wartet man am Rand */
-  function hinueber(v) {
-    if (!runden || !v.faehrt) return 1e9; const weit = v.s + (rundeRest * Math.min(v.max, v.tempo * 5) * f) / 3.6;
-    for (let j = v.i + 1; j < v.K.length && v.C[j] < weit; j++) { const ende = j + 1 < v.C.length ? v.C[j + 1] : v.ende; if (ende > weit && (V.kreuzung(v.K[j], v.E[j]) || V.anlage.get(v.K[j])?.streifen) && (j + 1 < v.C.length || !v.ziel)) { v.warum = "In der nächsten Runde ganz hinüber"; return Math.max(0, v.C[j] - v.s - 6); } }
-    return 1e9;
-  }
   function welt(dt) {
     const a = akt(), p = punkt(a, a.s), W = sicht === "oben" ? Math.max(2600, Math.min(5200, (0.75 * ansicht.w) / z)) : 1200 * raum.weit; a.i = bei(a, a.s); let neu = 0; spielzeit += dt;
-    for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * (v.person ? 0.6 : 1.3) && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, v.person ? W * 0.4 : W); }
+    for (const v of [...verkehr, ...fussvolk]) { if (v.K) { const c = R.mitte(v.K[v.i]); if (v.faehrt && Math.hypot(c[0] - p.x, c[1] - p.y) < W * (v.person ? 0.6 : 1.3) && kachel(v.K[v.i]) !== undefined && (v.wartet2 || 0) < 45) { v.person || kuerze(v); continue; } v.K = null; } if (neu++ < 8) setz(v, p, v.person ? W * 0.4 : W); }
     if (--streifenTakt < 0) { streifenTakt = 40; streifenNah = []; V.anlage.forEach(F => { if (F.streifen && Math.hypot(F.x - p.x, F.y - p.y) < W) streifenNah.push(F); }); }
     const eigen = FZ.filter(v => v.w === "strasse" && v.K && !v.parkt), L = [...eigen, ...verkehr.filter(v => v.K)], P = [...fussvolk, ...FZ.filter(v => v.w === "fuss" && !v.in)].filter(v => v.K), zug = WELT.alleZuege(); WELT.belegeBahn();
-    if (!regeln) { L.forEach(v => schritt(v, dt)); P.forEach(v => schritt(v, dt)); zuege.forEach(z => zugSchritt(z, dt)); WELT.tick(dt); return; }
-    V.tick(dt); V.streifen(fussvolk.length ? dt : 0, fussvolk.length ? streifenNah : [], Math.random); if (!fussvolk.length) streifenNah.forEach(F => { F.leute = []; F.wartet = false; });
-    V.belege(L, [...P, ...streifenNah.flatMap(F => F.leute || [])], zug); V.schranken(dt); const sirenen = eigen.filter(v => v.sirene && v.faehrt).map(v => [v, lage(v)]);
+    if (!regeln) { L.forEach(v => schritt(v, dt)); P.forEach(v => fgSchritt(v, dt)); zuege.forEach(z => zugSchritt(z, dt)); WELT.tick(dt); return; }
+    V.tick(dt); streifenNah.forEach(F => (F.wartet = false)); { const nah = FZ.filter(v => v.parkt && v.K && !v.in && v.w === "strasse").map(v => [v, punkt(v, v.s)]).filter(([, q]) => Math.hypot(q.x - p.x, q.y - p.y) < 1500).map(([v]) => { const q = lage(v); return { x: q.x, y: q.y, r: v.L / 2 + 14 }; }); P.forEach(v => fgSchritt(v, dt, nah)); }
+    V.belege(L, P, zug); V.schranken(dt); const sirenen = eigen.filter(v => v.sirene && v.faehrt).map(v => [v, lage(v)]);
     for (const v of L) {
       if (v.rueck && v.faehrt) { rueckwaerts(v, dt); continue; }
       if (!v.faehrt && !v.grau) { v.warum = null; schritt(v, dt); continue; }
@@ -440,7 +440,6 @@
       V.ausweichen(v, dt); schritt(v, dt, platz ? 0 : v.halt0 > 0 ? 0 : frei); if (v.halt0 > 0) v.halt0 -= dt;
       if (v.v < 1.5 && v.faehrt && frei < 26) { v.wartet2 = (v.wartet2 || 0) + dt; v.gewartet = (v.gewartet || 0) + dt; } else if (v.v > 4) v.wartet2 = 0;
     }
-    P.forEach(v => { v.weg += (v.v / 3.6) * f * dt; schritt(v, dt, v.grau ? 1e9 : Math.min(WELT.fussFrei(v), hinueber(v))); const q = lage(v); v.x = q.x; v.y = q.y; });
     FZ.forEach(v => { if (!v.in) return; const w = v.in, p = lage(w); v.x = p.x; v.y = p.y; v.tx = p.tx; v.ty = p.ty; v.v = w.v; });
     zuege.forEach(z => zugSchritt(z, dt)); WELT.tick(dt);
   }
@@ -552,7 +551,7 @@
   const spur = q => (q.w === "wasser" ? q.quer ?? 42 : q.w === "flug" ? 0 : q.parkt ? KERN.BREITE[q.kl ?? 2] / 2 + q.W / 2 + 5 : q.person ? (q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 2 + 8) : q.kl === 6 ? 0 : KERN.BREITE[q.kl ?? 2] / 4);
   /* Lage eines Fahrzeugs auf der Karte: Mitte, Richtung, Punkte vorn und hinten auf dem Weg */
   function lage(q) {
-    if (q.in) return lage(q.in); if (q.zug) { const o = zugWagen(q)[0]; return { x: o.x, y: o.y, tx: o.tx, ty: o.ty, vorn: o.vorn, hinten: o.hinten }; }
+    if (q.in) return lage(q.in); if (q.person && q.S) return fgLage(q); if (q.zug) { const o = zugWagen(q)[0]; return { x: o.x, y: o.y, tx: o.tx, ty: o.ty, vorn: o.vorn, hinten: o.hinten }; }
     const i = q.i, p = punkt(q, q.s), l = q.L * 0.32, a = punkt(q, Math.min(q.ende - 0.01, q.s + l)), b = punkt(q, Math.max(0, q.s - l)); q.i = i;
     let tx = a.x - b.x, ty = a.y - b.y, h = Math.hypot(tx, ty); if (h < 1) { tx = p.tx; ty = p.ty; h = 1; } tx /= h; ty /= h;
     /* breitere und schmalere Strassen: Spur weich wechseln */
@@ -576,11 +575,11 @@
     const grenze = Math.max(20, L.length * 2); if (stuecke.size > grenze) [...stuecke].sort((p, q) => p[1].zeit - q[1].zeit).slice(0, stuecke.size - grenze).forEach(([k]) => stuecke.delete(k));
     /* Weg und Fahrzeuge */
     const v = akt(); g.setTransform(z, 0, 0, z, -x0, -y0);
-    if (v.K.length > v.i + 1) { g.beginPath(); const p = punkt(v, v.s); g.moveTo(p.x, p.y); for (let s = v.s; s < Math.min(v.ende, v.s + 2600); s += 25) { const q = punkt(v, s); g.lineTo(q.x, q.y); } v.i = bei(v, v.s); g.setLineDash([2, 16]); g.lineCap = "round"; g.lineWidth = Math.max(7, 3 / z); g.strokeStyle = v.farbe; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1; g.setLineDash([]); }
+    if (v.K.length > v.i + 1) { const ort1 = v.person && v.S ? s => fgOrt({ ...v, q: null, aussen: 0 }, s) : s => punkt(v, s), bis = v.person && v.halt != null ? v.halt : v.ende; g.beginPath(); const p = ort1(v.s); g.moveTo(p.x, p.y); for (let s = v.s; s < Math.min(bis, v.s + 2600); s += 25) { const q = ort1(s); g.lineTo(q.x, q.y); } v.i = bei(v, v.s); g.setLineDash([2, 16]); g.lineCap = "round"; g.lineWidth = Math.max(7, 3 / z); g.strokeStyle = v.farbe; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1; g.setLineDash([]); }
     const X0 = x0 / z - 200, Y0 = y0 / z - 200, X1 = (x0 + w) / z + 200, Y1 = (y0 + h) / z + 200, da = q => q.x > X0 && q.x < X1 && q.y > Y0 && q.y < Y1;
     beweglich(g, X0, Y0, X1, Y1); weltBeweglich(g, X0, Y0, X1, Y1);
     /* Leute: Kreis von oben mit Schultern */
-    if (STUFEN[stufe] >= 20) [...fussvolk.filter(q => q.K && q.x !== undefined), ...FZ.filter(q => q.w === "fuss" && !q.in && q.x !== undefined), ...streifenNah.flatMap(F => F.leute || [])].forEach(q => { if (!da(q)) return; const k = Math.max(1, 7 / (13 * z)); g.save(); g.translate(q.x, q.y); g.rotate(Math.atan2(q.ty || 0, q.tx || 1)); g.scale(k, k); if (!q.grau && q.w) { g.beginPath(); g.arc(0, 0, 11, 0, 7); g.lineWidth = 2.4; g.strokeStyle = q.farbe; g.stroke(); } g.beginPath(); g.ellipse(0, 0, 3.6, 6.4, 0, 0, 7); g.fillStyle = JACKE[(q.art || 0) % JACKE.length]; g.fill(); g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); g.beginPath(); g.arc(0.6, 0, 3, 0, 7); g.fillStyle = HAAR[(q.art || 0) % HAAR.length]; g.fill(); g.stroke(); g.restore(); });
+    if (STUFEN[stufe] >= 20) [...fussvolk.filter(q => q.K && q.x !== undefined), ...FZ.filter(q => q.w === "fuss" && !q.in && q.x !== undefined)].forEach(q => { if (!da(q)) return; const k = Math.max(1, 7 / (13 * z)); g.save(); g.translate(q.x, q.y); g.rotate(Math.atan2(q.ty || 0, q.tx || 1)); g.scale(k, k); if (!q.grau && q.w) { g.beginPath(); g.arc(0, 0, 11, 0, 7); g.lineWidth = 2.4; g.strokeStyle = q.farbe; g.stroke(); } g.beginPath(); g.ellipse(0, 0, 3.6, 6.4, 0, 0, 7); g.fillStyle = JACKE[(q.art || 0) % JACKE.length]; g.fill(); g.lineWidth = 1; g.strokeStyle = INK; g.stroke(); g.beginPath(); g.arc(0.6, 0, 3, 0, 7); g.fillStyle = HAAR[(q.art || 0) % HAAR.length]; g.fill(); g.stroke(); g.restore(); });
     if (spielFilm !== null) return void (male2 && male2());
     if (AUF) maleAuftrag(g);
     WELT.alleZuege().forEach(q => { if (!q.K || q.E[q.i] === -1) return; zugWagen(q).forEach((o, i) => { if (!da(o)) return; g.save(); g.translate(o.x, o.y); g.rotate(Math.atan2(o.ty, o.tx)); const l = o.l - 7; g.lineWidth = Math.max(1.6, 1 / z); g.strokeStyle = INK; g.fillStyle = o.art === "gueter" ? ["#2f7fc1", "#e9ecec", "#8a5bb5", "#e0762e"][i % 4] : q.farbe; g.beginPath(); g.roundRect(-l / 2, -13, l, 26, o.art === "lok" ? 7 : 3); g.fill(); g.stroke(); if (o.art !== "gueter") { g.fillStyle = "#fbfbf8"; g.fillRect(-l / 2 + 12, -6, l - 24, 12); } if (o.art === "lok") { g.fillStyle = "#d6ecf5"; g.fillRect(l / 2 - 14, -9, 7, 18); g.fillRect(-l / 2 + 7, -9, 7, 18); } g.restore(); }); });
@@ -790,5 +789,5 @@
   };
   requestAnimationFrame(bild);
   if (typeof BENCH === "function") setTimeout(BENCH, 0);
-  window.__atlas = { get R() { return R; }, get fertigGebaut() { return fertigGebaut; }, /* eine Runde sofort rechnen, für Tests */ blaetterDa: () => !AUF || kartenDa(), sofort() { lauf = 0; runde(); while (rundeRest > 0) { const h = Math.min(0.07, rundeRest); rundeRest = rundeRest - h < 1e-6 ? 0 : rundeRest - h; welt(h); } rundeFertig(); }, WELT, KURZ, auftragLos, auftragWeg, auftragTaten, andererWeg, punkte, get AUF() { return AUF; }, set lauf(n) { lauf = n; }, zeigeSheet: kurzListe, get schwer() { return schwer; }, get spielzeit() { return spielzeit; }, rollen, waehle, zeigeTaten, get TATEN() { return TATEN; }, bei, messe, gesperrt, glieder, setzSchiffe: n => { sch = n; WELT.graue(n); }, M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), setRunden: n => { runden = n; rundeRest = 0; }, runde, get rundeRest() { return rundeRest; }, setRegeln: n => (regeln = n), fussvolk, zuege, V, tafeln, lose, bahn, zugPunkt, setzVerkehr, welt, kachel, get schaerfe() { return schaerfe; }, neuAnfang, akteure: () => [verkehr.filter(v => v.K).length, fussvolk.filter(v => v.K).length, zuege.length], neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
+  window.__atlas = { get R() { return R; }, get fertigGebaut() { return fertigGebaut; }, /* eine Runde sofort rechnen, für Tests */ blaetterDa: () => !AUF || kartenDa(), sofort() { lauf = 0; runde(); while (rundeRest > 0) { const h = Math.min(0.07, rundeRest); rundeRest = rundeRest - h < 1e-6 ? 0 : rundeRest - h; welt(h); } rundeFertig(); }, WELT, KURZ, auftragLos, auftragWeg, auftragTaten, andererWeg, punkte, get AUF() { return AUF; }, set lauf(n) { lauf = n; }, zeigeSheet: kurzListe, get schwer() { return schwer; }, get spielzeit() { return spielzeit; }, rollen, waehle, zeigeTaten, get TATEN() { return TATEN; }, bei, messe, gesperrt, glieder, setzSchiffe: n => { sch = n; WELT.graue(n); }, M, FZ, D, blaetter, akt, get R() { return R; }, fahreZu, ORTE, setRaffer: n => (raffer = n), setRunden: n => { runden = n; rundeRest = 0; }, runde, get rundeRest() { return rundeRest; }, setRegeln: n => (regeln = n), fussvolk, fgOrt, fgPlan, fgSchritt, streifen: () => streifenNah, zuege, V, tafeln, lose, bahn, zugPunkt, setzVerkehr, welt, kachel, get schaerfe() { return schaerfe; }, neuAnfang, akteure: () => [verkehr.filter(v => v.K).length, fussvolk.filter(v => v.K).length, zuege.length], neuesRaster, setzStufe, punkt, route, naechste, KERN, lage, setzSicht, get raum() { return raum; }, get sicht() { return sicht; }, verkehrZahl, verkehr: () => verkehr, zeige, gitterMass: () => [spalten, zeilen], offen: () => gewollt + (sicht === "oben" ? luecken : raum ? raum.offen : 1), an: i => { nun = i; folgen = true; zeige(); }, zipKB: zip.length / 1024 };
 })();
