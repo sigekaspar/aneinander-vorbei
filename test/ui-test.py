@@ -642,6 +642,40 @@ def t_baukasten(dev, pg, base, touch):
         check(dev, A, f"alte Adresse {alt} führt in den neuen", "landschaft" in pg.url, pg.url)
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
+def t_online(b, base):
+    """Karte aus dem neuen Baukasten hochladen, auf einem zweiten Gerät öffnen, melden, neu hochladen, zurückziehen; Verwaltung zeigt sie"""
+    dev = "Mehrspiel"; A = "Karten online teilen"; CLOUD.clear(); titel = "__t.$('#titel').textContent"; st = "JSON.stringify(Object.entries(__t.S.teile).sort())"
+    neu = lambda: fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)).new_page()
+    def auf(p): p.goto(base + "/landschaft/allein?form=kachel&welt=strasse"); p.wait_for_function("window.__t&&__t.S")
+    def online(p): p.locator("#titel").tap(); p.get_by_role("button", name="Geteilte Karten zeigen").tap(); p.wait_for_timeout(500)
+    knopf = lambda p, t: p.get_by_role("button", name=t, exact=True)
+    p = neu(); E = errs_of(p); auf(p); p.evaluate("__t.beispiel('kachel')"); p.wait_for_timeout(500); p.locator("#titel").tap()
+    p.locator(".karte.jetzt").get_by_role("button", name="Teilen", exact=True).tap(); p.locator(".karte .hochladen input").fill("Leo"); p.screenshot(path=os.path.join(FOTO, "online-teilen.png")); knopf(p, "Hochladen").tap(); p.wait_for_timeout(600)
+    r = CLOUD[0] if CLOUD else {}
+    check(dev, A, "hochgeladen mit Art, Name und Autor", r.get("art") == "landschaft" and r.get("autor") == "Leo" and r.get("name", "").startswith("Beispiel"), {k: str(v)[:60] for k, v in r.items()})
+    check(dev, A, "Knopf sagt «Geteilt ✓»", p.locator(".karte.jetzt").get_by_role("button", name="Geteilt ✓").count() == 1)
+    q = neu(); F = errs_of(q); auf(q); online(q); q.screenshot(path=os.path.join(FOTO, "online-liste.png")); q.locator(".geteilt .auf", has_text=r.get("name", "?")).tap(); q.wait_for_timeout(1200)
+    check(dev, A, "zweites Gerät: gleiche Karte als Kopie", r.get("name", "?") in q.evaluate(titel) and q.evaluate(st) == p.evaluate(st), q.evaluate(titel))
+    n = q.evaluate("Object.keys(localStorage).filter(k=>/^av5-landschaft-/.test(k)).length"); auf(q); online(q); q.locator(".geteilt .auf", has_text=r.get("name", "?")).tap(); q.wait_for_timeout(600)
+    check(dev, A, "nochmals öffnen macht keine zweite Kopie", q.evaluate("Object.keys(localStorage).filter(k=>/^av5-landschaft-/.test(k)).length") == n, n)
+    online(q); knopf(q, "⚑ Melden").tap(); knopf(q, "Nicht in Ordnung?").tap(); q.wait_for_timeout(400)
+    check(dev, A, "melden", any(x[0] == "karte_melden" for x in RPC) and knopf(q, "gemeldet ✓").count() == 1)
+    CLOUD.append({"id": "kaputt", "key": "x", "art": "landschaft", "name": "Kaputte Karte", "autor": None, "inhalt": 'name: K\nlandschaft: {"S":{"n":4,"teile":{"0,0":{"q":0,"r":0,"rot":0,"t":{"e":["zz"]}}}}}', "geaendert": "2026-12-01T10:00:00Z"})
+    knopf(q, "Schliessen").tap(); vor = q.evaluate(titel); online(q); q.locator(".geteilt .auf", has_text="Kaputte Karte").tap(); q.wait_for_timeout(500)
+    check(dev, A, "kaputte Karte wird abgewiesen", "beschädigt" in q.text_content(".geteilt p") and q.evaluate(titel) == vor, q.text_content(".geteilt p"))
+    knopf(p, "Schliessen").tap(); p.evaluate("(()=>{for(const [q,r] of __t.R.plaetze(__t.S)){__t.waehle(q,r);if(__t.feld&&__t.liste.length)return __t.lege(__t.liste[0])}})()"); p.wait_for_timeout(300); p.locator("#titel").tap()
+    t0 = r.get("inhalt"); knopf(p, "Geteilt, geändert").tap(); knopf(p, "Neu hochladen").tap(); p.wait_for_timeout(600)
+    check(dev, A, "neuer Stand ersetzt den alten", len([x for x in CLOUD if x["id"] == r["id"]]) == 1 and CLOUD[0]["inhalt"] != t0)
+    v = b.new_page(viewport={"width": 1280, "height": 900}); G = errs_of(v); zeile = dict(CLOUD[0], erstellt="2026-12-31T10:00:00Z", archiv=False, freigegeben=True, empfohlen=False, meldungen=0, gruende=None, freigabe_modus=False)
+    v.route("**/*supabase.co/**", lambda o: o.fulfill(status=200, content_type="application/json", body=json.dumps([zeile] if "verwaltung_liste" in o.request.url else [])))
+    v.goto(f"{base}/verwaltung"); v.wait_for_timeout(600)
+    if v.is_visible("#vwcode"): v.fill("#vwcode", "1"); v.press("#vwcode", "Enter"); v.wait_for_timeout(900)
+    farben = v.evaluate("(()=>{const c=document.querySelector('[data-land]');if(!c)return 0;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();for(let i=0;i<d.length;i+=400)s.add(d[i]+','+d[i+1]+','+d[i+2]);return s.size})()")
+    check(dev, A, "Verwaltung zeigt eine Vorschau", farben > 5, farben); v.screenshot(path=os.path.join(FOTO, "online-verwaltung.png")); v.close()
+    p.locator(".karte.jetzt").get_by_role("button", name="Geteilt ✓").tap(); knopf(p, "Nicht mehr teilen").tap(); p.wait_for_timeout(500)
+    check(dev, A, "zurückgezogen, hier bleibt sie", not any(x["id"] == r["id"] for x in CLOUD) and p.locator(".karte.jetzt").get_by_role("button", name="Teilen", exact=True).count() == 1)
+    check(dev, A, "keine Fehler im Browser", not E and not F and not G, (E + F + G)[:3]); p.context.close(); q.context.close()
+
 def t_zusammen_bauen(b, base):
     dev = "Mehrspiel"; A = "Zusammen bauen"; st = "JSON.stringify(Object.entries(__t.S.teile).sort())"
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); E = errs_of(h); h.goto(base + "/bauen-landschaft/leitung?form=kachel&welt=strasse"); h.wait_for_selector("#bauqr svg"); h.click("#mitbauZu"); h.evaluate("__t.beispiel('kachel')")
@@ -701,6 +735,8 @@ def main():
                     for fn in [t_net]:
                         try: fn(b, base, mode)
                         except Exception as e: check("Server", fn.__name__ + " " + mode, "Ablauf", False, repr(e)[:1500])
+                try: t_online(b, base)
+                except Exception as e: check("Server", "t_online", "Ablauf", False, repr(e)[:1500])
                 try: t_zusammen_bauen(b, base)
                 except Exception as e: check("Server", "t_zusammen_bauen", "Ablauf", False, repr(e)[:1500])
             b.close()

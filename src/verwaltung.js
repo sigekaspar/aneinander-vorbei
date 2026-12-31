@@ -8,6 +8,8 @@ import { runCheck } from "./pruefen-ui.js";
 import { esc } from "./ui.js";
 import { packen } from "./teilen.js";
 import { stripData } from "./baunet.js";
+import { vorschau } from "./landschaft/spiel.js";
+import { ausText } from "./landschaft/teilen.js";
 
 const KEY = "av-verwaltung-code";
 /* auf diesem Gerät gemerkt, bis «Abmelden» */
@@ -36,7 +38,13 @@ const day = d => {
     return "";
   }
 };
-const ART = { strasse: "Eine Strasse", hinueber: "Hinüber", welt: "Kachelwelt", auftrag: "Aufträge" };
+const ART = {
+  strasse: "Eine Strasse",
+  hinueber: "Hinüber",
+  welt: "Kachelwelt",
+  auftrag: "Aufträge",
+  landschaft: "Landschaft (neuer Baukasten)"
+};
 
 export function startVerwaltung(root) {
   document.title = "Aneinander vorbei · Verwaltung";
@@ -273,6 +281,11 @@ export function startVerwaltung(root) {
           <button type="button" class="small" id="vwsave">⤓ Sicherung</button><button type="button" class="small" id="vwload">⤒ Einspielen</button><input type="file" id="vwfile" accept=".json,application/json" hidden>
           <button type="button" class="small" id="vwreload" aria-label="Neu laden">⟳</button><button type="button" class="small" id="vwout">Abmelden</button></div></section>
       <div class="vwgrid">${list.length ? list.map(card).join("") : `<p class="meta">Keine Karten in dieser Ansicht.</p>`}</div>`;
+    main.querySelectorAll("[data-land]").forEach(c => {
+      const o = ausText(rows.find(r => r.id === c.dataset.land)?.inhalt);
+      if (o) vorschau(c, o.S);
+      else c.replaceWith("keine Vorschau");
+    });
     main.querySelectorAll("[data-f]").forEach(
       b =>
         (b.onclick = () => {
@@ -362,7 +375,8 @@ export function startVerwaltung(root) {
     main.querySelectorAll(".vwcard [data-a]").forEach(b => (b.onclick = () => aktion(b)));
   }
   function card(r) {
-    const info = levelInfo(r.art, r.inhalt) || {},
+    const land = r.art === "landschaft",
+      info = (!land && levelInfo(r.art, r.inhalt)) || {},
       id = esc(r.id);
     const tags = [
       r.meldungen > 0 ? `<span class="tag bad">⚑ ${r.meldungen}× gemeldet${r.gruende ? ": " + esc(r.gruende) : ""}</span>` : "",
@@ -372,11 +386,11 @@ export function startVerwaltung(root) {
     ].join("");
     const s = k => sure === k + r.id;
     return `<article class="box vwcard${r.meldungen > 0 ? " gemeldet" : ""}" data-id="${id}">
-      <div class="vwmini">${info.svg || `<span class="meta">keine Vorschau</span>`}</div>
+      <div class="vwmini">${land ? `<canvas width="368" height="256" data-land="${id}"></canvas>` : info.svg || `<span class="meta">keine Vorschau</span>`}</div>
       <div class="vwhead"><b class="vwname">${esc(r.name || "Karte")}</b><span class="meta">${ART[r.art] || r.art} · ${esc(r.autor || "ohne Namen")} · ${day(r.erstellt)}${r.geaendert && day(r.geaendert) !== day(r.erstellt) ? ", geändert " + day(r.geaendert) : ""}</span></div>
       <div class="chips">${tags}</div>
       <div class="vwbtns">
-        <button type="button" class="small" data-a="pruefen">🔍 Prüfen</button>
+        ${land ? "" : `<button type="button" class="small" data-a="pruefen">🔍 Prüfen</button>`}
         <button type="button" class="small" data-a="name">Umbenennen</button>
         <button type="button" class="small" data-a="empf">${r.empfohlen ? "★ nicht mehr empfehlen" : "☆ Empfehlen"}</button>
         ${!r.freigegeben ? `<button type="button" class="small go" data-a="frei">Freigeben</button>` : ""}
