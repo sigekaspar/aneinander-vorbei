@@ -20,6 +20,8 @@ const AENDERUNG = {
     ["    let b = 0;\n    for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[b][0]) b = i;\n    const [d, i] = Q.splice(b, 1)[0],\n", "    const oben = Q[0], e = Q.pop(); if (Q.length) { let c = 0; for (;;) { let j = 2 * c + 1; if (j >= Q.length) break; if (j + 1 < Q.length && Q[j + 1][0] < Q[j][0]) j++; if (Q[j][0] >= e[0]) break; Q[c] = Q[j]; c = j; } Q[c] = e; }\n    const [d, i] = oben,\n"],
     /* Hauptstrasse: t.v nennt die Arme ohne Vortritt (gezählt am ungedrehten Stück), siehe vorfahrt in karte.js. Anders als bei der Stopptafel hält man nur, wenn jemand kommt */
     ["const s = teil(S, k).stop || [];", "const s = teil(S, k).stop || [...(teil(S, k).t.v || \"\")].map(j => (+j + teil(S, k).rot) % S.n);"],
+    /* Wer an den Haifischzähnen steht, ist noch nicht auf der Kreuzung */
+    ["const drinA = A.f > felderBis(S, A, i),\n      drinB = B.f > felderBis(S, B, j);", "const zahn = a => ([...(teil(S, k).t.v || \"\")].some(q => (+q + teil(S, k).rot) % S.n === a) ? 1 : 0),\n      drinA = A.f > felderBis(S, A, i) + zahn(x),\n      drinB = B.f > felderBis(S, B, j) + zahn(y);"],
     /* echte Tempolimits: Ein Stück mit lim gilt statt der Strassenart, wo sonst nichts bremst */
     ["const segWeg = (S, g) => {", "export const tempoVon = (S, g, w) => {\n  const l = \"SG\".includes(w.z) && S.teile[g.k]?.lim;\n  return !l ? w.v : w.v === Math.min(LIMIT[w.k1], LIMIT[w.k2]) ? l : Math.min(l, w.v);\n};\nexport const grundTempo = (S, g) => { const w = segInfo(S, g); return Math.min(LIMIT[w.k1], LIMIT[w.k2]); };\nconst segWeg = (S, g) => {"],
     ["w.felder / Math.min(F.max, w.v)", "w.felder / Math.min(F.max, tempoVon(S, g, w))"],
