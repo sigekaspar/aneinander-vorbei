@@ -86,7 +86,7 @@ export const aufStrecke = x =>
 export const JE_HALT = ["wo", "was", "bis"];
 export const behalte = x => {
   const o = { nr: x.nr, name: x.name, farbe: x.farbe };
-  for (const f of ["frist", "ab", "text", "linie", ...JE_HALT]) if (x[f]) o[f] = x[f];
+  for (const f of ["frist", "ab", "text", "linie", "bild", ...JE_HALT]) if (x[f]) o[f] = x[f];
   if (x.nach !== undefined) o.nach = x.nach; // wartet, bis diese Nummer angekommen ist
   return o;
 };
@@ -380,8 +380,17 @@ function suche(S, q, r, wunsch, weich) {
 }
 // orte: eigene Namen (mehrere im gleichen Haus), bleiben beim Austauschen des Teils
 export const setze = (S, q, r, t, rot) => {
-  const { orte, ev, stop } = S.teile[key(q, r)] || {};
-  S.teile[key(q, r)] = { q, r, rot, t, ...(orte ? { orte } : {}), ...(ev ? { ev } : {}), ...(stop ? { stop } : {}) };
+  const { orte, ev, stop, bild } = S.teile[key(q, r)] || {};
+  S.teile[key(q, r)] = {
+    q,
+    r,
+    rot,
+    t,
+    ...(orte ? { orte } : {}),
+    ...(ev ? { ev } : {}),
+    ...(stop ? { stop } : {}),
+    ...(bild ? { bild } : {})
+  };
 };
 export const orte = p => p?.orte || (p?.ort ? [p.ort] : p?.t.a ? [p.t.a.name] : []); // p.ort: Karten aus der Testdatei vom 30.12.
 // Sonderteile, die auf ein gelegtes Stück passen, ohne dass sich seine Kanten ändern: Hindernisse, Haltestelle, Zebrastreifen …

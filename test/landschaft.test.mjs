@@ -830,4 +830,39 @@ for (const form of FORMEN) {
   for (const p of Object.values(host.teile)) assert.equal(p.orte?.[0] === "X", P.teilVon(host, gr, 3, p.q, p.r) === 1);
   console.log("Gemeinsam bauen:", form, "abgelehnt, weil jemand schneller war:", abgelehnt);
 }
+// Eingescannte Zeichnungen: bleiben beim Austauschen liegen, ersetzen ein Haus nur, wo eines steht, und reisen im Paket mit
+{
+  const ls = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: k => ls.get(k) ?? null,
+      setItem: (k, v) => ls.set(k, v),
+      removeItem: k => ls.delete(k),
+      key: i => [...ls.keys()][i],
+      get length() {
+        return ls.size;
+      }
+    }
+  });
+  const B = await import("../src/landschaft/bilder.js"),
+    { k } = B.merke("data:image/png;base64,AAAA", 1),
+    S = JSON.parse(JSON.stringify({ ...BEISPIEL.kachel, teile: BEISPIEL.kachel.teile })),
+    T1 = Object.values(S.teile),
+    mit = T1.find(B.kannHaus),
+    ohne = T1.find(p => !B.kannHaus(p));
+  mit.bild = [{ k, haus: 1 }];
+  ohne.bild = [
+    { k, haus: 1 },
+    { k, x: 0, y: 0, g: 40 }
+  ];
+  assert(B.passeAn(mit) && mit.t.leer === "h", "Zeichnung steht anstelle des Hauses");
+  B.passeAn(ohne);
+  assert.deepEqual([ohne.bild.length, ohne.t.leer], [1, undefined], "ohne Haus nur Schmuck");
+  assert.deepEqual(Object.keys(B.zu(S)), [k]);
+  delete mit.bild;
+  assert(B.passeAn(mit) && !mit.t.leer, "ohne Zeichnung ist das Haus wieder da");
+  R.setze(S, ohne.q, ohne.r, ohne.t, ohne.rot);
+  assert.equal(S.teile[ohne.q + "," + ohne.r].bild?.length, 1, "Austauschen behält die Zeichnung");
+}
 console.log("Landschaft: alles gut");

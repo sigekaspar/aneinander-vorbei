@@ -1,4 +1,6 @@
 // Fahren: Fahrzeuge aufstellen und jede Minute selber steuern. Regeln stehen in fahrt.js.
+import * as Bi from "./bilder.js";
+import { openScanner } from "../scan.js";
 import * as R from "./regeln.js";
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
@@ -681,6 +683,7 @@ export function fahrspiel(h) {
       m = F.bleibt(x) ? 0 : mindest(x);
     D.append(eingabe("Name", "name", 14, ""));
     if (F.bleibt(x)) {
+      D.append(feld(...bildKnoepfe(x)));
       wegFertig(T, x);
       return h.sage(`${x.name} bedient die Schleusen und hat kein Ziel.`);
     }
@@ -749,6 +752,7 @@ export function fahrspiel(h) {
         );
       }
     if (!S.hin) D.append(feld(...umladeKnoepfe(x)));
+    if (FAHRZEUGE[x.art]) D.append(feld(...bildKnoepfe(x)));
     if (x.linie && S.fz.length < 8 && !S.fz.some(y => y !== x && y.linie === x.linie))
       D.append(feld(knopf("＋ Bus in Gegenrichtung", () => busDazu([x.zu, ...[...H].reverse(), x.von], x.linie))));
     const zeit = knopf(x.frist ? "Ohne Zeit" : "＋ Ankunftszeit", () => {
@@ -799,6 +803,46 @@ export function fahrspiel(h) {
     wegFertig(T, x);
     if (x.nach !== undefined) h.sage(`${x.name} ist frühestens um ${uhr(m)} am Ziel.`);
     else h.sage(`${x.name} braucht allein mindestens ${min(m - (x.ab || 0))}.`);
+  }
+  // Eigene Zeichnung als Aussehen: einscannen oder eine nehmen, die schon da ist
+  function bildKnoepfe(x) {
+    const setze = (k, v) => {
+        if (k) x.bild = { k, v };
+        else delete x.bild;
+        geaendert();
+      },
+      kleines = (k, tun, text) => {
+        const b = knopf("", tun),
+          i = el("img");
+        i.src = Bi.hole(k).u;
+        i.alt = "";
+        b.className = "bild";
+        b.append(i);
+        b.setAttribute("aria-label", text);
+        return b;
+      };
+    if (x.bild && Bi.hole(x.bild.k))
+      return [
+        el("span", "wort", "Aussehen"),
+        kleines(x.bild.k, () => {}, "Eigene Zeichnung"),
+        knopf("↻ Vorne drehen", () => setze(x.bild.k, (x.bild.v + 45) % 360)),
+        knopf("Wieder normal", () => setze())
+      ];
+    return [
+      el("span", "wort", "Aussehen"),
+      knopf("📷 Einscannen", () =>
+        openScanner(
+          async r => {
+            const m = Bi.merke(await Bi.klein(r.url), r.front);
+            if (!m || !alle().includes(x)) return;
+            setze(m.k, (r.front + 360) % 360);
+            if (!m.gespeichert) h.sage("Dieses Gerät hat keinen Platz mehr. Beim Schliessen ist die Zeichnung weg.", "nein");
+          },
+          { fest: "fahrzeug" }
+        )
+      ),
+      ...Bi.liste().map(k => kleines(k, () => setze(k, ((Bi.hole(k).v || 0) + 360) % 360), "Diese Zeichnung nehmen"))
+    ];
   }
   function wegFertig(T, x) {
     T.append(
@@ -1450,7 +1494,7 @@ export function fahrspiel(h) {
   function schrittZurueck() {
     const p = pn();
     if (!p || !G.schrittZurueck(K, p)) return;
-    const B2 = Z.leute.some(
+    const Bi = Z.leute.some(
       q =>
         q !== p &&
         q.an === null &&
@@ -1458,7 +1502,7 @@ export function fahrspiel(h) {
           G.felderVon(S.n, G.LEUTE[p.art].breit, p.x, p.y).some(([c, d]) => a === c && b === d)
         )
     );
-    if (B2) {
+    if (Bi) {
       p.zug.push([p.x, p.y, p.w]);
     }
     M.stelle(S.n, p.nr, p, ruhig() ? 0 : 1);
