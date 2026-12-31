@@ -23,7 +23,11 @@ zelle = lambda x, y: (int(y) // 500, int(x) // 500)
 # ---------------------------------------------------------------- Strassen, Wege, Gleise
 KL = dict(motorway=0, trunk=0, primary=1, secondary=1, tertiary=2, unclassified=3, residential=3, living_street=4, pedestrian=4, service=4, track=5, footway=6, path=6, cycleway=6, steps=6, bridleway=6)
 def klasse(r):
-    if r['subtype'] == 'rail': return 7 if r['class'] == 'standard_gauge' else None
+    if r['subtype'] == 'rail': # auch Schmalspur (Interlaken) und Standseilbahnen (Niesen, Beatenberg, Harder), aber keine Schräglifte und Hallengleise
+        if r['class'] not in ('standard_gauge', 'narrow_gauge', 'funicular'): return None
+        if r['class'] == 'funicular' and not ((r['names'] or {}).get('primary') or r['geometry'] and shapely.from_wkb(r['geometry']).length * 9e4 > 80): return None
+        if r['class'] == 'funicular' and 'Lift' in ((r['names'] or {}).get('primary') or ''): return None
+        return 7 if r['class'] == 'standard_gauge' or not any('is_covered' in (f['values'] or []) and (f['between'] or (0, 1))[1] - (f['between'] or (0, 1))[0] > .6 for f in r['rail_flags'] or []) else None
     if r['subtype'] != 'road' or r['subclass'] in ('driveway', 'parking_aisle', 'sidewalk', 'crosswalk'): return None
     return KL.get(r['class'])
 SEG = [(r, k) for r in lies('seg') if (k := klasse(r)) is not None]; nutz = collections.Counter(c['connector_id'] for r, _ in SEG for c in r['connectors'])

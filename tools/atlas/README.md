@@ -1,5 +1,18 @@
 # Atlas (Versuch, 26.12.2026)
 
+## Echte Linien, Orte, Tempo, Flüsse, Namen (31.12., Nacht)
+
+Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy nur noch liest.
+
+- Daten: `echtholen.py` (Haltestellen, Tempolimits, benannte Gebäude, Orte, Gipfel). Die Linien sind Relationen `route=bus|train|funicular` aus dem OpenStreetMap-Planeten (offizieller S3-Spiegel, nur der hinterste Teil der Datei mit den Relationen), gespeichert als Liste `{ id, tags, m: [[Art, Nummer, Rolle], …] }`.
+- `buslinien.py`: Linien mit Halten in Reihenfolge, Varianten zusammengelegt. `orteregeln.py`: Orte für Aufträge, Fussgängerstreifen, Tempolimits, Flusslinien, Namen von Gewässern und Gipfeln.
+- `linienwege.mjs` legt alles auf Kacheln und Waben. Neu rechnen, wenn sich Netz, `aenderungen.json` oder `flug.json` ändert: je Form `node tools/atlas/linienwege.mjs <linien.json> <echt.json> kachel|waben <Ziel>`, dann `… zusammen <kachel> <waben>`.
+- Flüsse sind Ketten von Stücken (`KETTE` in `karte.js`): Sie gehen um Strassenecken herum und kreuzen Strassen nur gerade. Kleine Wege enden am Fluss, wenn sie ihn sonst unterbrächen. Wo es nicht am Stück geht, bleibt eine Lücke von höchstens rund 300 m, das Skript nennt sie.
+- `linien.js`: Linie ab einem Halt und Aufträge (Pizza, Schulbus, Lieferung, Post, Feuerwehr, Ambulanz, Taxi). Orte und Strassen sind echt, Hausnummern gewürfelt. `reise.js` gibt dem Spiel die nächsten Halte als `via` und sucht nach einem Umweg den Weg zum nächsten Halt.
+- Tempo: Ein Stück mit `lim` gilt statt der Strassenart, ausser ein Fussgängerstreifen oder eine Engstelle bremst stärker. Autos fahren hier bis 120 km/h, Bergbahnen 40.
+- `namen.js`: Gewässer, Gipfel (nur sichtbare, mit Blick über das Gelände geprüft) und das Tempo-Schild.
+- `linien.py` nimmt jetzt auch Schmalspur und Standseilbahnen, sonst fehlt die Niesenbahn. Fahrplanzeiten gibt es nicht.
+
 ## Flüssig, Benchmark, Bergsicht für alle (31.12., Abend)
 
 - `spiel/vorrat.js`: 3D-Stücke werden nur einmal und in kleinen Schritten zwischen den Bildern gebaut, danach nur noch auf ihre Höhe gelegt. Vorher hielt ein Stück mit vielen Häusern das Bild kurz an. `strom.js` legt die Stücke beim Fahrzeug zuerst und verkleinert den genauen Umkreis (`W.guete`), wenn es stockt.
@@ -29,7 +42,7 @@ Entscheid: Der Atlas baut das Spiel nicht mehr nach. `spiel/` rechnet die echte 
 - `strom.js`: zeichnet nur sichtbare Stücke und teilt gleiche Bilder.
 - `main.js`: Übersicht mit Suche, «Hier spielen», «Weit fahren …», «Weiter fahren».
 - `vite.config.js` ergänzt das Spiel nur für diese Datei (Wasserstück ringsum weiss, beim gewählten Fahrzeug bleiben, Zugriffe für `reise.js`). Passt eine Stelle nicht mehr, bricht der Bau ab.
-- Bahn und Strasse kreuzen sich immer als Bahnübergang (keine Brücken übereinander). Ausweichstellen, Hausnummern und ein Teil der Fussgängerstreifen sind erfunden.
+- Bahn und Strasse kreuzen sich immer als Bahnübergang (keine Brücken übereinander). Ausweichstellen und Hausnummern sind erfunden.
 
 ## Vorher (31.12.2026, Morgen): Welt aus den Kacheln und Waben des Spiels
 

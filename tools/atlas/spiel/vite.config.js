@@ -18,6 +18,18 @@ const AENDERUNG = {
     ["  const M = dijkstra(S, art, von);\n  let best = null;", "  const M = dijkstra(S, art, von, Z.length === 1 && Z[0]);\n  let best = null;"],
     ["    Q.push([d, i]);\n", "    let c = Q.length; const e = [d, i]; while (c) { const u = (c - 1) >> 1; if (Q[u][0] <= d) break; Q[c] = Q[u]; c = u; } Q[c] = e;\n"],
     ["    let b = 0;\n    for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[b][0]) b = i;\n    const [d, i] = Q.splice(b, 1)[0],\n", "    const oben = Q[0], e = Q.pop(); if (Q.length) { let c = 0; for (;;) { let j = 2 * c + 1; if (j >= Q.length) break; if (j + 1 < Q.length && Q[j + 1][0] < Q[j][0]) j++; if (Q[j][0] >= e[0]) break; Q[c] = Q[j]; c = j; } Q[c] = e; }\n    const [d, i] = oben,\n"],
+    /* echte Tempolimits: Ein Stück mit lim gilt statt der Strassenart, wo sonst nichts bremst */
+    ["const segWeg = (S, g) => {", "export const tempoVon = (S, g, w) => {\n  const l = \"SG\".includes(w.z) && S.teile[g.k]?.lim;\n  return !l ? w.v : w.v === Math.min(LIMIT[w.k1], LIMIT[w.k2]) ? l : Math.min(l, w.v);\n};\nexport const grundTempo = (S, g) => { const w = segInfo(S, g); return Math.min(LIMIT[w.k1], LIMIT[w.k2]); };\nconst segWeg = (S, g) => {"],
+    ["w.felder / Math.min(F.max, w.v)", "w.felder / Math.min(F.max, tempoVon(S, g, w))"],
+    ["Math.min(2, w.v) : w.v) < T", "Math.min(2, w.v) : tempoVon(S, g, w)) < T"],
+    ['toeff: { n: "Töff", z: "S", W: 9, L: 24, max: 8', 'toeff: { n: "Töff", z: "S", W: 9, L: 24, max: 12'],
+    ['auto: { n: "Auto", z: "S", W: 21, L: 52, max: 8', 'auto: { n: "Auto", z: "S", W: 21, L: 52, max: 12'],
+    ['taxi: { n: "Taxi", z: "S", W: 21, L: 52, max: 8', 'taxi: { n: "Taxi", z: "S", W: 21, L: 52, max: 12'],
+    ['polizei: { n: "Polizei", z: "S", W: 21, L: 52, max: 8', 'polizei: { n: "Polizei", z: "S", W: 21, L: 52, max: 12'],
+    ['ambulanz: { n: "Ambulanz", z: "S", W: 24, L: 62, max: 8', 'ambulanz: { n: "Ambulanz", z: "S", W: 24, L: 62, max: 12'],
+    ['kleinbus: { n: "Kleinbus", z: "S", W: 24, L: 62, max: 7', 'kleinbus: { n: "Kleinbus", z: "S", W: 24, L: 62, max: 10'],
+    ['lastwagen: { n: "Lastwagen", z: "S", W: 28, L: 88, max: 6', 'lastwagen: { n: "Lastwagen", z: "S", W: 28, L: 88, max: 8'],
+    ['bus: { n: "Gelenkbus", z: "S", W: 28, L: 116, max: 6', 'bus: { n: "Gelenkbus", z: "S", W: 28, L: 116, max: 8'],
     ["F: 5, L: 100 }", "F: 5, L: 10 }"],
     ["p: 6, r: 2, x: 2, l: 8 }", "p: 20, r: 2, x: 2, l: 40 }"],
     ['z: "P", W: 62, L: 78, max: 8,', 'z: "P", W: 62, L: 78, max: 40,'],
@@ -32,8 +44,10 @@ const AENDERUNG = {
   ],
   "landschaft/fahrspiel.js": [
     /* Tempo beim Fliegen in grösseren Schritten */
-    ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 9 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 9 ? 5 : 1))"],
-    ["setze(Math.max(0, e - 1))", "setze(Math.max(0, e - (hoechst > 9 ? 5 : 1)))"],
+    ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 12 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 12 ? 5 : 1))"],
+    ["setze(Math.max(0, e - 1))", "setze(Math.max(0, e - (hoechst > 12 ? 5 : 1)))"],
+    /* echte Linien, siehe linien.js */
+    ["    if (x.linie)\n      return", "    if (x.nummer) return `${x.name} ${x.text}`;\n    if (x.linie)\n      return"],
     /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
     /* auch bei «Los!» */
@@ -44,10 +58,13 @@ const AENDERUNG = {
     ["        Z = E.Z;\n", "        Z = E.Z;\n        globalThis.__nachMinute?.();\n"],
     ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__nachMinute?.();\n    offen = false;"],
     ["    get ziele() {", "    get S() {\n      return S;\n    },\n    neuNetz(ohneZurueck) {\n      rest = F.restMerker(S);\n      if (ohneZurueck) alt = [];\n    },\n    rest: (...a) => rest(...a),\n    get ziele() {"],
+    ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
+  "landschaft/flotte.js": [["line: String(x.linie ||", "line: String(x.nummer || x.linie ||"]],
   "landschaft/gezeichnet.js": [
+    ["linie: String(x.linie ||", "linie: String(x.nummer || x.linie ||"],
     /* 3D-Stücke auf Vorrat, siehe vorrat.js */
     ["  teil(n, t, tief = []) {\n", "  teil(n, t, tief = []) {\n    if (this.W.vorrat) return this.W.vorrat.teil(this, n, t, tief);\n"],
     ["      if (!e) {\n        e = this.stelleTeil(k, q);", "      if (!e && this.W.vorrat && !this.W.vorrat.darf(q.userData.t)) continue;\n      if (!e) {\n        e = this.stelleTeil(k, q);"],

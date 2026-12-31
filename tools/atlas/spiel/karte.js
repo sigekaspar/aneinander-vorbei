@@ -8,12 +8,14 @@ const hash = (i, k) => { let h = Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7,
 
 /* KERN aus kern.js, D gelesene Region, W = { wasser, hafen, schleuse, flug, bahnhof } aus thun-spiez-welten.json */
 /* FEST: Änderungen, die zur Gesamtkarte gehören, { "q,r": Stück oder 0 } */
-export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
+export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) {
   const R = KERN.raster(wabe), N = KERN.netz(D, R, m, (m > 20 ? 0 : 2) + (wabe ? 1 : 0)), n = R.n, Z = N.W * N.H, f = 150 / m;
   /* Schifffahrtswege wie im Atlas zu Wasser machen */
   const I = new Set();
   W.wasser.forEach(([, p], i) => { const e = { nr: 1e6 + i, k: 7, eb: [], p, nass: 1, len: 0 }; for (let j = 2; j < p.length; j += 2) e.len += Math.hypot(p[j] - p[j - 2], p[j + 1] - p[j - 1]); KERN.weg(R, f, e).K.forEach(k => I.add(N.ix(k))); });
-  KERN.kanal(D, R, [...I]);
+  /* Flüsse als durchgehende Ketten (echtes.json.gz): Anfang und Richtungen. Strassen werden nur gerade gekreuzt */
+  const KETTE = (EC.fluss || []).map(([i, w]) => { const L = [[i, +(w[0] || 0)]]; for (const c of w) { i = N.nb(i, +c); L.push([i, +c]); } return L; });
+  KETTE.forEach(L => L.forEach(([i]) => I.add(i))); KERN.kanal(D, R, [...I]);
   const zu = wabe ? d => (d + 5) % 6 : d => (d + 3) % 4, /* Richtung im Spiel: 0 = rechts, im Uhrzeigersinn */
     G = N.gegen, bo = N.boden, KL = new Uint8Array(Z * n), GL = new Uint8Array(Z * n), NAME = new Map(), TIEF = new Uint8Array(Z);
   D.L.forEach(e => {
@@ -31,6 +33,8 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
   for (let i = 0; i < Z; i++) if (drin(i)) { const g = arme(GL, i), s = arme(KL, i); if (g.length && s.length && !(grad(g) && grad(s))) s.forEach(d => ohne(KL, i, d)); }
   /* Kurze Stummel ohne Fortsetzung wegnehmen: ein Ende direkt neben einer Kreuzung */
   for (let i = 0; i < Z; i++) if (drin(i)) { const s = arme(KL, i); if (s.length === 1 && !arme(GL, i).length && arme(KL, N.nb(i, s[0])).length > 2) ohne(KL, i, s[0]); }
+  /* Kleine Wege enden am Fluss, wenn sie ihn sonst unterbrechen würden */
+  KETTE.forEach(L => L.forEach(([i, d]) => { const s = arme(KL, i); if (s.length && !arme(GL, i).length && !(grad(s) && !s.includes(d))) { const R = s.filter(x => KL[i * n + x] < 5); if (!R.length || (grad(R) && !R.includes(d))) s.forEach(x => KL[i * n + x] > 4 && ohne(KL, i, x)); } }));
   /* Wasser: Kachel mit Strasse oder Gleis darin ist nur dann nass, wenn ein gerader Übergang quer dazu möglich ist */
   const nass = new Uint8Array(Z), quer = new Int8Array(Z).fill(-1);
   for (let i = 0; i < Z; i++) if (bo[i] === WASSER && drin(i)) nass[i] = 1;
@@ -38,6 +42,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
     const s = arme(KL, i), g = arme(GL, i), L = s.length ? s : g; if (!s.length && !g.length) continue; nass[i] = 0;
     if ((s.length && g.length) || !grad(L)) continue; for (let d = 0; d < n / 2; d++) if (!L.includes(d) && bo[N.nb(i, d)] === WASSER && bo[N.nb(i, G(d))] === WASSER) { quer[i] = d; }
   }
+  KETTE.forEach(L => L.forEach(([i, d]) => { if (nass[i]) return; const s = arme(KL, i), g = arme(GL, i), l = s.length ? s : g; if (!(s.length && g.length) && grad(l) && !l.includes(d)) quer[i] = d % (n / 2); }));
   for (let i = 0; i < Z; i++) if (quer[i] >= 0) { const d = quer[i], a = N.nb(i, d), b = N.nb(i, G(d)), geht = q => nass[q] || quer[q] === d || quer[q] === G(d); if (!geht(a) || !geht(b)) quer[i] = -1; }
   const wass = (i, d) => { const j = N.nb(i, d); if (quer[i] >= 0) return (d === quer[i] || G(d) === quer[i]) && (nass[j] || quer[j] === quer[i]) ? "f" : 0; if (!nass[i]) return 0; if (quer[j] >= 0) return d === quer[j] || G(d) === quer[j] ? "f" : 0; return nass[j] ? "o" : 0; };
   /* schmale Rinne: Fluss; wo das Wasser mindestens zwei Stücke breit ist: See */
@@ -59,6 +64,11 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
 
   /* Bahnhöfe und Häfen: das nächste passende Stück */
   const HALT = new Map(), such = (x, y, ok, weit = 6) => { let b = null, bd = 1e9; const i0 = N.bei(x, y); for (let dz = -weit; dz <= weit; dz++) for (let ds = -weit; ds <= weit; ds++) { const i = i0 + dz * N.W + ds; if (!drin(i) || !ok(i)) continue; const [u, v] = xy(i), d = Math.hypot(u - x, v - y); if (d < bd) { bd = d; b = i; } } return b; };
+  const ix = (q, z) => (z + N.RA) * N.W + (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX, gibts = (q, z) => { const s = (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX; return s > 0 && s < N.W - 1 && z + N.RA > 0 && z + N.RA < N.H - 1; };
+  /* aus echtes.json.gz: Bushaltestellen [q, r, Name], Orte für Aufträge [q, r, Nummer], Fussgängerstreifen und Tempolimits als Abstände zwischen Nummern */
+  const PLATZ = new Map(), ZEB = new Set(), TEMPO = new Uint8Array(Z), reihe = (s, tun) => { let i = 0; if (s) for (const c of s.split(",")) { i += parseInt(c, 36); if (drin(i)) tun(i); } };
+  (EC.orte || []).forEach(([q, z, o]) => PLATZ.set(ix(q, z), o)); reihe(EC.zebra, i => ZEB.add(i)); for (const v in EC.tempo || {}) reihe(EC.tempo[v], i => (TEMPO[i] = +v / 10));
+  (EC.halte || []).forEach(([q, z, name]) => { const i = ix(q, z); if (drin(i)) HALT.set(i, { x: "halt", name }); });
   W.bahnhof.forEach(([x, y, name]) => { if (!name) return; const i = such(x, y, i => grad(arme(GL, i)) && !arme(KL, i).length && !HALT.has(i)); if (i !== null) HALT.set(i, { x: "bahnhof", name: "Bahnhof " + name }); });
   W.schleuse.forEach(([x, y, name]) => { const i = such(x, y, i => nass[i] && quer[i] < 0 && nw[i] === 2 && SONDER.schleuse.ok(netze(kanten(i)), kanten(i))); if (i !== null) HALT.set(i, { x: "schleuse", name }); });
 
@@ -66,21 +76,21 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
   function stueck(i) {
     const e = kanten(i), N1 = netze(e), t = { e, s: Math.floor(hash(i, 1) * 5) }, S = N1.S, h = hash(i, 2), stadt = "dt".includes(land(i)), H = HALT.get(i), geht = x => SONDER[x].ok(N1, e); let orte = null, r = 0;
     if (N1.P) { /* Flugplatz: keine Sonderteile */ }
-    else if (H && geht(H.x)) { t.x = H.x; orte = [H.name]; }
+    else if (H && (geht(H.x) || H.x === "halt")) { if (geht(H.x)) t.x = H.x; orte = [H.name]; if (t.x === "halt" && hash(i, 3) < 0.5) r = n / 2; }
+    else if (ZEB.has(i) && geht("zebra")) t.x = "zebra";
     else if (N1.G && N1.G.weg.length === 3 && n === 4) t.x = WEICHE.get(i) || (h < 0.5 ? "wr" : "wl");
     else if ((N.kreisel.has(i) || SCHARF.has(i)) && S && geht("kreisel")) t.x = "kreisel";
     else if (S && S.weg.length === 1 && geht("parkplatz") && h < 0.3) t.x = "parkplatz";
     else if (S && S.gerade && TIEF[i] && geht("tunnelS")) t.x = "tunnelS";
     else if (S && S.gerade) {
-      const k = e[S.weg[0]], W1 = "qe".includes(k) ? [["ausweich", 0.16], ["parkiert", 0.24], ["bank", 0.29], ["zebra", 0.34], ["eng", 0.37], ["bauT", 0.39]] : "sh".includes(k) ? [["zebra", 0.14], ["halt", 0.2], ["insel", 0.28], ["eng", 0.31], ["parkiert", 0.34], ["bauS", 0.36]] : [];
-      for (const [x, bis] of W1) if (h < bis) { if (geht(x) && (stadt || x === "ausweich")) t.x = x; break; }
+      const k = e[S.weg[0]], W1 = "qe".includes(k) ? [["ausweich", 0.16], ["parkiert", 0.24], ["bank", 0.29], ["", 0.34], ["eng", 0.37], ["bauT", 0.39]] : "sh".includes(k) ? [["", 0.14], ["insel", 0.28], ["eng", 0.31], ["parkiert", 0.34], ["bauS", 0.36]] : [];
+      for (const [x, bis] of W1) if (h < bis) { if (x && geht(x) && (stadt || x === "ausweich")) t.x = x; break; }
       if (t.x && SONDER[t.x].seite && hash(i, 3) < 0.5) r = n / 2;
-    } else if (S && S.weg.length === 2 && stadt && geht("zebra") && h < 0.1) t.x = "zebra";
+    }
     /* gedreht ablegen, damit gleiche Muster gleich aussehen */
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
-    t.e = [...b]; const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte ? { orte } : {}) };
+    t.e = [...b]; const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) ? { lim: TEMPO[i] } : {}) };
   }
-  const ix = (q, z) => (z + N.RA) * N.W + (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX, gibts = (q, z) => { const s = (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX; return s > 0 && s < N.W - 1 && z + N.RA > 0 && z + N.RA < N.H - 1; };
   /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
      Namen: höchstens einmal pro Strasse in T */
   const gleich = new Map(), teilen = t => { const k = JSON.stringify(t); return gleich.get(k) || (gleich.set(k, t), t); };
@@ -113,5 +123,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
     const P = FL.P.map(([q, z]) => ix(q, z)), L = P.length; [...P.slice(0, FL.start), ...P.slice(-FL.ziel)].forEach(i => { for (let d = 0; d < n; d++) { if (KL[i * n + d]) ohne(KL, i, d); if (GL[i * n + d]) ohne(GL, i, d); } nass[i] = 0; });
     for (let j = 1; j < L; j++) { const d = N.richtung(P[j - 1], P[j]), c = j < FL.start || j > L - FL.ziel ? "p" : "l"; LU.set(P[j - 1] * n + d, c); LU.set(P[j] * n + G(d), c); } FLUG = { P, start: FL.start, ziel: FL.ziel };
   }
-  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
+  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, WEICHE, GL, KL, nass };
 }

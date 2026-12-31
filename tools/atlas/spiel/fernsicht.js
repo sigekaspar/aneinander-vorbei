@@ -71,6 +71,12 @@ export function fernsicht(W, r, hol, F, ort, karte, gross, darf) {
     U.uNah.value.needsUpdate = true; U.uNFeld.value.set(X0, Z0, NAH, 0); nLage = [cx, cz];
   }
   return {
+    /* Gipfel für namen.js: Welt-Lage der Stelle (x, y) in Metern der Karte, von der Kamera v aus gesehen, und ob ein Berg davorsteht */
+    gipfel(x, y, v) {
+      const a = x * 6 + ux, b = y * 6 + uz, hub = (h, d) => { const t = Math.max(0, Math.min(1, (d - 500) / 5500)); return Math.max(0, h - 750) * 0.5 * t * t * (3 - 2 * t); }, d = Math.hypot(a * M - v.x, b * M - v.z); let h = 0; for (let i = 0; i < 9; i++) h = Math.max(h, hoehe(a + ((i % 3) - 1) * 900, b + (Math.floor(i / 3) - 1) * 900)); const nul = -G.position.y, Y = h * J + hub(h, d) - nul; let frei = true;
+      for (let i = 1; i < 26 && frei; i++) { const t = i / 27, p = v.x / M + (a - v.x / M) * t, q = v.z / M + (b - v.z / M) * t, H = hoehe(p, q); if (H * J + hub(H, d * t) - nul > v.y + (Y - v.y) * t + 2 + d * 0.004) frei = false; }
+      return { x: a * M, y: Y, z: b * M, d, frei };
+    },
     get an() { return an; }, get gruppe() { return G; }, get lage() { return lage; },
     /* vor jedem Bild: g Zeichnung, nul Höhe des Nullpunkts, m Flugzeug oder null */
     bild(g, nul, m) {
