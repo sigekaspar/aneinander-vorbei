@@ -135,13 +135,13 @@ export function formInfo(welt, L, name) {
 }
 
 /* Levelwahl wie bei Strasse · Kachel: Knopf «Karten», «Bauen» im Menü.
-   o: { welt, titel, lvl, haupt: [{i, name, L, stars}], eigene: [{i, name, L}], onPick(i), onBauen(), onNeu() } */
+   o: { welt, titel, lvl, haupt: [{i, name, L, stars}], eigene: [{i, name, L}], onPick(i), bauen: Knöpfe aus bauen-link.js } */
 export function formNav(o) {
   const items = o.haupt
     .map(x => ({ i: x.i, name: x.name + (x.stars ? " " + "★".repeat(x.stars) : ""), kap: x.kap }))
     .concat(o.eigene.map(x => ({ i: x.i, name: x.name, own: true })));
   const karte = (x, own) => ({ i: x.i, own, info: formInfo(o.welt, typeof x.L === "function" ? x.L() : x.L, x.name) });
-  levelSelect(o.lvl, items, o.onPick, [["✎ Bauen", () => o.onBauen(), "bauBtn"]], () =>
+  levelSelect(o.lvl, items, o.onPick, o.bauen, () =>
     openKarten({
       kind: o.welt,
       title: o.titel + ": Karten",
@@ -150,8 +150,8 @@ export function formNav(o) {
       haupt: { items: o.haupt.map(x => karte(x, false)) },
       eigene: {
         items: o.eigene.map(x => karte(x, true)),
-        leer: "Noch keine eigenen Karten. Mit «✎ Neue Karte bauen» machst du eine.",
-        extra: [["✎ Neue Karte bauen", () => o.onNeu()]]
+        leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
+        extra: o.bauen
       }
     })
   );

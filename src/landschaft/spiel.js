@@ -1,7 +1,9 @@
 // Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
 // Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, orte?: [eigene Namen], ev?, stop? (ereignis.js), t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+import { mitgebracht } from "../bauen-link.js";
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
+import * as Alt from "./altlager.js";
 import * as Ev from "./ereignis.js";
 import { Ereignisse } from "./ereignisbild.js";
 import * as B from "./bilder.js";
@@ -944,6 +946,58 @@ const el = (t, k, x) => {
     b.onclick = tun;
     return b;
   };
+// Alte Karte öffnen und sagen, was dabei weggefallen ist
+function nimmAlte(x) {
+  const o = Alt.uebernimm(x);
+  if (!o.id) return (ordner(false), sage(`«${x.name}» geht nicht: ${o.fehlt[0]}.`, "nein"));
+  ordner(false);
+  oeffne(o.id);
+  if (!o.fehlt.length) return sage(`«${name}» ist da. Du darfst alles ändern.`, "gut");
+  const O = $("#ordner"),
+    u = el("ul", "fehlt"),
+    zu = kn("Weiter", () => ordner(false), "haupt");
+  O.replaceChildren(el("h2", "", `«${name}» ist im neuen Baukasten`), el("p", "", "Das ist anders als vorher:"), u, zu);
+  for (const f of o.fehlt) u.append(el("li", "", f + "."));
+  O.hidden = false;
+  $("#mitte").inert = $("#oben").inert = $("header").inert = true;
+  zu.focus();
+}
+function alteZeile(x, klein, tun) {
+  const k = el("div", "karte"),
+    auf = kn(x.name, tun, "auf");
+  auf.append(el("small", "", klein));
+  k.append(auf);
+  return k;
+}
+// Karten, die im alten Baukasten online geteilt wurden. holen: { liste(), hole(id) } vom Spiel, in der Handy-Datei gibt es das nicht
+let holen = null;
+async function geteilte(platz) {
+  const w = el("p", "", "Geteilte Karten werden gesucht …");
+  platz.replaceChildren(w);
+  try {
+    const L = await holen.liste();
+    if (!platz.isConnected) return;
+    w.textContent = L.length ? "Online geteilt, aus dem alten Baukasten" : "Online sind keine Karten geteilt";
+    for (const x of L)
+      platz.append(
+        alteZeile(
+          x,
+          [Alt.WORT[x.art] || x.art, x.autor, new Date(x.geaendert).toLocaleDateString("de-CH")].filter(Boolean).join(", "),
+          async () => {
+            w.textContent = `«${x.name}» wird geholt …`;
+            try {
+              const t = await holen.hole(x.id);
+              if (platz.isConnected) nimmAlte(Alt.alsAlt(x.art, t));
+            } catch {
+              w.textContent = "Das hat nicht geklappt. Ist das Internet da?";
+            }
+          }
+        )
+      );
+  } catch {
+    w.textContent = "Keine Verbindung zu den geteilten Karten";
+  }
+}
 function ordner(auf = true) {
   const O = $("#ordner");
   O.hidden = !auf;
@@ -1039,6 +1093,16 @@ function ordner(auf = true) {
         )
       );
     O.append(k);
+  }
+  const alte = Alt.alte();
+  if (alte.length) {
+    O.append(el("p", "", "Aus dem alten Baukasten"));
+    for (const x of alte) O.append(alteZeile(x, x.wort, () => nimmAlte(x)));
+  }
+  if (holen) {
+    const platz = el("div", "geteilt");
+    platz.append(kn("Geteilte Karten zeigen", () => geteilte(platz)));
+    O.append(platz);
   }
   const bsp = el("div", "neu bsp");
   for (const f in FORMNAMEN)
@@ -1198,6 +1262,7 @@ export function start(root, o = {}) {
   t.innerHTML = HTML;
   wurzel.append(stil, t.content);
   setzeWurzel(wurzel);
+  holen = o.online || null;
   if (o.heim) {
     $("#heim").hidden = false;
     $("#heim").onclick = () => {
@@ -1254,6 +1319,10 @@ export function start(root, o = {}) {
   } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
+  // «✎ Bauen» auf einer eigenen alten Karte: gleich diese öffnen
+  const mitgenommen = !o.gemeinsam && mitgebracht();
+  if (mitgenommen) nimmAlte(Alt.alsAlt(mitgenommen.art, mitgenommen.karte));
+  else if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
   if (o.art === "hinueber") sage("Baue die Strecke. Unter «Spielen» stellt «Hinüber» zwei Gruppen auf.");
   if (o.art === "auftrag") sage("Baue die Karte. Unter «Spielen» gibst du allen einen Auftrag.");
   if (o.gemeinsam) verbinde(root);

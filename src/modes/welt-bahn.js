@@ -2,100 +2,34 @@
 import { bimmel } from "../ui.js";
 import { lookImage } from "../draw/look.js";
 import * as E from "../engine/welt.js";
-import { LEVELS, CUSTOM_TEMPLATE } from "../levels/welt.js";
-import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
-import { meine } from "../meine.js";
-import { sammlung, autor } from "../sammlung.js";
-import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
+import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
-import { drawStadt } from "../draw/stadt.js";
-import { pop as BPOP, closePop as BPOPX } from "../baunet.js";
-import { pen, vehicleTop, PCOL, ROAD as ROADC, tree as penTree, place as penPlace } from "../draw/pen.js";
-import { shell, levelSelect, miniVehicle as uiMini } from "../ui.js";
-import { createNet } from "../net.js";
+import { ROAD as ROADC } from "../draw/pen.js";
 import * as AU from "../engine/auftrag.js";
-import { LERN_WELT } from "../levels/lernpfad.js";
 import { flugzeugOben } from "../draw/flugzeuge.js";
 import { TYP as FTYP } from "../engine/flug.js";
 const COLF = ["#2f6fd0", "#e0662e", "#27ae60", "#9b51e0"];
-import { attachWeltBau, drawPics, picLines } from "../weltbau.js";
 import {
-  DIRDE,
-  NS,
   C,
-  readColors,
   pcol,
-  pvar,
   el,
-  put,
-  h,
   esc,
-  STREET_INFO,
   kindOf,
-  R,
-  scallop,
-  gardenFence,
-  VCACHE,
   drawVehicle,
-  miniVehicle,
-  AUSEL_ALL,
   T,
   HT,
-  axisOf,
-  halfAt,
-  bayAt,
-  freeBands,
-  waterCurve,
-  water,
-  signStop,
-  signYield,
-  signPrio,
-  signSpeed,
-  armPoint,
-  limit2,
-  TYPN,
-  atPlace,
-  setMenu,
-  npcWaiting,
-  WHY_DE,
-  GAUGE,
   drawTrack,
   fernBild,
   andreas,
   crossingGeo,
   closedSpan,
-  crossClosed2,
   SLOTSEL,
   drawBerg,
   blockOn,
   ARTN,
   WARN,
-  sightBlock,
-  shuffle,
-  SIDE_DE,
-  FORMS,
-  ROT,
-  rotArms,
-  formOf,
-  PLACE_CHOICES,
-  timeOpts,
-  tileSvg,
-  BSTEPS,
-  inPoly,
-  mRailArms,
-  rnd,
-  chance,
-  NAMES,
-  WHY,
-  STATIONS,
-  HALTS,
-  naiveOk,
-  CK_PL,
-  CK_TR,
-  CK_SG,
-  s3
+  sightBlock
 } from "./welt-hilfen.js";
-import { baukasten as baukastenFn } from "./welt-baukasten.js";
 const {
   trainRun,
   trainDep,

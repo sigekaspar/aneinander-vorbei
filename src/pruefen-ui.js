@@ -15,19 +15,12 @@ export function showPruefen(list, anchor) {
     const r = anchor.getBoundingClientRect();
     d.style.top = Math.min(innerHeight - 40, r.bottom + 6) + "px";
   }
-  d.querySelector("#pruefX").onclick = () => {
-    d.remove();
-    window.dispatchEvent(new CustomEvent("av-pruefen", { detail: [] }));
-  };
-  window.dispatchEvent(new CustomEvent("av-pruefen", { detail: list })); /* die Spielart markiert die Stellen auf der Karte */
+  d.querySelector("#pruefX").onclick = () => d.remove();
   return d;
 }
 
-/* Knopf «Prüfen» (ausführlich, im Hintergrund) und schnelle Prüfung beim «Fertig» */
-let running = null,
-  lastOk = null;
-/* Wurde genau dieser Leveltext schon erfolgreich geprüft? */
-export const checkedOk = (art, txt) => !!lastOk && lastOk.art === art && lastOk.txt === txt;
+/* Knopf «Prüfen» (ausführlich, im Hintergrund) */
+let running = null;
 function inWorker(art, txt, ms) {
   let w;
   try {
@@ -50,20 +43,6 @@ function inWorker(art, txt, ms) {
 }
 export async function runCheck(art, txt, btn, quick, say, onDone) {
   if (running) return;
-  if (quick) {
-    running = inWorker(art, txt, 3000);
-    const r = await running.done;
-    running = null;
-    const b = r.filter(m => m.kind === "bad");
-    if (b.length) {
-      showPruefen(r, null);
-      say && say("Beim Prüfen ist etwas aufgefallen – siehe Kasten.", "bad");
-    } else if (r.some(m => m.kind === "good")) {
-      lastOk = { art, txt };
-      say && say(r.find(m => m.kind === "good").t, "good");
-    }
-    return;
-  }
   const MS = 45000,
     t0 = Date.now();
   running = inWorker(art, txt, MS);
@@ -86,55 +65,6 @@ export async function runCheck(art, txt, btn, quick, say, onDone) {
   clearInterval(tick);
   if (stopped) return;
   running = null;
-  if (r.some(m => m.kind === "good") && !r.some(m => m.kind === "bad")) lastOk = { art, txt };
   showPruefen(r, btn);
   if (onDone) onDone();
-}
-
-/* Prüfen läuft beim Bauen mit: kurz nach jeder Änderung im Hintergrund (Worker), ohne Kasten.
-   Ergebnis geht an onResult({busy}) bzw. onResult({list}); Stellen werden auf der Karte markiert. */
-let autoJob = null,
-  autoT = null,
-  autoLast = null /* {txt, list}: zuletzt fertig geprüft */,
-  autoWant = null; /* Text, der gerade geprüft wird oder gleich drankommt */
-export function autoCheck(art, txt, onResult) {
-  if (txt === autoWant) return; /* läuft schon */
-  autoWant = txt;
-  clearTimeout(autoT);
-  if (autoJob) autoJob.stop();
-  autoJob = null;
-  if (autoLast && autoLast.txt === txt) {
-    autoWant = null;
-    onResult({ list: autoLast.list }); /* schon geprüfter Stand */
-    return;
-  }
-  onResult({ busy: true }); /* altes Ergebnis gilt nicht mehr */
-  autoT = setTimeout(() => {
-    if (running) {
-      autoWant = null;
-      onResult(null); /* die ausführliche Prüfung läuft gerade */
-      return;
-    }
-    const job = inWorker(art, txt, 10000);
-    autoJob = job;
-    job.done.then(r0 => {
-      if (autoJob !== job) return;
-      autoJob = null;
-      autoWant = null;
-      const r = r0.filter(m => !/noch kein Fahrzeug/.test(m.t)); /* beim Bauen kein Problem, das kommt noch */
-      if (r.some(m => m.kind === "good") && !r.some(m => m.kind === "bad")) lastOk = { art, txt };
-      autoLast = { txt, list: r };
-      window.__avAuto = r; /* für die Tests */
-      onResult({ list: r });
-      window.dispatchEvent(new CustomEvent("av-pruefen", { detail: r }));
-    });
-  }, 1200);
-}
-export function stopAutoCheck() {
-  clearTimeout(autoT);
-  if (autoJob) autoJob.stop();
-  autoJob = null;
-  autoLast = null;
-  autoWant = null;
-  window.dispatchEvent(new CustomEvent("av-pruefen", { detail: [] }));
 }

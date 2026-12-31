@@ -437,7 +437,6 @@ export function makeStrasseKarte(X) {
     }
     X.CK_BUILD++;
     if (X.CK) X.CK.onBuild();
-    if (X.BAU) X.BAU.afterMap();
   }
 
   return { buildMap };
