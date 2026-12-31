@@ -363,8 +363,8 @@ function bauten(t, N) {
   if (x === "parkiert") {
     const p = mi("S"),
       b = A("S").w1 / 2;
-    K(p, 0, b - 10, 40, 17, 0, 8, ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"][t.s % 4], { auto: 1 });
-    K(p, -2, b - 10, 21, 14, 8, 14, "#4d6b80", { auto: 2 });
+    K(p, 0, b - 10, 40, 17, 0, 8, ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"][t.s % 4], { auto: 1, aus: /s/.test(t.leer) });
+    K(p, -2, b - 10, 21, 14, 8, 14, "#4d6b80", { auto: 2, aus: /s/.test(t.leer) });
   }
   if (x === "bauS") {
     const p = mi("S"),
@@ -446,7 +446,18 @@ export function dinge(t) {
       for (let i = 0; i < 150 && !ok; i++) {
         const [x, y] = pkt();
         if (frei(x, y, 24 * s, 2)) {
-          o.push({ o: "ort", k: t.a.name === "Tower" ? "T" : t.a.k, x, y, r: 24 * s, w: 42 * s, h: 28 * s, a: winkel(x, y), f: F });
+          o.push({
+            o: "ort",
+            k: t.a.name === "Tower" ? "T" : t.a.k,
+            x,
+            y,
+            r: 24 * s,
+            w: 42 * s,
+            h: 28 * s,
+            a: winkel(x, y),
+            f: F,
+            aus: /h/.test(t.leer)
+          });
           ok = 1;
         }
       }
@@ -688,7 +699,11 @@ export function zeichneTeil(c, t, nurBoden) {
     kreis(c, 0, 0, 6, "#e5372a");
   }
   c.lineCap = "round";
-  if (!nurBoden) for (const d of [...dinge(t)].sort((a, b) => (a.y1 || a.hoch || 9) - (b.y1 || b.hoch || 9))) ding(c, d);
+  if (!nurBoden)
+    for (const d of dinge(t)
+      .filter(d => !d.aus)
+      .sort((a, b) => (a.y1 || a.hoch || 9) - (b.y1 || b.hoch || 9)))
+      ding(c, d);
   if (/^tunnel/.test(t.x || "")) {
     const p = (W.S || W.G).pfade[0];
     for (const s of [-1, 1]) zug(c, versatz(p.l, (s * p.w1) / 2).slice(6, 19), TINTE, 1.4, [5, 5]);

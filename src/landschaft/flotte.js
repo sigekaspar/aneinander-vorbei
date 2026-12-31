@@ -4,6 +4,7 @@ import { fahrzeug3d, fahrzeugTeil3d } from "../fahrzeuge3d.js";
 import { FAHRZEUGE, verdeckt } from "./fahrt.js";
 import { ecken } from "./zeichnen.js";
 import { mitte } from "./regeln.js";
+import { flachesBild, hole } from "./bilder.js";
 const MODELL = {
   velo: ["velo"],
   toeff: ["töff"],
@@ -170,8 +171,17 @@ export class Flotte {
         m = new T.Group();
       roh.scale.set(sx, (sx + sz) / 2, sz);
       roh.position.set(-((b.max.x + b.min.x) / 2) * sx, -b.min.y * ((sx + sz) / 2), -((b.max.z + b.min.z) / 2) * sz);
-      m.add(roh);
       const planes = [new T.Plane(new T.Vector3(1, 0, 0), 1e6), new T.Plane(new T.Vector3(-1, 0, 0), 1e6)];
+      m.add(roh);
+      // Eigene Zeichnung statt des Modells: ein Bild über alle Glieder, bei Zügen eines pro Wagen
+      if (x.bild && hole(x.bild.k)) {
+        roh.visible = false;
+        if (!i || F.z === "G") {
+          const b = flachesBild(x.bild, F.z === "G" ? l - 2 : F.L, F.W, () => this.W.neu(), planes);
+          if (F.z !== "G") b.position.x = -(F.L - l) / 2;
+          m.add(b);
+        }
+      }
       roh.traverse(o => {
         if (o.isMesh || o.isLineSegments) {
           o.material = o.material.clone();

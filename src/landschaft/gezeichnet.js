@@ -7,6 +7,7 @@ import { teilBild, dinge, ecken } from "./zeichnen.js";
 import { Bau as Einfach, berg, turm } from "./welt3d.js";
 import { FAHRZEUGE } from "./fahrt.js";
 import { stoppBild } from "./ereignisbild.js";
+import { textur } from "./bilder.js";
 const M = 0.085,
   HAUS = 1.5, // die Häuser der 3D-Welt sind grösser als die auf der Karte
   RUHE = 22; // so viele Bilder braucht die Zeichnung, bis sie ganz ruhig ist
@@ -59,6 +60,7 @@ export class Gezeichnet {
     this.fz = new Map();
     this.leute = new Map();
     this.dinge = new Map();
+    this.karton = new Map();
     this.zeichen = new Map();
     this.flach = new Map();
     this.beweg = [];
@@ -130,6 +132,7 @@ export class Gezeichnet {
       );
     });
     for (const d of dinge(t)) {
+      if (d.aus) continue;
       if (d.o === "baum" || d.o === "tanne") baeume.push(d);
       else if (d.auto) {
         if (d.auto === 1) {
@@ -328,7 +331,60 @@ export class Gezeichnet {
   }
 
   // ---------- Fahrzeuge und Leute ----------
+  // Eigene Zeichnung als Kartonfigur: steht aufrecht und dreht sich zur Kamera. liegt: Flugzeug von oben, bleibt flach
+  pappe(k, hoch, breit, liegt) {
+    const AV = this.AV,
+      g = new T.Group();
+    textur(k, t =>
+      mitFarben(() => {
+        const h = Math.min(hoch, breit / t.f) * M,
+          tx = AV.leinwand(512, 512, (x, w) => x.drawImage(t.i, 0, 0, w, w)),
+          m = new T.Mesh(new T.PlaneGeometry(h * t.f, h), AV.bildMat(tx));
+        m.userData.eigen = true;
+        m.material.alphaTest = 0.4;
+        m.material.side = T.DoubleSide;
+        m.frustumCulled = m.castShadow = false;
+        if (liegt !== undefined) {
+          m.geometry
+            .rotateX(-Math.PI / 2)
+            .rotateY((liegt * Math.PI) / 180)
+            .translate(0, 0.6, 0);
+        } else {
+          m.geometry.translate(0, h / 2, 0);
+          const wo = new T.Vector3();
+          m.onBeforeRender = (r, sz, cam) => {
+            wo.setFromMatrixPosition(g.matrixWorld);
+            const c = cam.matrixWorld.elements;
+            m.matrixWorld.makeRotationY(Math.atan2(c[12] - wo.x, c[14] - wo.z)).setPosition(wo);
+            m.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, m.matrixWorld);
+          };
+        }
+        g.add(m);
+        this.W.neu();
+      })
+    );
+    const aussen = new T.Group();
+    aussen.add(g);
+    return aussen;
+  }
   wagen(f) {
+    if (f.x.bild && textur(f.x.bild.k, () => {})) {
+      const F = FAHRZEUGE[f.x.art],
+        n = f.wagen.length,
+        L = F.L / (F.z === "G" ? n : 1);
+      return {
+        teile: f.wagen.map((w, i) =>
+          i && F.z !== "G"
+            ? new T.Group()
+            : F.z === "P"
+              ? this.pappe(f.x.bild.k, L, L, f.x.bild.v)
+              : this.pappe(f.x.bild.k, Math.min(L, 60), L, undefined)
+        ),
+        v: null,
+        s: 1,
+        weg: 0
+      };
+    }
     const AV = this.AV,
       x = f.x,
       F = FAHRZEUGE[x.art],
@@ -620,6 +676,13 @@ export class Gezeichnet {
         this.leute,
         new Set(W.leute.da.values()),
         f => this.figur(f.x),
+        f => [f.m]
+      );
+    if (W.bilder)
+      this.folge(
+        this.karton,
+        new Set(W.bilder.da.values()),
+        f => ({ teile: [this.pappe(f.k, f.g * 1.25, f.breit * 1.25)], v: null, s: 1, weg: 0 }),
         f => [f.m]
       );
     if (W.ereignis)

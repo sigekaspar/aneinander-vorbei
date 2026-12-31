@@ -251,6 +251,7 @@ const WAND = ["#fff6e2", "#fdeccb", "#f3efe6", "#ffe3cf"];
 function dingeGeo(t) {
   const B = new Bau();
   for (const d of dinge(t)) {
+    if (d.aus) continue; // an seiner Stelle steht eine eigene Zeichnung
     if (d.o === "baum") {
       B.koerper(prisma(5, d.r * 0.2, 0, d.r), d, "#8a5a2b", 0.8);
       B.koerper(kugel(d.r * 1.02, d.r * 1.9), d, "#41c46a");
