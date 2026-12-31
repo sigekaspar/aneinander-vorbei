@@ -13,17 +13,35 @@ export const FAHRZEUGE = {
   velo: { n: "Velo", z: "S", W: 7, L: 21, max: 2, rv: 1 },
   toeff: { n: "Töff", z: "S", W: 9, L: 24, max: 8, rv: 1 },
   auto: { n: "Auto", z: "S", W: 21, L: 52, max: 8, rv: 2 },
+  // selten: kommt beim zufälligen Verteilen nicht vor
+  taxi: { n: "Taxi", z: "S", W: 21, L: 52, max: 8, rv: 2 },
+  pizza: { n: "Pizzakurier", z: "S", W: 9, L: 26, max: 7, rv: 1 },
+  polizei: { n: "Polizei", z: "S", W: 21, L: 52, max: 8, rv: 2, selten: 1 },
+  ambulanz: { n: "Ambulanz", z: "S", W: 24, L: 62, max: 8, rv: 2, selten: 1 },
+  feuerwehr: { n: "Feuerwehr", z: "S", W: 28, L: 88, max: 7, rv: 1, selten: 1 },
   kleinbus: { n: "Kleinbus", z: "S", W: 24, L: 62, max: 7, rv: 2 },
   lastwagen: { n: "Lastwagen", z: "S", W: 28, L: 88, max: 6, rv: 1 },
   bus: { n: "Gelenkbus", z: "S", W: 28, L: 116, max: 6, rv: 1, wagen: 2 },
   zug: { n: "Regiozug", z: "G", W: 29, L: 126, max: 7, rv: 2, wagen: 2 },
   gueterzug: { n: "Güterzug", z: "G", W: 29, L: 138, max: 5, rv: 2, wagen: 2 },
+  ic: { n: "Intercity", z: "G", W: 29, L: 146, max: 9, rv: 2, wagen: 2 },
   boot: { n: "Kursschiff", z: "F", W: 19, L: 62, max: 4, rv: 1 },
   frachter: { n: "Frachtschiff", z: "F", W: 28, L: 100, max: 2, rv: 1 },
+  faehre: { n: "Autofähre", z: "F", W: 26, L: 78, max: 3, rv: 2 },
+  container: { n: "Containerschiff", z: "F", W: 28, L: 116, max: 3, rv: 1 },
+  segelboot: { n: "Segelboot", z: "F", W: 12, L: 34, max: 3, rv: 1 },
+  // bleibt: kommt nie an, sondern bedient die Schleusen und fährt über die Bootsrampe daneben
+  kontroll: { n: "Kontrollschiff", z: "F", W: 11, L: 32, max: 6, rv: 6, selten: 1, bleibt: 1 },
+  paddelboot: { n: "Paddelboot", z: "F", W: 8, L: 24, max: 1, rv: 1 },
   jet: { n: "Jet", z: "P", W: 62, L: 78, max: 8, rv: 1 },
-  propeller: { n: "Propellerflugzeug", z: "P", W: 44, L: 50, max: 5, rv: 1 }
+  propeller: { n: "Propellerflugzeug", z: "P", W: 44, L: 50, max: 5, rv: 1 },
+  gross: { n: "Grossflugzeug", z: "P", W: 65, L: 90, max: 8, rv: 1 },
+  // frei: braucht keine Freigabe vom Tower
+  helikopter: { n: "Helikopter", z: "P", W: 26, L: 38, max: 4, rv: 1, frei: 1 },
+  zeppelin: { n: "Zeppelin", z: "P", W: 28, L: 90, max: 2, rv: 1, frei: 1 }
 };
 export const KMH = { S: 10, G: 20, F: 5, L: 100 };
+export const bleibt = x => !!FAHRZEUGE[x.art]?.bleibt;
 const LIMIT = { a: 8, h: 6, s: 5, q: 3, e: 3, k: 2, b: 6, v: 5, g: 7, z: 7, f: 4, c: 3, o: 4, p: 6, r: 2, x: 2, l: 8 };
 const LX = {
   kreisel: 2,
@@ -37,8 +55,8 @@ const LX = {
   tunnelS: 5,
   bahnhof: 4,
   wechsel: 4,
-  schleuse: 1,
-  doppelschleuse: 1,
+  schleuse: 2,
+  doppelschleuse: 2,
   hafen: 2,
   gate: 1,
   halt: 5
@@ -482,6 +500,7 @@ function seite(S, g, w, s, F, ov) {
     bb = B(w.k1) + (B(w.k2) - B(w.k1)) * weich((u - 0.25) / 0.5);
   // In der Luft rechts fliegen, damit zwei Flugzeuge aneinander vorbeikommen. Auf Piste und Rollweg ist kein Platz.
   if (w.z === "P" || w.z === "L") {
+    if (F.frei) return 33; // Helikopter und Zeppelin bleiben immer in der Luft
     const o = k => (netz(k) === "L" ? 33 : 0);
     return g.a < 0 || g.a === g.b
       ? o(w.k2) * weich(Math.max(g.a < 0 ? 0 : 1 - s / 60, 1 - (w.L - s) / 60))
@@ -493,10 +512,7 @@ function seite(S, g, w, s, F, ov) {
   }
   // Ein Hindernis am Rand: wer dort durch will, weicht zur anderen Seite aus
   const hart = (HINDERNIS[tt.x] || 0) * weich((66 - Math.abs(s - w.L / 2)) / 34);
-  const eng =
-    hart +
-    (tt.x === "eng" ? 26 * weich((34 - Math.abs(s - w.L / 2)) / 14) : 0) +
-    (tt.x === "schleuse" || tt.x === "doppelschleuse" ? 4 : 0);
+  const eng = hart + (tt.x === "eng" ? 26 * weich((34 - Math.abs(s - w.L / 2)) / 14) : 0) + (tt.x === "schleuse" ? 4 : 0);
   // Abstand je nach Strassenart; wechselt die Art auf dem Stück, geht es fliessend über
   const rechts = k => {
     if (k === "v" && F.W <= 8) return bb / 2 - 6;
@@ -513,6 +529,13 @@ function seite(S, g, w, s, F, ov) {
   o -= (w.vor * hart) / 2;
   if (w.ohneSpur) o *= weich((Math.abs(s - w.L / 2) - w.L / 2 + 22) / 22);
   if (g.a < 0) o *= weich(s / 45);
+  if (F.bleibt && istSchleuse(teil(S, g.k))) {
+    // Bootsrampe: immer auf der gleichen Seite neben der Kammer
+    const h = weich((w.L / 2 - Math.abs(s - w.L / 2)) / 34);
+    return o + (-w.vor * ((tt.x === "schleuse" ? bb / 2 : 33) + 16) - o) * h;
+  }
+  // Doppelschleuse: jede Richtung in ihre Kammer
+  if (tt.x === "doppelschleuse") o += (16 - o) * weich((w.L / 2 - Math.abs(s - w.L / 2)) / 14);
   const tief = g.bucht ? buchtTeil(tt) : 0;
   if (tief) {
     const ziel = (tt.x === "ausweichF" ? 1 : w.vor) * (bb / 2 + tief - 1 - F.W / 2),
@@ -538,19 +561,21 @@ function weltPunkt(S, v, mm, ov) {
     [mx, my] = R.mitte(S.n, p.q, p.r);
   const luft = w.z === "L" || netz(w.k1) === "L" || netz(w.k2) === "L",
     u = Math.max(0, Math.min(1, x / w.L)),
-    hoch = !luft
-      ? 0
-      : netz(w.k1) === "P"
-        ? weich(u)
-        : netz(w.k2) === "P"
-          ? 1 - weich(u)
-          : g.a === g.b || g.a < 0 || g.ende
-            ? ["platzh", "sprung"].includes(p.t.x)
-              ? g.a < 0
-                ? weich(u)
-                : weich(Math.abs(u - 0.5) * 2)
-              : 1
-            : 1;
+    hoch = F.frei
+      ? 1
+      : !luft
+        ? 0
+        : netz(w.k1) === "P"
+          ? weich(u)
+          : netz(w.k2) === "P"
+            ? 1 - weich(u)
+            : g.a === g.b || g.a < 0 || g.ende
+              ? ["platzh", "sprung"].includes(p.t.x)
+                ? g.a < 0
+                  ? weich(u)
+                  : weich(Math.abs(u - 0.5) * 2)
+                : 1
+              : 1;
   return { x: mx + X * Math.cos(a) - Y * Math.sin(a), y: my + X * Math.sin(a) + Y * Math.cos(a), i, hoch };
 }
 // Körper: ein Rechteck pro Wagen {x, y, a, l, w, i, hoch}. f darf zwischen den Feldern liegen.
@@ -600,7 +625,7 @@ export function beruehrt(S, A, B) {
   return 0;
 }
 
-export const trifftZone = (K, z) => K.some(b => b.z === z.gegen && b.hoch < 0.3 && rechteckeBeruehren(b, z));
+export const trifftZone = (K, z) => K.some(b => b.z === z.gegen && (z.luft ? b.hoch > 0.3 : b.hoch < 0.3) && rechteckeBeruehren(b, z));
 
 // ---------- Fahrt
 // Weg vorne verlängern, solange es nur eine Richtung gibt; gibt die offene Abzweigung zurück
@@ -693,6 +718,78 @@ function haltVor(S, v) {
     }
   return null;
 }
+export const felderVon = (S, g) => segInfo(S, g).felder;
+export const istSchleuse = p => p?.t.x === "schleuse" || p?.t.x === "doppelschleuse";
+// Doppelschleuse: jede Richtung hat ihre eigene Kammer
+export const kammer = (S, g) => g.k + (teil(S, g.k).t.x === "doppelschleuse" && g.a > g.b ? "+" : "");
+export const aufPiste = (S, g) => {
+  const w = segInfo(S, g);
+  return w.k1 === "p" || w.k2 === "p";
+};
+// Bis hierhin darf die Nase wegen einer Schleuse oder einer Piste ohne Freigabe (anlagen.js)
+function torVor(S, v) {
+  if ((!v.tore && !v.turm) || bleibt(v)) return 1e9;
+  let f = 0;
+  for (const g of v.weg) {
+    const w = segInfo(S, g).felder;
+    if (v.tore && g.a >= 0 && istSchleuse(teil(S, g.k))) {
+      const o = v.tore[kammer(S, g)];
+      if (v.f <= f) return o === g.a ? f + w : f;
+      if (v.f <= f + w && o !== g.b) return f + w;
+    }
+    if (v.turm && v.f <= f && aufPiste(S, g) && v.turm[g.k] !== v.frei) return f;
+    f += w;
+  }
+  return 1e9;
+}
+// Rückwärts nicht durch ein geschlossenes Tor
+function torHinten(S, v, r) {
+  if (!v.tore || bleibt(v)) return r;
+  let f = 0;
+  const h = v.f - FAHRZEUGE[v.art].L / FELD;
+  for (const g of v.weg) {
+    const w = segInfo(S, g).felder;
+    if (g.a >= 0 && istSchleuse(teil(S, g.k))) {
+      const o = v.tore[kammer(S, g)];
+      if (h >= f - 0.1 && o !== g.a) r = Math.min(r, Math.max(0, Math.floor(h - f + 0.1)));
+      if (h >= f + w - 0.1 && o !== g.b) r = Math.min(r, Math.max(0, Math.floor(h - f - w + 0.1)));
+    }
+    f += w;
+  }
+  return r;
+}
+// Feld, auf dem die nächste Stopplinie liegt. Wer dort steht, hat gehalten und darf in der nächsten Minute weiter
+function stoppVor(S, v) {
+  let f = 0;
+  for (const g of v.weg) {
+    if (f > v.f && g.a >= 0 && teil(S, g.k).stop?.includes(g.a)) return f;
+    f += segInfo(S, g).felder;
+  }
+  return 1e9;
+}
+// Vortritt auf einer Kreuzung: liefert 1, wenn A warten muss, 2, wenn B warten muss, sonst 0.
+// Zuerst gilt die Stopptafel, sonst Rechtsvortritt. Im Kreisel hat Vortritt, wer schon darin ist
+function wartet(S, A, B, a, b) {
+  for (const k of new Set([...a[0].seg, ...b[0].seg])) {
+    const N = wege(teil(S, k).t).S;
+    if (!N || N.weg.length < 3) continue;
+    const i = A.weg.findIndex(g => g.k === k),
+      j = B.weg.findIndex(g => g.k === k);
+    if (i < 0 || j < 0) continue;
+    const x = A.weg[i].a,
+      y = B.weg[j].a;
+    if (x < 0 || y < 0 || x === y) continue;
+    const drinA = A.f > felderBis(S, A, i),
+      drinB = B.f > felderBis(S, B, j);
+    if (N.kreisel) return drinA === drinB ? 0 : drinA ? 2 : 1;
+    if (drinA !== drinB) return drinA ? 2 : 1;
+    const s = teil(S, k).stop || [];
+    if (s.includes(x) !== s.includes(y)) return s.includes(x) ? 1 : 2;
+    const d = mod(y - x - S.n / 2, S.n); // 1 bis unter die Hälfte: B kommt von rechts
+    return !d || d === S.n / 2 ? 0 : d < S.n / 2 ? 1 : 2;
+  }
+  return 0;
+}
 // Was nach dem schon gewählten Weg (bis Segment bis) noch zu besuchen bleibt
 function offen(S, v, bis) {
   const Z = etappen(v);
@@ -703,9 +800,10 @@ export const zNetz = (S, v) => segInfo(S, v.weg[segBei(S, v, v.f)]).z;
 // So viele Felder darf das Fahrzeug in dieser Minute höchstens fahren (Tempostab)
 export function erlaubt(S, v, wunsch = GAS) {
   const F = FAHRZEUGE[v.art];
+  if (v.wart || v.nach !== undefined) return 0; // noch nicht Startzeit, oder es wartet auf jemanden
   if (wunsch < 0) {
     verlaengereHinten(S, v, F.rv);
-    const r = Math.max(0, Math.floor(v.f - F.L / FELD + (v.weg[0].a < 0 ? 1 : 0.4)));
+    const r = torHinten(S, v, Math.max(0, Math.floor(v.f - F.L / FELD + (v.weg[0].a < 0 ? 1 : 0.4))));
     return -Math.min(-wunsch, F.rv, r);
   }
   verlaengere(S, v);
@@ -716,13 +814,13 @@ export function erlaubt(S, v, wunsch = GAS) {
       f = 0;
     for (const g of v.weg) {
       const w = segInfo(S, g);
-      if (f + w.felder > v.f && f < v.f + T && w.v < T) {
+      if (f + w.felder > v.f && f < v.f + T && (v.nebel?.includes(g.k) ? Math.min(2, w.v) : w.v) < T) {
         ok = false;
         break;
       }
       f += w.felder;
     }
-    if (ok) return Math.min(T, Math.max(0, ende - v.f), (haltVor(S, v) ?? 1e9) - v.f); // am Halt bleibt es für diese Minute stehen
+    if (ok) return Math.min(T, Math.max(0, ende - v.f), (haltVor(S, v) ?? 1e9) - v.f, stoppVor(S, v) - v.f, torVor(S, v) - v.f); // am Halt bleibt es für diese Minute stehen
   }
   return 0;
 }
@@ -777,6 +875,7 @@ export function lauf(S) {
         art: x.art,
         zu: x.zu,
         ...(x.via ? { via: [...x.via] } : {}),
+        ...(x.ab ? { wart: x.ab } : {}),
         weg: [x.start, ...(x.mit || [])].map(g => ({ ...g })),
         f: x.f0,
         ov: 0,
@@ -818,6 +917,13 @@ export function minute(S, Z0, sperren = []) {
   });
   // Wer jemanden berühren würde, fährt weniger weit
   const nah = (i, s) => koerper(S, Z.fz[i], Z.fz[i].f + (e[i] * s) / TEILE, Z.fz[i].ov + (l1[i] - Z.fz[i].ov) * weich(s / TEILE));
+  const M = new Map(),
+    // Wer schon in der Sperre steht (etwa beim Start), darf hinausfahren
+    steht0 = (i, q) => {
+      const k = i + q.ev;
+      if (!M.has(k)) M.set(k, trifftZone(koerper(S, Z.fz[i]), q));
+      return M.get(k);
+    };
   let schutz = 0;
   aussen: while (schutz++ < 400) {
     for (let s = 1; s <= TEILE; s++) {
@@ -825,10 +931,10 @@ export function minute(S, Z0, sperren = []) {
       for (let i = 0; i < n; i++)
         if (K[i] && e[i])
           for (const q of sperren)
-            if ((!q.grau || Z.fz[i].grau) && trifftZone(K[i], q)) {
+            if ((!q.grau || Z.fz[i].grau) && (!q.nur || q.nur.includes(Z.fz[i].art)) && trifftZone(K[i], q) && !(q.ev && steht0(i, q))) {
               e[i] -= Math.sign(e[i]);
               if (Math.abs(e[i]) < 2) l1[i] = Z.fz[i].ov;
-              grund[i] = { nr: q.nr, fuss: 1 };
+              grund[i] = q.ev ? { ev: q.ev, fuss: 1 } : { nr: q.nr, fuss: 1 };
               continue aussen;
             }
       for (let i = 0; i < n; i++)
@@ -860,8 +966,10 @@ export function minute(S, Z0, sperren = []) {
             if (vorn === e[i] > 0) kuerzer(i, j);
             else kuerzer(j, i);
           } else {
-            kuerzer(i, j);
-            kuerzer(j, i);
+            const w = e[i] > 0 && e[j] > 0 ? wartet(S, Z.fz[i], Z.fz[j], K[i], K[j]) : 0;
+            if (w !== 2) kuerzer(i, j);
+            if (w !== 1) kuerzer(j, i);
+            if (w) grund[w === 1 ? i : j].vor = 1;
           }
           continue aussen;
         }
@@ -876,6 +984,7 @@ export function minute(S, Z0, sperren = []) {
   Z1.t++;
   Z1.fz.forEach((v, i) => {
     if (v.an !== null) return;
+    if (v.wart) v.wart--;
     v.f += e[i];
     v.ov = l1[i];
     if (v.w < 0) v.w = 0;
@@ -884,8 +993,11 @@ export function minute(S, Z0, sperren = []) {
       if (x.k !== (halt ? v.via[0] : v.zu)) return;
       const m = felderBis(S, v, g) + segInfo(S, x).mitte;
       if (!(v.f >= m && (v.f - e[i] < m || !e[i]))) return;
-      if (!halt) v.an = Z1.t;
-      else if (v.via.length === halt) v.via.shift();
+      if (!halt) v.an = bleibt(v) ? null : Z1.t;
+      else if (v.via.length === halt) {
+        v.hz = { ...v.hz, [x.k]: Z1.t };
+        v.via.shift();
+      }
     });
     if (v.ov && FAHRZEUGE[v.art].z === "G" && koerper(S, v).every(b => b.seg.every(k => !S.teile[k].t.e.includes("z")))) v.ov = v.l = 0;
     if (e[i]) {
@@ -1026,7 +1138,7 @@ export function* verteile(S, zahl, zz) {
     const k = wahl(T),
       z = wahl(netzeAuf(S, k).concat(netzeAuf(S, k).includes("S") ? ["S"] : []));
     if (!z) continue;
-    const art = () => wahl(Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z)),
+    const art = () => wahl(Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z && !FAHRZEUGE[a].selten)),
       a = art(),
       { M, ziele } = erreichbar(S, a, k);
     if (!ziele.size) continue;
@@ -1096,7 +1208,7 @@ export function* hinueber(S, zahl, zz) {
   const Q = Object.keys(S.teile).sort((a, b) => parseInt(a) - parseInt(b)),
     n = Q.length,
     z = netzeAuf(S, Q[0])[0],
-    arten = Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z),
+    arten = Object.keys(FAHRZEUGE).filter(a => FAHRZEUGE[a].z === z && !FAHRZEUGE[a].selten),
     ab = Date.now();
   let wieviel = Math.min(zahl, 2 * Math.floor((n - 1) / 2));
   for (let v = 1; wieviel > 1 && Date.now() - ab < 8000; v++) {
@@ -1142,15 +1254,7 @@ export function reihenfolge(S, x, d, nur) {
   if (!nur) S.fz = fz.map(f => neu.fz.find(g => g.nr === f.nr));
   return true;
 }
-// Was beim Neuaufstellen gleich bleibt: Name, Farbe, Zeit und Auftrag
-export const behalte = x => {
-  const o = { nr: x.nr, name: x.name, farbe: x.farbe };
-  if (x.frist) o.frist = x.frist;
-  if (x.text) o.text = x.text;
-  if (x.linie) o.linie = x.linie;
-  if (x.wo) o.wo = x.wo;
-  return o;
-};
+export const behalte = R.behalte;
 export const pruefeFz = S => {
   const alle = S.fz || [];
   S.fz = [];

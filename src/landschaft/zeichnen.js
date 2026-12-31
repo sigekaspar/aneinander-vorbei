@@ -305,17 +305,19 @@ function bauten(t, N) {
   }
   if (x === "schleuse" || x === "doppelschleuse") {
     const p = mi("F"),
-      b = A("F").w1 / 2,
-      tor = x === "schleuse" ? [-34, 34] : [-46, 0, 46];
-    const L = tor.at(-1) * 2 + 12;
+      b = x === "schleuse" ? A("F").w1 / 2 : 33,
+      L = 148;
     for (const s of [-1, 1]) {
       K(p, 0, s * (b + 3.5), L, 7, 0, 6, "#cfc7b6");
       for (const v of [-0.4, -0.2, 0, 0.2, 0.4]) Z.push([...an(p, v * L, s * (b + 4)), 7]);
     }
-    for (const v of tor) K(p, v, 0, 5, b * 2, 0, 7, "#7a4a2a");
-    K(p, tor[0] + 14, b + 16, 13, 12, 0, 13, "#ffd9a0");
-    K(p, tor[0] + 14, b + 16, 16, 15, 13, 16, "#d8352a");
-    Z.push([...an(p, tor[0] + 14, b + 16), 12]);
+    // Die Tore stehen in anlagen.js, weil sie auf- und zugehen
+    if (x === "doppelschleuse") K(p, 0, 0, L, 3, 0, 6, "#cfc7b6");
+    K(p, 0, -(b + 16), 112, 15, 0, 1.2, "#e9dfc8", { duenn: 1 }); // Bootsrampe für das Kontrollschiff
+    Z.push(...[-40, 0, 40].map(v => [...an(p, v, -(b + 16)), 12]));
+    K(p, -20, b + 16, 13, 12, 0, 13, "#ffd9a0");
+    K(p, -20, b + 16, 16, 15, 13, 16, "#d8352a");
+    Z.push([...an(p, -20, b + 16), 12]);
   }
   if (x === "hafen") {
     const E = N.F.ende,
@@ -833,10 +835,9 @@ function wasser(c, t, W, R) {
   c.lineCap = "butt";
   if (/schleuse/.test(t.x || "")) {
     const p = punkt(W.pfade[0].l, 0.5),
-      b = W.pfade[0].w1 / 2,
-      L = t.x === "schleuse" ? 34 : 46;
+      b = t.x === "schleuse" ? W.pfade[0].w1 / 2 : 33;
     inLage(c, p, () => {
-      rechteck(c, t.x === "schleuse" ? -L : 0, -b, t.x === "schleuse" ? 2 * L : L, 2 * b, "#6fbdf2");
+      rechteck(c, -71, -b, 142, 2 * b, "#6fbdf2");
     });
   }
 }

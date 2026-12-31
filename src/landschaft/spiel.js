@@ -1,15 +1,20 @@
 // Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
-// Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, orte?: [eigene Namen], t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+// Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, orte?: [eigene Namen], ev?, stop? (ereignis.js), t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
+import * as Ev from "./ereignis.js";
+import { Ereignisse } from "./ereignisbild.js";
 import { Welt } from "./welt3d.js";
 import { fahrspiel } from "./fahrspiel.js";
 import { teilBild, ecken } from "./zeichnen.js";
 import { BEISPIEL } from "./beispiel.js";
 import { CSS, HTML } from "./seite.js";
+import { gemeinsam } from "./gemeinsam.js";
+import { unterschied, einsetzen } from "./paket.js";
 import { $, $$, setzeWurzel } from "./dom.js";
 import { ARTEN, NETZE, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
-let fahrt = null,
+let mit = null, // gemeinsam bauen: Verbindung zu den anderen Geräten
+  fahrt = null,
   modus = "bauen"; // bauen oder fahren
 let S,
   W,
@@ -30,6 +35,8 @@ const wort = () => (reihe() ? "Abschnitt" : S.n === 6 ? "Wabe" : "Kachel"),
   eine = () => (reihe() ? "einen Abschnitt" : "eine " + wort());
 let voll = false;
 const sichere = () => {
+  if (mit && !mit.bereit()) return; // Mitbauende: die Karte der Spielleitung ist noch nicht da
+  mit?.changed();
   if (!A.sichere(id, S, name) && !voll) {
     voll = true;
     sage("Dieses Gerät speichert hier nichts. Beim Schliessen ist die Landschaft weg.", "nein");
@@ -47,7 +54,17 @@ function merke() {
   if (zurueck.length > 200) zurueck.shift();
 }
 function gelaende() {
-  W.zeigePlaetze(S.n, modus === "fahren" ? [] : R.plaetze(S).map(([q, r]) => [q, r, true]));
+  Ev.pruefe(S);
+  W.ereignis.zeige(S);
+  W.zeigePlaetze(
+    S.n,
+    modus === "fahren"
+      ? []
+      : R.plaetze(S)
+          .filter(([q, r]) => !mit?.fremd(S, q, r))
+          .map(([q, r]) => [q, r, true])
+  );
+  if (mit && modus === "bauen") W.flotte.zeigeWege([], mit.felder(S));
   schilder();
   $("#rueck").disabled = !zurueck.length;
 }
@@ -58,7 +75,13 @@ function knoepfe() {
   $("#weg").disabled = !p || Object.keys(S.teile).length < 2;
   $("#davor").disabled = $("#danach").disabled = !p;
   $("#benenne").hidden = !p;
-  $("#zusatz").hidden = !p || !R.zusaetze(S, p).length;
+  const kreuzung = p && Ev.arme(S.n, p).length;
+  $("#zusatz").hidden = !p || !(kreuzung || Ev.moeglich(p).length || R.zusaetze(S, p).length);
+  $("#zusatz").textContent = kreuzung
+    ? "＋ Stopptafel"
+    : p && Ev.moeglich(p).some(a => a !== "nebel" && !Ev.EREIGNIS[a].z)
+      ? "＋ Hindernis, Haltestelle, Unfall"
+      : "＋ Störung";
 }
 // Eigene Namen für den gewählten Platz, auch mehrere im gleichen Haus
 function benennen() {
@@ -121,7 +144,7 @@ function benennen() {
 function zusatz() {
   const p = da(),
     L = p ? R.zusaetze(S, p) : [];
-  if (!L.length) return sage("Das geht nur auf geraden Stücken ohne Kreuzung.", "nein");
+  if (!p || !(L.length || Ev.moeglich(p).length || Ev.arme(S.n, p).length)) return sage("Hier geht das nicht.", "nein");
   lauf++;
   liste = L;
   sichtbar = 0;
@@ -130,8 +153,83 @@ function zusatz() {
   $("#liste").scrollTop = $("#liste").scrollLeft = 0;
   $("#zahl").textContent = "";
   mehr();
-  sage("Was kommt auf dieses Stück?");
+  geschehen(p);
+  sage(Ev.arme(S.n, p).length ? "Woher müssen alle anhalten? Tippe den Pfeil an." : "Was kommt auf dieses Stück?");
 }
+// Unfall, Steinschlag, Stopptafel … auf dem gewählten Stück
+function geschehen(p) {
+  const z = el("div", "zeile namen");
+  const tu = (f, text, art = "gut") => {
+      if (da() !== p) return;
+      merke();
+      f();
+      gelaende();
+      sichere();
+      male();
+      sage(text(), art);
+    },
+    satz = () => {
+      if (!p.ev) return "Hier ist wieder freie Fahrt.";
+      const E = Ev.EREIGNIS[p.ev.art];
+      return E.braucht
+        ? `${E.satz}, wenn sie direkt daneben hält.`
+        : p.ev.bis
+          ? (p.ev.art === "nebel"
+              ? "Im Nebel fahren alle höchstens 2 Felder pro Minute"
+              : E.nur
+                ? "Hier kommen Fracht- und Containerschiffe nicht durch"
+                : E.z === "L"
+                  ? "Hier fliegt niemand durch"
+                  : "Hier ist gesperrt") + `, von ${uhr(p.ev.von || 0)} bis ${uhr(p.ev.bis)}.`
+          : `Alle ${p.ev.alle} Minuten ist hier ${E.dauer} Minuten zu.`;
+    },
+    // Minus, Text und Plus bleiben beisammen
+    paar = (...k) => {
+      const d = el("span", "minusplus");
+      d.append(...k);
+      return d;
+    },
+    zahl = (feld, d, tief, hoch) => {
+      const b = kn(d < 0 ? "−" : "+", () => tu(() => (p.ev[feld] += d), satz));
+      b.setAttribute("aria-label", d < 0 ? "weniger" : "mehr");
+      b.disabled = d < 0 ? p.ev[feld] <= tief : p.ev[feld] >= hoch;
+      return b;
+    },
+    male = () => {
+      const o = Ev.moeglich(p).map(a => {
+        const b = kn(Ev.EREIGNIS[a].n, () => tu(() => (p.ev?.art === a ? delete p.ev : (p.ev = Ev.neu(a))), satz));
+        b.setAttribute("aria-pressed", p.ev?.art === a);
+        return b;
+      });
+      if (p.ev?.alle)
+        o.push(zahl("alle", -1, Ev.EREIGNIS[p.ev.art].dauer + 2, 0), el("span", "", `alle ${p.ev.alle} Min.`), zahl("alle", 1, 0, 30));
+      if (p.ev?.bis) {
+        p.ev.von ||= 0;
+        o.push(paar(zahl("von", -1, 0, 0), el("span", "", "ab " + uhr(p.ev.von)), zahl("von", 1, 0, p.ev.bis - 1)));
+      }
+      if (p.ev?.bis) o.push(paar(zahl("bis", -1, p.ev.von + 1, 0), el("span", "", "bis " + uhr(p.ev.bis)), zahl("bis", 1, 0, 90)));
+      for (const a of Ev.arme(S.n, p)) {
+        const an = p.stop?.includes(a),
+          b = kn("", () =>
+            tu(
+              () => (p.stop = an ? p.stop.filter(x => x !== a) : [...(p.stop || []), a]),
+              () => (p.stop ? "Wer von dort kommt, hält eine Minute an der Linie." : "Ohne Tafel gilt Rechtsvortritt.")
+            )
+          ),
+          i = el("i", "", "→");
+        i.style.transform = `rotate(${(a * 360) / S.n + 180}deg)`;
+        b.append("Stopp ", i);
+        b.className = "ab";
+        b.setAttribute("aria-pressed", !!an);
+        b.setAttribute("aria-label", "Stopptafel, Richtung " + (a + 1));
+        o.push(b);
+      }
+      z.replaceChildren(...o);
+    };
+  male();
+  $("#kopf").append(z);
+}
+const uhr = t => Math.floor((450 + t) / 60) + ":" + String((450 + t) % 60).padStart(2, "0");
 // Zu einem gelegten Teil: alle Drehungen, die an seinem Platz passen
 function gruppe(p) {
   const r = R.drehungen(S, p.q, p.r, p.t);
@@ -313,6 +411,13 @@ function waehle(q, r) {
   hinzu(q, r);
 }
 function hinzu(q, r = 0) {
+  const fremd = mit?.fremd(S, q, r);
+  if (fremd) {
+    feld = null;
+    W.waehle(S.n);
+    suche();
+    return sage(fremd, "nein");
+  }
   if (!S.teile[R.key(q, r)] && !R.nachbarn(S, q, r).some(Boolean)) {
     feld = null;
     W.waehle(S.n);
@@ -459,17 +564,19 @@ function welt(id) {
 }
 // Namen von Orten
 let schildEl = new Map();
+// Beim Fahren schreibt fahrspiel.js selber an, was gerade geschieht
+const inschrift = p => [...R.orte(p), ...(p?.ev && modus === "bauen" ? [Ev.EREIGNIS[p.ev.art].n] : [])].join("\n");
 function schilder() {
   for (const [k, e] of schildEl)
-    if (R.orte(S.teile[k]).join("\n") !== e.textContent) {
+    if (inschrift(S.teile[k]) !== e.textContent) {
       e.remove();
       schildEl.delete(k);
     }
   for (const [k, p] of Object.entries(S.teile))
-    if (R.orte(p).length && !schildEl.has(k)) {
+    if (inschrift(p) && !schildEl.has(k)) {
       const e = document.createElement("div");
       e.className = "schild";
-      e.textContent = R.orte(p).join("\n");
+      e.textContent = inschrift(p);
       $("#schilder").append(e);
       schildEl.set(k, e);
     }
@@ -483,7 +590,7 @@ function schieb() {
     const p = S.teile[k];
     if (!p) continue;
     const [x, z] = R.mitte(S.n, p.q, p.r),
-      [a, b] = W.schirm(x, 50, z);
+      [a, b] = p.ev && !R.orte(p).length ? W.schirm(x, 0, z + 48) : W.schirm(x, 50, z);
     e.style.transform = `translate(${a.toFixed(1)}px,${b.toFixed(1)}px) translate(-50%,-50%)`;
   }
 }
@@ -519,7 +626,7 @@ function zeigeWelt() {
   for (const e of schildEl.values()) e.remove();
   schildEl = new Map();
   neuZeichnen();
-  $("#titel").textContent = name + " ▾";
+  $("#titel").textContent = name + (mit?.host === false ? "" : " ▾");
   $("#davor").hidden = $("#danach").hidden = !reihe();
   $("#tun").classList.toggle("vier", reihe());
   if (reihe()) {
@@ -529,6 +636,68 @@ function zeigeWelt() {
   gelaende();
   sichere();
   wuensche();
+}
+// ---------- Gemeinsam bauen: ein anderes Gerät hat etwas geändert
+// Zurück (↶) nimmt nur die eigenen Schritte weg: Die Änderungen der anderen kommen auch in die gemerkten Fassungen
+function fremdes(P) {
+  if (!P) return;
+  zurueck = zurueck.slice(-40).map(t => {
+    const T = JSON.parse(t);
+    einsetzen(T, P);
+    return JSON.stringify(T);
+  });
+}
+function zeigeFremdes(P) {
+  fremdes(P);
+  A.sichere(id, S, name);
+  if (fahrt.laeuft()) return; // wird nach der Fahrt gezeichnet
+  if (P?.ganz) neuZeichnen();
+  else
+    for (const k in P?.teile || {}) {
+      W.nimm(k);
+      if (S.teile[k]) W.setze(S.n, S.teile[k]);
+    }
+  if (modus === "fahren") {
+    gelaende();
+    return fahrt.frisch();
+  }
+  const nah =
+    feld &&
+    (P?.ganz || [feld, ...R.DIRS[S.n].map(([a, b]) => [feld[0] + a, feld[1] + b])].some(([q, r]) => R.key(q, r) in (P?.teile || {})));
+  if (feld && !da() && !R.nachbarn(S, ...feld).some(Boolean)) feld = null;
+  W.waehle(S.n, ...(feld || []));
+  gelaende();
+  if (nah) suche();
+}
+// Stand der Spielleitung. Dieselbe Landschaft wird an Ort und Stelle geändert, damit niemand den Faden verliert
+function uebernimm(o) {
+  if (o.id !== id) return oeffne(o.id, o.S, o.name);
+  if (o.name !== name) {
+    name = o.name;
+    $("#titel").textContent = name + (mit?.host === false ? "" : " ▾");
+  }
+  const P = unterschied(S, o.S);
+  if (!P) return gelaendeTeile();
+  for (const f in S) if (!(f in o.S)) delete S[f];
+  Object.assign(S, o.S);
+  zeigeFremdes(P);
+}
+const gelaendeTeile = () => S && mit && modus === "bauen" && gelaende();
+function verbinde(root) {
+  mit = gemeinsam(root, {
+    knopf: $("#mit"),
+    sage,
+    lesen: () => ({ id, name, S }),
+    setzen: uebernimm,
+    eingesetzt: zeigeFremdes,
+    geteilt: () => mit && gelaendeTeile(),
+    beschaeftigt: () =>
+      luecke !== null || !$("#ordner").hidden || fahrt.rechnet() || $("#app").getRootNode().activeElement?.tagName === "INPUT"
+  });
+  if (!mit.host) {
+    $("#titel").disabled = true;
+    sage("Gib deinen Namen ein, dann kommt die Karte der Spielleitung.");
+  }
 }
 function oeffne(neu, S1, n1) {
   // ohne S1: gespeicherte Landschaft
@@ -897,7 +1066,8 @@ export function start(root, o = {}) {
       $$("[data-sicht]").forEach(x => x.setAttribute("aria-pressed", x === b));
       W.ansicht(b.dataset.sicht === "3");
     };
-  fahrt = fahrspiel({ W, S: () => S, sage, sichere, beispiel: () => beispiel() });
+  new Ereignisse(W);
+  fahrt = fahrspiel({ W, S: () => S, sage, sichere, neuZeichnen: () => mit && (neuZeichnen(), gelaende()), beispiel: () => beispiel() });
   for (const b of $$("[data-modus]")) b.onclick = () => setzeModus(b.dataset.modus);
   for (const b of $$("[data-welt]")) b.onclick = () => welt(b.dataset.welt);
   $("#ort").onclick = () => {
@@ -912,9 +1082,14 @@ export function start(root, o = {}) {
         T && (!o.form || R.formVon(T) === o.form) && (o.form !== "strecke" || !ART || R.streckenNetz(T).replace("P", "L") === netz(ART))
       );
     });
-  if (L) oeffne(L.id);
+  if (o.gemeinsam && !/\/leitung\/?$/.test(location.pathname)) {
+    // Mitbauende bekommen die Karte der Spielleitung. Bis dahin steht ein Platzhalter da, der nicht gespeichert wird
+    mit = { bereit: () => false, host: false, fremd: () => "Warte auf die Karte der Spielleitung.", felder: () => [] };
+    oeffne("", R.neu("waben", "q"), "Gemeinsam");
+  } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
+  if (o.gemeinsam) verbinde(root);
   window.__t = {
     get S() {
       return S;
@@ -928,6 +1103,7 @@ export function start(root, o = {}) {
     $,
     W,
     R,
+    Ev,
     A,
     wunsch,
     wuensche,

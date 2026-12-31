@@ -8,14 +8,24 @@ const MODELL = {
   velo: ["velo"],
   toeff: ["töff"],
   auto: ["auto"],
+  taxi: ["auto"],
+  pizza: ["pizza"],
+  polizei: ["polizei"],
+  ambulanz: ["ambulanz"],
+  feuerwehr: ["feuerwehr"],
   kleinbus: ["kleinbus"],
   lastwagen: ["lastwagen"],
   bus: ["bus"],
   boot: ["schiff", ""],
   frachter: ["schiff", "kies"],
+  faehre: ["schiff", "faehre"],
+  container: ["schiff", "ozean"],
   jet: ["flugzeug", "jet"],
-  propeller: ["flugzeug", "propeller"]
+  propeller: ["flugzeug", "propeller"],
+  gross: ["flugzeug", "fracht"]
 };
+// Einsatzfahrzeuge und Taxi haben ihre eigene Farbe, nicht die der Person
+const DIENST = { polizei: "#2f6fd8", feuerwehr: "#e8352b", ambulanz: "#e5372a", taxi: "#ffd23a" };
 const HOCH = 95; // Flughöhe in der 3D-Ansicht
 const flach = (farbe, opacity = 1) =>
   new T.MeshBasicMaterial({ color: farbe, transparent: opacity < 1, opacity, side: T.DoubleSide, depthWrite: false });
@@ -38,6 +48,69 @@ function platte(l, w, r) {
   g.rotateX(-Math.PI / 2);
   return g;
 }
+// Einfache Modelle für die Draufsicht, die es sonst nicht gibt: [Form, Farbe ("" = Farbe der Person), Mitte x y z, Grösse x y z]
+const EIGEN = {
+  segelboot: [
+    ["ei", "", 0, 3, 0, 34, 7, 12],
+    ["ei", "#e3c08a", -1, 5.4, 0, 27, 4, 8],
+    ["rund", "#7a4a2a", 3, 16, 0, 1.4, 24, 1.4],
+    ["segel", "#ffffff", 3, 7, 0, -17, 21, 4],
+    ["segel", "#ffe9c7", 4, 7, 0, 11, 17, -3]
+  ],
+  paddelboot: [
+    ["ei", "", 0, 2, 0, 24, 5, 7],
+    ["ei", "#5b4630", 0, 3.4, 0, 14, 4, 4.4],
+    ["ei", "#f0c7a0", -1, 8, 0, 4, 4, 4],
+    ["kiste", "#d9b27a", 2, 6, 0, 1.4, 1, 16]
+  ],
+  kontroll: [
+    ["ei", "", 0, 3, 0, 32, 7, 11],
+    ["ei", "#ffffff", 1, 5.4, 0, 25, 4, 7.4],
+    ["kiste", "#ffffff", -2, 9, 0, 11, 6, 6.4],
+    ["kiste", "#a9d8f2", 2.6, 10, 0, 2.4, 3.6, 6.8],
+    ["kiste", "#2f6fd8", -3, 13, 0, 3, 2, 5]
+  ],
+  helikopter: [
+    ["ei", "", 4, 9, 0, 22, 13, 13],
+    ["ei", "#a9d8f2", 10, 10, 0, 11, 9, 10],
+    ["kiste", "", -12, 11, 0, 20, 2.6, 2.6],
+    ["kiste", "#ffffff", -21, 13, 0, 4, 8, 1.4],
+    ["kiste", "#555555", 4, 1, 5, 20, 1.2, 1.4],
+    ["kiste", "#555555", 4, 1, -5, 20, 1.2, 1.4],
+    ["kiste", "#3b3f45", 3, 17.5, 0, 34, 0.8, 2.4],
+    ["kiste", "#3b3f45", 3, 17.5, 0, 2.4, 0.8, 26]
+  ],
+  zeppelin: [
+    ["ei", "", 0, 22, 0, 90, 27, 27],
+    ["ei", "#ffffff", 0, 22, 0, 90.5, 8, 27.4],
+    ["kiste", "#e9e4d6", 6, 5, 0, 22, 7, 8],
+    ["kiste", "", -38, 22, 0, 13, 1.6, 27],
+    ["kiste", "", -38, 22, 0, 13, 26, 1.6]
+  ]
+};
+function eigen(L, farbe) {
+  const g = new T.Group();
+  for (const [f, c, x, y, z, l, h, w] of L) {
+    let geo;
+    if (f === "segel") {
+      const s = new T.Shape();
+      s.moveTo(0, 0);
+      s.lineTo(l, 0);
+      s.lineTo(0, h);
+      geo = new T.ShapeGeometry(s);
+      geo.rotateX(w * 0.17); // zur Seite geneigt, damit man es auch von oben sieht
+    } else {
+      geo =
+        f === "ei" ? new T.SphereGeometry(0.5, 20, 14) : f === "rund" ? new T.CylinderGeometry(0.5, 0.5, 1, 8) : new T.BoxGeometry(1, 1, 1);
+      geo.scale(l, h, w);
+    }
+    const m = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c || farbe, side: T.DoubleSide }));
+    m.position.set(x, y, z);
+    if (f !== "segel") m.add(new T.LineSegments(new T.EdgesGeometry(geo, 35), new T.LineBasicMaterial({ color: "#1d1d1d" })));
+    g.add(m);
+  }
+  return g;
+}
 export class Flotte {
   constructor(W) {
     mSchatten ||= flach("#1a1f29", 0.22);
@@ -53,6 +126,7 @@ export class Flotte {
     W.s.add(l, new T.AmbientLight("#ffffff", 2.15));
     W.r.localClippingEnabled = true;
     W.vorBild = h => {
+      if (W.ereignis) for (const f of W.ereignis.da.values()) f.m.scale.y = 0.35 + 0.65 * h; // von oben gesehen flacher
       for (const f of this.fz.values())
         for (const w of f.wagen) {
           w.m.scale.y = w.sy * (0.3 + 0.7 * h);
@@ -87,7 +161,9 @@ export class Flotte {
           ? fahrzeugTeil3d("gelenkbus", { W: F.W, line: String(x.linie || x.nr + 1) }, x.farbe, l, i === 0, i === n - 1)
           : F.z === "G"
             ? fahrzeugTeil3d("zug", { W: F.W, label: x.art === "gueterzug" ? "güter" : "" }, x.farbe, l - 2, i === 0, i === n - 1)
-            : fahrzeug3d(MODELL[x.art][0], { L: F.L, W: F.W, label: MODELL[x.art][1], line: "" }, x.farbe, x.nr);
+            : EIGEN[x.art]
+              ? eigen(EIGEN[x.art], x.farbe)
+              : fahrzeug3d(MODELL[x.art][0], { L: F.L, W: F.W, label: MODELL[x.art][1], line: "" }, DIENST[x.art] || x.farbe, x.nr);
       const b = new T.Box3().setFromObject(roh),
         sx = Math.min(1.1, (l - (n > 1 ? 1 : 0)) / (b.max.x - b.min.x)),
         sz = Math.min(1.1, F.W / (b.max.z - b.min.z)),

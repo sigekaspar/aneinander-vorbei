@@ -82,6 +82,14 @@ export const aufStrecke = x =>
   x !== "kreisel" &&
   x !== "gate" &&
   SONDER[x].std.some(k => [k, ...SONDER[x].std].some(j => netz(k) && netz(j) && SONDER[x].ok(netze([k, "m", j, "m"]), [k, "m", j, "m"])));
+// Was beim Neuaufstellen gleich bleibt. frist: Ankunft, ab: Startzeit, wo: genauer Ort, was: h holen oder b bringen, bis: Zeit am Halt
+export const JE_HALT = ["wo", "was", "bis"];
+export const behalte = x => {
+  const o = { nr: x.nr, name: x.name, farbe: x.farbe };
+  for (const f of ["frist", "ab", "text", "linie", ...JE_HALT]) if (x[f]) o[f] = x[f];
+  if (x.nach !== undefined) o.nach = x.nach; // wartet, bis diese Nummer angekommen ist
+  return o;
+};
 // Alle Abschnitte ab q um d verschieben, samt Start und Ziel der Leute und Fahrzeuge
 export function verschiebe(S, ab, d) {
   const um = k => {
@@ -98,7 +106,7 @@ export function verschiebe(S, ab, d) {
     x.von = um(x.von);
     x.zu = um(x.zu);
     if (x.via) x.via = x.via.map(um);
-    if (x.wo) x.wo = Object.fromEntries(Object.entries(x.wo).map(([k, n]) => [um(k), n]));
+    for (const f of JE_HALT) if (x[f]) x[f] = Object.fromEntries(Object.entries(x[f]).map(([k, n]) => [um(k), n]));
   }
 }
 // Lücke bei q schliessen, wenn links und rechts zusammenpassen. Liefert true, wenn sie weg ist
@@ -372,8 +380,8 @@ function suche(S, q, r, wunsch, weich) {
 }
 // orte: eigene Namen (mehrere im gleichen Haus), bleiben beim Austauschen des Teils
 export const setze = (S, q, r, t, rot) => {
-  const orte = S.teile[key(q, r)]?.orte;
-  S.teile[key(q, r)] = { q, r, rot, t, ...(orte ? { orte } : {}) };
+  const { orte, ev, stop } = S.teile[key(q, r)] || {};
+  S.teile[key(q, r)] = { q, r, rot, t, ...(orte ? { orte } : {}), ...(ev ? { ev } : {}), ...(stop ? { stop } : {}) };
 };
 export const orte = p => p?.orte || (p?.ort ? [p.ort] : p?.t.a ? [p.t.a.name] : []); // p.ort: Karten aus der Testdatei vom 30.12.
 // Sonderteile, die auf ein gelegtes Stück passen, ohne dass sich seine Kanten ändern: Hindernisse, Haltestelle, Zebrastreifen …

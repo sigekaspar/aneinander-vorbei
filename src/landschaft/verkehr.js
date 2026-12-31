@@ -2,6 +2,8 @@
 // und halten sich an dieselben Regeln. Am Ziel verschwinden sie und kommen an einem Strassenende neu herein.
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
+import * as Anl from "./anlagen.js";
+import * as Ev from "./ereignis.js";
 const ARTEN = ["auto", "auto", "kleinbus", "velo", "toeff"],
   FARBEN = ["#b9bcc0", "#a3a7ac", "#c9cbce", "#8f9499", "#b0a99f", "#9aa6ad"];
 export const MENGE = ["kein", "wenig", "viel"];
@@ -96,8 +98,10 @@ export function minute(S, K, Z, rest, zz = Math.random) {
   const grau = Z.fz.some(v => v.grau),
     V = grau ? vortritt(K, Z) : new Map();
   if (grau) lenke(S, Z, rest, zz);
-  const E = F.minute(S, Z, [...G.gesperrt(K, Z.leute), ...V.values()]);
+  const E = F.minute(S, Z, [...G.gesperrt(K, Z.leute), ...V.values(), ...Ev.sperren(S, Z, L => G.gesperrt(K, L))]);
+  E.geraeumt = Ev.raeume(S, Z, E);
   E.Z.liess = [...V.keys()];
   if (grau) nach(S, Z, E, zz);
+  Anl.weiter(S, E.Z);
   return E;
 }

@@ -77,7 +77,7 @@ function abstand(W, p, n) {
     else for (let i = 1; i < s.ufer.length; i++) d = Math.min(d, Math.hypot(s.ufer[i][0] - p[0], s.ufer[i][1] - p[1]));
   return { d, k, gerade };
 }
-const mitteVon = W => {
+export const mitteVon = W => {
   const l = W.pfade[0].l,
     i = Math.floor(l.length / 2),
     a = l[i - 1],
@@ -410,8 +410,18 @@ export function neuePerson(K, L, art, von, zu, via = []) {
   return p;
 }
 export const stand = L =>
-  L.map(p => ({ nr: p.nr, art: p.art, x: p.start[0], y: p.start[1], w: 0.5 * Math.PI, zug: [], zonen: [], an: null }));
-export const rest = p => LEUTE[p.art].schritte - p.zug.length;
+  L.map(p => ({
+    nr: p.nr,
+    art: p.art,
+    ...(p.ab ? { wart: p.ab } : {}),
+    x: p.start[0],
+    y: p.start[1],
+    w: 0.5 * Math.PI,
+    zug: [],
+    zonen: [],
+    an: null
+  }));
+export const rest = p => (p.wart || p.nach !== undefined ? 0 : LEUTE[p.art].schritte - p.zug.length); // wart: Minuten bis zur Startzeit
 // Ein Schritt. koerper = Fahrzeugteile, die jetzt auf der Karte stehen. Liefert null (gegangen) oder den Grund
 export function geh(K, L, p, r, beruehrt) {
   const b = LEUTE[p.art].breit,
@@ -472,14 +482,18 @@ export function minuteVorbei(n, L, P, t) {
   for (const p of L) {
     const x = P.find(q => q.nr === p.nr);
     if (p.an == null && amZiel(n, p, x)) {
-      if (x.halte && (p.h || 0) < x.halte.length) p.h = (p.h || 0) + 1;
-      else p.an = t;
+      if (x.halte && (p.h || 0) < x.halte.length) {
+        p.hz = { ...p.hz, [x.via[p.h || 0]]: t };
+        p.h = (p.h || 0) + 1;
+      } else p.an = t;
     }
+    if (p.wart) p.wart--;
     p.zug = [];
     p.zonen = [];
   }
 }
-export const alleinP = x => (x.lang || [x.d]).reduce((s, d, i) => s + Math.max(1, Math.ceil((d - (i ? 2 : 1)) / LEUTE[x.art].schritte)), 0); // am Halt genügt das Feld daneben
+export const alleinP = x =>
+  (x.ab || 0) + (x.lang || [x.d]).reduce((s, d, i) => s + Math.max(1, Math.ceil((d - (i ? 2 : 1)) / LEUTE[x.art].schritte)), 0); // am Halt genügt das Feld daneben
 // Kommen zwei aneinander vorbei? Sucht alle gemeinsamen Stellungen ab, bis beide am Ziel sind
 export function paarGeht(K, p, q, hoechst = 150000) {
   const X = [p, q].map(x => {
@@ -562,10 +576,7 @@ export function pruefeLeute(S, K) {
     const via = (x.via || []).filter(k => S.teile[k]),
       p = neuePerson(K, S.leute, x.art, x.von, x.zu, via) || (via.length && neuePerson(K, S.leute, x.art, x.von, x.zu));
     if (!p) continue;
-    Object.assign(p, { nr: x.nr, name: x.name, farbe: x.farbe });
-    if (x.frist) p.frist = x.frist;
-    if (x.text) p.text = x.text;
-    if (x.wo) p.wo = x.wo;
+    Object.assign(p, R.behalte(x));
     S.leute.push(p);
   }
 }
