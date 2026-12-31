@@ -16,6 +16,7 @@ import { wegweiser } from "./wegweiser.js";
 import { tafeln } from "./tafeln.js";
 import { vorschlaege } from "./vorschlag.js";
 import ORTSLISTE from "./orte.json";
+import FEST from "./aenderungen.json";
 import kern from "../kern.js?raw";
 import uBin from "./oberland.bin?url";
 import uNetz from "./oberland-netz.gz?url";
@@ -28,7 +29,7 @@ async function hol(u) {
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
 let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, suchliste = null;
-const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben")), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
+const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f])), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* ---------- Übersicht ---------- */
@@ -76,7 +77,8 @@ cv.onclick = e => { const b = cv.getBoundingClientRect(), x = ((e.clientX - b.le
 const flach = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 $("#suche input").oninput = e => {
   const q = flach(e.target.value.trim()), T = $("#treffer"); T.replaceChildren(); if (q.length < 2) return;
-  if (!suchliste) { const r = REGION("kachel"); suchliste = ORTE.map(o => ({ ...o, f: flach(o.n) })); for (const [n, i] of r.strassen()) { const [x, y] = r.xy(i); let b = null, d = 1e9; for (const o of ORTE) if (o.r < 2) { const l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; b = o; } } suchliste.push({ x, y, n: `${n}, ${b.n}`, f: flach(n), r: 5 }); } }
+  if (!suchliste) { const r = REGION("kachel"); suchliste = ORTE.map(o => ({ ...o, f: flach(o.n) })); for (const [n, i] of r.strassen()) { const [x, y] = r.xy(i); let b = null, d = 1e9; for (const o of ORTE) if (o.r < 2) { const l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; b = o; } } suchliste.push({ x, y, n: `${n}, ${b.n}`, f: flach(n), r: 5 }); }
+    for (const f in FEST) for (const p of Object.values(FEST[f])) for (const n of (p && p.orte) || []) { const R = REGION(f), [x, y] = R.xy(R.ix(p.q, p.r)); suchliste.push({ x, y, n, f: flach(n), r: 4 }); } }
   const L = suchliste.filter(o => o.f.includes(q)).sort((a, b) => (a.f.startsWith(q) ? 0 : 1) - (b.f.startsWith(q) ? 0 : 1) || a.r - b.r || a.n.localeCompare(b.n)).slice(0, 12);
   for (const o of L) { const b = el("button", "", o.n); b.onclick = () => { e.target.value = ""; e.target.blur(); if (breite < 1800) zoom(1800 / breite); zeigAuf(o); waehle(o); }; T.append(b); } if (!L.length) T.append(el("button", "", "Nichts gefunden"));
 };
@@ -171,7 +173,7 @@ setInterval(() => wahl.hidden && knopfWeiter(), 250);
 (async () => {
   try {
     const [b, n, w] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt)]); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
-    const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
+    const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; V.bereinige(FEST); ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
     uebersicht(); const o = ORTE.find(o => o.n === "Thun"); zoom(1500 / breite); zeigAuf(o); zeigVorschlaege(); karte();
   } catch (e) { satz.textContent = "Die Karte lässt sich nicht öffnen: " + e.message; console.error(e); }
 })();

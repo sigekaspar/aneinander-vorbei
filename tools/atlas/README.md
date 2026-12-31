@@ -12,6 +12,7 @@ Entscheid: Der Atlas baut das Spiel nicht mehr nach. `spiel/` rechnet die echte 
 - `cockpit.js`: Sicht aus jedem Fahrzeug und zu Fuss, mit Innenraum, Spiegel, Tacho und Navi aus `src/welt3d`.
 - `vorschlag.js`: «Ändern» merkt Unterschiede zur echten Karte als Vorschläge (localStorage), wendet sie überall an und sichert sie als Datei.
 - `wegweiser.js`: welcher Ort (Bahnhof, Hafen) kommt als nächster, wenn man in eine Richtung weiterfährt; gesucht wird in kleinen Portionen. `RAND` nennt die Orte ausserhalb der Karte und gilt nur für `oberland.bin`. `tafeln.js` schreibt es an: Bildrand, Abbiegeknöpfe, Cockpit.
+- `aenderungen.json`: angenommene Vorschläge, gehören fest zur Gesamtkarte (auch für Wegsuche und Wegweiser). Neue Vorschlagsdatei: ihre Stücke unter der gleichen Form eintragen. Auf dem Gerät verschwinden sie dann aus der Liste der Vorschläge.
 - `strom.js`: zeichnet nur sichtbare Stücke und teilt gleiche Bilder.
 - `main.js`: Übersicht mit Suche, «Hier spielen», «Weit fahren …», «Weiter fahren».
 - `vite.config.js` ergänzt das Spiel nur für diese Datei (Wasserstück ringsum weiss, beim gewählten Fahrzeug bleiben, Zugriffe für `reise.js`). Passt eine Stelle nicht mehr, bricht der Bau ab.

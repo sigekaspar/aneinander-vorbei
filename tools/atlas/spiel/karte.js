@@ -7,7 +7,8 @@ const STRASSE = ["a", "h", "s", "q", "e", "k", "n"], /* Klasse 0 bis 6 der Karte
 const hash = (i, k) => { let h = Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 
 /* KERN aus kern.js, D gelesene Region, W = { wasser, hafen, schleuse, flug, bahnhof } aus thun-spiez-welten.json */
-export function region(KERN, D, W, wabe, m = 25) {
+/* FEST: Änderungen, die zur Gesamtkarte gehören, { "q,r": Stück oder 0 } */
+export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
   const R = KERN.raster(wabe), N = KERN.netz(D, R, m, (m > 20 ? 0 : 2) + (wabe ? 1 : 0)), n = R.n, Z = N.W * N.H, f = 150 / m;
   /* Schifffahrtswege wie im Atlas zu Wasser machen */
   const I = new Set();
@@ -81,7 +82,7 @@ export function region(KERN, D, W, wabe, m = 25) {
   /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
      Namen: höchstens einmal pro Strasse in T */
   const gleich = new Map(), teilen = t => { const k = JSON.stringify(t); return gleich.get(k) || (gleich.set(k, t), t); };
-  function eins(q, r, V) { const k = q + "," + r; if (V && k in V) return V[k] ? { ...V[k], t: teilen(V[k].t) } : null; if (!gibts(q, r)) return null; const p = stueck(ix(q, r)); p.t = teilen(p.t); return p; }
+  function eins(q, r, V) { const k = q + "," + r; if (V && k in V) return V[k] ? { ...V[k], t: teilen(V[k].t) } : null; if (!gibts(q, r)) return null; const f = FEST[k]; if (f === 0) return null; const p = f ? { ...f, t: { ...f.t } } : stueck(ix(q, r)); p.t = teilen(p.t); return p; }
   function umkreis(T, q0, r0, weit, V, nur = () => true) {
     const s0 = wabe ? q0 + (r0 - (r0 & 1)) / 2 : q0, neu = [], schon = new Set(); Object.values(T).forEach(p => (p.orte || []).forEach(o => schon.add(o.replace(/ \d+$/, ""))));
     for (let r = r0 - weit; r <= r0 + weit; r++) for (let u = s0 - weit; u <= s0 + weit; u++) { const q = wabe ? u - (r - (r & 1)) / 2 : u, k = q + "," + r; if (T[k] || !nur(k)) continue; const p = eins(q, r, V); if (p) { T[k] = p; neu.push(p); } }
@@ -101,5 +102,7 @@ export function region(KERN, D, W, wabe, m = 25) {
   function nahes(x, y, art, weit = 14) { const hat = i => { let c = 0; for (let d = 0; d < n; d++) { const p = i * n + d; if (art === "S" ? KL[p] && KL[p] < 7 && !GL[p] : art === "G" ? GL[p] : wass(i, d)) c++; } return c > 1 && (art !== "S" || !arme(GL, i).length); }, i = such(x, y, hat, weit); if (i === null) return null; const [u, v] = xy(i); return [i, Math.hypot(u - x, v - y)]; }
   /* Strassennamen mit einer Stelle, zum Suchen */
   function strassen() { const M = new Map(); for (const [i, a] of NAME) if (a[0] < 6 && !M.has(a[1])) M.set(a[1], i); return M; }
+  /* Für Wegsuche und Wegweiser gelten dieselben Änderungen */
+  for (const [k, p] of Object.entries(FEST)) { const i = ix(...k.split(",").map(Number)); for (let d = 0; d < n; d++) { const c = p ? p.t.e[(((zu(d) - p.rot) % n) + n) % n] : "", s = STRASSE.indexOf(c) + 1 || ("bv".includes(c) && c ? 6 : 0), g = c === "z" ? 2 : c === "g" ? 1 : 0; for (const x of [i * n + d, N.nb(i, d) * n + G(d)]) { KL[x] = s; GL[x] = g; } } }
   return { n, N, R, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
 }

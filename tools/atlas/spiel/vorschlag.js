@@ -17,6 +17,8 @@ export function vorschlaege() {
       }
       if (n) speichere(); return n;
     },
+    /* was inzwischen zur Gesamtkarte gehört, ist kein Vorschlag mehr */
+    bereinige(FEST) { let n = 0; for (const f in FEST) for (const k in FEST[f]) if (k in V[f] && form(V[f][k] || undefined) === form(FEST[f][k] || undefined)) { delete V[f][k]; n++; } if (n) speichere(); return n; },
     leere() { V = { kachel: {}, waben: {} }; speichere(); },
     sichere() { const b = new Blob([JSON.stringify({ art: "Änderungsvorschläge Gesamtkarte", karte: "oberland", stand: new Date().toISOString(), ...V })], { type: "text/plain" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "Vorschläge Gesamtkarte.txt"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
   };
