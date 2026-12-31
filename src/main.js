@@ -163,16 +163,12 @@ const ALLE = ["alle", "Alles zusammen", "🌍"];
 const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug", fuss: "fuss" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
 /* Bauen (einzeln) geschieht für alle Formen und Verkehrsmittel im Landschaftsbauer (src/landschaft, Wunsch 26.12.2026).
-   Im bisherigen Baukasten bleiben: Hinüber, Aufträge und bereits gespeicherte eigene Karten. */
-const landschaftUrl = (form, welt, server) => (server ? `/landschaft/allein?form=${form}&welt=${welt}` : `#landschaft/${form}/${welt}`);
+   Auch Hinüber und Aufträge (Wunsch 31.12.2026). Im bisherigen Baukasten bleiben nur bereits gespeicherte eigene Karten. */
+const landschaftUrl = (form, welt, server, art) =>
+  server ? `/landschaft/allein?form=${form}&welt=${welt}${art ? "&art=" + art : ""}` : `#landschaft/${form}/${welt}${art ? "/" + art : ""}`;
+const ZUSATZART = { hinueber: "hinueber", auftrag: "auftrag", "waben-auftrag": "auftrag" };
 /* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» */
 const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
-/* Gemeinsam bauen (Mehrspieler + Bauen): alles im Landschaftsbauer, ausser Hinüber und Aufträgen */
-const GEMEINSAM_BAUEN = {
-  hinueber: "/bauen-hinueber/leitung",
-  auftrag: "/bauen-auftrag/leitung",
-  "waben-auftrag": "/bauen-waben-auftrag/leitung"
-};
 function wahl(el, multi, server, extra) {
   const pick = (k, d, ok) => {
     const v = store.get(k, d);
@@ -207,14 +203,13 @@ function wahl(el, multi, server, extra) {
   };
   const ziel = ({ k, f }) => {
     if (wie === "einzel") {
-      if (was === "bauen" && !["hinueber", "auftrag", "waben-auftrag"].includes(k)) return landschaftUrl(WFORM[form], vm, server);
-      const r = was === "bauen" ? k + "-bauen" : k;
-      if (server) return `/${r}/allein${f ? "?form=" + f : ""}`;
-      return `#${r}${f ? "/" + f : ""}`;
+      if (was === "bauen") return landschaftUrl(WFORM[form], vm, server, ZUSATZART[k]);
+      if (server) return `/${k}/allein${f ? "?form=" + f : ""}`;
+      return `#${k}${f ? "/" + f : ""}`;
     }
     if (multi !== "leitung") return null;
     if (was === "spielen") return `/${k}/leitung${f ? "?form=" + f : ""}`;
-    return GEMEINSAM_BAUEN[k] || `/bauen-landschaft/leitung?form=${WFORM[form]}&welt=${vm}`;
+    return `/bauen-landschaft/leitung?form=${WFORM[form]}&welt=${vm}${ZUSATZART[k] ? "&art=" + ZUSATZART[k] : ""}`;
   };
   /* Welche Dokumente passen zur Wahl? */
   const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : vm === "alle" ? ["alle"] : [vm, "alle"]);
@@ -508,6 +503,7 @@ function route() {
       gemeinsam: r === "bauen-landschaft",
       form,
       welt: q.get("welt") || hash().split("/")[2],
+      art: q.get("art") || hash().split("/")[3],
       heim: () => (m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
@@ -589,25 +585,28 @@ document.addEventListener(
   "click",
   e => {
     if (!e.target.closest || !e.target.closest("#bauBtn")) return;
-    const pfad = location.pathname.match(/\/(strasse|welt|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
+    const pfad = location.pathname.match(/\/(strasse|hinueber|welt|auftrag|waben-auftrag|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
       [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : hash().slice(1).split("/"),
       welt = {
         strasse: "strasse",
+        hinueber: "strasse",
         welt: "strasse",
+        auftrag: "strasse",
         waben: "strasse",
+        "waben-auftrag": "strasse",
         alle: "alle",
         fuss: "fuss",
         bahn: "schiene",
         kanal: "wasser",
         flug: "luft"
       }[k],
-      form = { strasse: "strecke", waben: "waben" }[k] || hf || "kachel",
+      form = { strasse: "strecke", hinueber: "strecke", waben: "waben", "waben-auftrag": "waben" }[k] || hf || "kachel",
       wahl = document.getElementById("lvsel"),
       eigene = wahl && wahl.selectedOptions[0] && wahl.selectedOptions[0].textContent.startsWith("✎");
     if (!welt || eigene || (pfad && !pfad[2])) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const url = landschaftUrl(form, welt, !!pfad);
+    const url = landschaftUrl(form, welt, !!pfad, ZUSATZART[k]);
     if (pfad) location.assign(url);
     else geheZu(url.slice(url.indexOf("#") + 1));
   },

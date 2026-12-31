@@ -4,6 +4,8 @@ import * as R from "./regeln.js";
 import * as A from "./ablage.js";
 import * as Ev from "./ereignis.js";
 import { Ereignisse } from "./ereignisbild.js";
+import * as B from "./bilder.js";
+import { openScanner } from "../scan.js";
 import { Welt } from "./welt3d.js";
 import { fahrspiel } from "./fahrspiel.js";
 import { teilBild, ecken } from "./zeichnen.js";
@@ -56,6 +58,12 @@ function merke() {
 function gelaende() {
   Ev.pruefe(S);
   W.ereignis.zeige(S);
+  for (const [k, p] of Object.entries(S.teile))
+    if ((p.bild || p.t.leer) && B.passeAn(p)) {
+      W.nimm(k);
+      W.setze(S.n, p);
+    }
+  W.bilder.zeige(S);
   W.zeigePlaetze(
     S.n,
     modus === "fahren"
@@ -74,7 +82,8 @@ function knoepfe() {
   $("#drehen").disabled = !(g && g.rots.length > 1);
   $("#weg").disabled = !p || Object.keys(S.teile).length < 2;
   $("#davor").disabled = $("#danach").disabled = !p;
-  $("#benenne").hidden = !p;
+  $("#benenne").hidden = $("#zeichnung").hidden = !p;
+  if (!p) malt = null;
   const kreuzung = p && Ev.arme(S.n, p).length;
   $("#zusatz").hidden = !p || !(kreuzung || Ev.moeglich(p).length || R.zusaetze(S, p).length);
   $("#zusatz").textContent = kreuzung
@@ -139,6 +148,160 @@ function benennen() {
   male();
   $("#kopf").append(z);
   e.focus();
+}
+// Eigene Zeichnungen auf dem gewählten Stück: einscannen, aufstellen, verschieben (Feld antippen), Haus oder Hindernis ersetzen
+let malt = null; // { p, i }: diese Zeichnung folgt dem Antippen
+function zeichnung() {
+  const p = da();
+  if (!p) return;
+  const z = el("div", "zeile namen zeichnungen"),
+    bild = (k, tun, text) => {
+      const b = kn("", tun, "bild"),
+        i = el("img");
+      i.src = B.hole(k).u;
+      i.alt = "";
+      b.append(i);
+      b.setAttribute("aria-label", text);
+      return b;
+    },
+    tu = (f, text) => {
+      if (S.teile[R.key(p.q, p.r)] !== p) return;
+      merke();
+      f();
+      gelaende();
+      sichere();
+      male();
+      sage(text, "gut");
+    },
+    dazu = k => {
+      if ((p.bild?.length || 0) >= B.HOECHST) return sage(`Auf ein Feld passen ${B.HOECHST} Zeichnungen.`, "nein");
+      tu(() => {
+        (p.bild ||= []).push({ k, ...B.lage(S, p, ...freierPlatz(p)), g: 40 });
+        malt = { p, i: p.bild.length - 1 };
+      }, "Tippe auf das Feld, wo sie stehen soll.");
+    },
+    male = () => {
+      const benutzt = JSON.stringify([S, zurueck, ...A.liste().map(x => A.lade(x.id))]),
+        o = [
+          kn("📷 Einscannen", () =>
+            openScanner(async r => {
+              const m = B.merke(await B.klein(r.url), r.front);
+              if (!m) return sage("Dieses Bild geht nicht.", "nein");
+              dazu(m.k);
+              if (!m.gespeichert) sage("Dieses Gerät hat keinen Platz mehr. Beim Schliessen ist die Zeichnung weg.", "nein");
+            })
+          ),
+          ...B.liste().map(k => {
+            const b = bild(k, () => dazu(k), "Diese Zeichnung aufstellen");
+            if (benutzt.includes(k)) return b;
+            const g = el("span", "minusplus");
+            g.style.width = "auto";
+            const w = kn("✕", () => (B.loesche(k), male()));
+            w.setAttribute("aria-label", "Diese Zeichnung vom Gerät löschen");
+            g.append(b, w);
+            return g;
+          }),
+          kn("Fertig", () => {
+            malt = null;
+            z.remove();
+          })
+        ];
+      if (p.bild) o.push(el("span", "hier", "Auf diesem Feld:"));
+      p.bild?.forEach((b, i) => {
+        if (!B.hole(b.k)) return;
+        const g = el("span", "minusplus"),
+          frei = !b.haus && !b.sperrt,
+          wahl = bild(
+            b.k,
+            () => ((malt = frei ? { p, i } : null), male(), frei && sage("Tippe auf das Feld, wo sie stehen soll.")),
+            "Diese Zeichnung verschieben"
+          );
+        wahl.setAttribute("aria-pressed", malt?.p === p && malt.i === i);
+        g.append(wahl);
+        if (frei)
+          for (const d of [-1, 1]) {
+            const n = B.GROSS[B.GROSS.indexOf(b.g) + d],
+              c = kn(d < 0 ? "−" : "+", () => tu(() => (b.g = n), d < 0 ? "Kleiner." : "Grösser."));
+            c.disabled = !n;
+            c.setAttribute("aria-label", d < 0 ? "kleiner" : "grösser");
+            g.append(c);
+          }
+        const rolle = (text, feld, an, aus) => {
+          const c = kn(text, () =>
+            tu(
+              () => {
+                const war = b[feld];
+                if (feld === "sperrt" || b.sperrt) sperre(p, feld === "sperrt" && !war);
+                p.bild.forEach(c => c[feld] && platzieren(p, c));
+                delete b.haus;
+                delete b.sperrt;
+                if (war) platzieren(p, b);
+                else {
+                  b[feld] = 1;
+                  malt = null;
+                }
+              },
+              b[feld] ? aus : an
+            )
+          );
+          c.setAttribute("aria-pressed", !!b[feld]);
+          g.append(c);
+        };
+        if (B.kannHaus(p))
+          rolle("Haus", "haus", `Jetzt ist es das Haus: ${R.orte(p).join(", ") || "ohne Namen"}.`, "Das alte Haus steht wieder da.");
+        if (b.sperrt || sperrbar(p)) rolle("Hindernis", "sperrt", "Es steht jetzt am Strassenrand im Weg.", "Die Strasse ist wieder frei.");
+        g.append(
+          kn("Wegnehmen", () =>
+            tu(() => {
+              if (b.sperrt) sperre(p, false);
+              p.bild.splice(p.bild.indexOf(b), 1);
+              malt = null;
+            }, "Die Zeichnung ist weg.")
+          )
+        );
+        o.push(g);
+      });
+      z.replaceChildren(...o);
+    };
+  $("#kopf .zeile")?.remove();
+  malt = null;
+  male();
+  $("#kopf").append(z);
+  sage(p.bild ? "Tippe eine Zeichnung an, um sie zu verschieben." : "Scanne eine Zeichnung ein oder wähle eine aus.");
+}
+const freierPlatz = p => {
+    const [x, y] = R.mitte(S.n, p.q, p.r);
+    return [x - 34 + 34 * (p.bild?.length || 0), y - 42];
+  },
+  platzieren = (p, b) => {
+    delete b.haus;
+    delete b.sperrt;
+    Object.assign(b, B.lage(S, p, ...freierPlatz({ ...p, bild: [] })), { g: b.g || 40 });
+  },
+  // Das Stück mit parkiertem Auto; die Zeichnung steht an dessen Stelle
+  mitX = (p, x) => R.zusaetze(S, p).find(g => (g.t.x || "") === x),
+  sperrbar = p => (!p.t.x || p.t.x === "parkiert") && !!mitX(p, "parkiert");
+function sperre(p, an) {
+  const g = mitX(p, an ? "parkiert" : "");
+  if (!g || (p.t.x || "") === (an ? "parkiert" : "")) return;
+  p.t = g.t;
+  p.rot = g.rots[0];
+  const k = R.key(p.q, p.r);
+  W.nimm(k);
+  W.setze(S.n, p);
+}
+// Antippen des Feldes stellt die gewählte Zeichnung dorthin
+function stelleZeichnung(x, y) {
+  const p = malt && da();
+  if (!p || malt.p !== p || !$("#kopf .zeichnungen")) return false;
+  const b = p.bild?.[malt.i],
+    [q, r] = R.feldBei(S.n, x, y);
+  if (!b || q !== p.q || r !== p.r) return false;
+  merke();
+  Object.assign(b, B.lage(S, p, x, y));
+  gelaende();
+  sichere();
+  return true;
 }
 // Hindernis, Haltestelle und anderes auf das gelegte Stück setzen, ohne es sonst zu ändern
 function zusatz() {
@@ -969,7 +1132,7 @@ function bedienung() {
       if (taste === 2 && modus === "bauen") return drehe();
       const b = W.boden(...L);
       if (b && modus === "fahren") return fahrt.tippe(...R.feldBei(S.n, ...b), ...b);
-      if (b) waehle(...R.feldBei(S.n, ...b));
+      if (b && !stelleZeichnung(...b)) waehle(...R.feldBei(S.n, ...b));
     }
   };
   el.addEventListener("pointerup", hoch);
@@ -1058,6 +1221,7 @@ export function start(root, o = {}) {
   $("#leeren").onclick = leereWuensche;
   $("#benenne").onclick = benennen;
   $("#zusatz").onclick = zusatz;
+  $("#zeichnung").onclick = zeichnung;
   $("#titel").onclick = () => ordner();
   $("#davor").onclick = () => einfuegen(true);
   $("#danach").onclick = () => einfuegen(false);
@@ -1067,6 +1231,7 @@ export function start(root, o = {}) {
       W.ansicht(b.dataset.sicht === "3");
     };
   new Ereignisse(W);
+  new B.Bilder(W);
   fahrt = fahrspiel({ W, S: () => S, sage, sichere, neuZeichnen: () => mit && (neuZeichnen(), gelaende()), beispiel: () => beispiel() });
   for (const b of $$("[data-modus]")) b.onclick = () => setzeModus(b.dataset.modus);
   for (const b of $$("[data-welt]")) b.onclick = () => welt(b.dataset.welt);
@@ -1089,6 +1254,8 @@ export function start(root, o = {}) {
   } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
+  if (o.art === "hinueber") sage("Baue die Strecke. Unter «Spielen» stellt «Hinüber» zwei Gruppen auf.");
+  if (o.art === "auftrag") sage("Baue die Karte. Unter «Spielen» gibst du allen einen Auftrag.");
   if (o.gemeinsam) verbinde(root);
   window.__t = {
     get S() {
