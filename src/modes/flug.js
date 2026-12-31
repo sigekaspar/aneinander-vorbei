@@ -249,8 +249,18 @@ export function start(root, OPTS = {}) {
       lvl,
       haupt: AW.zeig.map(i => ({ i, name: AW.name(i), kap: AW.kap(i), stars: best[i], L: () => levelOf(i) })),
       eigene: meine()
-        .map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
+        .map((d, k) => ({ i: LEVELS.length + k, k, d, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
         .filter(x => x.L),
+      key: MEINE,
+      /* Die offene Karte gelöscht: erstes Level. Sonst läuft das Spiel weiter, nur die Nummer rutscht nach */
+      geloescht: i => {
+        if (i === lvl) {
+          load(AW.zeig[0]);
+          return NET.update();
+        }
+        if (lvl > i) lvl--;
+        nav();
+      },
       onPick: i => {
         load(i);
         NET.update();

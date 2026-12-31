@@ -56,7 +56,7 @@ import {
 import { createNet } from "../net.js";
 import { createCockpit } from "../welt3d.js";
 import { strassenBilder as drawPics, PIC } from "../karten-bilder.js";
-import { bauKnopf, zumBauen } from "../bauen-link.js";
+import { bauKnopf, zumBauen, zufallKnopf } from "../bauen-link.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
 import { sammlung, autor } from "../sammlung.js";
@@ -211,7 +211,7 @@ export function start(root, OPTS) {
           title: (HIN ? "Hinüber" : "Eine Strasse") + ": Karten",
           cur: lvl,
           onPick: i => load(i),
-          extra: HIN ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]],
+          extra: HIN ? zufallKnopf() : [["⚄ Zufall", () => zufall(), "zufallBtn"]],
           haupt: { items: LEVELS.map((t, i) => ({ i, text: t, own: false })) },
           eigene: {
             items: customs.map((t, k) => ({ i: NB + k, text: t, own: true })),

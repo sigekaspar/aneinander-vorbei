@@ -169,7 +169,13 @@ function weltInfo(t, W) {
       persons: leute.length,
       fz: ["Person", "Personen"],
       art: "fuss",
-      veh: leute.map(f => ({ label: f.n, person: f.name, from: f.weg[0], to: f.weg.slice(1).join(" → "), bis: f.bis != null ? fmt(f.bis) : "" })),
+      veh: leute.map(f => ({
+        label: f.n,
+        person: f.name,
+        from: f.weg[0],
+        to: f.weg.slice(1).join(" → "),
+        bis: f.bis != null ? fmt(f.bis) : ""
+      })),
       sym: [...sym],
       svg: `<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Mini-Karte">${g}</svg>`,
       kap: ""
@@ -209,6 +215,7 @@ export function levelInfo(kind, t) {
 }
 
 /* Dialog «Karten» mit zwei Reitern: haupt und eigene, je { items: [{i, text, own}], leer, extra: [[Text, fn, id]] }. extra: Knöpfe für beide.
+   eigene.loeschen(i): Karte vom Gerät löschen und die Levelwahl neu aufbauen. Danach geht der Dialog mit der neuen Liste wieder auf.
    So ist die Wahl in allen Welten gleich (Rückmeldung 26.12.2026) */
 export function openKarten({ haupt, eigene, extra, cur, ...o }) {
   const auf = t => {
@@ -218,6 +225,13 @@ export function openKarten({ haupt, eigene, extra, cur, ...o }) {
       cur,
       items: s.items,
       leer: s.leer,
+      loeschen:
+        s.loeschen &&
+        (i => {
+          s.loeschen(i);
+          document.getElementById("kartenBtn").click();
+          document.getElementById("reiter-eigene").click();
+        }),
       extra: (extra || []).concat(s.extra || []),
       reiter: [
         ["haupt", "Hauptkarten", haupt.items.length],
@@ -228,7 +242,7 @@ export function openKarten({ haupt, eigene, extra, cur, ...o }) {
   auf(eigene.items.some(x => x.i === cur) ? "eigene" : "haupt");
 }
 /* Dialog mit Kärtchen. items: [{i, text, own}] in der Reihenfolge der Liste. */
-export function openCards({ kind, items, cur, onPick, title, leer, extra, reiter }) {
+export function openCards({ kind, items, cur, onPick, title, leer, extra, reiter, loeschen }) {
   const old = document.getElementById("lvcards");
   if (old) old.remove();
   const d = document.createElement("dialog");
@@ -292,7 +306,19 @@ export function openCards({ kind, items, cur, onPick, title, leer, extra, reiter
     prev.innerHTML = `<button type="button" class="small lcback" id="lcBack">← Zurück zur Übersicht</button><h3>${esc(f.name)} ${stars(f.stufe)}</h3><div class="big">${f.svg}</div>
       ${f.story ? `<p>${esc(f.story)}</p>` : ""}${neu.length ? `<p class="neu"><b>Neu in diesem Level:</b> ${neu.map(s => SY[s][0] + " " + SY[s][1]).join(", ")}</p>` : ""}
       <h4>Wer ${{ flug: "fliegt", fuss: "geht" }[f.art] || "fährt"}?</h4><ul class="lcveh">${f.veh.map(v => `<li><b>${esc(v.person)}</b> <span class="meta">${esc(v.label)}</span> ${f.art === "hinueber" ? (v.dir > 0 ? "links → rechts" : "rechts → links") : `${esc(v.from)}${v.to ? " → " + esc(v.to) : ""}${v.bis ? ` <span class="meta">bis ${v.bis}</span>` : ""}`}</li>`).join("")}</ul>
-      <div class="opts"><button type="button" id="lcGo" class="big">▶ Spielen</button></div>`;
+      <div class="opts"><button type="button" id="lcGo" class="big">▶ Spielen</button>${x.own && loeschen ? `<button type="button" id="lcWeg">🗑 Löschen</button>` : ""}</div>`;
+    const weg = prev.querySelector("#lcWeg");
+    if (weg)
+      weg.onclick = () => {
+        if (!weg.dataset.sicher) {
+          weg.dataset.sicher = "1";
+          weg.textContent = "Wirklich löschen?";
+          return;
+        }
+        d.close();
+        d.remove();
+        loeschen(i);
+      };
     prev.querySelector("#lcGo").onclick = () => {
       d.close();
       d.remove();

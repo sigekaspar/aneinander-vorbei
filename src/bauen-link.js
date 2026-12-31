@@ -31,18 +31,20 @@ export const kannBauen = () => {
 };
 /* Knopf für das Levelmenü. karte(): { art, karte } des Levels, das gerade offen ist */
 export const bauKnopf = karte => (kannBauen() ? [["✎ Bauen", () => zumBauen(karte && karte()), "bauBtn"]] : []);
+/* Knopf im Dialog «Karten»: der Baukasten würfelt eine Karte dieser Welt und Form, und es wird gleich gespielt */
+export const zufallKnopf = () => (kannBauen() ? [["⚄ Zufall", () => zumBauen({ zufall: true }), "zufallBtn"]] : []);
 export function zumBauen(karte) {
-  const l = lage();
+  const l = lage(),
+    s = document.getElementById("lvsel"),
+    t = JSON.stringify({ ...karte, von: { wo: l.server ? wo.pathname + wo.search : hash().slice(1), level: s ? s.value : "" } });
+  let art = ZUSATZART[l.k];
   try {
-    const s = document.getElementById("lvsel");
-    localStorage.setItem(
-      KARTE,
-      JSON.stringify({ ...karte, von: { wo: l.server ? wo.pathname + wo.search : hash().slice(1), level: s ? s.value : "" } })
-    );
+    localStorage.setItem(KARTE, t);
   } catch {
-    /* kein Speicher: die Karte steht im Baukasten trotzdem in der Liste */
+    /* Datei auf dem Handy ohne Speicher: eine Karte lässt sich nicht mitnehmen, der Wunsch nach einer Zufallskarte steht in der Adresse */
+    if (karte?.zufall) art = "zufall" + (art ? "-" + art : "");
   }
-  const url = landschaftUrl(l.form, l.welt || "strasse", l.server, ZUSATZART[l.k]);
+  const url = landschaftUrl(l.form, l.welt || "strasse", l.server, art);
   if (l.server) location.assign(url);
   else geheZu(url.slice(1));
 }

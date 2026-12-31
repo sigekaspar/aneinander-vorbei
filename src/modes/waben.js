@@ -6,8 +6,8 @@ import * as E from "../engine/wabe.js";
 import { LEVELS as BASIS } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
-import { fussKarten } from "../fuss-karten.js";
-import { bauKnopf } from "../bauen-link.js";
+import { fussKarten, loescheFuss, loescheKarte } from "../fuss-karten.js";
+import { bauKnopf, zufallKnopf } from "../bauen-link.js";
 import { makeFuss } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
@@ -300,6 +300,7 @@ export function start(root, OPTS = {}) {
       };
     });
     if (lvl < 0) items.unshift({ i: -1, name: Wd.name, own: true });
+    const eig = FUSS ? fussKarten("waben") : meine();
     levelSelect(lvl, items, loadLevel, [...bauen(), ...(FUSS || AUF ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])], () =>
       openKarten({
         kind: "waben",
@@ -310,13 +311,23 @@ export function start(root, OPTS = {}) {
           if (lvl >= 0) fussVorher = lvl;
           loadLevel(-1, fussKarten("waben")[-2 - i].txt);
         },
+        extra: AUF ? [] : zufallKnopf(),
         haupt: { items: LEVELS.map((t, i) => ({ i, text: rein(t) })) },
         eigene: {
           items: FUSS
-            ? fussKarten("waben").map((k, i) => ({ i: -2 - i, text: k.txt, own: true }))
-            : meine().map((m, k) => ({ i: LEVELS.length + k, text: rein(m.txt), own: true })),
+            ? eig.map((k, i) => ({ i: -2 - i, text: k.txt, own: true }))
+            : eig.map((m, k) => ({ i: LEVELS.length + k, text: rein(m.txt), own: true })),
           leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
-          extra: bauen()
+          extra: bauen(),
+          loeschen(i) {
+            if (FUSS) return loescheFuss("waben", -2 - i, eig[-2 - i]) && levels();
+            const k = i - LEVELS.length;
+            if (!loescheKarte("av5-waben-" + MEINE, k, eig[k])) return;
+            /* Die offene Karte gelöscht: erstes Level. Sonst läuft das Spiel weiter, nur die Nummer rutscht nach */
+            if (i === lvl) return loadLevel(0);
+            if (lvl > i) store.set(LVKEY, String(--lvl));
+            levels();
+          }
         }
       })
     );
