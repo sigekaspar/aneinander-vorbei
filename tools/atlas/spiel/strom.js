@@ -43,6 +43,6 @@ export function strom(W) {
   W.nimm = k => { soll.delete(k); weg(k); lage = ""; };
   W.leeren = function () { soll.clear(); for (const k of [...W.teile.keys()]) weg(k); lage = ""; this.waehle(6); this.zeigePlaetze(6, []); };
   const male = W.male;
-  W.male = function (t, anders = true) { const drei = W.kipp > 0.02; if (fuelle(drei ? 14 : W.anim.size ? 10 : 22)) anders = true; male.call(this, t, anders); if (offen) this.neu(); };
+  W.male = function (t, anders = true) { const drei = W.kipp > 0.02, ab0 = performance.now(); if (fuelle(drei ? 14 : W.anim.size ? 10 : 22)) anders = true; male.call(this, t, anders); this.rechnet = performance.now() - ab0; if (offen) this.neu(); };
   return { get offen() { return offen; }, soll, bilder, fertig: () => { for (let i = 0; i < 40 && fuelle(1e9) && stufe !== 2; i++); W.neu(); } /* in 3D kommen die Stücke erst mit den Bildern */, feldBei };
 }

@@ -6,7 +6,7 @@ import { dinge, ecken, teilBild } from "../../../src/landschaft/zeichnen.js";
 const LEER = new T.BufferAttribute(new Uint16Array(0), 1), M = 0.085, STUFE = 200, TEIL = 4;
 const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "") + "b" + (t.b || "") + (t.w || "") + "g" + (t.g || "");
 export function vorrat(W) {
-  const L = new Map(), handy = matchMedia("(pointer:coarse)").matches; let job = null, uhr = 0, frist = 0, rest = false, arbeiter = null, nr = 0; const wartet = new Map(), Z = { gebaut: 0, schritt: 0, gelegt: 0, formen: 0, art: {} };
+  const L = new Map(), handy = matchMedia("(pointer:coarse)").matches; let job = null, dazu = 0, takt = 0, zuletzt = 0, uhr = 0, frist = 0, rest = false, arbeiter = null, nr = 0; const wartet = new Map(), Z = { gebaut: 0, schritt: 0, gelegt: 0, formen: 0, art: {} };
   try { const u = URL.createObjectURL(new Blob([ORDNE], { type: "text/javascript" })); arbeiter = new Worker(u); arbeiter.onerror = () => { arbeiter = null; }; arbeiter.onmessage = e => { const { nr, J, sp } = e.data, v = wartet.get(nr); wartet.delete(nr); if (!v || !J) return; v.index = new T.BufferAttribute(J, 1); v.sp = sp; for (const g of v.lebt) { g.setIndex(v.index); g.userData.sp = sp; } }; } catch (e) { arbeiter = null; }
   /* Gleiche Häuser und Beete nur einmal rechnen, danach verschieben und drehen. Ein Haus dauert sonst auf dem Handy bis zu einer Fünftelsekunde */
   const FORM = new Map(), WAGEN = new Map();
@@ -38,10 +38,11 @@ export function vorrat(W) {
     AV.rauch.length = 0; const g = b.fertig(); yield "giessen " + e.D.length;
     for (const m of g.children) {
       const P = m.geometry.attributes.position.array, y = new Float32Array(P.length / 3), an = new Uint16Array(y.length); if (Math.abs(m.position.y) > STUFE / 2) { const j = Math.floor((m.position.y + 50) / STUFE); an.fill(j); m.position.y -= j * STUFE; y.forEach((_, i) => (y[i] = P[3 * i + 1])); } else for (let i = 0; i < y.length; i++) { const j = Math.floor((P[3 * i + 1] + 50) / STUFE); an[i] = j; y[i] = P[3 * i + 1] - j * STUFE; }
-      const v = { m, y, an, sp: undefined, index: m.geometry.index, lebt: new Set() }; e.V.push(v); const I = v.index && v.index.array, N = m.geometry.attributes.normal;
+      m.geometry.computeBoundingSphere(); const kugel = m.geometry.boundingSphere; if (an.some(j => j)) { const V = new T.Vector3(), B = new T.Box3(); for (let i = 0; i < y.length; i++) B.expandByPoint(V.set(P[3 * i], y[i], P[3 * i + 2])); B.getBoundingSphere(kugel); }
+      const v = { m, kugel, y, an, sp: undefined, index: m.geometry.index, lebt: new Set() }; e.V.push(v); const I = v.index && v.index.array, N = m.geometry.attributes.normal;
       if (arbeiter && I && N && I.length >= 360 && !m.geometry.groups.length) { v.sp = null; const Q = P.slice(); for (let i = 0; i < y.length; i++) Q[3 * i + 1] = y[i] + an[i] * 60; wartet.set(++nr, v); arbeiter.postMessage({ nr, P: Q, N: N.array, I, w3: N.itemSize }, [Q.buffer]); } yield "punkte";
     }
-    const tx = new T.CanvasTexture(teilBild(t, AV.QU.q > 1 ? 640 : 384, true)); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = W.aniso; e.boden = AV.farbstift({ map: tx, vertexColors: false }, 9, { tusche: 0 }); e.fertig = true; Z.gebaut++; return "boden";
+    const tx = new T.CanvasTexture(teilBild(t, AV.QU.q > 1 ? 640 : 384, true)); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = W.aniso; e.boden = AV.farbstift({ map: tx, vertexColors: false }, 9, { tusche: 0 }); yield "boden"; W.r.initTexture(tx); /* als eigener Schritt zur Grafik, sonst kämen mehrere Bodenbilder im selben Bild */ e.fertig = true; Z.gebaut++; return "hochladen";
   }
   const farben = f => { const alt = T.ColorManagement.enabled; T.ColorManagement.enabled = true; try { return f(); } finally { T.ColorManagement.enabled = alt; } };
   const neu = (g3, n, t) => { const e = { D: [], V: [], autos: [], baeume: [], boden: null, fertig: false, zahl: 0, zeit: 0, n }; e.lauf = baue(g3, n, t, e); return e; };
@@ -57,16 +58,16 @@ export function vorrat(W) {
   const api = {
     Z, warm, FORM, get offen() { return !!job || rest; }, bereit: t => !!L.get(schluessel(t))?.fertig,
     /* darf dieses Stück in diesem Bild noch dazu? */
-    darf(t) { if (!api.bereit(t)) return false; if (performance.now() > frist) { rest = true; return false; } return true; },
+    darf(t) { if (!api.bereit(t)) return false; if (performance.now() > frist || (W.anim.size && dazu >= Math.max(W.fliegt ? 2 : 1, Math.round(takt / 28)))) { rest = true; return false; } dazu++; return true; },
     /* einmal pro Bild: bis ms am Vorrat bauen, das nächste fehlende zuerst. wunsch: Liste von [n, t] */
-    arbeite(g3, wunsch, ms) { if (!grund) grundlage(g3); const ab = performance.now(); rest = false; for (const [n, t] of wunsch) { const k = schluessel(t); let e = L.get(k); if (e && e.fertig) continue; if (!e) L.set(k, (e = neu(g3, n, t))); job = e; while (!schritt(e)) if (performance.now() - ab > ms) { frist = performance.now() + ms / 2; return; } job = null; raeume(); if (performance.now() - ab > ms) break; } job = null; frist = performance.now() + ms; },
+    arbeite(g3, wunsch, ms) { if (!grund) grundlage(g3); const ab = performance.now(); rest = false; dazu = 0; takt = Math.min(140, ab - zuletzt); zuletzt = ab; for (const [n, t] of wunsch) { const k = schluessel(t); let e = L.get(k); if (e && e.fertig) continue; if (!e) L.set(k, (e = neu(g3, n, t))); job = e; while (!schritt(e)) if (performance.now() - ab > ms) { frist = performance.now() + ms / 2; return; } job = null; raeume(); if (performance.now() - ab > ms) break; } job = null; frist = performance.now() + ms; },
     /* fertiges Stück für einen Platz; q0 ist in hoch3d.js schon gesetzt */
     teil(g3, n, t, tief) {
       const k = schluessel(t); let e = L.get(k); if (!e) L.set(k, (e = neu(g3, n, t))); while (!e.fertig) schritt(e); const H = W.hoch, g = new T.Group(), h = [0], fl = [1]; e.zahl++; e.zeit = ++uhr; Z.gelegt++;
-      e.D.forEach(d => { h.push(H ? H.fuss(d) : 0); fl.push(tief.includes(d) ? 0.1 : 1); }); const eigene = [];
+      e.D.forEach(d => { h.push(H ? H.fuss(d) : 0); fl.push(tief.includes(d) ? 0.1 : 1); }); const eigene = [], hub = H ? 7 + Math.max(...h.map(Math.abs)) : 0;
       for (const v of e.V) {
         const a = v.m.geometry.attributes, P = a.position.array.slice(), q = new T.BufferGeometry(); for (let i = 0; i < v.y.length; i++) { const j = v.an[i]; P[3 * i + 1] = j ? v.y[i] * fl[j] + h[j] : v.y[i] + (H ? H.lokal(P[3 * i] / M, P[3 * i + 2] / M) : 0); }
-        for (const x in a) q.setAttribute(x, x === "position" ? new T.BufferAttribute(P, 3) : a[x]); q.setIndex(v.index); if (v.sp !== undefined) q.userData.sp = v.sp; const m = new T.Mesh(q, v.m.material); m.position.copy(v.m.position); m.castShadow = v.m.castShadow; m.receiveShadow = v.m.receiveShadow; m.renderOrder = v.m.renderOrder; v.lebt.add(q); eigene.push([v, q]); g.add(m);
+        for (const x in a) q.setAttribute(x, x === "position" ? new T.BufferAttribute(P, 3) : a[x]); q.setIndex(v.index); q.boundingSphere = new T.Sphere(v.kugel.center.clone(), v.kugel.radius + hub); if (v.sp !== undefined) q.userData.sp = v.sp; const m = new T.Mesh(q, v.m.material); m.position.copy(v.m.position); m.castShadow = v.m.castShadow; m.receiveShadow = v.m.receiveShadow; m.renderOrder = v.m.renderOrder; v.lebt.add(q); eigene.push([v, q]); g.add(m);
       }
       for (const [d, f] of e.autos) { const c = f.clone(true); c.position.set(d.x * M, H ? H.lokal(d.x, d.y) : 0, d.y * M); c.rotation.y = -d.a; g.add(c); }
       const B = boden(n, e.boden); g.add(B); g3.ebene(g, 1); g.userData.baeume = e.baeume;
