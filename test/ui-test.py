@@ -139,6 +139,8 @@ def t_start(dev, pg, base, touch):
             for form in ("normal", "kachel", "wabe"):
                 tap_el(pg, f'[data-form="{form}"]', touch)
                 for vm in ("strasse", "schiene", "wasser", "luft", "alle"):
+                    if vm == "alle" and was == "spielen" and form != "kachel":  # fertige Karten gibt es nur als Kachel, bauen geht überall
+                        check(dev, A, f"{wie}/{form}: «Alles zusammen» nur beim Bauen", not pg.query_selector('[data-vm="alle"]')); continue
                     tap_el(pg, f'[data-vm="{vm}"]', touch)
                     zus = vm == "strasse"
                     check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel/Wabe: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
@@ -169,17 +171,18 @@ def t_start(dev, pg, base, touch):
     li = layout_issues(pg, touch); check(dev, A, "Knöpfe beschriftet, gross genug, nicht abgeschnitten", not li, li[:6])
     pg.screenshot(path=os.path.join(FOTO, f"{dev}-start.png"), full_page=True)
 
-def play_to_end(pg, touch, n=40):
+def play_to_end(pg, touch, n=60):
+    """Spielt das Level fertig: eines nach dem anderen fährt, die anderen warten. So kommt niemand jemandem in die Quere."""
+    dran = 0
     for _ in range(n):
         if "Wiederholung" in pg.text_content("#msg"): return True
-        for ch in pg.query_selector_all("#dchips button"):
-            try:
-                ch.click()
-                for _ in range(4):
-                    if pg.is_enabled("#dplus"): pg.click("#dplus")
-            except Exception: pass
+        offen = [k for k in range(pg.eval_on_selector_all("#dchips button", "e=>e.length")) if not pg.eval_on_selector(f"#card{k}", "e=>e.classList.contains('done')")]
+        if offen and dran not in offen: dran = offen[0]
+        for k in offen:
+            pg.evaluate("([k,b])=>{document.querySelectorAll('#dchips button')[k].click();for(let i=0;i<12;i++)document.getElementById(b).click()}", [k, "dplus" if k == dran else "dminus"])  # gesperrte Knöpfe tun nichts
         if pg.is_enabled("#go"): pg.click("#go")
         pg.wait_for_timeout(650)
+        if "gilt nicht" in pg.text_content("#msg") and offen: dran = offen[(offen.index(dran) + 1) % len(offen)]
     return "Wiederholung" in pg.text_content("#msg")
 
 def t_wiederholung(dev, pg, base, touch):
@@ -547,7 +550,9 @@ def t_hub(b):
         check("Server", A, "Kinder sehen keine Verwaltung", pg.query_selector("#vwlink") is None and "Verwaltung" not in pg.text_content("body"))
         check("Server", A, "keine Leitungs-Knöpfe für Mitspielende", not pg.query_selector('a[href="/welt/leitung"]'))
         check("Server", A, "ohne laufendes Spiel ein Hinweis", "läuft kein gemeinsames Spiel" in pg.text_content("#laufend"))
+        pg.click('[data-form="kachel"]'); pg.click('[data-wo="analog"]'); pg.wait_for_timeout(300)
         check("Server", A, "Kachel-Sortiment bei den Downloads", pg.query_selector('a[href*="Kachel-Sortiment"]') is not None)
+        pg.click('[data-form="normal"]'); pg.click('[data-wo="digital"]'); pg.wait_for_timeout(300)
         jar = http.cookiejar.CookieJar(); op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
         op.open(urllib.request.Request(base + "/leitung-code", data=b"code=2468&back=/strasse/leitung"), timeout=5).read()
         def host():
@@ -568,15 +573,27 @@ def t_hub(b):
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)
 
+PARK = """name: Parkieren
+start: 7:30
+karte: 3 2
+kachel: 0 0 Dorfstrasse EW
+kachel: 1 0 Dorfstrasse EW
+kachel: 2 0 Dorfstrasse EW
+kachel: 1 1 Parkplatz
+ort: Laden 0 0 N
+ort: Parkplatz Mitte 1 0 S
+fahrzeug: Auto | Mira | Laden → Parkplatz Mitte | 7:50 |"""
+
 def t_parkplatz(dev, pg, base, touch):
     A = "Parkplatz: Feld wählen"; E = errs_of(pg)
     pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1200)
-    v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Stadtfest'));return o?o.value:null}")
+    pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", PARK); pg.reload(); pg.wait_for_timeout(1200)
+    v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Parkieren'));return o?o.value:null}")
     lvpick(pg, v); pg.wait_for_timeout(1200)
     n = pg.eval_on_selector_all(".slothit", "e=>e.length"); check(dev, A, "Parkfelder sind antippbar", n >= 2, n)
     if n >= 2:
-        pg.evaluate("document.querySelectorAll('.slothit')[1].scrollIntoView({block:'center',inline:'center'})"); pg.wait_for_timeout(200)
-        tap_el(pg, ".slothit >> nth=1", touch); pg.wait_for_timeout(400)
+        pg.evaluate("(e=>{e.id='feld2';e.scrollIntoView({block:'center',inline:'center'})})(document.querySelectorAll('.slothit')[1])"); pg.wait_for_timeout(200)
+        tap_el(pg, "#feld2", touch); pg.wait_for_timeout(400)
         check(dev, A, "Feld gewählt: Meldung mit Feldnummer", "im Feld 2" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 

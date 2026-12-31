@@ -6,7 +6,24 @@ import * as B from "../engine/bahn.js";
 import { erklaereAblauf, anhaengen, ablaufBahn } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
-import { $, h, esc, shell, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import {
+  $,
+  h,
+  esc,
+  shell,
+  say as uiSay,
+  SCHMAL,
+  sagGeschichte,
+  playerCard,
+  brum,
+  honk,
+  ding,
+  fanfare,
+  uiAudio,
+  sound,
+  MELDE,
+  zoomKeep
+} from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import * as GL from "../draw/gleis.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
@@ -335,7 +352,10 @@ export function start(root, OPTS = {}) {
     if (typeof regelnText === "function") regelnText();
     fit();
     if (!quiet)
-      say(lvl === 0 ? L.story : "Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!».");
+      sagGeschichte(
+        say,
+        lvl === 0 ? L.story : "Tippe auf ein Signal (rot → grün) und auf eine Weiche, um sie umzustellen. Dann Tempo wählen und «Los!»."
+      );
     showDemoBtn();
     update();
   }
@@ -1051,7 +1071,7 @@ export function start(root, OPTS = {}) {
       return;
     }
     if (!box) {
-      box = h("details", { class: "box bdurch", id: "bdurch", open: "" });
+      box = h("details", { class: "box bdurch", id: "bdurch", ...(SCHMAL ? {} : { open: "" }) });
       $("storybox").after(box);
     }
     box.hidden = false;

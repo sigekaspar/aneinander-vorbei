@@ -179,7 +179,7 @@ export function start(root, OPTS) {
     MEINE = null,
     SAM = null;
   const G = {
-    kind: AUF ? "auftrag" : FUSS ? (OPTS.fuss === "strecke" ? "fussn" : "fussk") : "welt",
+    kind: AUF ? "auftrag" : FUSS ? (OPTS.fuss === "strecke" ? "fussn" : "fussk") : ALLE ? "alle" : "welt",
     pfad: FUSS ? "fuss?form=" + OPTS.fuss : undefined,
     vehicles: () => (Wd ? Wd.vehicles : []),
     color: i => pcol(Wd.vehicles[i].pi),
@@ -2274,10 +2274,7 @@ export function start(root, OPTS) {
       endMsg();
     } else {
       const w = bahnSicht.soonWarn();
-      say(
-        msgs.concat(w ? [w] : []).join(" ") || "Wie geht es weiter? Besprecht die nächste Runde.",
-        w ? "warn" : msgs.length ? "good" : ""
-      );
+      say(msgs.concat(w ? [w] : []).join(" "), w ? "warn" : msgs.length ? "good" : "");
     }
     update();
   }

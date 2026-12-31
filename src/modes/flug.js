@@ -1,5 +1,5 @@
 /* Flugwelt · Spielart: Flugzeuge rollen, starten, fliegen und landen; der Tower gibt Freigaben, die Spielenden wählen ihre Route selbst.
-   Einzelspiel: eine Person macht alles (Flugzeuge fliegen selbst oder werden selbst gesteuert, man ist der Tower).
+   Einzelspiel: eine Person macht alles (alle Flugzeuge werden gesteuert, dazu der Tower; auf Wunsch fliegt eines von selbst).
    Mehrspiel: jedes Kind ein Flugzeug oder einen Tower (einer pro Flughafen). */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/flug.js";
@@ -7,7 +7,23 @@ import { erklaereAblauf, anhaengen, ablaufFlug } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/flug.js";
 import { KACHEL, formLevel } from "../engine/flugform.js";
-import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import {
+  $,
+  h,
+  esc,
+  shell,
+  say as uiSay,
+  SCHMAL,
+  sagGeschichte,
+  playerCard,
+  honk,
+  ding,
+  fanfare,
+  uiAudio,
+  sound,
+  MELDE,
+  zoomKeep
+} from "../ui.js";
 import { el, txt, pen } from "../draw/pen.js";
 import { flugzeugOben } from "../draw/flugzeuge.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
@@ -81,6 +97,7 @@ export function start(root, OPTS = {}) {
     zoom = matchMedia("(max-width: 700px)").matches ? 2 : 1,
     crashAt = null,
     fest = 0,
+    still = false,
     lastEv = [],
     CK = null /* 3D-Welt */,
     pend = [];
@@ -268,6 +285,11 @@ export function start(root, OPTS = {}) {
       bauen: bauKnopf(() => ({ art: "flug", karte: eigen || FFB.ausLevel(LEVELS[Math.max(0, lvl)]) }))
     });
   }
+  /* Alle Flugzeuge steuern die Spielenden: am Anfang und nach der Musterlösung */
+  function alleSteuern() {
+    selbst = L.flugzeuge.map(() => true);
+    plan = g.S.map(s => s.v);
+  }
   function load(i, quiet, data) {
     stopDemo(true);
     fest = 0;
@@ -285,8 +307,7 @@ export function start(root, OPTS = {}) {
     N = K.build(L);
     if (N.errors.length) console.warn("Flugwelt", N.errors);
     g = K.newGame(N, { manuell: true });
-    plan = L.flugzeuge.map(() => 0);
-    selbst = L.flugzeuge.map(() => false);
+    alleSteuern();
     hist = [];
     histFr = [];
     endMsg = null;
@@ -302,7 +323,7 @@ export function start(root, OPTS = {}) {
     CK.onBuild();
     fit();
     durchsagen();
-    if (!quiet) say(L.story);
+    if (!quiet) sagGeschichte(say, L.story);
     showBtns();
     update();
   }
@@ -944,7 +965,7 @@ export function start(root, OPTS = {}) {
       return;
     }
     if (!box) {
-      box = h("details", { class: "box fdurch", id: "fdurch", open: "" });
+      box = h("details", { class: "box fdurch", id: "fdurch", ...(SCHMAL ? {} : { open: "" }) });
       $("storybox").after(box);
     }
     box.hidden = false;
@@ -1184,6 +1205,7 @@ export function start(root, OPTS = {}) {
     clearTimeout(demo.t);
     demo = null;
     if (!quiet) {
+      alleSteuern();
       showBtns();
       update();
     }
@@ -1193,7 +1215,9 @@ export function start(root, OPTS = {}) {
     const st = L.loesung[demo.k];
     if (!st || finished) {
       demo = null;
+      alleSteuern();
       showBtns();
+      update();
       return;
     }
     for (const a of st.acts) K.tue(N, g, a);
@@ -1218,7 +1242,7 @@ export function start(root, OPTS = {}) {
           const b = K.braucht(N, g, i);
           return b && !s.frei[b.art] && naheAnPiste(i);
         });
-        if (n >= 30 || wichtig.length || wartet || crashAt != null || fest >= 3) return;
+        if (n >= 30 || wichtig.length || wartet || crashAt != null || fest >= 3 || still) return;
         setTimeout(one, 60);
       });
     };
@@ -1236,7 +1260,7 @@ export function start(root, OPTS = {}) {
     box.innerHTML = "";
     L.flugzeuge.forEach((f, i) => {
       const t = K.TYP[f.typ];
-      const extra = `<button type="button" class="small" id="self${i}" title="Selbst steuern oder selbst fliegen lassen">🎮 Selbst steuern</button>`;
+      const extra = `<button type="button" class="small" id="self${i}" title="Flugzeug von selbst fliegen lassen oder wieder steuern">🤖 Von selbst fliegen</button>`;
       const v = {
         person: f.id,
         label: `${t.name} · bis ${t.v} km/h${t.lift ? ` · hebt ab bei ${t.lift}` : ""}${t.platz ? " · startet auf dem Platz H" : ""}${(t.schlepper || 0) > 1 ? " · 2 Schlepper" : ""} · ${t.span / 10} cm`,
@@ -1327,7 +1351,7 @@ export function start(root, OPTS = {}) {
         .filter(Boolean)
         .join(" · ");
     const parts = [MODUS[K.modus(N, g, i)] || "", bord];
-    if (!selbst[i]) parts.push("fliegt selbst");
+    if (!selbst[i]) parts.push("fliegt von selbst");
     if (s.loop) parts.push(s.sprung ? `🪂 Springer springen (${s.loop} Min.)` : `⟲ Warteschlaufe noch ${s.loop} Min.`);
     const b = K.braucht(N, g, i);
     if (b)
@@ -1388,7 +1412,8 @@ export function start(root, OPTS = {}) {
     L.flugzeuge.forEach((f, i) => {
       const s = g.S[i],
         a = K.allowed(N, g, i);
-      if (!a.includes(plan[i])) plan[i] = a.filter(x => x <= plan[i]).pop() || a[0];
+      /* wer eben erst dazukommt oder abgehoben hat, behält sein Tempo */
+      if (!a.includes(plan[i])) plan[i] = s.ph === "L" && a.includes(s.v) ? s.v : a.filter(x => x <= plan[i]).pop() || a[0];
       const busy = !!anim || finished || s.done || !NET.canCtl(i) || !!demo;
       const shown = selbst[i] ? plan[i] : null;
       $("kmh" + i).textContent = shown == null ? "auto" : shown;
@@ -1397,7 +1422,7 @@ export function start(root, OPTS = {}) {
       const m = K.modus(N, g, i);
       $("pips" + i).textContent =
         shown == null
-          ? "fliegt selbst"
+          ? "von selbst"
           : m === "luft"
             ? `${plan[i] / 100} Feld${plan[i] === 100 ? "" : "er"}`
             : `${plan[i] / 10} Strich${plan[i] === 10 ? "" : "e"}`;
@@ -1419,7 +1444,7 @@ export function start(root, OPTS = {}) {
           (zu ? ` <button type="button" class="small" data-n="↶" title="Letzte Wahl zurücknehmen"${off}>↶</button>` : "");
       }
       const sb = $("self" + i);
-      sb.setAttribute("aria-pressed", !!selbst[i]);
+      sb.setAttribute("aria-pressed", !selbst[i]);
       sb.disabled = busy;
       $("card" + i).classList.toggle("done", s.done);
     });
@@ -1503,6 +1528,19 @@ export function start(root, OPTS = {}) {
       const b = K.braucht(N, g, i);
       return (b && !s.frei[b.art]) || (!s.aktiv && !s.done) || s.loop > 0;
     });
+    const am = g.S.map((s, i) => i).filter(i => g.S[i].aktiv && !g.S[i].done);
+    still = !demo && !lastEv.length && pos(before) === pos(g) && am.length > 0 && am.every(i => selbst[i] && !plan[i]);
+    if (still) {
+      const k = am.find(i => g.S[i].man && g.S[i].k >= g.S[i].r.length - 1 && K.optionen(N, g, i).length);
+      fest = 0;
+      say(
+        k != null
+          ? `${nm(k)} steht. Wählt die nächste Strecke und gebt mit + ein Tempo.`
+          : "Niemand fährt. Gebt euren Flugzeugen mit + ein Tempo.",
+        "warn"
+      );
+      return;
+    }
     fest = pos(before) === pos(g) && !wartet && !K.fertig(N, g) ? fest + 1 : 0;
     if (fest >= 3) {
       const steh = g.S.map((s, i) => i).filter(i => !g.S[i].done);
@@ -1669,7 +1707,7 @@ export function start(root, OPTS = {}) {
       <li><b>Route:</b> Jedes Flugzeug hat ein Ziel. Wer es fliegt, wählt den Weg selbst, Teilstrecke für Teilstrecke: unter dem Flugzeug stehen Knöpfe mit den Strecken, die von hier aus weiterführen (Rollwege mit Buchstaben, Pisten und Strecken mit Zahlen). ↶ nimmt die letzte Wahl zurück, solange man noch nicht dort ist. Ohne nächste Strecke wartet man am Boden; in der Luft kreist man in der Warteschlaufe.</li>
       <li><b>Tower:</b> gibt Start- und Landefreigaben und schickt Flugzeuge in die Warteschlaufe. Er sieht, welche Route jedes Flugzeug geplant hat. Jeder Flughafen hat seinen Tower.</li>
       <li><b>Helikopter und Zeppelin</b> starten und landen auf dem Platz H, ohne Schlepper und ohne Freigabe. <b>Fallschirmspringer:</b> Über dem Sprungplatz dreht das Kleinflugzeug eine Schlaufe (1 Minute).</li>
-      <li><b>Selbst steuern 🎮:</b> Du sagst das Tempo. Rollst du am Boden in ein besetztes Feld: Zusammenstoss, die Runde gilt nicht. Sterne: je Flugzeug bis zur Wunschzeit. ⏩ fährt Runden, bis etwas passiert.</li>
+      <li><b>Steuern:</b> Du gibst jedem Flugzeug mit − und + sein Tempo. Rollst du am Boden in ein besetztes Feld: Zusammenstoss, die Runde gilt nicht. Hast du allein zu viele Flugzeuge, kann eines mit 🤖 von selbst fliegen. Sterne: je Flugzeug bis zur Wunschzeit. ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
   $("people").after(reg);
 

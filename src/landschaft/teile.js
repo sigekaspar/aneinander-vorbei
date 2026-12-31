@@ -85,14 +85,17 @@ export function netze(e) {
   }
   return N;
 }
+// Zusammenhängende Kanten; liegt die Fläche ringsum an, ist es ein einziger Lauf ohne Anfang
 export const laeufe = (e, liste) =>
-  liste
-    .filter(i => !liste.includes((i + e.length - 1) % e.length))
-    .map(i => {
-      const l = [i];
-      while (liste.includes((l.at(-1) + 1) % e.length) && l.length < e.length) l.push((l.at(-1) + 1) % e.length);
-      return l;
-    });
+  liste.length === e.length
+    ? [[...liste]]
+    : liste
+        .filter(i => !liste.includes((i + e.length - 1) % e.length))
+        .map(i => {
+          const l = [i];
+          while (liste.includes((l.at(-1) + 1) % e.length)) l.push((l.at(-1) + 1) % e.length);
+          return l;
+        });
 export const kreuzen = (a, b) => a && b && a.gerade && b.gerade && b.weg.some(i => i > a.weg[0] && i < a.weg[1]);
 const allein = (N, z) => Object.keys(N).every(k => k === z || k === "L");
 const nur = (z, f) => (N, e) => !!N[z] && !N[z].fl.length && allein(N, z) && f(N[z], e);

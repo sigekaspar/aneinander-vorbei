@@ -26,6 +26,7 @@ const groups = {
   strasse: new Map(),
   hinueber: new Map(),
   welt: new Map(),
+  alle: new Map(),
   waben: new Map(),
   bahn: new Map(),
   kanal: new Map(),
@@ -160,7 +161,7 @@ function addresses() {
   for (const a of extra.split(/[\s,]+/)) if (/^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith("127.") && !out.includes(a)) out.push(a);
   return out;
 }
-const GRUPPEN = ["strasse", "hinueber", "welt", "waben", "bahn", "kanal", "flug", "auftrag", "wabena", "fussn", "fussk", "fussw", "bauenl"];
+const GRUPPEN = Object.keys(groups);
 function groupOf(req, u) {
   const g = u.searchParams.get("g");
   if (GRUPPEN.includes(g)) return g;
@@ -168,6 +169,7 @@ function groupOf(req, u) {
   if (/\/bahn(\/|$)/.test(ref)) return "bahn";
   if (/\/kanal(\/|$)/.test(ref)) return "kanal";
   if (/\/flug(\/|$)/.test(ref)) return "flug";
+  if (/\/alle(\/|$)/.test(ref)) return "alle";
   return /bauen/.test(ref)
     ? "bauenl"
     : /waben/.test(ref)

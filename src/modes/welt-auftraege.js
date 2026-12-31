@@ -105,7 +105,7 @@ export function auftraege(X) {
       setTimeout(() => feierabend(c, sc, st), 900);
     } else {
       const w = X.bahnSicht.soonWarn();
-      X.say(msgs.concat(w ? [w] : []).join(" ") || "Wie geht es weiter? Plane die nächste Runde.", w ? "warn" : msgs.length ? "good" : "");
+      X.say(msgs.concat(w ? [w] : []).join(" "), w ? "warn" : msgs.length ? "good" : "");
     }
   }
   /* Schlussfenster: deutlich zeigen, dass der Arbeitstag vorbei ist */

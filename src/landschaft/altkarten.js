@@ -316,12 +316,29 @@ function leuteDazu(S, L, start, fehlt) {
   const K = G.gehnetz(S);
   for (const l of L) {
     const [von, ...rest] = l.weg,
-      zu = rest.pop();
+      zu = rest.pop() || von; // auf dem gleichen Stück
     if (S.leute.length >= 6) {
       fehlt.add("Zu Fuss haben höchstens 6 Leute Platz, die anderen fallen weg");
       break;
     }
-    const x = von && zu && G.neuePerson(K, S.leute, l.art, von, zu, rest);
+    let x = von && zu && G.neuePerson(K, S.leute, l.art, von, zu, rest);
+    if (!x && von && zu) {
+      /* Start und Ziel auf dem gleichen Stück, oder von dort führt kein genug breiter Weg weiter: ein Stück daneben versuchen */
+      const daneben = k => R.DIRS[S.n].map(([a, b]) => R.key(S.teile[k].q + a, S.teile[k].r + b)).filter(q => S.teile[q]);
+      const nah = k => {
+        const eins = daneben(k);
+        return [k, ...new Set([...eins, ...eins.flatMap(daneben)].filter(q => q !== k))].map(q => [
+          q,
+          q === k ? 0 : eins.includes(q) ? 1 : 2
+        ]);
+      };
+      const paare = nah(von)
+        .flatMap(([a, i]) => nah(zu).map(([b, j]) => [a, b, i + j]))
+        .filter(([a, b]) => a !== b)
+        .sort((p, q) => p[2] - q[2]);
+      for (const [a, b] of paare) if ((x = G.neuePerson(K, S.leute, l.art, a, b, rest))) break;
+      if (x) fehlt.add(`${l.name}: Start oder Ziel liegt etwas daneben`);
+    }
     if (!x) {
       fehlt.add(`${l.name}: findet zu Fuss keinen Weg`);
       continue;

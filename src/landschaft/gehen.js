@@ -115,6 +115,8 @@ function zebraLage(t, N) {
 // Begehbares eines Teils, ungedreht: feld "x,y" → { a: Art, z: Nummer der Zone oder -1 }. Zonen: Zebrastreifen und Übergänge
 // Arten: t Trottoir, n Fussweg, p Platz, u Park, z Zebrastreifen, g Übergang über Gleis oder Rollweg, b Klappbrücke
 const merk = new WeakMap();
+// So weit neben der Fahrbahn beginnt das Trottoir. Bei Waben näher: sonst reissen in Kurven die 2 Schritte breiten Wege ab
+const STEIN = { 4: 2.5, 6: 1 };
 export function gehfeld(t) {
   if (merk.has(t)) return merk.get(t);
   const n = t.e.length,
@@ -173,7 +175,7 @@ export function gehfeld(t) {
         f = N.F ? abstand(N.F, p, n).d : 1e9,
         g = N.G ? abstand(N.G, p, n).d : 1e9,
         l = N.P ? abstand(N.P, p, n).d : 1e9;
-      if (s.d < 2.5) {
+      if (s.d < STEIN[n]) {
         // auf der Strasse: nur auf dem Zebrastreifen
         let i = zonen.findIndex(z => {
           if (z.art !== "z" || z.frei) return false;

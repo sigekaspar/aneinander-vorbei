@@ -1112,9 +1112,13 @@ function flughafen(c, t, W, n) {
   if (rund) kreis(c, W.ende.x, W.ende.y, W.ende.r, "#d2d2d2");
   if (t.x === "gate" && W.fl.length)
     for (const f of W.seen) {
+      c.fillStyle = "#d2d2d2";
+      if (!f.rand) {
+        c.fillRect(-HALB, -HALB, 180, 180);
+        continue;
+      }
       linie(c, f.rand);
       c.closePath();
-      c.fillStyle = "#d2d2d2";
       c.fill();
     }
   if (roll.length) for (const p of roll) band(c, { ...p, l: p.l.slice(-4) }, 0, "#d2d2d2");
