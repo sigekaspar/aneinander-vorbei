@@ -94,6 +94,13 @@ fahrzeug: Velo | Tim | Schule → Post | 7:50 |`
 }
 assert(!wandle("bahn", { kind: "bahn", name: "Netz" }).S, "freie Netze gehen nicht");
 
+// «Zu Fuss»: alle Leute sind in der Kopie dabei, auch mit Rollstuhl und Kinderwagen
+for (const f of ["strecke", "kachel", "waben"])
+  for (const t of fussLevels(f)) {
+    const o = wandle(f === "waben" ? "waben-fuss" : "fuss", t);
+    assert(!o.fehlt.some(x => /zu Fuss keinen Weg/.test(x)), o.name + ": " + o.fehlt.join(" / "));
+  }
+
 // Alter Speicher: jede Karte einmal, nach dem Übernehmen weg aus der Liste, nach dem Löschen wieder da
 ls.set("av4-custom", JSON.stringify([WELT[0], WELT[0].replace(/^(name:.*)$/m, "$1\nkennung: abc"), WELT[1]]));
 ls.set("av5-waben-meine", JSON.stringify(JSON.stringify([{ name: "W", txt: WABEN[0] }])));

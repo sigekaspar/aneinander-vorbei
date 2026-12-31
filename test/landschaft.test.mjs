@@ -865,4 +865,11 @@ for (const form of FORMEN) {
   R.setze(S, ohne.q, ohne.r, ohne.t, ohne.rot);
   assert.equal(S.teile[ohne.q + "," + ohne.r].bild?.length, 1, "Austauschen behält die Zeichnung");
 }
+/* See ringsum: ein Lauf über alle Kanten, sonst bleibt das Stück leer. Und wer 2 Schritte breit ist, kommt auf Waben ums Eck */
+for (const n of [4, 6]) {
+  const alle = [...Array(n).keys()];
+  assert.deepEqual(T.laeufe(Array(n).fill("o"), alle), [alle]);
+  assert.deepEqual(T.laeufe(Array(n).fill("o"), []), []);
+  assert.deepEqual(T.laeufe(Array(n).fill("o"), [n - 1, 0]), [[n - 1, 0]]);
+}
 console.log("Landschaft: alles gut");

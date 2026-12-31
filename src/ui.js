@@ -401,6 +401,14 @@ export function say(t, kind, btns) {
   });
   m.hidden = !t && !(btns && btns.length);
 }
+/* Schmaler Bildschirm (Handy hochkant): lange Texte zugeklappt, damit die Karte zu sehen ist */
+export const SCHMAL = typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
+/* Geschichte beim Laden eines Levels: auf dem Handy nur der erste Satz, der Rest mit «Mehr» */
+export function sagGeschichte(sag, t) {
+  const kurz = t && SCHMAL && t.length > 100 && (/^.{12,}?[.!?](?=\s)/.exec(t) || [])[0];
+  if (kurz && kurz.length < t.length) sag(kurz, "", [["Mehr", () => sag(t)]]);
+  else sag(t);
+}
 /* Mini-Fahrzeug fürs Kärtchen */
 export function miniVehicle(key, Lmm, Wmm, col, line) {
   const s = sel("svg", {

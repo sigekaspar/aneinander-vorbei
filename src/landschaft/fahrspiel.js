@@ -1662,7 +1662,7 @@ export function fahrspiel(h) {
     flotteNeu();
     imSpiel();
     ideal = Math.max(0, ...mitZiel().map(x => mindest(x)));
-    wahl = (S.leute[0] || S.fz[0]).nr;
+    if (!kf(wahl)) wahl = (S.leute[0] || S.fz[0]).nr;
     zeige();
     hin(1);
   }
@@ -1724,18 +1724,18 @@ export function fahrspiel(h) {
           ].filter(Boolean),
           vergessen = E0.find((f, i) => f.an === null && f.via?.length && E.e[i] && F.koerper(S, f)[0].seg[0] === f.zu);
         const wie = [...Z.leute].find(q => q.an === null);
-        if (wie) wahl = wie.nr; // zuerst gehen die Leute
+        // Beim gewählten Fahrzeug bleiben, bis es am Ziel ist; dann sind zuerst die Leute dran
+        const bleibt = [...Z.fz, ...Z.leute].find(q => q.nr === wahl)?.an === null;
+        if (!bleibt) wahl = (wie || (i >= 0 && Z.fz[i]) || (w >= 0 && Z.fz[w]) || E0.find(f => f.an === null) || { nr: wahl }).nr;
         if (frei) {
           stand = `${Ev.EREIGNIS[S.teile[frei.k].ev.art].satz}. Die Strasse ist frei.`;
           h.sage(stand, "gut");
         } else if (i >= 0) {
-          if (!wie) wahl = Z.fz[i].nr;
           const g = E.grund[i].nr < 200 ? kf(E.grund[i].nr).name : "das graue Auto";
           const vor = E.grund[i].vor;
           stand = vor ? `${kf(Z.fz[i].nr).name} lässt ${g} zuerst fahren.` : `Hup! Hier ist es zu eng für ${kf(Z.fz[i].nr).name} und ${g}.`;
           h.sage(stand, vor ? "" : "nein");
         } else if (w >= 0) {
-          if (!wie) wahl = Z.fz[w].nr;
           stand = `${kf(Z.fz[w].nr).name} steht an einer Abzweigung. Wohin?`;
           h.sage(stand);
         } else if (zu >= 0) {

@@ -798,7 +798,7 @@ export function start(root, OPTS = {}) {
         "good",
         [["Nochmals", () => loadLevel(lvl)], ...(lvl + 1 < alle().length ? [["Nächste Schicht →", () => loadLevel(lvl + 1)]] : [])]
       );
-    } else say(msgs.join(" ") || "Wie geht es weiter? Plant die nächste Runde.", msgs.length ? "good" : "");
+    } else say(msgs.join(" "), msgs.length ? "good" : "");
   }
 
   /* ---------- Eine Runde ---------- */

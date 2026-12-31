@@ -57,6 +57,8 @@ let welt = "",
   zeit = null,
   snapshot = () => "";
 
+const SPRUNG = 3; /* Minuten: Eine Runde ist 1 Minute, im Mehrspiel fehlt höchstens kurz eine */
+
 const istSpieler = () => document.body.classList.contains("net-player");
 const mehrspiel = () => document.body.classList.contains("net-host") || document.body.classList.contains("net-player");
 
@@ -98,6 +100,12 @@ export const SPUR = {
     if (zeit != null && m < zeit) {
       if (v && m <= v.m0) abschliessen("neustart");
       fertig = false;
+    } else if (zeit != null && m - zeit > SPRUNG) {
+      /* Grosser Sprung nach vorn: ein anderes Level mit späterem Anfang oder ein geladenes Spiel, keine gespielte Runde */
+      if (v) abschliessen("levelwechsel");
+      fertig = false;
+      zeit = m;
+      return;
     }
     /* Die Uhr läuft weiter: ein Versuch beginnt (auch im Mehrspiel, wenn andere «Los» drücken) */
     if (!v && !fertig && level && zeit != null && m > zeit && spurAn() && !istSpieler()) neu();

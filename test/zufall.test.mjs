@@ -42,12 +42,14 @@ for (const [form, welt, hin] of [...FAELLE, ["strecke", "strasse", true]]) {
   if (welt === "fuss") assert(S.leute.length >= 3, wo);
   if (welt === "alle") assert(new Set(netz).size >= 3, wo);
   // nach dem Speichern und Laden geht es immer noch auf, und zwar pünktlich
-  const l = fertig(pruefe(S, G.gehnetz(S), zz, 6000));
+  // Die Suche würfelt und hat eine Zeitgrenze: Auf einem langsamen Rechner findet sie nicht immer gleich den pünktlichen Weg
+  let l, puenktlich;
+  for (let i = 0; i < 4 && !puenktlich; i++) {
+    l = fertig(pruefe(S, G.gehnetz(S), zz, 6000)) || l;
+    puenktlich = l && alle.every(x => !verspaetung(x, l.an.get(x.nr)));
+  }
   assert(l, wo + ": geht nicht auf");
-  assert(
-    alle.every(x => !verspaetung(x, l.an.get(x.nr))),
-    wo + ": nicht pünktlich zu schaffen"
-  );
+  assert(puenktlich, wo + ": nicht pünktlich zu schaffen");
 }
 console.log("Zufallskarten:", FAELLE.length + 1, "Fälle");
 

@@ -645,9 +645,10 @@ export function createNet(G) {
       G.say("Das ist kein Spielstand von «Aneinander vorbei».", "bad");
       return;
     }
-    if (d.kind !== G.kind) {
+    /* «Alles zusammen» speicherte bis Ende 2026 als «welt» */
+    if (d.kind !== G.kind && !(G.kind === "alle" && d.kind === "welt")) {
       G.say(
-        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt", fussn: "Zu Fuss · Normal", fussk: "Zu Fuss · Kachel", fussw: "Zu Fuss · Wabe" }[d.kind] || d.kind}».`,
+        `Dieser Spielstand gehört zu «${{ welt: "Die Kachelwelt", alle: "Alles zusammen", strasse: "Eine Strasse", hinueber: "Hinüber", auftrag: "Aufträge", bahn: "Bahnwelt", kanal: "Kanalwelt", flug: "Flugwelt", fussn: "Zu Fuss · Normal", fussk: "Zu Fuss · Kachel", fussw: "Zu Fuss · Wabe" }[d.kind] || d.kind}».`,
         "bad"
       );
       return;
