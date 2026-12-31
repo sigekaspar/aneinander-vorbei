@@ -31,7 +31,7 @@ function moveHinCustoms() {
     /* */
   }
 }
-import { el, txt, pen, line, shape, outline, hatch, vehicleTop, ghost, tree, place, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
+import { el, txt, pen, line, shape, hatch, vehicleTop, ghost, kindOf, speedSign, INK, ROAD, C } from "../draw/pen.js";
 import {
   $,
   h,
@@ -55,32 +55,16 @@ import {
 } from "../ui.js";
 import { createNet } from "../net.js";
 import { createCockpit } from "../welt3d.js";
-import { attachStrasseBau, drawPics, PIC } from "../strassebau.js";
+import { strassenBilder as drawPics, PIC } from "../karten-bilder.js";
+import { bauKnopf, zumBauen } from "../bauen-link.js";
 import { teilenLevel, teilenKarte, empfangen } from "../teilen.js";
 import { meine } from "../meine.js";
-import { sammlung, autor, ohneKennung } from "../sammlung.js";
+import { sammlung, autor } from "../sammlung.js";
 import { zebra, person, rock, ship, openBridge, warnMark, DYN_NAME, speech } from "../draw/dyn.js";
 import * as CHAT from "../chat.js";
 import { makePlan, pruneTrees, makePlatz } from "./platzplan.js";
 import { lookImage, lookOf, ortLookOf } from "../draw/look.js";
-import {
-  pvar,
-  bauMini,
-  PLACES,
-  VEH_INFO,
-  CK_PL,
-  CK_TR,
-  ckPlace,
-  ckTree,
-  ORDER,
-  zoneOf,
-  WARN,
-  showErrors,
-  timeOpts,
-  placeOpts,
-  bind
-} from "./strasse-hilfen.js";
-import { baukasten as baukastenFn } from "./strasse-baukasten.js";
+import { pvar, CK_PL, CK_TR, ckPlace, ckTree, ORDER, zoneOf, WARN } from "./strasse-hilfen.js";
 
 const FELD = E.FELD,
   BAYD = 30;
@@ -94,8 +78,6 @@ const STREET_INFO = {
   brücke: "Die alte Steinbrücke ist 40 mm breit. Lastwagen und Velo kommen aneinander vorbei, Lastwagen und Auto nicht."
 };
 
-const BAU_HTML =
-  '<details class="box bau" id="bau">\n      <summary class="hand">Baukasten: Level bauen</summary>\n      <div id="bauLocked"><p class="hintline">Die eingebauten Levels bleiben, wie sie sind. Du kannst aber eine Kopie davon bearbeiten oder ein ganz neues Level anlegen.</p>\n        <div class="palette"><button type="button" id="copyLvl">Dieses Level als eigenes kopieren</button><button type="button" onclick="document.getElementById(\'newLvl\').click()">+ Neues Level</button></div></div>\n      <div id="bauBody">\n      <div class="bauhead"><button type="button" id="undoB">↶ Rückgängig</button><button type="button" id="redoB">↷ Wiederholen</button>\n        <span class="sp"></span><button type="button" id="newLvl">+ Neues Level</button><button type="button" id="copyLvl2">Kopie anlegen</button><button type="button" id="delLvl">Level löschen</button></div>\n      <p class="hintline">Alles, was du hier änderst, siehst du sofort oben auf der Karte. Eigene Levels bleiben in diesem Browser gespeichert.</p>\n      <ul id="bauerr" hidden></ul>\n      <h3>Geschichte</h3>\n      <div class="flevel" id="bLevel"></div>\n      <h3>Strassen <span class="meta">von links nach rechts</span></h3>\n      <p class="hintline">Tippe auf eine Strassenart, um sie hinten anzuhängen.</p>\n      <div class="palette" id="bStreetPal"></div>\n      <div class="rows" id="bStreets"></div>\n      <h3>Ausweichstellen und Haltestellen</h3>\n      <div class="palette"><button type="button" id="addBay">+ Ausweichstelle</button><button type="button" id="addStop">+ Haltestelle</button></div>\n      <div class="rows" id="bExtras"></div>\n      <h3>Hindernisse</h3>\n      <div class="palette"><button type="button" id="addIsl">+ Verkehrsinsel</button><button type="button" id="addNar">+ Einengung</button><button type="button" id="addBlk">+ Unfall/Baustelle</button><button type="button" id="addBlau">+ Unfall bis Polizei</button><button type="button" id="addBus">+ Busspur</button><button type="button" id="addLief">+ Pizza-Lieferung</button><button type="button" id="addTun">+ Tunnel</button><button type="button" id="addWall">+ Sichtwand</button></div>\n      <div class="rows" id="bObst"></div>\n      <h3>Personen und Fahrzeuge</h3>\n      <p class="hintline">Tippe auf ein Fahrzeug, um eine Person damit hinzuzufügen.</p>\n      <div class="palette" id="bVehPal"></div>\n      <div class="vlist" id="bVehs"></div>\n      <details style="margin-top:14px;padding:0;background:none">\n        <summary style="font-size:18px">Als Text bearbeiten oder weitergeben</summary>\n        <textarea id="lvtext" spellcheck="false" aria-label="Level als Text"></textarea>\n        <ul id="ederr" hidden></ul>\n        <div class="edrow"><button id="edtry">Text übernehmen</button><button id="edcopy">Text kopieren</button><span id="edstate" role="status"></span></div>\n      </details>\n      </div>\n    </details>';
 const GETEILT = { fn: null, def: false };
 export function start(root, OPTS) {
   const HIN = !!(OPTS && OPTS.hinueber),
@@ -107,9 +89,7 @@ export function start(root, OPTS) {
     HIN ? "hinueber" : "strasse"
   );
   moveHinCustoms();
-  const BAUEN = !!(OPTS && OPTS.bauen);
-  let BAU = null;
-  const clk = shell(root, (BAUEN ? "Gemeinsam bauen · " : "") + "Strasse · Normal" + (HIN ? " · Hinüber" : ""));
+  const clk = shell(root, "Strasse · Normal" + (HIN ? " · Hinüber" : ""));
   const svg = el("svg", { id: "map", role: "img", "aria-label": "Gezeichneter Spielplan" }, $("mapwrap"));
   let lvl = 0,
     L,
@@ -190,7 +170,7 @@ export function start(root, OPTS) {
   };
   /* anderes Fenster auf diesem Gerät hat die eigenen Karten geändert: Liste übernehmen */
   window.addEventListener("storage", ev => {
-    if (ev.key !== CKEY[KIND] || document.body.classList.contains("bauen")) return;
+    if (ev.key !== CKEY[KIND]) return;
     try {
       const s = einlagernListe(JSON.parse(ev.newValue || "[]"));
       if (!Array.isArray(s)) return;
@@ -209,14 +189,9 @@ export function start(root, OPTS) {
       if (i >= NB) {
         customs[i - NB] = t;
         saveCustoms();
-        if (BAU) BAU.onSetText(i, t);
       }
     },
     isCustom = i => i >= NB;
-  let M = null,
-    undoS = [],
-    redoS = [],
-    lastText = "";
   function nav() {
     levelSelect(
       lvl,
@@ -229,15 +204,7 @@ export function start(root, OPTS) {
         own: isCustom(i)
       })),
       i => load(i),
-      [
-        [
-          "✎ Bauen",
-          () => {
-            if (BAU) BAU.toggle();
-          },
-          "bauBtn"
-        ]
-      ],
+      bauKnopf(() => isCustom(lvl) && { art: KIND, karte: getText(lvl) }),
       () =>
         openKarten({
           kind: "strasse",
@@ -248,7 +215,7 @@ export function start(root, OPTS) {
           haupt: { items: LEVELS.map((t, i) => ({ i, text: t, own: false })) },
           eigene: {
             items: customs.map((t, k) => ({ i: NB + k, text: t, own: true })),
-            leer: "Noch keine eigenen Karten.",
+            leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
             extra: [["📁 Verwalten und teilen", () => MEINE.toggle(), "meineBtn"]]
           }
         })
@@ -462,7 +429,7 @@ export function start(root, OPTS) {
   }
   function renderQueue() {
     let box = $("queue");
-    const show = L && L.art === "hinueber" && !round && !history.length && !document.body.classList.contains("bauen");
+    const show = L && L.art === "hinueber" && !round && !history.length;
     if (!show) {
       if (box) box.hidden = true;
       return;
@@ -502,20 +469,9 @@ export function start(root, OPTS) {
     errMark = null;
     if (MEINE && !keep && i !== lvl) MEINE.autosave();
     const P = E.parseLevel(playText(i));
-    showErrors(P.errors);
-    if (i !== lvl) {
-      undoS = [];
-      redoS = [];
-    }
     if (P.errors.length) {
-      say("Im Level hat es noch etwas, das nicht passt. Im Bau-Modus (✎ Bauen) steht, was.", "bad");
-      if (!keep) {
-        lvl = i;
-        M = E.toModel(P);
-        lastText = getText(i);
-        baukasten.buildBuilder();
-        $("lvtext").value = getText(i);
-      }
+      say("Diese Karte hat noch einen Fehler: " + P.errors[0], "bad");
+      if (!keep) lvl = i;
       return false;
     }
     lvl = i;
@@ -533,12 +489,6 @@ export function start(root, OPTS) {
     fx = [];
     arrivedAt = L.vehicles.map(() => null);
     nav();
-    if (!keep) {
-      M = E.toModel(L);
-      lastText = getText(i);
-      baukasten.buildBuilder();
-      $("lvtext").value = getText(i);
-    }
     $("lvname").textContent = L.name;
     $("story").textContent = L.story || "";
     $("story").hidden = !L.story;
@@ -747,9 +697,6 @@ export function start(root, OPTS) {
     },
     get CK() {
       return CK;
-    },
-    get BAU() {
-      return BAU;
     }
   });
   /* ---------- Personenkarten ---------- */
@@ -1410,10 +1357,7 @@ export function start(root, OPTS) {
       endMsg();
     } else {
       const w = soonWarn();
-      say(
-        msgs.concat(w ? [w] : []).join(" "),
-        w ? "warn" : msgs.length ? "good" : ""
-      );
+      say(msgs.concat(w ? [w] : []).join(" "), w ? "warn" : msgs.length ? "good" : "");
     }
     update();
   }
@@ -1567,109 +1511,40 @@ export function start(root, OPTS) {
     sound.on = !sound.on;
     $("snd").firstChild.textContent = sound.on ? "🔊" : "🔇";
   };
-  $("bauslot").innerHTML = BAU_HTML;
-  /* ---------- Baukasten (aus Version 1) ---------- */
-  /* ---------- Baukasten ---------- */
-  const baukasten = baukastenFn({
-    get HIN() {
-      return HIN;
+  SAM = sammlung({
+    kind: KIND /* «hinueber» hat eigene Karten */,
+    template: CUSTOM_TEMPLATE,
+    customs: () => customs,
+    add: t => {
+      customs.push(t);
+      saveCustoms();
+      nav();
+      return customs.length - 1;
     },
-    get TPL() {
-      return TPL;
+    load: k => load(NB + k),
+    /* Kennung eingesetzt oder neuer Stand vom Original: nur speichern */
+    fix: (k, t) => {
+      customs[k] = t;
+      saveRaw();
+      if (lvl === NB + k) curText = t;
+      nav();
     },
-    get lvl() {
-      return lvl;
+    /* Original wurde gelöscht (unveränderte fremde Karte) */
+    remove: k => {
+      customs.splice(k, 1);
+      saveRaw();
+      nav();
+      if (lvl >= NB + k) load(Math.max(0, Math.min(lvl - (lvl > NB + k ? 1 : 0), NB + customs.length - 1)));
     },
-    set lvl(q) {
-      lvl = q;
-    },
-    get say() {
-      return say;
-    },
-    get SAM() {
-      return SAM;
-    },
-    set SAM(q) {
-      SAM = q;
-    },
-    get customs() {
-      return customs;
-    },
-    set customs(q) {
-      customs = q;
-    },
-    get saveCustoms() {
-      return saveCustoms;
-    },
-    get saveRaw() {
-      return saveRaw;
-    },
-    get KIND() {
-      return KIND;
-    },
-    get curText() {
-      return curText;
-    },
-    set curText(q) {
-      curText = q;
-    },
-    get NB() {
-      return NB;
-    },
-    get getText() {
-      return getText;
-    },
-    get setText() {
-      return setText;
-    },
-    get isCustom() {
-      return isCustom;
-    },
-    get M() {
-      return M;
-    },
-    set M(q) {
-      M = q;
-    },
-    get undoS() {
-      return undoS;
-    },
-    set undoS(q) {
-      undoS = q;
-    },
-    get redoS() {
-      return redoS;
-    },
-    set redoS(q) {
-      redoS = q;
-    },
-    get lastText() {
-      return lastText;
-    },
-    set lastText(q) {
-      lastText = q;
-    },
-    get nav() {
-      return nav;
-    },
-    get MEINE() {
-      return MEINE;
-    },
-    set MEINE(q) {
-      MEINE = q;
-    },
-    get load() {
-      return load;
+    changed: () => {
+      if (MEINE) MEINE.render();
     }
   });
   MEINE = meine({
     kind: "strasse",
     sammlung: SAM,
     autor,
-    edit: i => {
-      load(i);
-      if (BAU) BAU.edit();
-    },
+    edit: i => zumBauen({ art: KIND, karte: getText(i) }),
     customs: () => customs.map((t, k) => ({ i: NB + k, name: (t.match(/^name:\s*(.*)$/m) || [, "Level"])[1] })),
     load: i => load(i),
     rename: (i, n) => {
@@ -1686,9 +1561,6 @@ export function start(root, OPTS) {
       saveCustoms();
       nav();
       if (lvl >= i) load(Math.min(Math.max(NB, lvl - (lvl > i ? 1 : 0)), NB + customs.length - 1));
-    },
-    add: () => {
-      if (BAU && !BAU.isOn()) BAU.toggle();
     },
     snapshot: () => G.snapshot(),
     apply: m => {
@@ -1845,100 +1717,6 @@ export function start(root, OPTS) {
       return VIEWQ;
     }
   });
-  /* ---------- Bauen auf der Karte (Schritt 4) ---------- */
-  let qmT = 0;
-  BAU = attachStrasseBau(
-    {
-      E,
-      HIN,
-      M: () => M,
-      L: () => L,
-      svg: () => svg,
-      vb: () => VB,
-      commit: (r, n) => baukasten.commit(r, n),
-      lvl: () => lvl,
-      isCustom: i => isCustom(i),
-      getText: i => getText(i),
-      setText: (i, t) => setText(i, t),
-      addCustom: t => {
-        customs.push(t);
-        saveCustoms();
-        nav();
-        return NB + customs.length - 1;
-      },
-      markCopy: i => {
-        if (SAM && isCustom(i)) SAM.markCopy(i - NB);
-      },
-      copy: () => {
-        customs.push(ohneKennung(getText(lvl)).replace(/^name: (.*)$/m, (m, n) => `name: ${n} (eigenes)`));
-        saveCustoms();
-        nav();
-        load(NB + customs.length - 1);
-      },
-      load: (i, keep) => {
-        load(i, keep);
-        if (keep && L) {
-          M = E.toModel(L);
-          lastText = getText(i);
-          $("lvtext").value = lastText;
-          baukasten.buildBuilder();
-        }
-      },
-      /* auch mit Fehlern (z. B. zwei Fahrzeuge am gleichen Start): sonst kommen Änderungen beim gemeinsamen Bauen nie an */
-      model: t => {
-        try {
-          return E.toModel(E.parseLevel(t));
-        } catch (e) {
-          return null;
-        }
-      },
-      restoreModel: j => {
-        M = JSON.parse(j);
-        baukasten.buildBuilder();
-      },
-      quickMap: () => {
-        if (qmT) return;
-        qmT = requestAnimationFrame(() => {
-          qmT = 0;
-          const P = E.parseLevel(E.toText(M));
-          if (P.errors.length) return;
-          L = P;
-          S = E.newStates(L);
-          plan = L.vehicles.map(() => 0);
-          planLn = L.vehicles.map(() => 0);
-          arrivedAt = L.vehicles.map(() => null);
-          buildMap();
-          draw(performance.now());
-        });
-      },
-      openPanel: () => {
-        $("bau").open = true;
-        $("bau").scrollIntoView({ behavior: "smooth" });
-      },
-      addVia: o => baukasten.addVia(o),
-      vehPanel: i => {
-        $("bau").open = true;
-        const v = $("vm" + i);
-        if (v) setTimeout(() => v.closest(".vcard").scrollIntoView({ behavior: "smooth", block: "center" }), 60);
-      },
-      newEmpty: () => $("newLvl").click(),
-      templates: () =>
-        Array.from({ length: NB + customs.length }, (_, i) => [
-          i,
-          (getText(i).match(/^name:\s*(.*)$/m) || [, "Level " + (i + 1)])[1],
-          isCustom(i) ? "Meine" : "Levels"
-        ]),
-      emptyText: () => TPL,
-      newNamed: (name, tpl) => {
-        let t = tpl == null ? TPL : getText(tpl);
-        t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t;
-        baukasten.newLevel(t);
-      },
-      say: (t, k, b) => say(t, k, b)
-    },
-    OPTS
-  );
-  BAU.start();
   NET.boot();
   requestAnimationFrame(loop);
   return { load };

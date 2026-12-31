@@ -1,110 +1,5 @@
 /* Baukasten Strasse (aus Version 1) */
-#bau .bauhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
-#bau .bauhead .sp{flex:1}
-#bau .speed{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
-#bau .hintline{margin:0 0 8px;color:var(--muted);font-size:14.5px}
-#bau .flevel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 16px}
-#bau .frow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
-#bau .frow label,#bau .frow .lab{font-size:14px;color:var(--muted);min-width:7.5em}
-#bau .frow input:not([type=range]),#bau .frow select{flex:1;min-width:0}
-#bau .frow.wide{grid-column:1/-1;align-items:start}
-#bau .frow.wide textarea,#bau .frow.wide input{flex:1 1 100%}
-#bau .palette{display:flex;flex-wrap:wrap;gap:8px}
-#bau .tile{display:grid;justify-items:center;gap:2px;padding:8px 10px;min-width:104px;border-radius:10px 14px 9px 13px;border-style:dashed}
-#bau .tile b{font-weight:700;font-size:14px}
-#bau .tile span{font-size:12px;color:var(--muted)}
-#bau .tile svg{color:var(--pencil)}
-#bau .tile.veh svg{max-width:110px;height:auto}
-#bau .rows{display:grid;gap:6px;margin-top:8px}
-#bau .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
-#bau .row .idx{font-family:var(--hand);width:1.4em}
-#bau .row button,#bau .step button,#bau .seg button{padding:2px 11px}
-#bau .step{display:inline-flex;gap:6px;align-items:center}
-#bau .step b{min-width:4.6em;text-align:center;font-variant-numeric:tabular-nums}
-#bau .ctl{display:inline-flex;gap:4px}
-#bau .seg{display:inline-flex;gap:4px;flex-wrap:wrap}
-#bau .tag{font-family:var(--hand);font-size:16px;padding:0 8px;border:1px solid var(--pencil);border-radius:4px 8px 5px 7px}
-#bau .tag.yel{background:#fbefc9}
-#bau .rng{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
-#bau .rng input{width:min(240px,48vw)}
-#bau .rng b{font-variant-numeric:tabular-nums;min-width:4.5em}
-#bau .lin input{width:4em}
-#bau .vlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;margin-top:10px}
-#bau .vcard{padding:10px 14px;display:grid;gap:6px;border-color:var(--p1);min-width:0}
-#bau .vtop{display:flex;gap:10px;align-items:center}
-#bau .vtop select{flex:1;min-width:0}
-#bau .vmini svg{display:block;max-width:120px;height:auto}
-#bau #bauerr,#bau #ederr{color:var(--alert);margin:6px 0}
-#bau .edrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-#bau #edstate{color:var(--ok);font-size:14px}
-#bau #lvtext{min-height:260px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55;background:var(--bg)}
-#bau .meta{font-size:13px;color:var(--muted)}
-#bau .tag.rdy{background:#d9f0df;border-color:var(--ok)}
-#bau .card.other .speed{opacity:.45}
-#bau body.net-player .card.other .speed,#bau body.net-player .card.other .intent,#bau body.net-player .card.other .cnote,#bau body.net-player .card.other .route{display:none}
 /* Baukasten Kachelwelt (aus Version 2) */
-#ed .bauhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
-#ed .bauhead .sp{flex:1}
-#ed .speed{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
-#ed .hintline{margin:0 0 8px;color:var(--muted);font-size:14.5px}
-#ed .flevel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 16px}
-#ed .frow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
-#ed .frow label,#ed .frow .lab{font-size:14px;color:var(--muted);min-width:7.5em}
-#ed .frow input:not([type=range]),#ed .frow select{flex:1;min-width:0}
-#ed .frow.wide{grid-column:1/-1;align-items:start}
-#ed .frow.wide textarea,#ed .frow.wide input{flex:1 1 100%}
-#ed .palette{display:flex;flex-wrap:wrap;gap:8px}
-#ed .tile{display:grid;justify-items:center;gap:2px;padding:8px 10px;min-width:104px;border-radius:10px 14px 9px 13px;border-style:dashed}
-#ed .tile b{font-weight:700;font-size:14px}
-#ed .tile span{font-size:12px;color:var(--muted)}
-#ed .tile svg{color:var(--pencil)}
-#ed .tile.veh svg{max-width:110px;height:auto}
-#ed .rows{display:grid;gap:6px;margin-top:8px}
-#ed .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
-#ed .row .idx{font-family:var(--hand);width:1.4em}
-#ed .row button,#ed .step button,#ed .seg button{padding:2px 11px}
-#ed .step{display:inline-flex;gap:6px;align-items:center}
-#ed .step b{min-width:4.6em;text-align:center;font-variant-numeric:tabular-nums}
-#ed .ctl{display:inline-flex;gap:4px}
-#ed .seg{display:inline-flex;gap:4px;flex-wrap:wrap}
-#ed .tag{font-family:var(--hand);font-size:16px;padding:0 8px;border:1px solid var(--pencil);border-radius:4px 8px 5px 7px}
-#ed .tag.yel{background:#fbefc9}
-#ed .rng{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
-#ed .rng input{width:min(240px,48vw)}
-#ed .rng b{font-variant-numeric:tabular-nums;min-width:4.5em}
-#ed .lin input{width:4em}
-#ed .vlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;margin-top:10px}
-#ed .vcard{padding:10px 14px;display:grid;gap:6px;border-color:var(--p1);min-width:0}
-#ed .vtop{display:flex;gap:10px;align-items:center}
-#ed .vtop select{flex:1;min-width:0}
-#ed .vmini svg{display:block;max-width:120px;height:auto}
-#ed #bauerr,#ed #ederr{color:var(--alert);margin:6px 0}
-#ed .edrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-#ed #edstate{color:var(--ok);font-size:14px}
-#ed #lvtext{min-height:260px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.55;background:var(--bg)}
-#ed .meta{font-size:13px;color:var(--muted)}
-#ed .tag.rdy{background:#d9f0df;border-color:var(--ok)}
-#ed .card.other .speed{opacity:.45}
-#ed body.net-player .card.other .speed,#ed body.net-player .card.other .intent,#ed body.net-player .card.other .cnote,#ed body.net-player .card.other .route{display:none}
-#ed .builder{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:16px;align-items:start;margin-top:8px}
-@media (max-width:760px){#ed .builder{grid-template-columns:1fr}}
-#ed .gridwrap{overflow:auto;max-width:100%}
-#ed .bgrid{display:grid;gap:2px;background:var(--line);padding:2px;width:max-content;touch-action:none;user-select:none}
-#ed .brushbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
-#ed .brushbar .hintline{margin:0}
-#ed .cell{width:44px;height:44px;padding:0;border-radius:2px;border:0;background:#fff;position:relative}
-#ed .cell svg{width:44px;height:44px;display:block}
-#ed .cell.on{outline:3px solid var(--yel);outline-offset:-2px;z-index:1}
-#ed .cell:hover:not(:disabled){transform:none}
-#ed .cell .mk{position:absolute;left:2px;bottom:1px;font-size:10px;font-weight:700;color:var(--p2)}
-#ed .insp{display:grid;gap:8px;min-width:0}
-#ed .ihead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#ed .stops{margin:6px 0;padding-left:22px}
-#ed .stops li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:2px 0}
-#ed .stops li.via{color:var(--muted);font-style:italic}
-#ed .rk{font-size:14px;display:flex;gap:4px;align-items:center;margin-left:auto}
-#ed #lvtext{min-height:320px}
-#ed .drawer .builder{grid-template-columns:1fr}
 /* Bedienleiste unten (immer erreichbar) */
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:2px solid var(--ink);padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:center}
@@ -129,26 +24,11 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 #map .hit{touch-action:none;cursor:grab}
 #map .hit.selhit{stroke:var(--ink);stroke-width:2.2;stroke-dasharray:6 4}
 body.dragging{overscroll-behavior:none}
-details.people>summary,details.bau>summary{font-family:var(--hand);font-size:20px;cursor:pointer}
+details.people>summary{font-family:var(--hand);font-size:20px;cursor:pointer}
 #lvsel{font:inherit;font-family:var(--hand);font-size:19px;padding:4px 8px;border:2px solid var(--ink);border-radius:8px;background:#fff;max-width:min(60vw,22em)}
 .levels{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .levels .mini{padding:4px 10px;font-size:15px}
-/* Schritt 4: auf der Karte bauen */
-.mapbau{padding:8px 12px;display:grid;gap:6px;position:sticky;top:0;z-index:30}
-.mapbau .mbrow{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.mapbau .mbrow[hidden]{display:none}
-.mapbau .seg{display:inline-flex;flex-wrap:wrap;border:2px solid var(--ink);border-radius:10px;overflow:hidden}
-.mapbau .seg button{border:0;border-radius:0;margin:0;min-height:40px;padding:0 10px;font-family:var(--hand);font-size:17px;background:#fff}
-.mapbau .seg button+button{border-left:1.5px solid var(--ink)}
-.mapbau .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
-.mapbau .mbhint{margin:0;font-size:13px}
-.mapbau .piclib{display:flex;gap:6px;flex-wrap:wrap}
-.mapbau .pic{width:52px;height:52px;padding:2px;border-radius:8px;background:#fff;display:grid;place-items:center}
-.mapbau .pic img{max-width:46px;max-height:46px}
-.mapbau .pic[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
-#bauToggle[aria-pressed=true]{background:var(--ink);color:#fff}
-body.bauen #map .bauhit{touch-action:pan-x pan-y;cursor:crosshair} /* wischen scrollt, kurz halten malt (tapgate.js) */
-body.bauen #map .pichit{cursor:grab;touch-action:pan-x pan-y}
+/* Schritt 4: auf der Karte bauen */ /* wischen scrollt, kurz halten malt (tapgate.js) */
 .baupop{position:fixed;z-index:60;padding:10px 12px;max-width:min(92vw,420px);display:grid;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .baupop .orte{display:flex;flex-wrap:wrap;gap:5px}
 .baupop .frow{display:flex;gap:6px}.baupop input{font:inherit;padding:4px 8px;border:1.5px solid var(--ink);border-radius:8px;min-width:0;flex:1}
@@ -171,20 +51,13 @@ body.bauen #map .pichit{cursor:grab;touch-action:pan-x pan-y}
 .scan select{font:inherit;padding:4px 6px;border:1.5px solid var(--ink);border-radius:8px;max-width:100%}
 body.bau-member #levels,body.bau-member #ed .flevel,body.bau-member #ed .bauhead #newLvl,body.bau-member #ed .bauhead #delLvl,body.bau-member #ed .bauhead #randWorld,
 body.bau-member #ed .frow:has(#bColsM),body.bau-member #ed #addLine,body.bau-member #ed #bLines,body.bau-member #ed #addTrain,body.bau-member #ed #bTrains{display:none!important}
-@media (max-width:600px){.mapbau{padding:5px 6px;gap:4px}.mapbau .seg button{min-height:34px;padding:0 7px;font-size:15px}.mapbau .mbhint{display:none}.mapbau select{font-size:14px}}
 /* Kopfzeile: Klappmenü und Knöpfe passen auf jedes Gerät */
 .bar .levels{flex-wrap:wrap;overflow:visible}
 .bar .levels button{white-space:nowrap;min-height:38px;padding:0 12px;font-size:15px}
-body.bauen #bauBtn{background:var(--ink);color:#fff}
 @media (max-width:600px){.bar{gap:6px 8px}.bar h1{font-size:25px}.bar .levels{order:3;flex:1 1 100%;flex-wrap:nowrap}.bar .levels #lvsel{flex:1 1 auto;min-width:0;max-width:none}
  .bar .levels button{flex:none;min-width:40px;padding:0 8px;font-size:15px}.clockbox{padding:2px 8px}.clockbox b{font-size:20px}}
 /* Bauleiste kompakt; beim Bauen braucht es die Steuerleiste nicht */
 /* Beim Bauen bleibt die Steuerung da: Probefahrt in der Draufsicht */
-
-.mapbau .seg{max-width:100%}
-.mapbau #mbScan{min-height:38px;font-size:17px;padding:0 14px}
-@media (max-width:700px){.mapbau .seg{border-width:1.5px}.mapbau .seg button{flex:1 1 auto;min-height:32px;padding:0 6px;font-size:14px;border-bottom:1px solid var(--ink)}.mapbau #mbScan{min-height:34px;font-size:15px;padding:0 10px}.mapbau .pic{width:40px;height:40px}.mapbau .pic img{max-width:34px;max-height:34px}
- .mapbau .mbrow .sp{display:none}.mapbau .mbrow{gap:4px 6px}.mapbau .mbrow>.small{min-height:34px;padding:0 10px}}
 
 .selglow{animation:selglow 1.4s ease-in-out infinite}@keyframes selglow{50%{stroke-opacity:.45}}
 .pruefbox{position:fixed;left:50%;transform:translateX(-50%);top:70px;z-index:60;max-width:min(92vw,460px);padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
@@ -197,12 +70,6 @@ body.bauen #bauBtn{background:var(--ink);color:#fff}
 #bPlaces .row .meta{white-space:nowrap}
 /* Im Spielmodus kein Baukasten: der gehört nur zum Bau-Modus */
 body:not(.bauen) #ed, body:not(.bauen) #bau{display:none}
-.newdlg{max-width:min(92vw,480px);padding:18px 20px}
-.newdlg h2{margin:0 0 10px}
-.newdlg .frow{display:flex;gap:10px;align-items:center;margin:8px 0}
-.newdlg .frow .lab{min-width:5.5em}
-.newdlg input,.newdlg select{flex:1;min-width:0;font-size:16px;padding:6px 8px}
-.newdlg::backdrop{background:rgba(0,0,0,.35)}
 
 /* Bildknöpfe in der Bauleiste */
 #mapbau .seg button.bico{display:inline-flex;flex-direction:column;align-items:center;gap:0;padding:4px 8px;min-width:62px;line-height:1.1}
@@ -252,13 +119,6 @@ svg.dienst{cursor:crosshair}
 .dock .aufgabe b{font-size:14px}
 @media (max-width:600px){.dock .aufgabe{order:3;max-width:none;width:100%}}
 /* Wabenwelt: grafischer Baukasten */
-.wabenbau .wbtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
-.wabenbau .wbtools button.on{background:#ffd23a;border-color:#b59a2a}
-.wabenbau .wbtools select{font:inherit;padding:4px}
-.wabenbau .wbform{margin:6px 0}
-.wabenbau .wbform label{display:inline-block;margin:3px 10px 3px 0}
-.wabenbau .wbform input,.wabenbau .wbform select{font:inherit;padding:3px}
-body.wbaut svg.wabenkarte{cursor:crosshair}
 
 /* Karten-Dialog: Reiter für Haupt- und eigene Karten */
 .lcreiter{display:flex;gap:6px;margin:6px 0}.lcreiter button{flex:1;min-height:42px;padding:2px 8px}.lcreiter button[aria-selected=true]{background:var(--ink);color:#fff}

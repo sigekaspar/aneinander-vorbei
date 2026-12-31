@@ -3,17 +3,17 @@
    Einzelspiel, Mehrspiel (net.js) und Bauen mit der Waben-Schreibweise. Analog: Spielheft Wabenwelt (druck/heft-waben.js). */
 import { SPUR } from "../spur.js";
 import * as E from "../engine/wabe.js";
-import { LEVELS as BASIS, CUSTOM_TEMPLATE } from "../levels/waben.js";
+import { LEVELS as BASIS } from "../levels/waben.js";
 import { GESAMT } from "../levels/gesamt.js";
 import { fussLevels } from "../levels/fuss-welt.js";
-import { makeFussBau, fussKarten } from "./fuss-bauen.js";
+import { fussKarten } from "../fuss-karten.js";
+import { bauKnopf } from "../bauen-link.js";
 import { makeFuss } from "./welt-fuss.js";
 import { textWahl } from "../levels/auswahl.js";
 import { verkehrStufe, naechste, knopfText, inSpeicher } from "../verkehr-stufe.js";
 import { erklaereText, anhaengen } from "../schnellster.js";
 import { WABEN_AUFTRAEGE } from "../levels/waben-auftraege.js";
 import { auftragLogik, TYP as AU_TYP } from "../engine/auftrag.js";
-import { gemeinsamBauen, wabenTextTeilen, teilVon } from "../gemeinsambau.js";
 import { bahnPanel } from "./gesamt-bahn.js";
 /* nur die 5 gewählten Levels (src/levels/auswahl.js); Gesamt-Levels bleiben in den Daten */
 const LEVELS_W = textWahl(BASIS, "waben");
@@ -39,14 +39,29 @@ import { zeichneWelt, bbox, hexPts, pts, lotSlots, setBerg } from "../draw/waben
 import { drawBerg } from "./welt-hilfen.js";
 setBerg(drawBerg);
 import { pen, vehicleTop, PCOL, el, txt, INK } from "../draw/pen.js";
-import { shell, levelSelect, say, playerCard, $, h, esc, honk, ding, fanfare, uiAudio, sound, miniVehicle, brum, wiederholungImMenue } from "../ui.js";
+import {
+  shell,
+  levelSelect,
+  say,
+  playerCard,
+  $,
+  h,
+  esc,
+  honk,
+  ding,
+  fanfare,
+  uiAudio,
+  sound,
+  miniVehicle,
+  brum,
+  wiederholungImMenue
+} from "../ui.js";
 import { openKarten } from "../levelcards.js";
 import { createReplay } from "../wiederholung.js";
 import { createNet } from "../net.js";
 import * as CHAT from "../chat.js";
 import { makeWabenCockpit } from "./waben-cockpit.js";
 import TippWorker from "../waben.worker.js?worker&inline";
-import * as WB from "../wabenbau.js";
 
 const store = {
   get(k, d) {
@@ -229,24 +244,10 @@ export function start(root, OPTS = {}) {
     );
     return W;
   }
-  /* Baumodus «Zu Fuss»: zeichnet auf der gleichen Karte, eigene Karten sind das Level −1 */
-  let FB = null,
-    fussVorher = 0;
-  const fussBau = () =>
-    FB ||
-    (FB = makeFussBau({
-      E,
-      form: "waben",
-      svg,
-      vorlage: () => alle()[lvl < 0 ? fussVorher : lvl],
-      zeige(t) {
-        if (lvl >= 0) fussVorher = lvl;
-        loadLevel(-1, t);
-      },
-      zurueck: () => loadLevel(fussVorher)
-    }));
+  let fussVorher = 0; /* «Zu Fuss»: das Level vor der eigenen Karte (Level −1) */
+  const bauen = () =>
+    bauKnopf(() => (lvl < 0 || lvl >= LEVELS.length) && { art: AUF ? "waben-auftrag" : FUSS ? "waben-fuss" : "waben", karte: txt0 });
   function loadLevel(i, text) {
-    if (i >= 0 && FB && FB.an()) return false; /* beim Bauen lädt nichts anderes dazwischen */
     if (RP) RP.reset();
     endMsg = null;
     lvl = i;
@@ -278,7 +279,12 @@ export function start(root, OPTS = {}) {
     buildCards();
     levels();
     if (Wd.errors.length) say("Diese Welt hat Fehler: " + Wd.errors.slice(0, 3).join(" · "), "bad");
-    else if (AUF) say("Neue Aufträge kommen laufend dazu. Ist ein Fahrzeug frei, wähle unten bei «Aufträge» den nächsten. Feierabend ist um " + hm(AUL_ende()) + ".");
+    else if (AUF)
+      say(
+        "Neue Aufträge kommen laufend dazu. Ist ein Fahrzeug frei, wähle unten bei «Aufträge» den nächsten. Feierabend ist um " +
+          hm(AUL_ende()) +
+          "."
+      );
     else if (FUSS) say("");
     else say(round === 0 ? "Stellt für jedes Fahrzeug das Tempo ein und drückt «Los!». Wer drin ist, hat im Kreisel Vortritt." : "");
     update();
@@ -295,30 +301,25 @@ export function start(root, OPTS = {}) {
       };
     });
     if (lvl < 0) items.unshift({ i: -1, name: Wd.name, own: true });
-    levelSelect(
-      lvl,
-      items,
-      loadLevel,
-      [["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen()), "bauBtn"], ...(FUSS || AUF ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])],
-      () =>
-        openKarten({
-          kind: "waben",
-          title: (AUF ? "Aufträge" : FUSS ? "Zu Fuss" : "Wabenwelt") + ": Karten",
-          cur: lvl,
-          onPick(i) {
-            if (i > -2) return loadLevel(i);
-            if (lvl >= 0) fussVorher = lvl;
-            loadLevel(-1, fussKarten("waben")[-2 - i].txt);
-          },
-          haupt: { items: LEVELS.map((t, i) => ({ i, text: rein(t) })) },
-          eigene: {
-            items: FUSS
-              ? fussKarten("waben").map((k, i) => ({ i: -2 - i, text: k.txt, own: true }))
-              : meine().map((m, k) => ({ i: LEVELS.length + k, text: rein(m.txt), own: true })),
-            leer: "Eigene Karten entstehen im Baumodus.",
-            extra: [["✎ Bauen", () => (FUSS ? fussBau().oeffnen() : bauen())]]
-          }
-        })
+    levelSelect(lvl, items, loadLevel, [...bauen(), ...(FUSS || AUF ? [] : [["💡 Tipp", () => tippGeben(), "tippBtn"]])], () =>
+      openKarten({
+        kind: "waben",
+        title: (AUF ? "Aufträge" : FUSS ? "Zu Fuss" : "Wabenwelt") + ": Karten",
+        cur: lvl,
+        onPick(i) {
+          if (i > -2) return loadLevel(i);
+          if (lvl >= 0) fussVorher = lvl;
+          loadLevel(-1, fussKarten("waben")[-2 - i].txt);
+        },
+        haupt: { items: LEVELS.map((t, i) => ({ i, text: rein(t) })) },
+        eigene: {
+          items: FUSS
+            ? fussKarten("waben").map((k, i) => ({ i: -2 - i, text: k.txt, own: true }))
+            : meine().map((m, k) => ({ i: LEVELS.length + k, text: rein(m.txt), own: true })),
+          leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
+          extra: bauen()
+        }
+      })
     );
   }
   const rein = t => (AUF ? auftragText(t).rest : t);
@@ -334,7 +335,6 @@ export function start(root, OPTS = {}) {
     zeichneWelt(gMap, Wd, { mitte: true, fs: 15, fuss: FU.an() ? FU.karte : null });
     FU.weg();
     FU.ebenen(gFx);
-    if (BAU) BAU.zeichnen();
     Object.values(Wd.tiles).forEach(t => {
       const c = E.center(t);
       el(
@@ -353,24 +353,9 @@ export function start(root, OPTS = {}) {
     setZoom(zoom);
     if (CK) CK.onBuild();
   }
-  /* Ausschnitt: die Welt, beim Bauen dazu die leeren Waben rundherum */
-  let bauRand = null;
+  /* Ausschnitt: die Welt */
   function setVB() {
-    let [x, y, w, hh] = bbox(Wd, 14);
-    if (bauRand && bauRand.length) {
-      let x0 = x,
-        y0 = y,
-        x1 = x + w,
-        y1 = y + hh;
-      bauRand.forEach(p => {
-        const c = E.center({ x: p.q, y: p.r });
-        x0 = Math.min(x0, c[0] - 90);
-        y0 = Math.min(y0, c[1] - 95);
-        x1 = Math.max(x1, c[0] + 90);
-        y1 = Math.max(y1, c[1] + 95);
-      });
-      [x, y, w, hh] = [x0, y0, x1 - x0, y1 - y0];
-    }
+    const [x, y, w, hh] = bbox(Wd, 14);
     if (VB.join() === [x, y, w, hh].join()) return;
     VB = [x, y, w, hh];
     svg.setAttribute("viewBox", `${x} ${y} ${w} ${hh}`);
@@ -422,9 +407,16 @@ export function start(root, OPTS = {}) {
         );
       else
         /* immer in echter Länge zeichnen: im Kreisel ist der Abstand Front–Heck (Sehne) kürzer, das Fahrzeug schrumpfte (Rückmeldung 5.12.2026) */
-        vehicleTop(gg, parts.length > 1 && k > 0 ? "seg" : v.key || "auto", Math.max(8, (p.Lp || p.len) - (parts.length > 1 ? 1 : 0)), v.t.W, c, {
-          line: k === 0 && v.line ? v.line : null
-        });
+        vehicleTop(
+          gg,
+          parts.length > 1 && k > 0 ? "seg" : v.key || "auto",
+          Math.max(8, (p.Lp || p.len) - (parts.length > 1 ? 1 : 0)),
+          v.t.W,
+          c,
+          {
+            line: k === 0 && v.line ? v.line : null
+          }
+        );
     });
     return g;
   }
@@ -706,7 +698,12 @@ export function start(root, OPTS = {}) {
                 wer = frei.filter(i => Wd.vehicles[i].key === T.key);
               return `<li><b>${esc(T.n)}</b> ${esc(j.from)} → ${esc(j.to)} <span class="meta">bis ${hm(j.until)}</span><br><span class="meta">${esc(j.text)}</span><br>${
                 wer.length
-                  ? wer.map(i => `<button type="button" class="small" data-au="${j.id}" data-v="${i}">${esc(Wd.vehicles[i].person)} fährt</button>`).join(" ")
+                  ? wer
+                      .map(
+                        i =>
+                          `<button type="button" class="small" data-au="${j.id}" data-v="${i}">${esc(Wd.vehicles[i].person)} fährt</button>`
+                      )
+                      .join(" ")
                   : `<span class="meta">Wartet, bis ${j.typ === "pizza" ? "der Töff" : j.typ === "taxi" ? "das Taxi" : "der Lastwagen"} frei ist.</span>`
               }</li>`;
             })
@@ -777,7 +774,9 @@ export function start(root, OPTS = {}) {
     S = q.S;
     if (q.msgs.some(m => m.kind === "done")) ding();
     if (q.msgs.length) buildCards();
-    JB.filter(j => j.state === "neu" && j.at === c).forEach(j => msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${hm(j.until)})`));
+    JB.filter(j => j.state === "neu" && j.at === c).forEach(j =>
+      msgs.push(`Neuer Auftrag: ${j.text} (${j.from} → ${j.to}, bis ${hm(j.until)})`)
+    );
     if (AUL.over(JB, c, Wd)) {
       finished = true;
       fanfare();
@@ -953,9 +952,11 @@ export function start(root, OPTS = {}) {
     const zs = BP ? BP.spaet() : [];
     if (zs.length) spaet.push(...zs.map(id => ({ zug: id })));
     const st = mitW ? Math.round(((mitW - spaet.length) / mitW) * 3) : 3;
-    const m = (FU.an() ? "★".repeat(st) + "☆".repeat(3 - st) + " " : "") + (spaet.length
-      ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => (i.zug ? i.zug : `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`)).join(", ")}. Schafft ihr es pünktlich?`
-      : `${ende}Geschafft um ${hm(Wd.start + round)}, alle pünktlich!${tries ? ` (${tries}× gehupt)` : ""}`);
+    const m =
+      (FU.an() ? "★".repeat(st) + "☆".repeat(3 - st) + " " : "") +
+      (spaet.length
+        ? `Alle sind angekommen, um ${hm(Wd.start + round)}. Zu spät: ${spaet.map(i => (i.zug ? i.zug : `${V[i].person} (${hm(arrivedAt[i])} statt ${hm(V[i].deadline)})`)).join(", ")}. Schafft ihr es pünktlich?`
+        : `${ende}Geschafft um ${hm(Wd.start + round)}, alle pünktlich!${tries ? ` (${tries}× gehupt)` : ""}`);
     const schnell = AUF
       ? ""
       : erklaereText({
@@ -968,10 +969,14 @@ export function start(root, OPTS = {}) {
           wort: FU.an() ? "Wer" : "Fahrzeug"
         });
     endMsg = () => {
-      say(m, spaet.length ? "" : "good", [
-      ["Nochmals", () => loadLevel(lvl, txt0)],
-      ...(lvl < 0 ? [["✎ Weiter bauen", () => fussBau().oeffnen()]] : lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
-    ].concat(!AUF && !BP && NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", () => replay()]] : []));
+      say(
+        m,
+        spaet.length ? "" : "good",
+        [
+          ["Nochmals", () => loadLevel(lvl, txt0)],
+          ...(lvl < 0 ? [] : lvl + 1 < alle().length ? [["Nächstes Level →", () => loadLevel(lvl + 1)]] : [])
+        ].concat(!AUF && !BP && NET.mode !== "player" && history.length > 1 ? [["▶ Wiederholung", () => replay()]] : [])
+      );
       /* Ankunftszeiten aller und der schnellste Weg (Rückmeldung 10.12.2026), im Mehrspiel auch bei allen */
       NET.setMsg(m, spaet.length ? "" : "good");
       if (schnell) anhaengen(schnell, NET);
@@ -1024,7 +1029,17 @@ export function start(root, OPTS = {}) {
       planLn = h0.planLn;
       const T = E.ticksOf(S, plan, Wd, round),
         lt = E.simulate(Wd, S, plan, 10, round, planLn, { N: NST, sp: NP.sp }).lt;
-      anim = { sp: plan, lp: planLn, lt, T, t: 0, nsp: NP.sp.slice(), tEnd: 1, t0: performance.now(), dur: reduce ? 0 : ms * (FU.an() ? 1.8 : 1) };
+      anim = {
+        sp: plan,
+        lp: planLn,
+        lt,
+        T,
+        t: 0,
+        nsp: NP.sp.slice(),
+        tEnd: 1,
+        t0: performance.now(),
+        dur: reduce ? 0 : ms * (FU.an() ? 1.8 : 1)
+      };
       const tick = () => {
         if (!RP.running) return;
         const k = anim.dur ? Math.min(1, (performance.now() - anim.t0) / anim.dur) : 1;
@@ -1067,7 +1082,19 @@ export function start(root, OPTS = {}) {
       gVeh.parentNode.insertBefore(gTrail, gVeh);
       P.forEach((p, i) => {
         if (p.length > 1)
-          el("polyline", { points: p.map(q => q.map(n => n.toFixed(1)).join()).join(" "), fill: "none", stroke: col(i), "stroke-width": 4, "stroke-dasharray": "2 6", "stroke-linecap": "round", opacity: 0.75 }, gTrail);
+          el(
+            "polyline",
+            {
+              points: p.map(q => q.map(n => n.toFixed(1)).join()).join(" "),
+              fill: "none",
+              stroke: col(i),
+              "stroke-width": 4,
+              "stroke-dasharray": "2 6",
+              "stroke-linecap": "round",
+              opacity: 0.75
+            },
+            gTrail
+          );
       });
     }
   });
@@ -1148,275 +1175,6 @@ export function start(root, OPTS = {}) {
       update();
     };
     worker.postMessage({ txt: txt0, S, round, regel, regelB: true, N: trafficOn ? NST : null, wenig: trafficWenig });
-  }
-
-  /* ---------- Bauen: grafisch auf der Karte, dazu die Waben-Schreibweise für Profis ---------- */
-  let BAU = null;
-  const gBau = el("g", {}, svg);
-  /* Gemeinsam bauen in Teilen: fremde Teile grau, dort kein Tippen */
-  let teilMark = null;
-  const gTeil = el("g", { "pointer-events": "none" }, svg);
-  const teilSpalte = () => (teilMark ? wabenTeilen.bereich(($("lvtext") && $("lvtext").value) || txt0) : null);
-  const imTeil = col => {
-    if (!teilMark) return true;
-    const [lo, hi] = teilSpalte();
-    return teilVon(col, lo, hi, teilMark.n) === teilMark.p;
-  };
-  function teilZeichnen() {
-    gTeil.innerHTML = "";
-    if (!teilMark || !Wd) return;
-    svg.appendChild(gTeil);
-    Object.values(Wd.tiles).forEach(t => {
-      if (imTeil(t.x + t.y / 2)) return;
-      const c = E.center(t);
-      el("polygon", { points: pts(hexPts(c[0], c[1])), fill: "#9a9a9a", opacity: 0.35 }, gTeil);
-    });
-  }
-  const wabenTeilen = wabenTextTeilen((p, n) => {
-    teilMark = p < 0 ? null : { p, n };
-    teilZeichnen();
-  });
-  let wabenSetText = null;
-  function bauen() {
-    const slot = $("bauslot");
-    if (slot.innerHTML) {
-      bauZu();
-      return;
-    }
-    /* Aufträge: eine Kopie der gewählten Schicht als Anfang (Karte, Fahrzeuge und Aufträge) */
-    const start0 =
-      lvl >= LEVELS.length || OPTS.bauen ? txt0 : AUF ? txt0.replace(/^name:.*$/m, "name: Meine Aufträge") : CUSTOM_TEMPLATE;
-    const opt = (l, v) => l.map(x => `<option${x === v ? " selected" : ""}>${x}</option>`).join("");
-    slot.innerHTML = `<section class="box wabenbau"><h2 class="hand">${AUF ? "Eigene Aufträge bauen" : "Eigene Wabenwelt bauen"}</h2>
-      <div class="wbtools" role="toolbar">
-        <button type="button" data-t="strasse" class="on">🛣 Strasse</button><select id="wbArt" aria-label="Strassenart">${opt(WB.STRASSEN, "Quartierstrasse")}</select>
-        <button type="button" data-t="kreisel">⟲ Kreisel</button>
-        <button type="button" data-t="gleis">🚆 Gleis</button>
-        <button type="button" data-t="wasser">🌊 Wasser</button>
-        <button type="button" data-t="land">🌳 Landschaft</button><select id="wbLand" aria-label="Landschaft">${opt(WB.LANDSCHAFT, "Wiese")}</select>
-        <button type="button" data-t="ort">📍 Ort</button>
-        <button type="button" data-t="radieren">🧽 Radieren</button>
-      </div>
-      <p class="meta" id="wbhint"></p>
-      <details class="wbform"><summary>🚗 Fahrzeug dazu</summary>
-        <label>Art <select id="wfTyp">${opt(WB.FAHRZEUGE, "Auto")}</select></label>
-        <label>Name <input id="wfName" size="10" placeholder="z. B. Ina"></label>
-        <label>von <select id="wfVon"></select></label> <label>nach <select id="wfNach"></select></label>
-        <label>bis <input id="wfBis" size="5" placeholder="7:45"></label>
-        <label>Warum? <input id="wfWarum" size="24" placeholder="Bringt Brot in den Laden."></label>
-        <button type="button" id="wfAdd">+ Fahrzeug</button></details>
-      <details class="wbform"><summary>🚙 Grauer Verkehr dazu</summary>
-        <label>Art <select id="wvTyp">${opt(WB.VERKEHR, "Auto")}</select></label>
-        <label>von <select id="wvVon"></select></label> <label>nach <select id="wvNach"></select></label>
-        <label>ab <input id="wvAb" size="5" value="7:31"></label> <label>alle <input id="wvAlle" size="2" value="5"> Min.</label> <label>bis <input id="wvBis" size="5" value="7:50"></label>
-        <button type="button" id="wvAdd">+ Verkehr</button></details>
-${
-        AUF
-          ? `<details class="wbform" open><summary>📋 Auftrag dazu</summary>
-        <label>Art <select id="waTyp"><option value="pizza">🍕 Pizza (Töff)</option><option value="taxi">🚕 Fahrgast (Taxi)</option><option value="paket">📦 Paket (Lastwagen)</option></select></label>
-        <label>kommt um <input id="waAb" size="5" value="7:35"></label>
-        <label>von <select id="waVon"></select></label> <label>nach <select id="waNach"></select></label>
-        <label>bis <input id="waBis" size="5" value="7:55"></label>
-        <label>Was? <input id="waText" size="28" placeholder="Zwei Pizzas für die Feuerwehr."></label>
-        <button type="button" id="waAdd">+ Auftrag</button>
-        <p class="meta">Für Aufträge braucht es Fahrzeuge: Töff für Pizza, Taxi für Fahrgäste, Lastwagen für Pakete. <span id="waZahl"></span></p></details>`
-          : ""
-      }
-      <details class="wbform"><summary>📝 Name, Startzeit, Geschichte</summary>
-        <label>Name <input id="wnName" size="18"></label> <label>Start <input id="wnStart" size="5"></label>
-        <label>Geschichte <input id="wnGesch" size="40"></label>${AUF ? ` <label>Feierabend <input id="wnFeier" size="5"></label>` : ""}</details>
-      <details><summary>⌨ Als Text (Waben-Schreibweise)</summary>
-        <p class="meta">Jede Zeile ein Baustein. <b>kachel: q r Strasse Arme</b> (Arme: O NO NW W SW SO), <b>ort: Name q r Seite</b>, <b>fahrzeug: Typ | Name | Start → Ziel | Wunschzeit | Warum</b>, <b>verkehr: Auto | Ort → Ort | 7:31 | alle 5 bis 7:50</b>. Autostrasse mit <b>zwei=O</b> (Richtung mit zwei Spuren).</p>
-        <textarea id="lvtext" rows="10" spellcheck="false" style="width:100%;box-sizing:border-box;font:13px/1.35 ui-monospace,monospace"></textarea></details>
-      <p class="meta" id="bauerr"></p>
-      <div class="opts"><button type="button" id="bauLeer" class="small">🆕 Leer beginnen</button><button type="button" id="bauTest">▶ Ausprobieren</button><button type="button" id="bauSave">💾 Bei «Meine» speichern</button>${lvl >= LEVELS.length ? `<button type="button" id="bauDel" class="small">Löschen</button>` : ""}<button type="button" id="bauZu" class="small">Schliessen</button></div></section>`;
-    const ta = $("lvtext");
-    ta.value = start0;
-    const HINT = {
-      strasse:
-        "Tippe eine Wabe an, dann die Nachbarwabe: Die Strasse führt hinüber. Weitertippen zieht die Strasse weiter. Gelbe Waben (+) machen die Welt grösser.",
-      kreisel: "Tippe auf eine Wabe mit mindestens drei Strassen: Sie wird zum Kreisel (nochmals tippen: wieder Kreuzung).",
-      gleis: "Wie Strasse: Wabe antippen, dann die Nachbarwabe. Gleise gehen gerade oder in einer sanften Kurve.",
-      wasser: "Wie Strasse: Wabe antippen, dann die Nachbarwabe. Ein Fluss geht gerade oder in einer sanften Kurve.",
-      land: "Tippe auf eine leere Wabe oder Landschaft.",
-      ort: "Tippe auf eine Wabe mit Strasse und gib dem Ort einen Namen.",
-      radieren: "Tippe auf einen Ort oder eine Wabe, um sie zu entfernen."
-    };
-    const fuellen = () => {
-      const o = WB.orte(ta.value),
-        h2 = o.map(n => `<option>${esc(n)}</option>`).join("");
-      ["wfVon", "wfNach", "wvVon", "wvNach", "waVon", "waNach"].forEach((id, k) => {
-        const a = $(id);
-        if (!a) return;
-        const
-          v = a.value;
-        a.innerHTML = h2;
-        a.value = o.includes(v) ? v : o[k % 2 ? Math.min(1, o.length - 1) : 0] || "";
-      });
-      const g = re => (ta.value.match(re) || [, ""])[1].trim();
-      $("wnName").value = g(/^name:(.*)$/m);
-      $("wnStart").value = g(/^start:(.*)$/m);
-      $("wnGesch").value = g(/^geschichte:(.*)$/m);
-      if ($("wnFeier")) $("wnFeier").value = g(/^feierabend:(.*)$/m);
-      if ($("waZahl")) $("waZahl").textContent = `Im Moment ${auftragText(ta.value).jobs.length} Aufträge.`;
-    };
-    const check = () => {
-      const L = weltAus(ta.value);
-      $("bauerr").textContent = L.errors.length
-        ? "⚠ " + L.errors.slice(0, 4).join(" · ")
-        : `✓ ${Object.keys(L.tiles).length} Waben, ${L.vehicles.length} Fahrzeuge${(L.trafficRaw || []).length ? ", Verkehr" : ""}${AUF ? `, ${L.jobs.length} Aufträge` : ""}`;
-      return L;
-    };
-    const setText = t => {
-      ta.value = t;
-      check();
-      fuellen();
-      const L = weltAus(t);
-      if (Object.keys(L.tiles).length && !L.errors.length) loadLevel(lvl, t);
-      BAU && BAU.zeichnen();
-      teilZeichnen();
-    };
-    wabenSetText = setText;
-    BAU = WB.wabenBau({
-      svg,
-      gruppe: gBau,
-      text: () => ta.value,
-      setText,
-      say: (t, k) => say(t, k),
-      frage: q => prompt(q),
-      vb: R => {
-        bauRand = R;
-        setVB();
-      }
-    });
-    const tools = slot.querySelectorAll(".wbtools [data-t]");
-    tools.forEach(b =>
-      b.addEventListener("click", () => {
-        tools.forEach(x => x.classList.toggle("on", x === b));
-        BAU.setTool(b.dataset.t);
-        $("wbhint").textContent = HINT[b.dataset.t];
-      })
-    );
-    $("wbhint").textContent = HINT.strasse;
-    $("wbArt").onchange = e => BAU.setArt(e.target.value);
-    $("wbLand").onchange = e => {
-      BAU.setLand(e.target.value);
-      slot.querySelector('[data-t="land"]').click();
-    };
-    const antwort = r => (r.fehler ? (say(r.fehler, "bad"), false) : (setText(r.text), true));
-    $("wfAdd").onclick = () => {
-      if (
-        antwort(
-          WB.fahrzeug(ta.value, {
-            typ: $("wfTyp").value,
-            name: $("wfName").value,
-            von: $("wfVon").value,
-            nach: $("wfNach").value,
-            bis: $("wfBis").value,
-            warum: $("wfWarum").value
-          })
-        )
-      )
-        say("Fahrzeug dazugekommen.", "good");
-    };
-    $("wvAdd").onclick = () => {
-      if (
-        antwort(
-          WB.verkehr(ta.value, {
-            typ: $("wvTyp").value,
-            von: $("wvVon").value,
-            nach: $("wvNach").value,
-            ab: $("wvAb").value,
-            alle: +$("wvAlle").value || 0,
-            bis: $("wvBis").value
-          })
-        )
-      )
-        say("Grauer Verkehr dazugekommen (Knopf «Verkehr: an»).", "good");
-    };
-    const kopf = (k, v) => {
-      const re = new RegExp(`^${k}:.*$`, "m");
-      const t = re.test(ta.value) ? ta.value.replace(re, `${k}: ${v}`) : `${k}: ${v}\n` + ta.value;
-      setText(t);
-    };
-    $("wnName").onchange = e => kopf("name", e.target.value);
-    $("wnStart").onchange = e => kopf("start", e.target.value);
-    $("wnGesch").onchange = e => kopf("geschichte", e.target.value);
-    if (AUF) {
-      $("wnFeier").onchange = e => kopf("feierabend", e.target.value);
-      $("waAdd").onclick = () => {
-        const z = id => $(id).value.trim(),
-          zeit = /^\d{1,2}[:.]\d{2}$/;
-        if (!zeit.test(z("waAb")) || !zeit.test(z("waBis"))) return say("Zeiten bitte so schreiben: 7:35", "bad");
-        if (z("waVon") === z("waNach")) return say("Abholort und Ziel müssen verschieden sein.", "bad");
-        const was = z("waText") || "Ein Auftrag.",
-          t = ta.value.replace(/\s*$/, "") + `\nauftrag: ${z("waTyp")} | ${z("waAb").replace(".", ":")} | ${z("waVon")} → ${z("waNach")} | ${z("waBis").replace(".", ":")} | ${was}\n`;
-        setText(t);
-        say("Auftrag dazugekommen.", "good");
-      };
-    }
-    ta.oninput = () => {
-      clearTimeout(ta.t);
-      ta.t = setTimeout(() => {
-        const L = check();
-        fuellen();
-        if (!L.errors.length && Object.keys(L.tiles).length) loadLevel(lvl, ta.value);
-        BAU.zeichnen();
-      }, 500);
-    };
-    $("bauLeer").onclick = () =>
-      setText(
-        `name: ${AUF ? "Meine Aufträge" : "Meine Wabenwelt"}\nstufe: leicht\nstart: 7:30\ngeschichte: Was passiert hier?\n${AUF ? "feierabend: 8:30\n" : ""}kachel: 1 1 Wiese\n`
-      );
-    $("bauTest").onclick = () => {
-      const L = check();
-      if (L.errors.length) return say("Zuerst die Fehler beheben: " + L.errors[0], "bad");
-      const t = ta.value;
-      bauZu();
-      loadLevel(lvl, t);
-      say("Probefahrt! Mit «✎ Bauen» geht es weiter.", "good");
-    };
-    $("bauSave").onclick = () => {
-      const L = check();
-      const m = meine(),
-        own = lvl >= LEVELS.length ? lvl - LEVELS.length : -1,
-        e = { name: L.name || "Meine Wabenwelt", txt: ta.value };
-      if (own >= 0) m[own] = e;
-      else m.push(e);
-      store.set(MEINE, JSON.stringify(m));
-      loadLevel(LEVELS.length + (own >= 0 ? own : m.length - 1), ta.value);
-      BAU.zeichnen();
-      say("Gespeichert bei «Meine».", "good");
-    };
-    if ($("bauDel"))
-      $("bauDel").onclick = () => {
-        const m = meine();
-        m.splice(lvl - LEVELS.length, 1);
-        store.set(MEINE, JSON.stringify(m));
-        bauZu();
-        loadLevel(0);
-      };
-    $("bauZu").onclick = () => bauZu();
-    svg.onclick = e => {
-      if (!BAU) return;
-      const pt = svg.createSVGPoint();
-      pt.x = e.clientX;
-      pt.y = e.clientY;
-      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-      if (!imTeil(Math.round((q.x / E.TILE) * 2) / 2)) return say("Hier baut jemand anderes. Dein Teil ist nicht grau.", "bad");
-      BAU.tippen(q.x, q.y);
-    };
-    document.body.classList.add("wbaut");
-    setText(start0);
-  }
-  function bauZu() {
-    $("bauslot").innerHTML = "";
-    if (BAU) BAU.leeren();
-    BAU = null;
-    bauRand = null;
-    svg.onclick = null;
-    document.body.classList.remove("wbaut");
-    setVB();
   }
 
   /* ---------- Mehrspiel ---------- */
@@ -1591,26 +1349,4 @@ ${
     });
   }
   NET.boot();
-  if (FUSS && OPTS.fussBauen) setTimeout(() => fussBau().oeffnen(), 50);
-  if (OPTS.bauen) setTimeout(bauen, 50);
-  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen an der ganzen Wabenwelt */
-  if (OPTS.gemeinsam)
-    setTimeout(
-      () =>
-        gemeinsamBauen({
-          group: AUF ? "bauenwa" : "bauenw",
-          path: AUF ? "/bauen-waben-auftrag" : "/bauen-waben",
-          kind: AUF ? "waben-auftrag" : "waben",
-          kindName: AUF ? "Strasse · Wabe · Aufträge" : "Strasse · Wabe",
-          label: "Wabenwelt",
-          teilen: wabenTeilen,
-          say,
-          lesen: () => ($("lvtext") && document.querySelector(".wabenbau") ? $("lvtext").value : null),
-          setzen: t => {
-            if (!document.querySelector(".wabenbau")) bauen();
-            if (wabenSetText) wabenSetText(t);
-          }
-        }),
-      150
-    );
 }

@@ -5,12 +5,9 @@ import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
 import { erklaereAblauf, anhaengen, ablaufKanal } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
-import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
 import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
-import { openKanalFormBau } from "./kanal-formbau.js";
-import { FORM_LEVELS } from "../levels/kanal-formen.js";
 import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { schiffOben } from "../draw/fahrzeuge-form.js";
@@ -18,10 +15,9 @@ import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
 import * as CHAT from "../chat.js";
 import { makeMotorCockpit, taktDauer } from "./motor-cockpit.js";
-import { openBau } from "./netzbau.js";
 import * as NB from "../engine/netzbau.js";
+import { bauKnopf } from "../bauen-link.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
-import { bauHuelle } from "./form-bauhuelle.js";
 
 const KIND = "kanal";
 const XCOL = ["#d8343a", "#2f6fd1", "#2e9d5b", "#8a5a2b", "#7b62c9", "#e0662e", "#1f9bb0", "#c4569b"];
@@ -188,13 +184,6 @@ export function start(root, OPTS = {}) {
       return [];
     }
   };
-  const setMeine = m => {
-    try {
-      localStorage.setItem(MEINE, JSON.stringify(m));
-    } catch (e) {
-      /* Speicher voll oder gesperrt */
-    }
-  };
   function eigenLevel(d) {
     if (KFB.istForm(d)) {
       const L0 = formLevel(KFB.alsLevel(d));
@@ -227,8 +216,7 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      onBauen: () => bauen(),
-      onNeu: () => bauen({ neu: true })
+      bauen: bauKnopf(() => eigen && { art: "kanal", karte: eigen })
     });
   }
   function load(i, quiet, data) {
@@ -1527,109 +1515,6 @@ export function start(root, OPTS = {}) {
       <li>Sterne: je Schiff bis zur Wunschzeit (mit allen Halten). ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
   $("people").after(reg);
-  /* ---------- Eigene Netze («Meine») und Bauen ---------- */
-  let fbApi = null;
-  function bauen(opt = {}) {
-    const slot = $("bauslot");
-    if (slot.innerHTML) {
-      slot.innerHTML = "";
-      if (!opt.neu) return;
-    }
-    const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
-    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
-    if (opt.neu || !eigen || KFB.istForm(eigen)) {
-      const vorlage = opt.neu
-        ? KFB.leer(OPTS.form || "kachel")
-        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? KFB.ausLevel(FORM_LEVELS[lvl]) : null);
-      fbApi = openKanalFormBau({
-        slot,
-        data: vorlage,
-        own: own >= 0,
-        TYP: K.TYP,
-        pruefe: level => K.build(level).errors,
-        rechne: async d => rechne(eigenLevel(d)),
-        onTest,
-        onSave,
-        onDelete
-      });
-      bauHuelle({ slot, api: fbApi, welt: "kanal", form: OPTS.form, orte: KFB.orte, fz: ["Schiff", "Schiffe"] });
-      return;
-    }
-    openBau({
-      kind: KIND,
-      slot,
-      data: eigen || null,
-      own: own >= 0,
-      TYP: K.TYP,
-      pruefe: level => K.build(level).errors,
-      rechne: async d => rechne(NB.toLevel(d).level),
-      onTest,
-      onSave,
-      onDelete
-    });
-    function rechne(level) {
-      if (!level) return { fehler: "Das Netz ist noch nicht fertig." };
-      const N2 = K.build(level),
-        L0 = 480;
-      const r = K.loese(N2);
-      if (!r) return { fehler: "Nicht alle Schiffe kommen an. Fehlt eine Verbindung, ein Hafen oder ein Kontrollschiff bei der Schleuse?" };
-      const m = level.schiffe.filter(s => !K.TYP[s.typ].ks).length === 1 ? 2 : 3;
-      return {
-        wunsch: r.arr.map((a, k) => (K.TYP[level.schiffe[k].typ].ks || a == null ? null : a + m)),
-        text: level.schiffe
-          .map((s, k) => (K.TYP[s.typ].ks || r.arr[k] == null ? null : `${s.id} ${fmtT(L0 + r.arr[k] + m)}`))
-          .filter(Boolean)
-          .join(" · ")
-      };
-    }
-    function onTest(d) {
-      load(own >= 0 ? lvl : -1, false, d);
-      NET.update();
-      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    function onSave(d) {
-      const m = meine();
-      if (own >= 0) m[own] = d;
-      else m.push(d);
-      setMeine(m);
-      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-      NET.update();
-      bauen();
-      bauen();
-      say("Gespeichert. Du findest es unter «📁 Eigene Karten».", "good");
-    }
-    function onDelete() {
-      const m = meine();
-      m.splice(own, 1);
-      setMeine(m);
-      $("bauslot").innerHTML = "";
-      load(0);
-      NET.update();
-    }
-  }
-  if (OPTS.bauen) setTimeout(bauen, 80);
-  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
-  if (OPTS.gemeinsam)
-    setTimeout(
-      () =>
-        gemeinsamBauen({
-          teilen: formTeilen(KFB.RASTER, () => fbApi),
-          group: "bauenk",
-          path: "/bauen-kanal",
-          kind: "kanal",
-          kindName: "Wasser",
-          label: "Wasser-Welt",
-          say,
-          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
-          setzen: t => {
-            const d = formDaten(t);
-            if (!d) return;
-            if (!fbApi || !fbApi.offen()) bauen();
-            if (fbApi) fbApi.setData(d);
-          }
-        }),
-      200
-    );
   NET.boot();
 }
 

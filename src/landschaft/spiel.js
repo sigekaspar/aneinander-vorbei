@@ -1,5 +1,6 @@
 // Landschaft bauen und spielen: Bedienung. Regeln in regeln.js (bauen), fahrt.js (fahren) und gehen.js (zu Fuss).
 // Kartenformat S = { n: 6 | 4, form?: "strecke", hin?: Hinüber, teile: { "q,r": { q, r, rot, orte?: [eigene Namen], ev?, stop? (ereignis.js), t: { e: [Kanten], s: Zufall, x?: Sonderteil, a?: Ort } } }, fz: [Fahrzeuge], leute: [Leute] }
+import { mitgebracht } from "../bauen-link.js";
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
 import * as Alt from "./altlager.js";
@@ -1318,7 +1319,10 @@ export function start(root, o = {}) {
   } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
-  if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
+  // «✎ Bauen» auf einer eigenen alten Karte: gleich diese öffnen
+  const mitgenommen = !o.gemeinsam && mitgebracht();
+  if (mitgenommen) nimmAlte(Alt.alsAlt(mitgenommen.art, mitgenommen.karte));
+  else if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
   if (o.art === "hinueber") sage("Baue die Strecke. Unter «Spielen» stellt «Hinüber» zwei Gruppen auf.");
   if (o.art === "auftrag") sage("Baue die Karte. Unter «Spielen» gibst du allen einen Auftrag.");
   if (o.gemeinsam) verbinde(root);

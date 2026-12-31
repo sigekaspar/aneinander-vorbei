@@ -811,13 +811,7 @@ export function createNet(G) {
     },
     async boot() {
       let ping = null;
-      if (
-        !/\/allein\/?$/.test(location.pathname) &&
-        !/\/(bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|bauen-waben|bauen-waben-auftrag|bauen-bahn|bauen-kanal|bauen-flug)(\/|$)/.test(
-          location.pathname
-        ) &&
-        (location.protocol === "http:" || location.protocol === "https:")
-      ) {
+      if (!/\/allein\/?$/.test(location.pathname) && (location.protocol === "http:" || location.protocol === "https:")) {
         try {
           const r = await fetch("/ping", { cache: "no-store" });
           if (r.ok) ping = await r.json();

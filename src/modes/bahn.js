@@ -5,7 +5,6 @@ import { SPUR } from "../spur.js";
 import * as B from "../engine/bahn.js";
 import { erklaereAblauf, anhaengen, ablaufBahn } from "../schnellster.js";
 import { formWahl, FORM_NAME } from "../levels/auswahl.js";
-import { gemeinsamBauen, formText, formDaten, formTeilen } from "../gemeinsambau.js";
 import { LEVELS, levelOf } from "../levels/bahn.js";
 import { $, h, esc, shell, say as uiSay, playerCard, brum, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
 import { el, txt } from "../draw/pen.js";
@@ -14,14 +13,11 @@ import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
 import { createNet } from "../net.js";
 import * as CHAT from "../chat.js";
 import { makeMotorCockpit, taktDauer } from "./motor-cockpit.js";
-import { openBau } from "./netzbau.js";
 import { mitte as kachelMitte, KACHEL, formLevel } from "../engine/bahnform.js";
 import * as NB from "../engine/netzbau.js";
 import * as FB from "../engine/bahnformbau.js";
-import { openFormBau } from "./bahn-formbau.js";
+import { bauKnopf } from "../bauen-link.js";
 import { formNav, schlussKnoepfe, formReplay } from "./form-ordner.js";
-import { bauHuelle } from "./form-bauhuelle.js";
-import { FORM_LEVELS } from "../levels/bahn-formen.js";
 
 const KIND = "bahn";
 const TCOL = {
@@ -228,13 +224,6 @@ export function start(root, OPTS = {}) {
       return [];
     }
   };
-  const setMeine = m => {
-    try {
-      localStorage.setItem(MEINE, JSON.stringify(m));
-    } catch (e) {
-      /* Speicher voll oder gesperrt */
-    }
-  };
   /* Eigene Bahn → Level: neue Formen (Strecke/Kachel/Waben) oder ältere freie Netze */
   const istForm = d => d && d.kind === "bahnform";
   function eigenLevel(d) {
@@ -292,8 +281,7 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      onBauen: () => bauen(),
-      onNeu: () => bauen({ neu: true })
+      bauen: bauKnopf(() => eigen && { art: "bahn", karte: eigen })
     });
   }
   function load(i, quiet, data) {
@@ -1361,106 +1349,6 @@ export function start(root, OPTS = {}) {
   }
   regelnText();
   $("people").after(reg);
-  /* ---------- Eigene Netze («Meine») und Bauen ---------- */
-  let fbApi = null;
-  function bauen(opt = {}) {
-    const slot = $("bauslot");
-    if (slot.innerHTML) {
-      slot.innerHTML = "";
-      if (!opt.neu) return;
-    }
-    const own = !opt.neu && lvl >= LEVELS.length ? lvl - LEVELS.length : -1;
-    /* Neue Formen; ältere eigene freie Netze öffnen weiterhin im alten Baukasten */
-    if (opt.neu || !eigen || istForm(eigen)) {
-      const vorlage = opt.neu
-        ? FB.leer(OPTS.form || "kachel")
-        : eigen || (lvl >= 0 && lvl < FORM_LEVELS.length ? FB.ausLevel(FORM_LEVELS[lvl]) : null);
-      fbApi = openFormBau({
-        slot,
-        data: vorlage,
-        own: own >= 0,
-        TYP: B.TYP,
-        pruefe: level => B.build(level).errors,
-        rechne: async d => wunschRechnen(eigenLevel(d)),
-        onTest,
-        onSave,
-        onDelete
-      });
-      bauHuelle({ slot, api: fbApi, welt: "bahn", form: OPTS.form, orte: FB.orte, fz: ["Zug", "Züge"] });
-      return;
-    }
-    openBau({
-      kind: KIND,
-      slot,
-      data: eigen || null,
-      own: own >= 0,
-      TYP: B.TYP,
-      pruefe: level => B.build(level).errors,
-      rechne: async d => wunschRechnen(NB.toLevel(d).level),
-      onTest,
-      onSave,
-      onDelete
-    });
-    function onTest(d) {
-      load(own >= 0 ? lvl : -1, false, d);
-      NET.update();
-      $("mapwrap").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    function onSave(d) {
-      const m = meine();
-      if (own >= 0) m[own] = d;
-      else m.push(d);
-      setMeine(m);
-      load(LEVELS.length + (own >= 0 ? own : m.length - 1), true, d);
-      NET.update();
-      bauen();
-      bauen();
-      say("Gespeichert. Du findest es unter «📁 Eigene Karten».", "good");
-    }
-    function onDelete() {
-      const m = meine();
-      m.splice(own, 1);
-      setMeine(m);
-      $("bauslot").innerHTML = "";
-      load(0);
-      NET.update();
-    }
-  }
-  /* Wunschzeiten: Löser sucht eine Fahrt, in der alle ankommen; Wunsch = Ankunft + 2–3 Minuten Reserve */
-  function wunschRechnen(level) {
-    if (!level) return { fehler: "Das Netz ist noch nicht fertig." };
-    const N2 = B.build(level),
-      L0 = 480;
-    const weg = level.trains.filter((t, k) => B.allein(N2, k) == null).map(t => `${t.id} kommt nicht nach ${t.ziel}`);
-    if (weg.length) return { fehler: weg.join(" · ") + ". An einer Weiche geht es nur vom Stamm in einen Ast." };
-    const r = B.loese(N2, { until: performance.now() + 6000 });
-    if (!r) return null;
-    const m = r.arr.length === 1 ? 2 : 3;
-    return { wunsch: r.arr.map(a => a + m), text: level.trains.map((t, k) => `${t.id} ${fmtT(L0 + r.arr[k] + m)}`).join(" · ") };
-  }
-  if (OPTS.bauen) setTimeout(bauen, 80);
-  /* Gemeinsam bauen (Mehrspieler + Bauen): alle bauen zusammen am gleichen Stand */
-  if (OPTS.gemeinsam)
-    setTimeout(
-      () =>
-        gemeinsamBauen({
-          teilen: formTeilen(FB.RASTER, () => fbApi),
-          group: "bauenb",
-          path: "/bauen-bahn",
-          kind: "bahn",
-          kindName: "Schiene",
-          label: "Schienen-Welt",
-          say,
-          lesen: () => (fbApi && fbApi.offen() ? formText(fbApi.getData()) : null),
-          setzen: t => {
-            const d = formDaten(t);
-            if (!d) return;
-            if (!fbApi || !fbApi.offen()) bauen();
-            if (fbApi) fbApi.setData(d);
-          }
-        }),
-      200
-    );
   NET.boot();
 }
 

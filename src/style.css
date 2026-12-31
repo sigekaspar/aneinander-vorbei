@@ -139,10 +139,6 @@ body.net-host.running #levels{display:none}
 .aupick label{display:inline-flex;gap:6px;align-items:center}.aupick input[type=checkbox]{display:inline-block;width:18px;height:18px;margin:0}
 
 /* Bau-Editor in Stufen */
-.bausteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
-.bausteps button{display:inline-flex;gap:6px;align-items:center;padding:6px 12px}
-.bausteps button b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.3px solid currentColor;font-size:13px}
-.bausteps button[aria-selected="true"]{background:#ffd23a;border-color:#1d1d1d}
 #edbox section[data-st]{display:none}
 #edbox[data-step="1"] [data-st~="1"],#edbox[data-step="2"] [data-st~="1"],#edbox[data-step="2"] [data-st~="2"],#edbox[data-step="3"] [data-st~="3"],#edbox[data-step="4"] [data-st~="4"]{display:block}
 #edbox .insp[data-st]{display:none}
@@ -183,7 +179,7 @@ details.story{padding:4px 12px} details.story summary{font-size:20px}
   .card{padding:7px 10px;gap:4px}
   .who{font-size:21px} .intent{font-size:16.5px} .route{font-size:13.5px}
   .pm{width:42px;height:42px} .sv b{font-size:26px}
-  details.people>summary,details.bau>summary{font-size:18px}
+  details.people>summary{font-size:18px}
   .dock .go,.dock #go{font-size:19px;padding:0 14px;min-height:42px}
 }
 @media (max-width:600px){

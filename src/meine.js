@@ -19,7 +19,7 @@ const day = iso => {
     return "";
   }
 };
-/* api: kind, customs() → [{i,name}], load(i), rename(i,name), del(i), add(), snapshot(), apply(game), busy() → Spiel läuft (Runde > 0, nicht fertig), text() */
+/* api: kind, customs() → [{i,name}], load(i), rename(i,name), del(i), snapshot(), apply(game), busy() → Spiel läuft (Runde > 0, nicht fertig), text() */
 export function meine(api) {
   const KEY = "av-meine-" + api.kind;
   const read = () => {
@@ -133,8 +133,8 @@ export function meine(api) {
     const own = api.customs(),
       saves = read();
     b.innerHTML = `<div class="mhead"><b>📁 Eigene Karten</b><span class="meta">${SA ? "eigene Karten gehen in die Sammlung für alle" : "bleibt auf diesem Gerät"}</span>${$("solosave") ? `<button type="button" class="small" data-m="file" title="Spielstand als Datei sichern">⤓ Datei</button><button type="button" class="small" data-m="fload" title="Spielstand aus Datei laden">⤒ Laden</button>` : ""}<button type="button" class="small" data-m="close" aria-label="Schliessen">✕</button></div>
-      <div class="mrow mt"><b>Auf diesem Gerät gemacht</b><button type="button" class="small" data-m="add">+ Neu</button></div>
-      ${own.length ? own.map(o => `<div class="mrow" data-i="${o.i}"><span class="mn">✎ ${esc(o.name)}</span><button type="button" class="small" data-m="play">▶ Spielen</button>${api.edit ? `<button type="button" class="small" data-m="edit">✎ Bauen</button>` : ""}${api.share ? `<button type="button" class="small" data-m="qr" title="Per QR-Code auf ein anderes Gerät">QR teilen</button>` : ""}<button type="button" class="small" data-m="ren" aria-label="Umbenennen">Name</button><button type="button" class="small" data-m="del" aria-label="Löschen">${sure === "o" + o.i ? "Wirklich?" : "🗑"}</button></div>`).join("") : `<div class="meta">Noch keine. Mit «✎ Bauen» anfangen.</div>`}
+      <div class="mrow mt"><b>Auf diesem Gerät gemacht</b></div>
+      ${own.length ? own.map(o => `<div class="mrow" data-i="${o.i}"><span class="mn">✎ ${esc(o.name)}</span><button type="button" class="small" data-m="play">▶ Spielen</button>${api.edit ? `<button type="button" class="small" data-m="edit">✎ Bauen</button>` : ""}${api.share ? `<button type="button" class="small" data-m="qr" title="Per QR-Code auf ein anderes Gerät">QR teilen</button>` : ""}<button type="button" class="small" data-m="ren" aria-label="Umbenennen">Name</button><button type="button" class="small" data-m="del" aria-label="Löschen">${sure === "o" + o.i ? "Wirklich?" : "🗑"}</button></div>`).join("") : `<div class="meta">Neue Karten baust und spielst du mit «✎ Bauen».</div>`}
       ${alle()}
       <div class="mrow mt"><b>Angefangene Spiele</b></div>
       ${saves.length ? saves.map((s, k) => `<div class="mrow" data-k="${k}"><span class="mn">${esc(s.game.name || "Spiel")} · ${clock(s.game)}</span><span class="meta">${day(s.when)}</span><button type="button" class="small" data-m="go">▶ Weiter</button><button type="button" class="small" data-m="sdel" aria-label="Löschen">${sure === "s" + k ? "Wirklich?" : "🗑"}</button></div>`).join("") : `<div class="meta">Keine. Ein Spiel speichert sich von selbst, wenn ihr mittendrin aufhört.</div>`}`;
@@ -175,12 +175,6 @@ export function meine(api) {
           }
           if (m === "fload") {
             $("soloload").click();
-            return;
-          }
-          if (m === "add") {
-            autosave();
-            api.add();
-            render();
             return;
           }
           if (m === "play") {
