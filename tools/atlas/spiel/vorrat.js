@@ -4,7 +4,7 @@ import * as T from "three";
 import ORDNE from "virtual:ordne";
 import { dinge, ecken, teilBild } from "../../../src/landschaft/zeichnen.js";
 const LEER = new T.BufferAttribute(new Uint16Array(0), 1), M = 0.085, STUFE = 200, TEIL = 4;
-const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "");
+const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "") + "b" + (t.b || "");
 export function vorrat(W) {
   const L = new Map(), handy = matchMedia("(pointer:coarse)").matches; let job = null, uhr = 0, frist = 0, rest = false, arbeiter = null, nr = 0; const wartet = new Map(), Z = { gebaut: 0, schritt: 0, gelegt: 0, formen: 0, art: {} };
   try { const u = URL.createObjectURL(new Blob([ORDNE], { type: "text/javascript" })); arbeiter = new Worker(u); arbeiter.onerror = () => { arbeiter = null; }; arbeiter.onmessage = e => { const { nr, J, sp } = e.data, v = wartet.get(nr); wartet.delete(nr); if (!v || !J) return; v.index = new T.BufferAttribute(J, 1); v.sp = sp; for (const g of v.lebt) { g.setIndex(v.index); g.userData.sp = sp; } }; } catch (e) { arbeiter = null; }
@@ -29,7 +29,7 @@ export function vorrat(W) {
   /* Jedes Ding wird um eine eigene Stufe angehoben gebaut. So weiss man nachher bei jedem Punkt, zu welchem Ding er gehört */
   function* baue(g3, n, t, e) {
     const AV = g3.AV, b = new AV.Bau(1), E = ecken(n); b.grob = 0.05;
-    if (!t.e.every(k => k === "o")) E.forEach((a, i) => { const c = E[(i + 1) % n]; b.viereck("matt", "#efe4cc", [a[0] * M, -0.3, a[1] * M], [c[0] * M, -0.3, c[1] * M], [c[0] * M, -0.01, c[1] * M], [a[0] * M, -0.01, a[1] * M]); });
+    if (!t.e.every(k => k === "o")) E.forEach((a, i) => { const c = E[(i + 1) % n], q = j => [(a[0] + ((c[0] - a[0]) * j) / 8) * M, (a[1] + ((c[1] - a[1]) * j) / 8) * M]; for (let j = 0; j < 8; j++) { const [x, z] = q(j), [u, v] = q(j + 1); b.viereck("matt", "#efe4cc", [x, -0.3, z], [u, -0.3, v], [u, -0.01, v], [x, -0.01, z]); } }); /* in acht Teilen, damit der Rand dem Boden folgt, auch im Einschnitt unter einer Brücke */
     for (const d of dinge(t)) {
       if (d.aus) continue; if (d.o === "baum" || d.o === "tanne") { e.baeume.push(d); continue; }
       if (d.auto) { if (d.auto === 1) { const f = wagen(AV, d.f), g = f.g.clone(true); g.scale.setScalar((d.w * M) / f.laenge); e.autos.push([d, g]); yield "auto"; } continue; }

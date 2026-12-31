@@ -33,6 +33,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   for (let i = 0; i < Z; i++) if (drin(i)) { const g = arme(GL, i), s = arme(KL, i); if (g.length && s.length && !(grad(g) && grad(s))) s.forEach(d => ohne(KL, i, d)); }
   /* Kurze Stummel ohne Fortsetzung wegnehmen: ein Ende direkt neben einer Kreuzung */
   for (let i = 0; i < Z; i++) if (drin(i)) { const s = arme(KL, i); if (s.length === 1 && !arme(GL, i).length && arme(KL, N.nb(i, s[0])).length > 2) ohne(KL, i, s[0]); }
+  const BR = new Map(); /* Brücken: Nummer → { o: Richtung oben, u: Richtung unten, oS, uS: Strasse? }, siehe unten */
   /* Hauptstrassen (Klasse 1 bis 3) sollen durchlaufen. In TABU wird nichts verändert: Wasser, Flüsse, Gleise, feste Stücke */
   const abst = (a, b) => { const d = Math.abs(a - b) % n; return Math.min(d, n - d); }, TABU = new Set(Object.keys(FEST).map(k => { const [q, z] = k.split(",").map(Number); return (z + N.RA) * N.W + (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX; })), haupt = i => arme(KL, i).filter(d => KL[i * n + d] < 4), lege = (i, d, k) => { for (const p of [i * n + d, N.nb(i, d) * n + G(d)]) if (!KL[p] || KL[p] > k) KL[p] = k; };
   KETTE.forEach(L => L.forEach(([i]) => TABU.add(i))); const tabu = i => !drin(i) || TABU.has(i) || bo[i] === WASSER || arme(GL, i).length > 0;
@@ -40,8 +41,8 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   { const ENDE = new Set(), gleis = (j, d) => { const g = arme(GL, j), s = arme(KL, j); return drin(j) && !TABU.has(j) && bo[j] !== WASSER && grad(g) && !g.includes(d) && (!s.length || (grad(s) && s.includes(d))); }; for (let i = 0; i < Z; i++) if (drin(i) && haupt(i).length === 1 && !tabu(i)) ENDE.add(i);
     for (const a of [...ENDE]) { if (!ENDE.has(a)) continue; const d0 = haupt(a)[0], ka = KL[a * n + d0], Q = [[0, a, d0 === undefined ? -1 : G(d0), null]], da = new Map(); let gut = null;
       while (Q.length) { Q.sort((x, y) => x[0] - y[0]); const q = Q.shift(), [w, i, her] = q, s = i * n + her; if (da.has(s)) continue; da.set(s, 1); if (i !== a && ENDE.has(i)) { const h = haupt(i)[0], kb = KL[i * n + h]; if ((ka === 1) === (kb === 1) && h !== G(her) && (!wabe || abst(h, G(her)) > 1)) { gut = [q, Math.max(ka, kb)]; break; } }
-        for (let d = 0; d < n; d++) { let j = N.nb(i, d), ueber = 0; const k = KL[i * n + d]; if (d === G(her) || (wabe && abst(d, G(her)) < 2) || (k && k < 4)) continue; if (gleis(j, d)) { j = N.nb(j, d); ueber = 1.5; } if (tabu(j)) continue; if (i !== a && haupt(i).length) continue; const v = w + (k ? 1 : 2.2) + ueber; if (v < 11) Q.push([v, j, d, q, ueber]); } }
-      if (gut) { let q = gut[0]; ENDE.delete(a); ENDE.delete(q[1]); while (q[3]) { lege(q[3][1], q[2], gut[1]); if (q[4]) lege(N.nb(q[3][1], q[2]), q[2], gut[1]); q = q[3]; } } } }
+        for (let d = 0; d < n; d++) { let j = N.nb(i, d), ueber = 0; const k = KL[i * n + d]; if (d === G(her) || (wabe && abst(d, G(her)) < 2) || (k && k < 4)) continue; while (ueber < 6 && gleis(j, d)) { j = N.nb(j, d); ueber += 1.5; } if (tabu(j)) continue; if (i !== a && haupt(i).length) continue; const v = w + (k ? 1 : 2.2) + ueber; if (v < 11) Q.push([v, j, d, q, ueber]); } }
+      if (gut) { let q = gut[0]; ENDE.delete(a); ENDE.delete(q[1]); while (q[3]) { lege(q[3][1], q[2], gut[1]); for (let m = q[4], j = q[3][1]; m > 0; m -= 1.5) lege((j = N.nb(j, q[2])), q[2], gut[1]); q = q[3]; } } } }
   /* Waben: An einer Kreuzung darf man nicht scharf abbiegen. Wo zwei Hauptstrassen so nebeneinander ankommen, verbindet ein kurzes Stück ihre Nachbarn (wie die Dreiecke bei echten Abzweigungen). Knickt die Hauptstrasse selbst scharf ab, läuft sie über dieses Stück weiter */
   if (wabe) for (let i = 0; i < Z; i++) { if (tabu(i) || N.kreisel.has(i) || arme(KL, i).length < 3) continue; const H = haupt(i), P = H.filter(d => H.includes((d + 1) % n)).map(d => [d, (d + 1) % n]); if (!P.length) continue;
     const V = vorfahrt(i), ok = P.every(([a, b]) => { const X = N.nb(i, a), Y = N.nb(i, b), x = N.richtung(X, Y); return x >= 0 && !tabu(X) && !tabu(Y) && [[X, G(a), x], [Y, G(b), G(x)]].every(([q, zu, neu]) => { const L = haupt(q).filter(d => d !== zu); return L.length && L.every(d => abst(d, neu) > 1); }); }); if (!ok) continue;
@@ -70,7 +71,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   const LU = new Map(); /* Luftstrecken l und Pisten p, siehe flug */
   /* Welche zwei Arme sind hier die Hauptstrasse? Die zwei wichtigsten, bei drei oder vier gleichen die zwei, die gerade durchgehen. null: Rechtsvortritt */
   function vorfahrt(i) {
-    const A = arme(KL, i).filter(d => !GL[i * n + d] && KL[i * n + d] < 7).map(d => [KL[i * n + d], d]).sort((a, b) => a[0] - b[0]); if (A.length < 3 || A[1][0] > 3) return null;
+    if (BR.has(i)) return null; const A = arme(KL, i).filter(d => !GL[i * n + d] && KL[i * n + d] < 7).map(d => [KL[i * n + d], d]).sort((a, b) => a[0] - b[0]); if (A.length < 3 || A[1][0] > 3) return null;
     if (A[1][0] < A[2][0]) return [A[0][1], A[1][1]]; const H = A.filter(a => a[0] <= A[1][0]).map(a => a[1]), g = H.filter(d => d < n / 2 && H.includes(d + n / 2)); if (g.length === 1) return [g[0], g[0] + n / 2]; return null;
   }
 
@@ -107,7 +108,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     }
     /* gedreht ablegen, damit gleiche Muster gleich aussehen */
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
-    t.e = [...b]; const V = S && S.weg.length > 2 && t.x !== "kreisel" && vorfahrt(i); if (V) t.v = arme(KL, i).filter(d => !V.includes(d)).map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) ? { lim: TEMPO[i] } : {}) };
+    t.e = [...b]; const B = BR.get(i); if (B) t.b = [B.o, G(B.o)].map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const V = S && S.weg.length > 2 && t.x !== "kreisel" && vorfahrt(i); if (V) t.v = arme(KL, i).filter(d => !V.includes(d)).map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) && !(B && B.oS && B.uS) ? { lim: TEMPO[i] } : {}) };
   }
   /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
      Namen: höchstens einmal pro Strasse in T */
@@ -125,10 +126,10 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   function umkreisFehlt(T, q0, r0, weit, V) { const s0 = wabe ? q0 + (r0 - (r0 & 1)) / 2 : q0; for (let j = -weit; j <= weit; j++) for (const [u, r] of [[s0 + j, r0 - weit], [s0 + j, r0 + weit], [s0 - weit, r0 + j], [s0 + weit, r0 + j]]) { const q = wabe ? u - (r - (r & 1)) / 2 : u, k = q + "," + r; if (!T[k] && (V && k in V ? V[k] : gibts(q, r))) return true; } return false; }
   /* Kürzester Weg auf dem groben Netz, als Liste von Nummern. art: S Strasse, G Gleis, F Wasser */
   function route(a, b, art) {
-    const ZEIT = [0, 1, 1.3, 1.6, 2.6, 2.6, 4], K = new Float32Array(Z).fill(1e9), vor = new Int32Array(Z).fill(-1), H = [], rein = (w, i) => { let c = H.length; H.push(null); while (c) { const o = (c - 1) >> 1; if (H[o][0] <= w) break; H[c] = H[o]; c = o; } H[c] = [w, i]; }, raus = () => { const o = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let d = 2 * c + 1; if (d >= H.length) break; if (d + 1 < H.length && H[d + 1][0] < H[d][0]) d++; if (H[d][0] >= l[0]) break; H[c] = H[d]; c = d; } H[c] = l; } return o; };
-    const zx = N.mx(b), zy = N.my(b), rest = i => Math.hypot(N.mx(i) - zx, N.my(i) - zy) / 150; K[a] = 0; rein(rest(a), a);
-    while (H.length) { const [, i] = raus(); if (i === b) break; const g = K[i]; for (let d = 0; d < n; d++) { const p = i * n + d, w = art === "S" ? (GL[p] || KL[p] > 6 ? 0 : ZEIT[KL[p]]) : art === "G" ? (GL[p] ? 1 : 0) : art === "L" ? (LU.has(p) ? 1 : 0) : wass(i, d) ? 1 : 0; if (!w) continue; const j = N.nb(i, d); if (!drin(j)) continue; const o = g + w; if (o < K[j]) { K[j] = o; vor[j] = i; rein(o + rest(j), j); } } }
-    if (K[b] > 1e8) return null; const L = [b]; while (L[0] !== a) L.unshift(vor[L[0]]); return L;
+    const ZEIT = [0, 1, 1.3, 1.6, 2.6, 2.6, 4], K = new Float32Array(2 * Z).fill(1e9), vor = new Int32Array(2 * Z).fill(-1), H = [], rein = (w, i) => { let c = H.length; H.push(null); while (c) { const o = (c - 1) >> 1; if (H[o][0] <= w) break; H[c] = H[o]; c = o; } H[c] = [w, i]; }, raus = () => { const o = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let d = 2 * c + 1; if (d >= H.length) break; if (d + 1 < H.length && H[d + 1][0] < H[d][0]) d++; if (H[d][0] >= l[0]) break; H[c] = H[d]; c = d; } H[c] = l; } return o; };
+    const zx = N.mx(b), zy = N.my(b), rest = i => Math.hypot(N.mx(i) - zx, N.my(i) - zy) / 150; let ziel = -1; K[a] = 0; rein(rest(a), a);
+    while (H.length) { const [, I] = raus(), i = I % Z, br = BR.get(i); if (i === b) { ziel = I; break; } const g = K[I]; for (let d = 0; d < n; d++) { if (br && i !== a && (br.o % (n / 2) === d % (n / 2)) !== I >= Z) continue; const p = i * n + d, w = art === "S" ? (GL[p] || KL[p] > 6 ? 0 : ZEIT[KL[p]]) : art === "G" ? (GL[p] ? 1 : 0) : art === "L" ? (LU.has(p) ? 1 : 0) : wass(i, d) ? 1 : 0; if (!w) continue; const j = N.nb(i, d); if (!drin(j)) continue; const o = g + w, c = BR.get(j), J = c && c.o % (n / 2) === d % (n / 2) ? j + Z : j; if (o < K[J]) { K[J] = o; vor[J] = I; rein(o + rest(j), J); } } }
+    if (ziel < 0) return null; const L = [ziel]; while (L[0] !== a) L.unshift(vor[L[0]]); return L.map(i => i % Z);
   }
   /* Das nächste Stück mit diesem Netz: [Nummer, Abstand in Metern] */
   function nahes(x, y, art, weit = 14) { const hat = i => { let c = 0; for (let d = 0; d < n; d++) { const p = i * n + d; if (art === "S" ? KL[p] && KL[p] < 7 && !GL[p] : art === "G" ? GL[p] : wass(i, d)) c++; } return c > 1 && (art !== "S" || !arme(GL, i).length); }, i = such(x, y, hat, weit); if (i === null) return null; const [u, v] = xy(i); return [i, Math.hypot(u - x, v - y)]; }
@@ -141,5 +142,15 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     const P = FL.P.map(([q, z]) => ix(q, z)), L = P.length; [...P.slice(0, FL.start), ...P.slice(-FL.ziel)].forEach(i => { for (let d = 0; d < n; d++) { if (KL[i * n + d]) ohne(KL, i, d); if (GL[i * n + d]) ohne(GL, i, d); } nass[i] = 0; });
     for (let j = 1; j < L; j++) { const d = N.richtung(P[j - 1], P[j]), c = j < FL.start || j > L - FL.ziel ? "p" : "l"; LU.set(P[j - 1] * n + d, c); LU.set(P[j] * n + G(d), c); } FLUG = { P, start: FL.start, ziel: FL.ziel };
   }
-  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
+  /* Brücken: Wo Strasse und Gleis oder Strasse und Autobahn gerade kreuzen, entscheidet die nächste echte Kreuzung (EC.kreuz: x, y, Klasse oben, Klasse unten, 1 oder 0 für Bahnübergang), wer oben ist */
+  if (EC.kreuz) {
+    const Q = new Map(), s = (x, y) => (x >> 6) + "," + (y >> 6); for (const k of EC.kreuz) { const a = s(k[0], k[1]); (Q.get(a) || Q.set(a, []).get(a)).push(k); }
+    const nah = (i, bahn, k) => { const [x, y] = xy(i); let b = null, bw = 70; for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) for (const q of Q.get((x >> 6) + a + "," + ((y >> 6) + c)) || []) { if ((q[2] === 7 || q[3] === 7) !== bahn) continue; const w = Math.hypot(q[0] - x, q[1] - y) + (q[2] === k || q[3] === k ? 0 : 25); if (w < bw) { bw = w; b = q; } } return b; };
+    for (let i = 0; i < Z; i++) { if (!drin(i) || nass[i] || quer[i] >= 0 || N.kreisel.has(i) || SCHARF.has(i) || HALT.has(i)) continue; const g = arme(GL, i), S = arme(KL, i), k = d => KL[i * n + d]; if (S.some(d => k(d) > 6) || [...g, ...S].some(d => { const j = N.nb(i, d); return !drin(j) || nass[j] || quer[j] >= 0; })) continue;
+      let o, u, q; if (grad(g) && grad(S)) { q = nah(i, true, Math.min(k(S[0]), k(S[1]))); if (!q || !q[4]) continue; [o, u] = q[2] === 7 ? [g[0], S[0]] : [S[0], g[0]]; BR.set(i, { o, u, oS: q[2] !== 7, uS: q[2] === 7 }); }
+      else if (!g.length && S.length === 4 && S.every(d => S.includes((d + n / 2) % n))) { const [a, b] = S.filter(d => d < n / 2), A = k(a) === 1 && k(a + n / 2) === 1, B = k(b) === 1 && k(b + n / 2) === 1; if (A === B) continue; q = nah(i, false, 1); const m = A ? a : b, w = A ? b : a; [o, u] = q && q[2] === 1 ? [m, w] : [w, m]; BR.set(i, { o, u, oS: 1, uS: 1 }); } }
+    /* Wo dieselbe Kante bei einem Stück oben und beim nächsten unten wäre, bleibt nur eine Brücke */
+    for (const [i, b] of [...BR]) for (const [d, oben] of [[b.o, 1], [G(b.o), 1], [b.u, 0], [G(b.u), 0]]) { const c = BR.get(N.nb(i, d)); if (c && ((c.o % (n / 2) === d % (n / 2)) ? 1 : 0) !== oben) { BR.delete(i); break; } }
+  }
+  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }

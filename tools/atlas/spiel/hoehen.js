@@ -1,6 +1,7 @@
 /* Höhen: jedes Stück bekommt die Höhe seiner Mitte, Strassen, Gleise und Bäche werden ihrem Lauf nach geglättet (Dämme, Einschnitte).
    Zwischen den Mitten biegt sich der Boden, auf Wegen bleibt er quer zur Fahrt flach. Ohne Bildschirm, damit prüfbar. */
 import { mitte, feldBei } from "../../../src/landschaft/regeln.js";
+export const BRUECKE = 8.5; /* so viele Meter steigt der obere Weg und sinkt der untere, zusammen gut ein Zug hoch */
 export const JE_METER = 0.3; /* 3D-Welt: 25 m sind dort 12,75 m, massstäblich wären es also 0.51. Wunsch der Person: alles gleichmässig flacher */
 export function lies(u8) {
   let j = 0; while (u8[j] !== 10) j++; const k = JSON.parse(new TextDecoder().decode(u8.subarray(0, j))), n = k.b * k.h, A = new Int16Array(n), o = j + 1;
@@ -35,17 +36,25 @@ export function hoehen(r, G, grad) {
   /* Land neben Wegen zieht etwas mit, sonst stehen Wände an den Strassen */
   for (let i = 0; i < Z; i++) if (DA[i] && !an[i] && !SEE[i]) { let s = 0, c = 0; for (let d = 0; d < n; d++) { const j = NB[i * n + d]; if (an[j]) { s += H[j] - roh0[j]; c++; } } if (c) H[i] += (0.6 * s) / c; }
 
+  /* Brücken: Beide Wege sind auf dem Stück flach, der eine liegt höher, der andere tiefer. Die Nachbarn steigen und sinken halb mit. KE: feste Höhe einer Kante */
+  const KE = new Map(), BR = r.BR || new Map(), bb = BRUECKE; if (BR.size) {
+    const G = d => (d + n / 2) % n, fertig = new Set(), dH = new Map(), arme = b => [[b.o, bb], [G(b.o), bb], [b.u, -bb], [G(b.u), -bb]];
+    for (const i of BR.keys()) { if (fertig.has(i)) continue; const L = [i]; fertig.add(i); for (let j = 0; j < L.length; j++) for (const [d] of arme(BR.get(L[j]))) { const q = NB[L[j] * n + d]; if (BR.has(q) && !fertig.has(q)) { fertig.add(q); L.push(q); } } const h = L.reduce((a, q) => a + H[q], 0) / L.length; for (const q of L) H[q] = h; }
+    for (const [i, b] of BR) for (const [d, h] of arme(b)) { const j = NB[i * n + d]; KE.set(i * n + d, H[i] + h).set(j * n + G(d), H[i] + h); if (BR.has(j) || SEE[j]) continue; const a = dH.get(j); dH.set(j, a === undefined ? h / 2 : a === h / 2 ? a : 0); }
+    for (const [j, h] of dH) H[j] += h;
+  }
+
   /* Ein Stück mit den Höhen an Mitte, Kanten und Ecken (Richtungen des Spiels, Ecke b liegt zwischen b und b + 1).
      Eine Ecke neben einem Weg liegt so hoch wie der Weg an der Kante, damit er in ganzer Breite flach bleibt */
-  const merk = new Map(), kante = (i, d) => { const j = NB[i * n + d]; return SEE[i] ? H[i] : SEE[j] ? H[j] : (H[i] + H[j]) / 2; };
+  const merk = new Map(), kante = (i, d) => { const e = KE.get(i * n + d); if (e !== undefined) return e; const j = NB[i * n + d]; return SEE[i] ? H[i] : SEE[j] ? H[j] : (H[i] + H[j]) / 2; };
   function stueck(i) {
-    let S = merk.get(i); if (S) return S; if (merk.size > 6000) merk.clear(); const m = [], k = [], arm = []; for (let b = 0; b < n; b++) { m.push(kante(i, spiel[b])); if (weg(i, spiel[b])) arm.push(b); }
+    let S = merk.get(i); if (S) return S; if (merk.size > 6000) merk.clear(); const m = [], k = [], arm = [], B = BR.get(i); for (let b = 0; b < n; b++) { m.push(kante(i, spiel[b])); if (weg(i, spiel[b]) && !(B && spiel[b] % (n / 2) !== B.u % (n / 2))) arm.push(b); }
     for (let b = 0; b < n; b++) {
       const c = (b + 1) % n, d = spiel[b], e = spiel[c], u = NB[i * n + d], v = NB[i * n + e], R = [i, u, v], K = [[i, d], [i, e]]; if (n === 4) { const q = NB[u * n + e]; R.push(q); K.push([u, e], [v, d]); } else K.push([u, spiel[(b + 2) % n]]);
       const s = R.find(q => SEE[q]), W = K.filter(([q, x]) => DA[q] && weg(q, x)); k.push(s !== undefined ? H[s] : W.length ? W.reduce((a, [q, x]) => a + kante(q, x), 0) / W.length : R.reduce((a, q) => a + H[q], 0) / R.length);
     }
     let art = 0, bo = null; if (arm.length === 2) { const [a, b] = arm.map(q => (2 * Math.PI * q) / n), D = Math.sin(b - a); if (Math.abs(D) < 1e-6) art = 1; else { art = 2; /* Schnittpunkt der beiden Kantenlinien: dort ist die Mitte der Kurve */ const cx = (75 * (Math.sin(b) - Math.sin(a))) / D, cz = (75 * (Math.cos(a) - Math.cos(b))) / D; bo = [cx, cz, Math.hypot(75 * Math.cos(a) - cx, 75 * Math.sin(a) - cz)]; } } else if (arm.length) art = 3;
-    merk.set(i, (S = { h: H[i], m, k, arm, art, bo, see: SEE[i] })); return S;
+    merk.set(i, (S = { h: B ? H[i] - bb : H[i], m, k, arm, art, bo, see: SEE[i], halb: B ? 36 : HALB })); return S;
   }
   const T = Math.tan(Math.PI / n), CO = Array.from({ length: n }, (_, b) => Math.cos((2 * Math.PI * b) / n)), SI = Array.from({ length: n }, (_, b) => Math.sin((2 * Math.PI * b) / n)), stufe = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), da = i => i >= 0 && i < Z && DA[i], HALB = 62;
   /* Höhe in Metern an einer Stelle der Spielkarte: Gelände als Fächer, darauf der Weg, der nur in Fahrtrichtung steigt */
@@ -56,8 +65,15 @@ export function hoehen(r, G, grad) {
     let W = S.h, weit = 1e9; if (S.art < 3) { const [a, c] = S.arm, A = Math.max(0, 75 - X * CO[a] - Y * SI[a]), C = Math.max(0, 75 - X * CO[c] - Y * SI[c]), t = A + C > 1e-6 ? A / (A + C) : 0.5; W = t < 0.5 ? S.m[a] + (S.h - S.m[a]) * 2 * t : S.h + (S.m[c] - S.h) * (2 * t - 1); weit = S.art === 1 ? Math.abs(Y * CO[a] - X * SI[a]) : Math.abs(Math.hypot(X - S.bo[0], Y - S.bo[1]) - S.bo[2]); }
     else { weit = Math.hypot(X, Y); for (const a of S.arm) { const v = X * CO[a] + Y * SI[a]; if (v < 0) continue; const w = Math.abs(Y * CO[a] - X * SI[a]); weit = Math.min(weit, w); if (a === b) W = S.h + (S.m[a] - S.h) * Math.max(0, (v / 75 - 0.7) / 0.3); } }
     /* an den Ecken treffen sich mehrere Wege: dort gilt das Gelände, damit alle Stücke zusammenpassen */
-    let g = (1 - stufe((weit - HALB) / 13)) * (1 - stufe((u - 0.75) / 0.25) * stufe((l - (S.art < 3 ? 0.7 : 0.5)) / 0.2)); for (let d = 0; d < n && g > 0; d++) if (!S.arm.includes(d)) g *= stufe((75 - X * CO[d] - Y * SI[d]) / 12); return F + (W - F) * g;
+    let g = (1 - stufe((weit - S.halb) / 13)) * (1 - stufe((u - 0.75) / 0.25) * stufe((l - (S.art < 3 ? 0.7 : 0.5)) / 0.2)); for (let d = 0; d < n && g > 0; d++) if (!S.arm.includes(d)) g *= stufe((75 - X * CO[d] - Y * SI[d]) / 12); return F + (W - F) * g;
   }
+  /* Brücke an dieser Stelle? { h: Höhe der Fahrbahn oben, w: Winkel oben, l: Abstand von ihrer Mitte, oben: läuft jemand mit Winkel a (Bildschirm, im Uhrzeigersinn) auf ihr? } */
+  function bruecke(x, z, a) {
+    if (!BR.size) return null; const [q, s] = feldBei(n, x, z), i = r.ix(q, s), b = da(i) && BR.get(i); if (!b) return null; const [mx, mz] = mitte(n, q, s), w = (2 * Math.PI * r.zu(b.o)) / n, v = (2 * Math.PI * r.zu(b.u)) / n;
+    return { i, h: H[i] + bb, l: Math.abs((z - mz) * Math.cos(w) - (x - mx) * Math.sin(w)), v: (x - mx) * Math.cos(w) + (z - mz) * Math.sin(w), vu: (x - mx) * Math.cos(v) + (z - mz) * Math.sin(v), fuss: b.oS && !(r.KL[i * n + b.o] === 1), oben: a !== undefined && Math.abs(Math.cos(a - w)) > Math.abs(Math.cos(a - v)) };
+  }
+  /* so viel tiefer liegt die einfache Landschaft, damit sie nicht in den Einschnitt ragt */
+  const tief = (x, z) => { if (!BR.size) return 0; const i = r.ix(...feldBei(n, x, z)); if (!da(i)) return 0; if (BR.has(i)) return 2 * bb; for (let d = 0; d < n; d++) if (BR.has(NB[i * n + d])) return bb; return 0; };
   /* Flughöhe entlang der Luftstrecke: über allem, was in der Nähe liegt, sanft steigend und sinkend, an den Enden auf der Piste */
   const FH = new Map(); if (r.FLUG) {
     const { P, start, ziel } = r.FLUG, L = P.length, A = P.map(i => { let h = H[i]; for (let d = 0; d < n; d++) h = Math.max(h, H[NB[i * n + d]]); return h; }), E = A.map((_, j) => { let h = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) h = Math.max(h, A[k]); return h + 70; });
@@ -80,5 +96,5 @@ export function hoehen(r, G, grad) {
     }
     return L;
   }
-  return { bei, flug, H, SEE, steigung, linien, stueck };
+  return { bei, bruecke, tief, flug, H, SEE, steigung, linien, stueck };
 }

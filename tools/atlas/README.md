@@ -13,6 +13,7 @@ Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy
 - `namen.js`: Gewässer, Gipfel (nur sichtbare, mit Blick über das Gelände geprüft) und das Tempo-Schild.
 - Übergang in 3D: Die einfache Landschaft (`fernsicht.js`) liegt nur noch knapp unter den genauen Stücken, hat dieselben Farben und kleine Häuser mit roten und grauen Dächern. Die Seitenwände der Stücke sind niedriger (`vorrat.js`).
 - Vortritt: `vorfahrt` in `karte.js` bestimmt an jeder Kreuzung die zwei Arme der Hauptstrasse (Klasse 1 bis 3). Die übrigen Arme stehen als `t.v` im Stück: Wer von dort kommt, lässt die Hauptstrasse durch, hält aber nur, wenn jemand kommt. Ohne `t.v` gilt Rechtsvortritt. Kurze Lücken in Hauptstrassen werden geschlossen. In Waben ersetzt wo möglich ein Dreieck aus kurzen Stücken den erfundenen Kreisel.
+- Brücken: `bruecken.py <Ordner> br.json xmin ymin xmax ymax` sucht echte Kreuzungen auf zwei Ebenen (`br.json` neben `echt.json`, `linienwege.mjs` nimmt sie mit). `BR` in `karte.js` legt fest, welche Stücke Brücken sind, `t.b` nennt die zwei Arme oben. `hoehen.js` hebt den oberen und senkt den unteren Weg, `bruecke3d.js` baut die Brücke, die Regeln stehen in `vite.config.js` (`stufeVon`). Nur gerade Kreuzungen, nicht über Wasser.
 - `linien.py` nimmt jetzt auch Schmalspur und Standseilbahnen, sonst fehlt die Niesenbahn. Fahrplanzeiten gibt es nicht.
 
 ## Flüssig, Benchmark, Bergsicht für alle (31.12., Abend)

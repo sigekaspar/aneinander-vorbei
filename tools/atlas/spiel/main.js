@@ -40,7 +40,7 @@ async function hol(u) {
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
 let D, WD, EC = null, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, hoch = null, suchliste = null;
-const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGWEG[f], 25, EC[f])), LI = {}, LINIEN = f => (LI[f] ||= linien(EC, REGION(f), f)), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
+const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGWEG[f], 25, { ...EC[f], kreuz: EC.kreuz })), LI = {}, LINIEN = f => (LI[f] ||= linien(EC, REGION(f), f)), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* Höhen: einmal pro Form gerechnet, wenn die erste Karte aufgeht */

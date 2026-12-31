@@ -8,10 +8,11 @@ import { reise } from "./spiel/reise.js";
 import { SONDER, netze } from "../../src/landschaft/teile.js";
 const B = "tools/atlas/spiel/", u8 = b => new Uint8Array(b[0] === 31 && b[1] === 139 ? gunzipSync(b) : b), KERN = new Function(readFileSync("tools/atlas/kern.js", "utf8") + ";return KERN")(), WD = JSON.parse(gunzipSync(readFileSync(B + "oberland-welten.json.gz"))), FEST = JSON.parse(readFileSync(B + "aenderungen.json")), FLUG = JSON.parse(readFileSync(B + "flug.json")), L = JSON.parse(readFileSync(process.argv[2])).filter(l => l.nr !== "2360" && l.halte.length >= (l.art === "bus" ? 4 : 2)), EC = JSON.parse(readFileSync(process.argv[3])), nur = process.argv[4], ziel = process.argv[5], ORTSLISTE = JSON.parse(readFileSync(B + "orte.json"));
 const kurz = s => s.replace(/^(Thun|Steffisburg|Spiez|Münsingen|Interlaken|Unterseen|Matten b\. I\.), (?!Bahnhof)/, "").replace(/, Bahnhof$/, " Bahnhof");
+const KREUZ = JSON.parse(readFileSync(process.argv[3].replace(/[^/]*$/, "br.json"))); /* aus bruecken.py, im selben Ordner wie echt.json */
 function lege(f) {
   const D = KERN.lies(u8(readFileSync(B + "oberland.bin"))); D.tief = u8(readFileSync(B + "oberland-netz.gz")); globalThis.__D = D;
-  const rf = region(KERN, D, WD, f === "waben", FEST[f], FLUG[f]), fluss = fluesse(rf, new Set(Object.keys(FEST[f] || {})), f), D2 = KERN.lies(u8(readFileSync(B + "oberland.bin"))); D2.tief = D.tief;
-  const r0 = region(KERN, D2, WD, f === "waben", FEST[f], FLUG[f], 25, { fluss }), n = r0.n, { arme, drin } = r0.bau, O = new Map(), fest = new Set(Object.keys(FEST[f] || {}));
+  const rf = region(KERN, D, WD, f === "waben", FEST[f], FLUG[f], 25, { kreuz: KREUZ }), fluss = fluesse(rf, new Set(Object.keys(FEST[f] || {})), f), D2 = KERN.lies(u8(readFileSync(B + "oberland.bin"))); D2.tief = D.tief;
+  const r0 = region(KERN, D2, WD, f === "waben", FEST[f], FLUG[f], 25, { fluss, kreuz: KREUZ }), n = r0.n, { arme, drin } = r0.bau, O = new Map(), fest = new Set(Object.keys(FEST[f] || {}));
   /* Haltestellen: Mitte aller Orte mit demselben Namen (beide Strassenseiten), dann das nächste gerade Strassenstück */
   for (const l of L) if (l.art === "bus") for (const [n, x, y, u] of l.halte) { const o = O.get(u) || O.set(u, { n, P: new Map() }).get(u); o.P.set(x + "," + y, [x, y]); }
   const HST = [], WO = new Map(), belegt = new Set();
@@ -20,7 +21,7 @@ function lege(f) {
     for (let a = -7; a <= 7; a++) for (let c = -7; c <= 7; c++) { const i = i0 + a * r0.N.W + c; if (!drin(i) || belegt.has(i) || r0.HALT.has(i) || arme(r0.GL, i).length) continue; const s = arme(r0.KL, i); if (s.length !== 2 || s[1] - s[0] !== n / 2) continue; const k = Math.max(...s.map(d => r0.KL[i * n + d])); if (k > 6 || k === 1) continue; const [q, z] = r0.qr(i); if (fest.has(q + "," + z)) continue; const e = r0.kanten(i), ok = SONDER.halt.ok(netze(e), e), [v, w] = r0.xy(i), g = Math.hypot(v - x, w - y) + (ok ? 0 : 60) + [0, 0, 0, 0, 25, 60, 120][k]; if (g < bw) { bw = g; b = i; } }
     if (b === null || bw > 330) continue; belegt.add(b); WO.set(u, b); HST.push([...r0.qr(b), kurz(o.n)]);
   }
-  const orte = plaetze(r0, belegt, fest), zebra = streifen(r0, belegt), tempo = limits(r0), r = region(KERN, D2, WD, f === "waben", FEST[f], FLUG[f], 25, { fluss, halte: HST }), R = reise({ fahrt: {} }, r, () => null, null), DI = n === 6 ? [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const orte = plaetze(r0, belegt, fest), zebra = streifen(r0, belegt), tempo = limits(r0), r = region(KERN, D2, WD, f === "waben", FEST[f], FLUG[f], 25, { fluss, halte: HST, kreuz: KREUZ }), R = reise({ fahrt: {} }, r, () => null, null), DI = n === 6 ? [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const BA = new Map(); for (const [i, h] of r.HALT) if (h.x === "bahnhof") BA.set(h.name.replace(/^Bahnhof /, ""), i);
   const W = [], aus = []; for (const l of L) {
     let H = l.halte.map(h => (l.art === "bus" ? WO.get(h[3]) : BA.get(h[0]) ?? r.nahes(h[1], h[2], "G", 20)?.[0])); if (l.nr === "Harderbahn") H = allein(r, l.halte);
@@ -73,5 +74,5 @@ function limits(r) {
   for (let i = 0; i < r.N.W * r.N.H; i++) { if (!r.bau.drin(i)) continue; let k = 9; for (let d = 0; d < n; d++) if (r.KL[i * n + d]) k = Math.min(k, r.KL[i * n + d]); if (k > 6) continue; const [x, y] = r.xy(i); let b = 0, bw = 55; for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) for (const [u, w, K, v] of G.get((x >> 5) + a + "," + ((y >> 5) + c)) || []) if (K === k) { const g = Math.hypot(u - x, w - y); if (g < bw) { bw = g; b = v; } } if (b && b !== FEST[k]) (T[b] ||= []).push(i); }
   for (const v in T) T[v] = kette36(T[v]); return T;
 }
-if (nur === "zusammen") { const [k, w] = process.argv.slice(5, 7).map(f => JSON.parse(readFileSync(f))); const b = gzipSync(JSON.stringify({ namen: EC.namen, gipfel: EC.gipfel, linien: L.map(l => ({ art: l.art, nr: l.nr, von: l.von, nach: l.nach, halte: l.halte.map(h => kurz(h[0])) })), kachel: k, waben: w }), { level: 9 }); writeFileSync(B + "echtes.json.gz", b); console.log("echtes.json.gz", b.length, "Bytes"); }
+if (nur === "zusammen") { const [k, w] = process.argv.slice(5, 7).map(f => JSON.parse(readFileSync(f))); const b = gzipSync(JSON.stringify({ namen: EC.namen, gipfel: EC.gipfel, kreuz: KREUZ, linien: L.map(l => ({ art: l.art, nr: l.nr, von: l.von, nach: l.nach, halte: l.halte.map(h => kurz(h[0])) })), kachel: k, waben: w }), { level: 9 }); writeFileSync(B + "echtes.json.gz", b); console.log("echtes.json.gz", b.length, "Bytes"); }
 else if (nur) writeFileSync(ziel, JSON.stringify(lege(nur)));

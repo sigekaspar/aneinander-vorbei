@@ -11,6 +11,14 @@ const AENDERUNG = {
   ],
   /* Auf der echten Karte sind alle Felder gleich lang (1 Feld = 10 km/h). Im Spiel zählt eines in der Luft 100 km/h, darum waren Flugzeuge hier langsamer als Autos */
   "landschaft/fahrt.js": [
+    /* Brücken: t.b nennt die zwei Arme, die oben liegen (gezählt am ungedrehten Stück), siehe BR in karte.js */
+    ["            if (n === 6 && D(6, a, b) === 1 && arm.length > 2 && !wasser && !W.kreisel) continue;", "            if (n === 6 && D(6, a, b) === 1 && arm.length > 2 && !wasser && !W.kreisel) continue;\n            if (t.b && arm.length > 2 && t.b.includes(a) !== t.b.includes(b)) continue;"],
+    ["seg: [v.weg[a.i].k, v.weg[b.i].k] });", "seg: [v.weg[a.i].k, v.weg[b.i].k], st: [stufeVon(S, v.weg[a.i]), stufeVon(S, v.weg[b.i])] });"],
+    ["export function koerper(S, v,", "/* 1 auf der Brücke, -1 darunter, 0 sonst */\nexport const stufeVon = (S, g) => {\n  const p = teil(S, g.k);\n  return p?.t.b ? (p.t.b.includes(mod((g.b >= 0 ? g.b : g.a) - p.rot, S.n)) ? 1 : -1) : 0;\n};\nexport function koerper(S, v,"],
+    ["      if (a.z !== b.z) {\n        // andere", "      if (a.seg.some((k, i) => a.st[i] && b.seg.some((q, j) => q === k && b.st[j] && b.st[j] !== a.st[i]))) continue; // eines oben, eines unten\n      if (a.z !== b.z) {\n        // andere"],
+    ["if (!N || N.weg.length < 3) continue;", "if (!N || N.weg.length < 3 || teil(S, k).t.b) continue;"],
+    ["export function verdeckt(S, kk, z) {", "export function verdeckt(S, kk, z, stufe) {"],
+    ["  if ((t.x === \"tunnelS\" && z === \"S\")", "  if (t.b) {\n    if (stufe !== -1) return null;\n    const q = Object.values(N).flatMap(W => W.pfade || []).find(q => t.b.includes(q.a) && q.b !== undefined);\n    return { ...lage({ a: (q.a * 2 * Math.PI) / n / ((2 * Math.PI) / n) }, q.w1 / 2 + (\"ag\".includes(q.k1) || q.k1 === \"z\" ? 5 : 26)), quer: 1 };\n  }\n  if ((t.x === \"tunnelS\" && z === \"S\")"],
     /* Wegsuche mit einem Haufen statt der ganzen Liste: Auf dem offenen See dauerte sie sonst über eine halbe Sekunde */
     /* und beim einzigen Ziel aufhören, sobald es erreicht ist */
     ["function dijkstra(S, art, von) {", "function dijkstra(S, art, von, halt) {"],
@@ -65,20 +73,35 @@ const AENDERUNG = {
     ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
-  "landschaft/welt3d.js": [["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if (d.o === \"tafel\") continue;\n"]],
-  "landschaft/gehen.js": [['baum = D.filter(d => d.o !== "kiste"),', 'baum = D.filter(d => d.o !== "kiste" && d.o !== "tafel"),']],
+  "landschaft/welt3d.js": [["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if (d.o === \"tafel\" || d.o === \"bruecke\") continue;\n"]],
+  "landschaft/gehen.js": [
+    ["if (z === \"F\" && t.x !== \"klapp\") continue; // auf der Brücke", "if (t.b || (z === \"F\" && t.x !== \"klapp\")) continue; // auf der Brücke"],
+    ["else if (S.weg.length > 2 || S.kreisel)", "else if ((S.weg.length > 2 && !t.b) || S.kreisel)"],
+    ["let s = S ? abstand(S, p, n) : { d: 1e9 };", "let s = S ? abstand(S.fuss || S, p, n) : { d: 1e9 };"],
+    ['baum = D.filter(d => d.o !== "kiste"),', 'baum = D.filter(d => d.o !== "kiste" && d.o !== "tafel" && d.o !== "bruecke"),']],
   /* Vortritt: Die Mittellinie der Hauptstrasse läuft durch die Kreuzung, an den Nebenstrassen stehen Haifischzähne und die Tafel «Kein Vortritt» (nicht an Feld- und Fusswegen) */
   "landschaft/zeichnen.js": [
+    /* Brücken: t.b nennt die zwei Arme, die oben liegen (gezählt am ungedrehten Stück), siehe BR in karte.js */
+    ["        if (n === 6 && D(a, b) === 1 && arm.length > 2) continue;\n        if (z === \"G\"", "        if (n === 6 && D(a, b) === 1 && arm.length > 2) continue;\n        if (t.b && arm.length > 2 && t.b.includes(a) !== t.b.includes(b)) continue;\n        if (z === \"G\""],
+    ["    for (const a of arm) if (!hat.has(a)) strahl(a, 0);\n  }\n  merkW", "    for (const a of arm) if (!hat.has(a)) strahl(a, 0);\n    if (t.b && arm.length > 2) W.fuss = { ...W, pfade: W.pfade.filter(p => p.k1 !== \"a\") }; // zu Fuss nur an der Strasse, nicht an der Autobahn\n  }\n  merkW"],
+    ["  if (kreuzen(N.S, N.G)) {", "  if (kreuzen(N.S, N.G) && !t.b) {"],
+    ["  if (W.S || W.W) gehwege(c, t, W);\n  if (W.S) strasse(c, t, W.S, n);\n  if (W.G) gleis(c, t, W.G, !!W.S || !!W.W);", "  if (t.b) bruecke(c, t, W, n, nurBoden);\n  if ((W.S || W.W) && !t.b) gehwege(c, t, W);\n  if (W.S && !t.b) strasse(c, t, W.S, n);\n  if (W.G && !t.b) gleis(c, t, W.G, !!W.S || !!W.W);"],
+    ["function zebras(c, t) {", "/* Zwei Wege übereinander: zuerst der untere, dann Schatten, Brücke und Geländer. In 3D nur der untere, die Brücke steht dort als eigenes Ding (gezeichnet.js) */\nfunction ebenen(t) {\n  const W = wege(t),\n    L = [];\n  for (const z of \"SG\")\n    for (const p of W[z]?.pfade || []) L.push({ z, p, W: { ...W[z], weg: [p.a, p.b], pfade: [p], gerade: true }, oben: t.b.includes(p.a), fuss: z === \"S\" && p.k1 !== \"a\" });\n  return L.sort((a, b) => a.oben - b.oben);\n}\nfunction bruecke(c, t, W, n, nurBoden) {\n  const [u, o] = ebenen(t),\n    male = e => {\n      if (e.fuss) gehwege(c, t, W);\n      e.z === \"S\" ? strasse(c, t, e.W, n) : gleis(c, t, e.W, false);\n    };\n  male(u);\n  if (nurBoden) return;\n  const b = o.p.w1 / 2 + (o.fuss ? 25 : 4);\n  zug(c, o.p.l, \"rgba(40,35,30,.28)\", 2 * b + 18);\n  zug(c, o.p.l, \"#d9d2c4\", 2 * b);\n  male(o);\n  for (const s of [-1, 1]) {\n    zug(c, versatz(o.p.l, s * b), TINTE, 5.5);\n    zug(c, versatz(o.p.l, s * b), \"#cfc6b4\", 2.6);\n  }\n}\nfunction zebras(c, t) {"],
+    ["  merk.set(t, alles);\n  return alles;", "  if (t.b) {\n    const [u, q] = ebenen(t);\n    alles.push({ o: \"bruecke\", x: 0, y: 0, r: 1, a: (q.p.a * tau) / n, k: [q.z, q.p.k1, q.p.w1, q.fuss ? 1 : 0, u.p.w1 + (u.fuss ? 44 : 6), n].join() });\n  }\n  merk.set(t, alles);\n  return alles;"],
+    ["function ding(c, d) {\n", "function ding(c, d) {\n  if (d.o === \"bruecke\") return;\n"],
     ["const kurz = W.weg.length > 2 && !W.kreisel,", "const kurz = W.weg.length > 2 && !W.kreisel && !(t.v && !t.v.includes(p.a) && !t.v.includes(p.b)),"],
     ["  zebras(c, t);\n  // Platz H", "  zebras(c, t);\n  for (const j of t.v || \"\") {\n    const w = breite(e[j], n) / 2;\n    inLage(c, { x: 0, y: 0, a: (j * tau) / n }, () => {\n      for (let y = -w + 5; y < -1; y += 7) {\n        linie(c, [[75, y - 2.8], [75, y + 2.8], [68, y]]);\n        c.closePath();\n        c.fillStyle = \"#fff\";\n        c.strokeStyle = \"#3a3a3a\";\n        c.lineWidth = 0.9;\n        c.fill();\n        c.stroke();\n      }\n    });\n  }\n  // Platz H"],
     ["  const alles = [...fest, ...o];", "  const alles = [...fest, ...o];\n  for (const j of t.v || \"\")\n    if (!\"kn\".includes(t.e[j])) {\n      const a = (j * tau) / n;\n      for (const s of [-1, 1]) {\n        const h = s * (breite(t.e[j], n) / 2 + 8),\n          x = Math.cos(a) * 65 - Math.sin(a) * h,\n          y = Math.sin(a) * 65 + Math.cos(a) * h;\n        if (W.S.weg.some(i => i !== +j && x * Math.cos((i * tau) / n) + y * Math.sin((i * tau) / n) > 0 && Math.abs(y * Math.cos((i * tau) / n) - x * Math.sin((i * tau) / n)) < breite(t.e[i], n) / 2 + 4)) continue;\n        alles.push({ o: \"tafel\", x, y, r: 2, a });\n        break;\n      }\n    }"],
     ["  if (d.o === \"kiste\") {\n    rechteck(c, -d.w / 2", "  if (d.o === \"tafel\") {\n    linie(c, [[7, -8], [7, 8], [-7, 0]]);\n    c.closePath();\n    c.fillStyle = \"#fff\";\n    c.strokeStyle = \"#c8503c\";\n    c.lineWidth = 3;\n    c.fill();\n    c.stroke();\n  } else if (d.o === \"kiste\") {\n    rechteck(c, -d.w / 2"]
   ],
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
-  "landschaft/flotte.js": [["line: String(x.linie ||", "line: String(x.nummer || x.linie ||"]],
+  "landschaft/flotte.js": [
+    ["for (const s of new Set(k.seg)) v ||= verdeckt(S, s, f.z);", "k.seg.forEach((s, i) => (v ||= verdeckt(S, s, f.z, k.st && k.st[i])));"],
+    ["line: String(x.linie ||", "line: String(x.nummer || x.linie ||"]],
   "landschaft/gezeichnet.js": [
+    ["import { teilBild, dinge, ecken } from \"./zeichnen.js\";", "import { teilBild, dinge, ecken } from \"./zeichnen.js\";\nimport { bruecke3d } from \"../../tools/atlas/spiel/bruecke3d.js\";"],
     ["linie: String(x.linie ||", "linie: String(x.nummer || x.linie ||"],
-    ["    if (d.o === \"beet\") {", "    if (d.o === \"tafel\") {\n      b.zyl(\"metall\", \"#8b9197\", [0, 0, 0], [0, 2.75, 0], 0.05, 0.05, 6);\n      b.bei(0.08, 2.3, 0, 0, Math.PI / 2, 0, 1, () => {\n        const D = (r, y) => [[-r * 0.87, y + r / 2], [0, y - r], [r * 0.87, y + r / 2]];\n        b.platte(\"lack\", \"#c8503c\", D(0.72, 0), 0, 0.04);\n        b.platte(\"lack\", \"#ffffff\", D(0.42, 0), 0.035, 0.03);\n      });\n    } else if (d.o === \"beet\") {"],
+    ["    if (d.o === \"beet\") {", "    if (d.o === \"tafel\") {\n      b.zyl(\"metall\", \"#8b9197\", [0, 0, 0], [0, 2.75, 0], 0.05, 0.05, 6);\n      b.bei(0.08, 2.3, 0, 0, Math.PI / 2, 0, 1, () => {\n        const D = (r, y) => [[-r * 0.87, y + r / 2], [0, y - r], [r * 0.87, y + r / 2]];\n        b.platte(\"lack\", \"#c8503c\", D(0.72, 0), 0, 0.04);\n        b.platte(\"lack\", \"#ffffff\", D(0.42, 0), 0.035, 0.03);\n      });\n    } else if (d.o === \"bruecke\") bruecke3d(b, d);\n    else if (d.o === \"beet\") {"],
     /* 3D-Stücke auf Vorrat, siehe vorrat.js */
     ["  teil(n, t, tief = []) {\n", "  teil(n, t, tief = []) {\n    if (this.W.vorrat) return this.W.vorrat.teil(this, n, t, tief);\n"],
     ["      if (!e) {\n        e = this.stelleTeil(k, q);", "      if (!e && this.W.vorrat && !this.W.vorrat.darf(q.userData.t)) continue;\n      if (!e) {\n        e = this.stelleTeil(k, q);"],
