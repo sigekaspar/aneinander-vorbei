@@ -130,24 +130,6 @@ export const kindOf = n => {
                     : "haus";
 };
 export const R = (n, g) => put(n, g);
-export function scallop(cx, cy, r, n, rot) {
-  let d = "";
-  for (let k = 0; k < n; k++) {
-    const a0 = rot + (k / n) * Math.PI * 2,
-      a1 = rot + ((k + 1) / n) * Math.PI * 2,
-      am = (a0 + a1) / 2;
-    const p0 = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r],
-      p1 = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r],
-      c = [cx + Math.cos(am) * r * 1.28, cy + Math.sin(am) * r * 1.28];
-    d +=
-      (k ? "" : `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)}`) +
-      ` Q${c[0].toFixed(1)} ${c[1].toFixed(1)} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;
-  }
-  return d + "Z";
-}
-export function gardenFence(g, x, y, w, hh) {
-  el("rect", { x, y, width: w, height: hh, fill: "none", stroke: C.pencil, "stroke-width": 0.4, "stroke-dasharray": "1.5 2" }, g);
-}
 export const VCACHE = new Map();
 export function drawVehicle(parent, v, B, seed, opt = {}) {
   const col = opt.color || pcol(v.pi),
@@ -492,19 +474,31 @@ export function drawFlug(gB, gR, t) {
     if (t.abschnitt)
       el(
         "text",
-        { x: c[0] + (t.arms.includes("N") ? 20 : 0), y: c[1] + (t.arms.includes("N") ? 4 : -16), class: "hand", "font-size": 14, "font-weight": 700, fill: "#2f6fb0" },
+        {
+          x: c[0] + (t.arms.includes("N") ? 20 : 0),
+          y: c[1] + (t.arms.includes("N") ? 4 : -16),
+          class: "hand",
+          "font-size": 14,
+          "font-weight": 700,
+          fill: "#2f6fb0"
+        },
         gR
       ).textContent = "✈ " + t.abschnitt;
     return;
   }
-  if (t.fk === "vorfeld" || t.fk === "gate") el("rect", { x: x0 + 2, y: y0 + 2, width: T - 4, height: T - 4, fill: BETON, opacity: 0.55 }, gB);
+  if (t.fk === "vorfeld" || t.fk === "gate")
+    el("rect", { x: x0 + 2, y: y0 + 2, width: T - 4, height: T - 4, fill: BETON, opacity: 0.55 }, gB);
   else el("rect", { x: c[0] - ROLL_B / 2, y: c[1] - ROLL_B / 2, width: ROLL_B, height: ROLL_B, fill: BETON, opacity: 0.8 }, gB);
   const arms = t.arms;
   arms.forEach(d => rollArm(gB, gR, t, d, t.fk === "rollweg" ? ROLL_B / 2 - 1 : 0));
   /* Rollweg-Kurve: gelbe Mittellinie als Bogen */
   if (t.fk === "rollweg" && arms.length === 2 && OPP[arms[0]] !== arms[1]) {
     const [a, b] = arms.map(edge);
-    el("path", { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, fill: "none", stroke: BETON, "stroke-width": ROLL_B, opacity: 0.8 }, gB);
+    el(
+      "path",
+      { d: `M${a[0]} ${a[1]} Q${c[0]} ${c[1]} ${b[0]} ${b[1]}`, fill: "none", stroke: BETON, "stroke-width": ROLL_B, opacity: 0.8 },
+      gB
+    );
   }
   if (t.fk === "gate") {
     /* Standplatz: gelbes T, Terminal auf der Seite gegenüber der Zufahrt */
@@ -517,12 +511,22 @@ export function drawFlug(gB, gR, t) {
     el("line", { x1: c[0], y1: c[1], x2: s[0], y2: s[1], stroke: C.yellow, "stroke-width": 2.2 }, gR);
     el(
       "line",
-      { x1: s[0] - (ns ? 16 : 0), y1: s[1] - (ns ? 0 : 16), x2: s[0] + (ns ? 16 : 0), y2: s[1] + (ns ? 0 : 16), stroke: C.yellow, "stroke-width": 3 },
+      {
+        x1: s[0] - (ns ? 16 : 0),
+        y1: s[1] - (ns ? 0 : 16),
+        x2: s[0] + (ns ? 16 : 0),
+        y2: s[1] + (ns ? 0 : 16),
+        stroke: C.yellow,
+        "stroke-width": 3
+      },
       gR
     );
     const m = [tw[0] + tw[2] / 2, tw[1] + tw[3] / 2];
-    el("text", { x: m[0], y: m[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: "#222" }, gR).textContent =
-      "Gate " + (t.station === "Gate" ? "" : t.station);
+    el(
+      "text",
+      { x: m[0], y: m[1] + 4, "text-anchor": "middle", class: "hand", "font-size": 11, "font-weight": 700, fill: "#222" },
+      gR
+    ).textContent = "Gate " + (t.station === "Gate" ? "" : t.station);
   }
 }
 /* Fernkachel: Landschaft aus der Ferne, gestrichelter Rand und die Länge in km */
@@ -534,15 +538,32 @@ export function fernBild(gB, gR, t) {
   el("rect", { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: luft ? "#dbe9f7" : "#e3efd3", opacity: 0.75 }, gB);
   el(
     "rect",
-    { x: x0 + 3, y: y0 + 3, width: T - 6, height: T - 6, rx: 10, fill: "none", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1.6, "stroke-dasharray": "8 6" },
+    {
+      x: x0 + 3,
+      y: y0 + 3,
+      width: T - 6,
+      height: T - 6,
+      rx: 10,
+      fill: "none",
+      stroke: luft ? "#2f6fb0" : "#5c7a3a",
+      "stroke-width": 1.6,
+      "stroke-dasharray": "8 6"
+    },
     gR
   );
   const tx = ns ? x0 + HT + 34 : x0 + HT,
     ty = ns ? y0 + HT : y0 + HT + 44,
     g = el("g", { transform: ns ? `rotate(-90 ${tx} ${ty})` : "" }, gR);
-  el("rect", { x: tx - 44, y: ty - 11, width: 88, height: 20, rx: 10, fill: "#fff", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1 }, g);
-  el("text", { x: tx, y: ty + 4, "text-anchor": "middle", class: "hand", "font-size": 12, "font-weight": 700, fill: luft ? "#2f6fb0" : "#3f5a22" }, g).textContent =
-    `${luft ? "✈" : "🚆"} ${t.km ? t.km + " km" : "Fernstrecke"}`;
+  el(
+    "rect",
+    { x: tx - 44, y: ty - 11, width: 88, height: 20, rx: 10, fill: "#fff", stroke: luft ? "#2f6fb0" : "#5c7a3a", "stroke-width": 1 },
+    g
+  );
+  el(
+    "text",
+    { x: tx, y: ty + 4, "text-anchor": "middle", class: "hand", "font-size": 12, "font-weight": 700, fill: luft ? "#2f6fb0" : "#3f5a22" },
+    g
+  ).textContent = `${luft ? "✈" : "🚆"} ${t.km ? t.km + " km" : "Fernstrecke"}`;
 }
 export function drawTrack(gB, gR, t, onRoad) {
   if (t.fk) return drawFlug(gB, gR, t);
@@ -797,15 +818,6 @@ export const rotArms = (arms, n) => {
   for (let k = 0; k < n; k++) a = a.map(d => ROT[d]);
   return a;
 };
-export function formOf(arms) {
-  const s = new Set(arms);
-  for (const [k, , base] of FORMS)
-    for (let r = 0; r < 4; r++) {
-      const a = rotArms(base, r);
-      if (a.length === s.size && a.every(d => s.has(d))) return [k, r];
-    }
-  return ["gerade", 0];
-}
 export const PLACE_CHOICES = [
   "Zuhause",
   "Grosi",
@@ -830,78 +842,6 @@ export const timeOpts = (sel, withNone, base) => {
     if (t % 5 === 0 || t === sel) o += `<option value="${t}"${t === sel ? " selected" : ""}>${fmtTime(t)}</option>`;
   return o;
 };
-export function tileSvg(t, cx) {
-  const s = 44,
-    c = s / 2;
-  let g = "";
-  if (!t) return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true"></svg>`;
-  if (t.type === "wasser")
-    g =
-      t.axis === "NS"
-        ? `<rect x="${c - 8}" y="0" width="16" height="${s}" fill="var(--water)"/>`
-        : t.axis === "EW"
-          ? `<rect y="${c - 8}" x="0" height="16" width="${s}" fill="var(--water)"/>`
-          : (() => {
-              const cx = t.axis[1] === "E" ? s : 0,
-                cy = t.axis[0] === "S" ? s : 0,
-                a = [cx === 0 ? c : s - c, cy],
-                b = [cx, cy === 0 ? c : s - c];
-              return `<path d="M${a[0]} ${a[1]} A${c} ${c} 0 0 ${t.axis === "NE" || t.axis === "SW" ? 0 : 1} ${b[0]} ${b[1]}" fill="none" stroke="var(--water)" stroke-width="16"/>`;
-            })();
-  else if (t.type === "gleis") {
-    const [a, b] = t.arms,
-      P1 = [c + DIR[a][0] * c, c + DIR[a][1] * c],
-      P2 = [c + DIR[b][0] * c, c + DIR[b][1] * c];
-    g = `<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>`;
-    if (t.station)
-      g += `<rect x="4" y="4" width="16" height="9" rx="1.5" fill="#fff" stroke="var(--pencil)" stroke-width=".8"/><text x="12" y="11" text-anchor="middle" font-size="7" fill="#222">B</text>`;
-  } else if (t.type !== "strasse")
-    g = `<circle cx="14" cy="16" r="5" fill="var(--lawn)" opacity=".7"/><circle cx="29" cy="27" r="6" fill="var(--lawn)" opacity=".7"/>`;
-  else {
-    const w = Math.max(4, (STREETS[t.kind].w / 150) * s);
-    if (STREETS[t.kind].bridge)
-      g += t.arms.includes("N")
-        ? `<rect y="${c - 8}" x="0" height="16" width="${s}" fill="var(--water)"/>`
-        : `<rect x="${c - 8}" y="0" width="16" height="${s}" fill="var(--water)"/>`;
-    if (t.arms.length === 2 && OPP[t.arms[0]] !== t.arms[1]) {
-      const [a, b] = t.arms;
-      const P1 = [c + DIR[a][0] * c, c + DIR[a][1] * c],
-        P2 = [c + DIR[b][0] * c, c + DIR[b][1] * c];
-      g += `<path d="M${P1[0]} ${P1[1]} Q${c} ${c} ${P2[0]} ${P2[1]}" fill="none" stroke="var(--pencil)" stroke-width="${w}" opacity=".35"/>`;
-    } else
-      t.arms.forEach(d => {
-        const m = [c + DIR[d][0] * c, c + DIR[d][1] * c];
-        g += `<line x1="${c}" y1="${c}" x2="${m[0]}" y2="${m[1]}" stroke="var(--pencil)" stroke-width="${w}" opacity=".35" stroke-linecap="square"/>`;
-      });
-    if (t.rail)
-      g +=
-        t.rail === "NS"
-          ? `<line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line x1="${c}" y1="0" x2="${c}" y2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`
-          : `<line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="7" stroke-dasharray="1.5 2.5"/><line y1="${c}" x1="0" y2="${c}" x2="${s}" stroke="var(--ink)" stroke-width="1.6"/>`;
-    if (t.stops && t.stops.length) g += `<circle cx="${s - 7}" cy="7" r="4" fill="var(--red)"/>`;
-    if (t.regel === "frei") g += `<text x="${c}" y="${c + 4}" text-anchor="middle" font-size="11" fill="var(--p4)">?</text>`;
-  }
-  return `<svg viewBox="0 0 ${s} ${s}" aria-hidden="true">${g}</svg>`;
-}
-export const BSTEPS = [
-  ["1", "Landschaft + Strassen"],
-  ["2", "Orte + Fahrzeuge"],
-  ["3", "Feinheiten (freiwillig)"]
-];
-export function inPoly(x, y, P) {
-  let c = false;
-  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const a = P[i],
-      q = P[j],
-      xi = a.x != null ? a.x : a[0],
-      yi = a.y != null ? a.y : a[1],
-      xj = q.x != null ? q.x : q[0],
-      yj = q.y != null ? q.y : q[1];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
-export const mRailArms = t => (!t ? null : t.type === "gleis" ? t.arms : t.type === "strasse" && t.rail ? t.rail.split("") : null);
 export const rnd = a => a[Math.floor(Math.random() * a.length)],
   chance = p => Math.random() < p;
 export const NAMES = [

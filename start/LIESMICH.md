@@ -15,12 +15,12 @@
 - Im Mehrspiel legt die Spielleitung die Sicht für alle fest (nur Draufsicht, nur Cockpit, beides) oder lässt jede Person selbst wählen.
 - «Reihum» (ein Gerät): nach jedem «Los!» kommt die nächste Person ans Steuer.
 
-## Bauen (Schritt 4) – gleich für «Eine Strasse» und «Die Kachelwelt»
-- **«✎ Bauen»** oben neben dem Klappmenü öffnet die Bauleiste über der Karte. Eingebaute Levels und Welten bleiben, wie sie sind: du baust automatisch an einer eigenen Kopie. «Baukasten ↓» öffnet alle Einstellungen, «↶» macht rückgängig, «Fertig» schliesst.
-- **Eine Strasse:** Pinsel Antippen, Strasse, Ausweichstelle, Haltestelle, Hindernis (Insel, Einengung, Unfall, Baustelle, Tunnel, Busspur, Lieferung, Sichtwand), Fahrzeug, Zeichnung, Radieren. Oben oder unten auf die Strasse tippen bestimmt die Seite bzw. die Fahrtrichtung. Mit «Antippen» alles nach links und rechts ziehen; ein Tipp öffnet ein kleines Menü (Seite, Linie, Richtung, Löschen). Auf die Strasse tippen: Strassenstück ändern, kürzer/länger, teilen, Strasse anhängen. Passt etwas nicht ins Level, wird es zurückgenommen und erklärt.
-- **Die Kachelwelt:** Pinsel Antippen, Strasse (mit Strassenart), Gleis, Wasser, Park, Wald, Ort, Zeichnung, Radieren. Mit Finger oder Maus über die Kacheln streichen. Ort: auf die Strasse tippen, auf der Seite, wo das Haus stehen soll.
-- **Zeichnung einscannen:** Pinsel «Zeichnung» → «📷 Zeichnung einscannen» → «Foto aufnehmen» (öffnet die Kamera) oder «Bild wählen». Das Papier wird weggeschnitten, die Zeichnung bekommt einen dünnen schwarzen Rand. Dann auf die Karte tippen, ziehen, antippen zum Vergrössern oder Löschen. Im Cockpit stehen die Zeichnungen aufrecht in der Welt.
-- **Gemeinsam bauen** (über «Spiel starten»): Startseite → Mehrspiel → «Strasse bauen» oder «Kachelwelt bauen». Die anderen scannen den QR-Code und geben ihren Namen (oder den der Gruppe) ein. Die Spielleitung wählt bei «Aufteilung»: *alle zusammen* an der ganzen Welt, oder *2, 3 oder 4 Teile* – dann baut jedes Gerät (jede Gruppe) nur in seinem farbig umrandeten Teil. Bei der Strasse sind die Teile Abschnitte von links nach rechts. Grösse, Strassenstücke, Geschichte und Fahrzeuge stellt die Spielleitung ein. Auf dem Server sichern und wieder laden. Zum Spielen danach: Mehrspiel → Strasse bzw. Kachelwelt, oben bei «Eigene» wählen.
+## Bauen – gleich für alle Formen und Verkehrsmittel
+- **«✎ Bauen»** öffnet den Baukasten. Einen freien Platz antippen, er schlägt passende Stücke vor. Mit den Wünschen wird die Auswahl kleiner. Oben von Draufsicht auf 3D umschalten.
+- **Spielen:** Unter «Spielen» Fahrzeuge und Leute wählen, Halte und Zeiten setzen und gleich losfahren.
+- **Zeichnung einscannen:** Stück antippen → «Zeichnung» → «Einscannen».
+- **Alte eigene Karten:** Oben auf den Kartennamen tippen → «Aus dem alten Baukasten». Der Baukasten sagt beim Öffnen, was sich ändert.
+- **Gemeinsam bauen** (über «Spiel starten»): Startseite → Mehrspieler → Bauen. Die anderen scannen den QR-Code und geben einen Namen ein.
 
 ## Programme: Spiel und Server mit einem Doppelklick
 Für jedes System gibt es eine Datei. Sie startet Spiel und Server zusammen, Node.js braucht man nicht mehr. Spiel und Druckvorlagen sind eingebaut. Die Dateien liegen im Ordner `Programme`.
@@ -53,10 +53,9 @@ Für die eigene Bearbeitung liegen in `Druckvorlagen` auch: «Affinity (SVG pro 
 `Testbericht.md` zeigt den letzten Gerätetest (Desktop, Laptop, Tablet hoch und quer, Handy, kleines Handy, dazu Mehrspiel und gemeinsames Bauen mit mehreren Geräten). Wiederholen im Ordner `quellcode`: `npm test` (Regeln und Code) und `npm run test:geraete` (alle Geräte, ca. 20 Min., braucht Python mit Playwright).
 
 ## Bedienen
-- **Level wählen**: Klappmenü oben. Daneben «✎ Bauen», «+ Neues Level» / «+ Neue Welt» und (Kachelwelt) «⚄ Zufallswelt».
+- **Level wählen**: Knopf «Karten». Dort gibt es bei Strasse und Kachelwelt auch «⚄ Zufall». «✎ Bauen» öffnet den Baukasten.
 - **Steuerleiste unten** bleibt immer sichtbar: Fahrzeug antippen (auf der Karte oder als Knopf), Tempo mit − und +, Überholen/Spur, «Los!».
 - **Ziehen** geht mit Maus und mit dem Finger: Fahrzeug auf der Karte nach vorn oder hinten ziehen stellt das Tempo ein.
-- **Baukasten** (unten auf der Seite): Strasse wie in Version 1, Kachelwelt wie in Version 2, mit «Zufallswelt würfeln». Eigene Levels bleiben im Browser gespeichert; «Als Text bearbeiten oder weitergeben» zum Austauschen.
 
 ## Gemeinsam im WLAN (Schritt 2)
 1. Auf einem Computer Node.js installieren (nodejs.org), einmalig.

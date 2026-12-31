@@ -1,4 +1,4 @@
-/* Aneinander vorbei · Gemeinsam bauen über den Server – gleich für «Eine Strasse» und «Die Kachelwelt».
+/* Aneinander vorbei · Gemeinsam bauen über den Server – für den Baukasten (src/landschaft/gemeinsam.js).
    Spielleitung: …/leitung, alle anderen ohne /leitung. Gruppe (Kanal auf dem Server): opts.group.
    Aufteilung: 1 = alle bauen zusammen an der ganzen Welt, 2–4 = jedes Gerät baut nur in seinem Teil.
    Der Modus liefert:
@@ -375,15 +375,6 @@ export function createBauNet(A, opts) {
           .catch(() => A.say("Laden ging nicht.", "bad"));
       connect("Spielleitung");
       renderHost();
-      /* zuerst Name (und wahlweise Vorlage) der neuen Welt */
-      if (A.templates)
-        askNew({ what: label, templates: A.templates() }, ({ name, tpl }) => {
-          let t = tpl == null ? (A.emptyText ? A.emptyText() : A.getText()) : A.textOf(tpl); /* «keine Vorlage» = leer anfangen */
-          t = /^name:/m.test(t) ? t.replace(/^name:.*$/m, "name: " + name) : "name: " + name + "\n" + t;
-          A.load(A.addOwn(t));
-          broadcast(true);
-          A.say(`«${name}» ist angelegt. Alle sehen jetzt diese ${label}.`, "good");
-        });
       fetch("/leitcode", { cache: "no-store" })
         .then(r => (r.ok ? r.json() : null))
         .then(d => {
@@ -443,135 +434,8 @@ export function closePop() {
   document.removeEventListener("pointerdown", outside, true);
 }
 
-/* ---------- Bauleiste über der Karte (gleich in beiden Spielarten) ---------- */
-import { openScanner } from "./scan.js";
-export function bauBar(cfg) {
-  const bar = document.createElement("div");
-  bar.className = "mapbau box";
-  bar.id = "mapbau";
-  bar.hidden = true;
-  $("mapbox").parentNode.insertBefore(bar, $("mapbox"));
-  function draw() {
-    const b = cfg.brush(),
-      kinds = cfg.kinds[b],
-      lib = cfg.lib(),
-      cur = cfg.cur();
-    const BR = typeof cfg.brushes === "function" ? cfg.brushes() : cfg.brushes,
-      ST = cfg.steps ? cfg.steps() : null;
-    /* Zwei Werkzeuge, die es in jeder Stufe gibt: Antippen und Radierer */
-    const TP =
-      (cfg.tap
-        ? `<button type="button" class="mbtap" data-b="${cfg.tap}" aria-pressed="${b === cfg.tap}" aria-label="Antippen: etwas auf der Karte antippen und einstellen">👆<span class="tpl"> Antippen</span></button>`
-        : "") +
-      (cfg.erase
-        ? `<button type="button" class="mbtap mbera" data-b="${cfg.erase}" aria-pressed="${b === cfg.erase}" aria-label="Radierer: antippen, was weg soll">🧽<span class="tpl"> Radierer</span></button>`
-        : "");
-    bar.innerHTML = `${ST || TP ? `<div class="mbtop">${ST ? `<div class="mbsteps" role="group" aria-label="Stufe">${ST.map(([n, l]) => `<button type="button" data-st="${n}" aria-pressed="${+n === cfg.step()}" aria-label="Stufe ${n}: ${l}"><b>${n}</b><span class="stl"> ${l}</span></button>`).join("")}</div>` : ""}${TP}</div>` : ""}<div class="mbrow"><span class="seg" role="group" aria-label="Pinsel">${BR.map(
-      ([k, t]) => {
-        const m = t.match(/^(\S+)\s(.+)$/),
-          ic = m && /\p{Extended_Pictographic}|[✏⛰]/u.test(m[1]);
-        return `<button type="button" data-b="${k}" aria-pressed="${b === k}"${ic ? ` class="bico" aria-label="${m[2]}"` : ""}>${ic ? `<span class="bi" aria-hidden="true">${m[1]}</span><span class="bl">${m[2]}</span>` : t}</button>`;
-      }
-    ).join("")}</span>
-      ${kinds ? `<select id="mbKind" aria-label="Art">${kinds.map(([k, n]) => `<option value="${k}"${k === cfg.kind(b) ? " selected" : ""}>${n}</option>`).join("")}</select>` : ""}
-      <span class="sp"></span><button type="button" class="small" id="mbUndo" aria-label="Rückgängig">↶</button><button type="button" class="small" id="mbPanel">Baukasten ↓</button>${cfg.check ? checkBtn() : ""}<button type="button" class="small" id="mbDone">Fertig</button></div>
-      ${
-        b === "bild"
-          ? `<div class="mbrow"><button type="button" class="go" id="mbScan">📷 Einscannen</button>
-        <span class="piclib">${Object.entries(lib)
-          .map(
-            ([id, u]) => `<button type="button" class="pic" data-pic="${id}" aria-pressed="${cur === id}"><img src="${u}" alt=""></button>`
-          )
-          .join("")}</span></div>`
-          : ""
-      }
-      <p class="meta mbhint">${cfg.hint(b) || ""}</p>${checkHtml()}`;
-    bar.querySelectorAll("[data-b]").forEach(
-      x =>
-        (x.onclick = () => {
-          cfg.setBrush(x.dataset.b);
-          draw();
-        })
-    );
-    bar.querySelectorAll("[data-st]").forEach(
-      x =>
-        (x.onclick = () => {
-          cfg.setStep(+x.dataset.st);
-          draw();
-        })
-    );
-    const k = $("mbKind");
-    if (k) k.onchange = e => cfg.setKind(b, e.target.value);
-    $("mbUndo").onclick = () => {
-      const u = $("undoB");
-      if (u && !u.disabled) u.click();
-    };
-    const ck = $("mbCheck");
-    if (ck)
-      ck.onclick = () => {
-        /* Probleme schon gefunden: gleich zeigen; sonst ausführlich prüfen */
-        if (auto && auto.list && auto.list.some(m => m.kind === "bad")) cfg.showList(auto.list, $("mbCheck"));
-        else cfg.check($("mbCheck"), false);
-      };
-    $("mbDone").onclick = () => {
-      if (cfg.check) cfg.check($("mbDone"), true);
-      cfg.done();
-    };
-    $("mbPanel").onclick = () => cfg.panel();
-    const sc = $("mbScan");
-    if (sc) sc.onclick = () => openScanner(r => cfg.scanned(r), cfg.scanOpts ? cfg.scanOpts() : {});
-    bar.querySelectorAll("[data-pic]").forEach(
-      x =>
-        (x.onclick = () => {
-          cfg.setCur(x.dataset.pic);
-          draw();
-        })
-    );
-  }
-  /* Knopf «Prüfen» zeigt, was die mitlaufende Prüfung gefunden hat */
-  let auto = null;
-  function checkBtn() {
-    const L = auto && auto.list,
-      nb = L ? L.filter(m => m.kind === "bad").length : 0,
-      [ic, tx, st] = !auto
-        ? ["🔍", "Prüfen", ""]
-        : auto.busy
-          ? ["🔍", "prüft …", "busy"]
-          : nb
-            ? ["⚠", nb === 1 ? "1 Problem" : nb + " Probleme", "bad"]
-            : L.some(m => m.kind === "good")
-              ? ["✓", "lösbar", "good"]
-              : ["🔍", "Prüfen", "warn"];
-    return `<button type="button" class="small mbcheckbtn" id="mbCheck" data-auto="${st}" aria-label="Prüfen: ${tx}"><span aria-hidden="true">${ic}</span><span class="mbl"> ${tx}</span></button>`;
-  }
-  function setAuto(a) {
-    auto = a;
-    const o = $("mbCheck");
-    if (!o) return;
-    const t = document.createElement("div");
-    t.innerHTML = checkBtn();
-    const n = t.firstElementChild;
-    n.onclick = o.onclick;
-    o.replaceWith(n);
-  }
-  function checkHtml() {
-    const cl = cfg.checklist ? cfg.checklist() : null;
-    return cl
-      ? `<div class="mbcheck" aria-label="Was fehlt noch?"><b>Was fehlt noch?</b> ${cl.map(([l, ok]) => `<span class="${ok ? "ok" : ""}">${ok ? "☑" : "☐"} ${l}</span>`).join("")}</div>`
-      : "";
-  }
-  /* nur die Liste «Was fehlt noch?» neu zeichnen */
-  function check() {
-    const o = bar.querySelector(".mbcheck");
-    if (!o) return;
-    const t = document.createElement("div");
-    t.innerHTML = checkHtml();
-    if (t.firstElementChild) o.replaceWith(t.firstElementChild);
-  }
-  return { el: bar, draw, check, auto: setAuto };
-}
 const NSs = "http://www.w3.org/2000/svg";
-export function svgEl(tag, attrs, parent) {
+function svgEl(tag, attrs, parent) {
   const e = document.createElementNS(NSs, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   if (parent) parent.appendChild(e);
@@ -606,74 +470,4 @@ export function drawPics(svg, pics, bilder, unit, size, before) {
     );
   });
   return g;
-}
-/* «Meine Bilder»: eingescannte Bilder bleiben auf dem Gerät und lassen sich in jeder Welt wieder verwenden (die neusten 30) */
-const LIBK = "av-bilder";
-export function devLib() {
-  try {
-    const o = JSON.parse(localStorage.getItem(LIBK) || "{}");
-    return o && typeof o === "object" ? o : {};
-  } catch (e) {
-    return {};
-  }
-}
-export function devLibAdd(id, url, name) {
-  try {
-    const o = devLib();
-    o[id] = { url, name: name || "", t: Date.now() };
-    const ks = Object.keys(o).sort((a, b) => (o[b].t || 0) - (o[a].t || 0));
-    ks.slice(30).forEach(k => delete o[k]);
-    localStorage.setItem(LIBK, JSON.stringify(o));
-  } catch (e) {
-    /* Speicher voll */
-  }
-}
-export const libUrls = M => {
-  const o = {};
-  Object.entries(devLib()).forEach(([k, v]) => {
-    o[k] = v.url;
-  });
-  return Object.assign(o, (M && M.bilder) || {});
-};
-export const newPicId = () => "z" + Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 36).toString(36);
-
-/* Neue Welt anlegen: zuerst einen Namen geben, dann wahlweise eine Vorlage. cb({ name, tpl }) – tpl ist die Nummer des Levels oder null (leer). */
-export function askNew({ what, templates }, cb, cancel) {
-  const old = document.getElementById("newdlg");
-  if (old) old.remove();
-  const d = document.createElement("dialog");
-  d.id = "newdlg";
-  d.className = "box newdlg";
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  d.innerHTML = `<form method="dialog"><h2>Neue ${what} bauen</h2>
-    <label class="frow"><span class="lab">Name</span><input id="ndName" required maxlength="40" placeholder="z.B. ${what === "Strasse" ? "Gasse beim Bach" : "Unser Dorf"}" autocomplete="off"></label>
-    <label class="frow"><span class="lab">Vorlage</span><select id="ndTpl"><option value="">– keine, ganz leer –</option>${templates.map(([i, n, g]) => `<option value="${i}">${g ? esc(g) + " · " : ""}${esc(n)}</option>`).join("")}</select></label>
-    <p class="meta">Mit Vorlage beginnst du mit einer Kopie und baust sie um. Das Original bleibt, wie es ist.</p>
-    <div class="opts"><button type="submit" id="ndOk" disabled>Los, bauen</button></div></form>`;
-  document.body.appendChild(d);
-  const nm = d.querySelector("#ndName"),
-    ok = d.querySelector("#ndOk");
-  nm.oninput = () => {
-    ok.disabled = !nm.value.trim();
-  };
-  d.querySelector("form").onsubmit = e => {
-    e.preventDefault();
-    const name = nm.value.trim();
-    if (!name) return;
-    const v = d.querySelector("#ndTpl").value;
-    d.close();
-    d.remove();
-    cb({ name, tpl: v === "" ? null : +v });
-  };
-  d.addEventListener("cancel", () => {
-    d.remove();
-    if (cancel) cancel();
-  });
-  if (d.showModal) d.showModal();
-  else d.setAttribute("open", "");
-  nm.focus();
-}
-/* Nach dem Bauen zurück ins Menü: die Welt wählt man dann über den Spielmodus */
-export function goMenu() {
-  location.href = location.protocol.startsWith("http") ? "/" : location.pathname;
 }

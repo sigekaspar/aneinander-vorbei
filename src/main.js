@@ -13,6 +13,8 @@ import { spurAn, spurSetzen } from "./spur.js";
 import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
 import * as Landschaft from "./landschaft/spiel.js";
+import { geteilt } from "./sammlung.js";
+import { landschaftUrl, ZUSATZART } from "./bauen-link.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -162,11 +164,6 @@ const ALLE = ["alle", "Alles zusammen", "🌍"];
 /* Welten mit eigener Form-Wahl im Spiel: Form → die 5 Levels dieser Form (src/levels/auswahl.js) */
 const WELT = { schiene: "bahn", wasser: "kanal", luft: "flug", fuss: "fuss" };
 const WFORM = { normal: "strecke", kachel: "kachel", wabe: "waben" };
-/* Bauen (einzeln) geschieht für alle Formen und Verkehrsmittel im Landschaftsbauer (src/landschaft, Wunsch 26.12.2026).
-   Auch Hinüber und Aufträge (Wunsch 31.12.2026). Im bisherigen Baukasten bleiben nur bereits gespeicherte eigene Karten. */
-const landschaftUrl = (form, welt, server, art) =>
-  server ? `/landschaft/allein?form=${form}&welt=${welt}${art ? "&art=" + art : ""}` : `#landschaft/${form}/${welt}${art ? "/" + art : ""}`;
-const ZUSATZART = { hinueber: "hinueber", auftrag: "auftrag", "waben-auftrag": "auftrag" };
 /* Zusatz, der bei der Strasse dazukommt: bei Normal «Hinüber», bei Kachel/Wabe «Aufträge» */
 const zusatzVon = form => (form === "normal" ? ["hinueber", "Hinüber"] : ["auftrag", "Aufträge"]);
 function wahl(el, multi, server, extra) {
@@ -334,17 +331,8 @@ function leitung(p) {
     bahn: "Schiene",
     kanal: "Wasser",
     flug: "Luft",
-    bauen: "Strasse · Kachel bauen",
-    bauens: "Strasse · Normal bauen",
-    bauenh: "Strasse · Normal · Hinüber bauen",
-    bauena: "Strasse · Kachel · Aufträge bauen",
     bauenl: "Landschaft bauen",
-    bauenw: "Strasse · Wabe bauen",
-    bauenwa: "Strasse · Wabe · Aufträge bauen",
     wabena: "Strasse · Wabe · Aufträge",
-    bauenb: "Schiene bauen",
-    bauenk: "Wasser bauen",
-    bauenf: "Luft bauen",
     waben: "Strasse · Wabe"
   };
   let last = "";
@@ -400,15 +388,6 @@ const SPIEL = {
   bahn: ["Schiene", "/bahn", "mitspielen"],
   kanal: ["Wasser", "/kanal", "mitspielen"],
   flug: ["Luft", "/flug", "mitspielen"],
-  bauens: ["Strasse · Normal bauen", "/bauen-strasse", "mitbauen"],
-  bauenh: ["Strasse · Normal · Hinüber bauen", "/bauen-hinueber", "mitbauen"],
-  bauen: ["Strasse · Kachel bauen", "/bauen", "mitbauen"],
-  bauena: ["Strasse · Kachel · Aufträge bauen", "/bauen-auftrag", "mitbauen"],
-  bauenw: ["Strasse · Wabe bauen", "/bauen-waben", "mitbauen"],
-  bauenwa: ["Strasse · Wabe · Aufträge bauen", "/bauen-waben-auftrag", "mitbauen"],
-  bauenb: ["Schiene bauen", "/bauen-bahn", "mitbauen"],
-  bauenk: ["Wasser bauen", "/bauen-kanal", "mitbauen"],
-  bauenf: ["Luft bauen", "/bauen-flug", "mitbauen"],
   bauenl: ["Landschaft bauen", "/bauen-landschaft", "mitbauen"]
 };
 /* Andere Geräte (Kinder): mitspielen (laufende Spiele) oder allein; Druckvorlagen und Spiel als Datei */
@@ -490,12 +469,17 @@ function route() {
   const m = location.pathname
     .replace(/\/+$/, "")
     .match(
-      /\/(landschaft|strasse|hinueber|welt|alle|alle-bauen|fuss|fuss-bauen|waben|bahn|kanal|flug|auftrag|bauen|bauen-strasse|bauen-hinueber|bauen-auftrag|waben-auftrag|waben-auftrag-bauen|bauen-landschaft|bauen-waben-auftrag|bauen-waben|bauen-bahn|bauen-kanal|bauen-flug|strasse-bauen|hinueber-bauen|welt-bauen|waben-bauen|bahn-bauen|kanal-bauen|flug-bauen|auftrag-bauen|verwaltung)(\/leitung|\/allein)?$/
+      /\/(landschaft|strasse|hinueber|welt|alle|fuss|waben|bahn|kanal|flug|auftrag|waben-auftrag|verwaltung|bauen(?:-[a-z-]+)?|[a-z-]+-bauen)(\/leitung|\/allein)?$/
     );
   /* Form der Bahn-, Kanal- und Flugwelt: ?form=kachel (Server) oder #bahn/kachel (Spiel als Datei) */
   const [hr, hf] = hash().slice(1).split("/");
   const r = m ? m[1] : hr;
   const form = ["strecke", "kachel", "waben"].find(f => f === (new URLSearchParams(location.search).get("form") || hf));
+  /* Adressen des früheren Baukastens führen in den neuen */
+  if (r !== "bauen-landschaft" && /^bauen|-bauen$/.test(r)) {
+    if (!m) return geheZu("landschaft");
+    return location.replace(r.startsWith("bauen") ? "/bauen-landschaft" + (m[2] || "") : "/landschaft/allein");
+  }
   if (r === "landschaft" || r === "bauen-landschaft") {
     document.title = "Aneinander vorbei · Bauen";
     const q = new URLSearchParams(location.search);
@@ -504,6 +488,7 @@ function route() {
       form,
       welt: q.get("welt") || hash().split("/")[2],
       art: q.get("art") || hash().split("/")[3],
+      online: geteilt,
       heim: () => (m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
@@ -512,67 +497,32 @@ function route() {
   } else if (r === "hinueber") {
     document.title = "Aneinander vorbei · Strasse · Normal · Hinüber";
     Strasse.start(root, { hinueber: true });
-  } else if (r === "bahn" || r === "bahn-bauen") {
-    document.title = "Aneinander vorbei · Schiene" + (r === "bahn-bauen" ? " bauen" : "");
-    Bahn.start(root, { bauen: r === "bahn-bauen", form });
-  } else if (r === "kanal" || r === "kanal-bauen") {
-    document.title = "Aneinander vorbei · Wasser" + (r === "kanal-bauen" ? " bauen" : "");
-    Kanal.start(root, { bauen: r === "kanal-bauen", form });
-  } else if (r === "flug" || r === "flug-bauen") {
-    document.title = "Aneinander vorbei · Luft" + (r === "flug-bauen" ? " bauen" : "");
-    Flug.start(root, { bauen: r === "flug-bauen", form });
+  } else if (r === "bahn") {
+    document.title = "Aneinander vorbei · Schiene";
+    Bahn.start(root, { form });
+  } else if (r === "kanal") {
+    document.title = "Aneinander vorbei · Wasser";
+    Kanal.start(root, { form });
+  } else if (r === "flug") {
+    document.title = "Aneinander vorbei · Luft";
+    Flug.start(root, { form });
   } else if (r === "welt") {
     document.title = "Aneinander vorbei · Strasse · Kachel";
     Welt.start(root, options);
-  } else if (r === "fuss" || r === "fuss-bauen") {
+  } else if (r === "fuss") {
     const f = form || "kachel";
     document.title = "Aneinander vorbei · Zu Fuss";
-    if (f === "waben") Waben.start(root, { fuss: true, fussBauen: r === "fuss-bauen" });
-    else Welt.start(root, { ...options, fuss: f, fussBauen: r === "fuss-bauen" });
+    if (f === "waben") Waben.start(root, { fuss: true });
+    else Welt.start(root, { ...options, fuss: f });
   } else if (r === "alle") {
     document.title = "Aneinander vorbei · Alles zusammen · Kachel";
     Welt.start(root, { ...options, alle: true });
-  } else if (r === "waben" || r === "waben-bauen") {
-    document.title = "Aneinander vorbei · Strasse · Wabe" + (r === "waben-bauen" ? " bauen" : "");
-    Waben.start(root, { bauen: r === "waben-bauen" });
-  } else if (r === "waben-auftrag" || r === "waben-auftrag-bauen") {
-    document.title = "Aneinander vorbei · Strasse · Wabe · Aufträge" + (r === "waben-auftrag-bauen" ? " bauen" : "");
-    Waben.start(root, { auftrag: true, bauen: r === "waben-auftrag-bauen" });
-  } else if (r === "bauen-waben-auftrag") {
-    document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe · Aufträge";
-    Waben.start(root, { auftrag: true, bauen: true, gemeinsam: true });
-  } else if (r === "bauen-waben") {
-    document.title = "Aneinander vorbei · Gemeinsam bauen · Strasse · Wabe";
-    Waben.start(root, { bauen: true, gemeinsam: true });
-  } else if (r === "bauen-bahn" || r === "bauen-kanal" || r === "bauen-flug") {
-    const k = r.slice(6);
-    document.title = "Aneinander vorbei · Gemeinsam bauen · " + { bahn: "Schiene", kanal: "Wasser", flug: "Luft" }[k];
-    ({ bahn: Bahn, kanal: Kanal, flug: Flug })[k].start(root, { bauen: true, gemeinsam: true, form });
-  } else if (r === "bauen-strasse" || r === "bauen-hinueber") {
-    document.title = "Aneinander vorbei · Gemeinsam bauen";
-    Strasse.start(root, { bauen: true, hinueber: r === "bauen-hinueber" });
-  } else if (r === "bauen-auftrag") {
-    document.title = "Aneinander vorbei · Gemeinsam bauen";
-    Welt.start(root, { ...options, bauen: true, auftrag: true });
-  } else if (r === "bauen") {
-    document.title = "Aneinander vorbei · Gemeinsam bauen";
-    Welt.start(root, { ...options, bauen: true });
-  } else if (/-bauen$/.test(r)) {
-    const k = r.replace(/-bauen$/, ""),
-      nm = {
-        strasse: "Strasse · Normal",
-        hinueber: "Strasse · Normal · Hinüber",
-        welt: "Strasse · Kachel",
-        alle: "Alles zusammen · Kachel",
-        auftrag: "Strasse · Kachel · Aufträge"
-      }[k];
-    document.title = "Aneinander vorbei · " + nm + " bauen";
-    if (k === "strasse" || k === "hinueber") Strasse.start(root, { hinueber: k === "hinueber" });
-    else Welt.start(root, { ...options, auftrag: k === "auftrag", alle: k === "alle" });
-    setTimeout(() => {
-      const b = document.getElementById("bauBtn");
-      if (b && !document.body.classList.contains("bauen")) b.click();
-    }, 400);
+  } else if (r === "waben") {
+    document.title = "Aneinander vorbei · Strasse · Wabe";
+    Waben.start(root);
+  } else if (r === "waben-auftrag") {
+    document.title = "Aneinander vorbei · Strasse · Wabe · Aufträge";
+    Waben.start(root, { auftrag: true });
   } else if (r === "verwaltung") startVerwaltung(root);
   else if (r === "auftrag") {
     document.title = "Aneinander vorbei · Strasse · Kachel · Aufträge";
@@ -580,38 +530,6 @@ function route() {
   } else startPage();
   window.scrollTo(0, 0);
 }
-/* «✎ Bauen» in einem laufenden Einzelspiel öffnet den Landschaftsbauer. Eine eigene Karte (✎ im Levelmenü) geht weiterhin im bisherigen Baukasten auf. */
-document.addEventListener(
-  "click",
-  e => {
-    if (!e.target.closest || !e.target.closest("#bauBtn")) return;
-    const pfad = location.pathname.match(/\/(strasse|hinueber|welt|auftrag|waben-auftrag|alle|fuss|waben|bahn|kanal|flug)(\/allein)?\/?$/),
-      [k, hf] = pfad ? [pfad[1], new URLSearchParams(location.search).get("form")] : hash().slice(1).split("/"),
-      welt = {
-        strasse: "strasse",
-        hinueber: "strasse",
-        welt: "strasse",
-        auftrag: "strasse",
-        waben: "strasse",
-        "waben-auftrag": "strasse",
-        alle: "alle",
-        fuss: "fuss",
-        bahn: "schiene",
-        kanal: "wasser",
-        flug: "luft"
-      }[k],
-      form = { strasse: "strecke", hinueber: "strecke", waben: "waben", "waben-auftrag": "waben" }[k] || hf || "kachel",
-      wahl = document.getElementById("lvsel"),
-      eigene = wahl && wahl.selectedOptions[0] && wahl.selectedOptions[0].textContent.startsWith("✎");
-    if (!welt || eigene || (pfad && !pfad[2])) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    const url = landschaftUrl(form, welt, !!pfad, ZUSATZART[k]);
-    if (pfad) location.assign(url);
-    else geheZu(url.slice(url.indexOf("#") + 1));
-  },
-  true
-);
 addEventListener("hashchange", () => location.reload());
 route();
 vollbildMerken();

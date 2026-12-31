@@ -1,5 +1,5 @@
 """Aneinander vorbei · Gesamttest der Bedienung auf verschiedenen Geräten.
-Startet einen Testserver, prüft Startseite, alle Levels, Einstellungen, Steuerung, Cockpit, Editor (Strasse und Kachelwelt),
+Startet einen Testserver, prüft Startseite, alle Levels, Einstellungen, Steuerung, Cockpit, Baukasten,
 Speichern/Laden, Mehrspiel und gemeinsames Bauen. Schreibt test/bericht.json und Bildschirmfotos nach test/fotos/.
 Aufruf:  python3 test/ui-test.py [dist/index.html]      (braucht: pip install playwright && playwright install chromium)"""
 import json, os, re, shutil, subprocess, sys, time, socket, tempfile
@@ -8,7 +8,6 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "dist", "index.html")
 FOTO = os.path.join(ROOT, "test", "fotos"); os.makedirs(FOTO, exist_ok=True)
-DRAW = os.path.join(FOTO, "_zeichnung.png")
 DEVICES = [
     ("Desktop 1280", dict(viewport={"width": 1280, "height": 900})),
     ("Laptop 1024", dict(viewport={"width": 1024, "height": 700})),
@@ -21,14 +20,6 @@ R = []          # Ergebnisse
 def check(dev, area, name, ok, detail=""):
     R.append({"gerät": dev, "bereich": area, "test": name, "ok": bool(ok), "detail": str(detail)[:900]})
     if not ok: print(f"  ✗ [{dev}] {area}: {name} {detail}"[:400])
-
-def make_drawing():
-    from PIL import Image, ImageDraw, ImageFilter
-    im = Image.new("RGB", (1000, 760), (95, 85, 75)); d = ImageDraw.Draw(im)
-    d.polygon([(80, 60), (930, 50), (950, 710), (60, 720)], fill=(236, 234, 226))
-    d.ellipse([360, 230, 640, 510], outline=(30, 30, 30), width=8); d.ellipse([440, 320, 470, 350], fill=(30, 30, 30)); d.ellipse([530, 320, 560, 350], fill=(30, 30, 30))
-    d.arc([420, 360, 580, 460], 20, 160, fill=(200, 40, 30), width=7)
-    im.filter(ImageFilter.GaussianBlur(1)).save(DRAW)
 
 def free_port():
     s = socket.socket(); s.bind(("", 0)); p = s.getsockname()[1]; s.close(); return p
@@ -105,12 +96,6 @@ def svg_client(pg, x, y):
     return pg.evaluate(f"""(()=>{{const s=document.getElementById("map"),P=s.createSVGPoint();P.x={x};P.y={y};let q=P.matrixTransform(s.getScreenCTM());
       window.scrollBy(0,q.y-innerHeight*.45);const w=document.getElementById("mapwrap");w.scrollLeft+=q.x-w.getBoundingClientRect().left-w.clientWidth/2;
       q=P.matrixTransform(s.getScreenCTM());return [q.x,q.y]}})()""")
-def svg_pos(pg, x, y):
-    return pg.evaluate(f"""(()=>{{const s=document.getElementById("map"),P=s.createSVGPoint();P.x={x};P.y={y};const q=P.matrixTransform(s.getScreenCTM());return [q.x,q.y]}})()""")
-def tapxy(pg, X, Y, touch):
-    if touch: pg.touchscreen.tap(X, Y)
-    else: pg.mouse.click(X, Y)
-    pg.wait_for_timeout(120)
 def svg_tap(pg, x, y, touch):
     X, Y = svg_client(pg, x, y); pg.wait_for_timeout(60); X, Y = svg_client(pg, x, y)
     if touch: pg.touchscreen.tap(X, Y)
@@ -128,16 +113,12 @@ def drag(pg, cdp, pts, touch, hold=True):
         for p in pts[1:]: pg.mouse.move(*p, steps=5)
         pg.mouse.up()
     pg.wait_for_timeout(400)
-def text(pg): return pg.eval_on_selector("#lvtext", "e=>e.value")
-def lines(pg, k): return [l for l in text(pg).split("\n") if l.startswith(k)]
 # 3D-Welt: Rahmen fertig aufgebaut? Häuser, die im Plan der 3D-Welt auf Strasse, Gleis oder Wasser stehen (gleiche Rechnung wie tools/welt3d-pruefung/plantest.mjs)
 RAHMEN_DA = "() => { const f = document.querySelector('#ckView iframe'); return !!(f && f.contentWindow && f.contentWindow.__av3dRahmen); }"
 HAEUSER = """() => { const P = document.querySelector('#ckView iframe').contentWindow.AV.spielstand.P;
   const auf = P.haeuser.filter(h => P.baender.some(b => /strasse|gleis|wasser/.test(b.art) && b.p.some(q => { const C = Math.cos(h.ry), S = Math.sin(h.ry), x = q[0] - h.x, z = q[1] - h.z, u = Math.abs(C * x - S * z), v = Math.abs(S * x + C * z);
     return Math.hypot(Math.max(0, u - h.l / 2), Math.max(0, v - h.t / 2)) < Math.min(q[2], q[3]) - 0.25; })));
   return { n: P.haeuser.length, auf: auf.map(h => h.name || h.x.toFixed(0) + '/' + h.z.toFixed(0)) }; }"""
-# Ein Klick auf «✎ Bauen» öffnet seit PR 58 den Landschaftsbauer. Der bisherige Baukasten bleibt für eigene Karten: hier direkt öffnen
-def alt_bauen(pg): pg.evaluate("document.getElementById('bauBtn').onclick()")
 def clock(pg): return pg.text_content("#clocktxt")
 def lvpick(pg, *a, **kw):  # Klappmenü ist in Kachel/Strasse versteckt (Levelwahl über die zwei Ordner)
     pg.evaluate("document.getElementById('lvsel').hidden=false"); pg.select_option("#lvsel", *a, **kw)
@@ -157,7 +138,7 @@ def t_start(dev, pg, base, touch):
             tap_el(pg, f'[data-was="{was}"]', touch)
             for form in ("normal", "kachel", "wabe"):
                 tap_el(pg, f'[data-form="{form}"]', touch)
-                for vm in ("strasse", "schiene", "wasser", "luft"):
+                for vm in ("strasse", "schiene", "wasser", "luft", "alle"):
                     tap_el(pg, f'[data-vm="{vm}"]', touch)
                     zus = vm == "strasse"
                     check(dev, A, f"{form}/{vm}: Zusatz nur bei Strasse (Normal: Hinüber, Kachel/Wabe: Aufträge)", pg.is_visible("button.zusatz:not([disabled])") == zus)
@@ -166,7 +147,7 @@ def t_start(dev, pg, base, touch):
                         links += pg.eval_on_selector_all("#wahl a.los", "e=>e.map(a=>a.textContent+'|'+a.getAttribute('href'))")
                         if z: tap_el(pg, "button.zusatz", touch)
             check(dev, A, f"{wie}/{was}: «Los!» da", pg.eval_on_selector_all("#wahl .los", "e=>e.filter(x=>x.offsetWidth>0).length") == 1)
-    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "strasse-bauen/allein", "welt-bauen/allein", "strasse/leitung", "welt/leitung", "bauen-landschaft/leitung?form=strecke&welt=strasse", "bauen-landschaft/leitung?form=kachel&welt=alle", "bauen-landschaft/leitung?form=strecke&welt=strasse&art=hinueber", "bauen-landschaft/leitung?form=kachel&welt=strasse&art=auftrag", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "bahn-bauen/allein?form=kachel", "flug/leitung?form=strecke", "waben-auftrag/allein", "waben-auftrag/leitung", "landschaft/allein?form=waben&welt=strasse&art=auftrag", "bauen-landschaft/leitung?form=waben&welt=strasse&art=auftrag", "bauen-landschaft/leitung?form=kachel&welt=schiene", "bauen-landschaft/leitung?form=waben&welt=strasse"]), links)
+    check(dev, A, "alle Spielarten verlinkt", all(any(k in l for l in links) for k in ["strasse/allein", "welt/allein", "auftrag/allein", "landschaft/allein?form=strecke", "landschaft/allein?form=kachel", "strasse/leitung", "welt/leitung", "bauen-landschaft/leitung?form=strecke&welt=strasse", "bauen-landschaft/leitung?form=kachel&welt=alle", "bauen-landschaft/leitung?form=strecke&welt=strasse&art=hinueber", "bauen-landschaft/leitung?form=kachel&welt=strasse&art=auftrag", "hinueber/allein", "waben/allein", "bahn/allein?form=strecke", "kanal/allein?form=kachel", "flug/allein?form=waben", "landschaft/allein?form=kachel&welt=schiene", "flug/leitung?form=strecke", "waben-auftrag/allein", "waben-auftrag/leitung", "landschaft/allein?form=waben&welt=strasse&art=auftrag", "bauen-landschaft/leitung?form=waben&welt=strasse&art=auftrag", "bauen-landschaft/leitung?form=kachel&welt=schiene", "bauen-landschaft/leitung?form=waben&welt=strasse"]), links)
     check(dev, A, "kein Zeichnungssymbol bei «Bauen»", not any("✎" in l for l in links))
     check(dev, A, "nichts ragt seitlich hinaus", overflow(pg) <= 1, overflow(pg))
     check(dev, A, "Server-Gerät: Kachel «Verwaltung» mit Link", pg.is_visible("#vwlink") and pg.get_attribute("#vwlink", "href") == "/verwaltung")
@@ -349,196 +330,6 @@ def t_mode(dev, pg, base, mode, touch):
     pg.set_input_files("#extra input[type=file]", path); pg.wait_for_timeout(600); check(dev, A, "Laden aus Datei", "geladen" in pg.text_content("#msg").lower(), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
-def newdlg(pg, name):
-    """Neue Welt: Namen eingeben (Vorlage: keine)"""
-    if pg.is_visible("#newdlg"): pg.fill("#ndName", name); pg.click("#ndOk"); pg.wait_for_timeout(500)
-
-def stufe(pg, n, touch):
-    if pg.query_selector(f'#mapbau [data-st="{n}"]'): tap_el(pg, f'#mapbau [data-st="{n}"]', touch); pg.wait_for_timeout(150)
-
-def t_editor_strasse(dev, pg, base, touch):
-    A = "Editor Strasse"; E = errs_of(pg); pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000)
-    alt_bauen(pg); pg.wait_for_timeout(400)
-    check(dev, A, "«✎ Bauen» fragt zuerst nach dem Namen", pg.is_visible("#newdlg") and pg.is_disabled("#ndOk"))
-    newdlg(pg, "Teststrasse")
-    check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Strasse", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "fahrzeug"), sel_label(pg))
-    li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
-    pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-strasse.png"))
-    check(dev, A, "kein Angebot «Vorlage kopieren» mehr", not pg.is_visible("text=als Vorlage kopieren"))
-    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "auto"); svg_tap(pg, 820, 14, touch)
-    stufe(pg, 2, touch)
-    L = pg.evaluate("(()=>{const s=document.getElementById('map').viewBox.baseVal;return [s.x,s.w=s.width]})()")
-    tap_el(pg, '#mapbau [data-b="ausweich"]', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
-    check(dev, A, "Ausweichstelle setzen", len(lines(pg, "ausweichstelle")) == n + 1, pg.text_content("#msg")[:80])
-    tap_el(pg, '#mapbau [data-b="halt"]', touch); svg_tap(pg, 200, 0, touch); check(dev, A, "Haltestelle setzen", len(lines(pg, "haltestelle")) >= 1)
-    tap_el(pg, '#mapbau [data-b="hindernis"]', touch)
-    for k, key, x, y in [("insel", "insel", 640, 0), ("einengung", "einengung", 300, 20), ("unfall", "sperrung", 700, -10), ("busspur", "busspur", 400, 20), ("sichtwand", "sichtwand", 450, 0)]:
-        pg.select_option("#mbKind", k); n = len(lines(pg, key)); svg_tap(pg, x, y, touch)
-        check(dev, A, f"Hindernis «{k}» setzen", len(lines(pg, key)) > n or (key == "sichtwand" and lines(pg, key)), pg.text_content("#msg")[:80])
-    stufe(pg, 3, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "velo"); n = len(lines(pg, "fahrzeug")); svg_tap(pg, 260, -14, touch)
-    check(dev, A, "Fahrzeug setzen", len(lines(pg, "fahrzeug")) == n + 1, pg.text_content("#msg")[:80])
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="strasse"]', touch); pg.select_option("#mbKind", "quartierstrasse"); svg_tap(pg, 80, 0, touch)
-    check(dev, A, "Strassenart ändern", lines(pg, "strasse")[0].startswith("strasse: Quartierstrasse"), lines(pg, "strasse")[:1])
-    tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 120, 0, touch)
-    check(dev, A, "Strassenstück antippen öffnet Menü", pg.is_visible(".baupop"))
-    if pg.is_visible(".baupop"): n = len(lines(pg, "strasse")); pg.click('.baupop [data-a="add"]'); pg.wait_for_timeout(300); check(dev, A, "Strasse anhängen", len(lines(pg, "strasse")) == n + 1)
-    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); x0 = int(lines(pg, "insel")[-1].split()[1]); svg_client(pg, x0 + 60, 0); pg.wait_for_timeout(80); X, Y = svg_pos(pg, x0, 0); X2, _ = svg_pos(pg, x0 + 120, 0)
-    drag(pg, pg.context.new_cdp_session(pg), [(X, Y), (X2, Y)], touch)
-    check(dev, A, "Insel ziehen", int(lines(pg, "insel")[-1].split()[1]) != x0, f"{x0} → {lines(pg, 'insel')[-1]}")
-    tap_el(pg, '#mapbau .mbera', touch); n = len(lines(pg, "ausweichstelle")); svg_tap(pg, 520, 15, touch)
-    check(dev, A, "Radierer (fester Knopf): Ausweichstelle antippen nimmt sie weg", len(lines(pg, "ausweichstelle")) == n - 1, (n, lines(pg, "ausweichstelle"), pg.text_content("#msg")[:80]))
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
-    check(dev, A, "Zeichnung einscannen: Vorschau", pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')"))
-    pg.screenshot(path=os.path.join(FOTO, f"{dev}-scan.png")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
-    svg_tap(pg, 350, -95, touch); check(dev, A, "Zeichnung auf die Karte setzen", lines(pg, "bild:") and pg.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
-    # Was ist das? Bild für ein vorhandenes Fahrzeug, dann als Hindernis
-    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
-    tap_el(pg, '.scan [data-r="fahrzeug"]', touch); check(dev, A, "Scan: Fahrzeug-Auswahl sichtbar", pg.is_visible("#scFor"))
-    pg.select_option("#scFor", "0"); bb = pg.query_selector(".scan [data-cv]").bounding_box(); P = {"x": bb["width"] * .9, "y": bb["height"] / 2}
-    (pg.tap if touch else pg.click)(".scan [data-cv]", position=P); pg.wait_for_timeout(150)
-    tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(400)
-    check(dev, A, "Scan als Fahrzeug: Aussehen gespeichert", bool(lines(pg, "aussehen:")), (lines(pg, "aussehen:")[:1], pg.is_visible(".scan"), pg.text_content(".scan [data-m]") if pg.is_visible(".scan") else "", pg.text_content("#msg")[:120]))
-    check(dev, A, "Scan als Fahrzeug: Bild fährt auf der Karte", pg.eval_on_selector_all("#map g.look image", "e=>e.length") >= 1)
-    if pg.is_visible('#viewsw button[data-v="cockpit"]'):
-        tap_el(pg, '#viewsw button[data-v="cockpit"]', touch); pg.wait_for_function(RAHMEN_DA, timeout=60000); pg.wait_for_timeout(1000)
-        check(dev, A, "Scan als Fahrzeug: Kartonfigur in der 3D-Welt", pg.evaluate("document.querySelector('#ckView iframe').contentWindow.__av3dRahmen.l.O.karton||0") >= 1)
-        tap_el(pg, '#viewsw button[data-v="draufsicht"]', touch); pg.wait_for_timeout(400)
-    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
-    if dev.startswith("Desktop"):
-        t1 = time.time(); tap_el(pg, '.scan [data-mode="ding"]', touch)
-        for _ in range(240):
-            pg.wait_for_timeout(250)
-            if "Moment" not in pg.text_content(".scan [data-m]") and "schaut das Foto" not in pg.text_content(".scan [data-m]"): break
-        fg = pg.evaluate("(()=>{const c=document.querySelector('.scan [data-cv]');return !!c})()")
-        check(dev, A, f"Scan Gegenstand: Bilderkennung läuft ({time.time() - t1:.1f} s)", fg and pg.eval_on_selector(".scan [data-p]", "e=>e.src.startsWith('data:image/png')") and not pg.is_disabled(".scan [data-ok]") and "Bilderkennung" in pg.text_content(".scan [data-m]") and "Grafikkarte" in pg.text_content(".scan [data-m]"), pg.text_content(".scan [data-m]"))
-    tap_el(pg, '.scan [data-r="hindernis"]', touch); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300); svg_tap(pg, 700, 15, touch); pg.wait_for_timeout(300)
-    check(dev, A, "Scan als Hindernis: Sperrung mit Bild", any("bild=" in l for l in lines(pg, "sperrung:")), (lines(pg, "sperrung:"), pg.text_content("#msg")[:150], pg.eval_on_selector('#mapbau [aria-pressed="true"]', "e=>e.outerHTML")[:120]))
-    check(dev, A, "Meine Bilder: auf dem Gerät gemerkt", pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('av-bilder')||'{}')).length") >= 2)
-    n = len(lines(pg, "sperrung:")); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300); check(dev, A, "Rückgängig in der Bauleiste", len(lines(pg, "sperrung:")) == n - 1)
-    tap_el(pg, "#mbPanel", touch); pg.wait_for_timeout(300); check(dev, A, "«Baukasten ↓» öffnet den Baukasten", pg.eval_on_selector("#bau", "e=>e.open"))
-    vp = pg.query_selector('[id^="vVp"]:visible')
-    if vp:
-        bid = vp.get_attribute("id")
-        for _ in range(2):
-            b2 = pg.query_selector("#" + bid)
-            if b2: b2.scroll_into_view_if_needed(); b2.click(); pg.wait_for_timeout(350)
-        fl = [l for l in lines(pg, "fahrzeug") if l.count("→") >= 3]
-        check(dev, A, "Strasse: zwei Vias (über zwei Orte) im Baukasten", bool(fl), lines(pg, "fahrzeug")[:3])
-    else: check(dev, A, "Strasse: Knopf «+ über einen Ort» da", False)
-    st = wait_auto(pg); check(dev, A, "Prüfen läuft beim Bauen mit: Knopf zeigt das Ergebnis", st in ("good", "bad"), st)
-    tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
-    try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
-    except Exception: pass
-    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
-    check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
-    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
-    lab = sel_label(pg); check(dev, A, "neue Strasse heisst wie eingegeben", "Teststrasse" in lab, lab)
-    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1500); check(dev, A, "«Fertig» führt zurück ins Menü", pg.is_visible("text=Einzeln") and not pg.is_visible("#mapbau"))
-    pg.goto(f"{base}/strasse/allein"); pg.wait_for_timeout(1000); lvpick(pg, label=lab); pg.wait_for_timeout(400)
-    check(dev, A, "im Spiel kein Baukasten", not pg.is_visible("#bau")); pg.evaluate("document.body.classList.add('bauen')")
-    check(dev, A, "eigenes Level bleibt nach Neuladen", lines(pg, "insel") != [] , lab)
-    t = text(pg).replace("name: ", "name: Test ", 1); pg.evaluate("document.getElementById('lvtext').closest('details').open=true;document.getElementById('bau').open=true"); pg.fill("#lvtext", t); pg.click("#edtry"); pg.wait_for_timeout(300); check(dev, A, "Text bearbeiten und übernehmen", "Test" in pg.text_content("#lvname"))
-    check(dev, A, "keine Fehler im Browser", not E, E[:3])
-
-def wait_auto(pg):
-    pg.evaluate("window.addEventListener('av-pruefen',e=>{if((e.detail||[]).length)window.__pr=e.detail})")
-    try: pg.wait_for_function("(()=>{const b=document.querySelector('#mbCheck');return b&&(b.dataset.auto==='good'||b.dataset.auto==='bad')})()", timeout=25000)
-    except Exception: pass
-    return pg.get_attribute("#mbCheck", "data-auto") if pg.query_selector("#mbCheck") else None
-
-def t_editor_welt(dev, pg, base, touch):
-    A = "Editor Kachelwelt"; E = errs_of(pg); pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    alt_bauen(pg); pg.wait_for_timeout(400); newdlg(pg, "Testwelt")
-    check(dev, A, "«✎ Bauen» öffnet die Bauleiste mit leerer eigener Welt", pg.is_visible("#mapbau") and "✎" in sel_label(pg) and not lines(pg, "kachel: "), sel_label(pg))
-    li = layout_issues(pg, touch); check(dev, A, "Bauleiste passt aufs Gerät", not li, li[:6])
-    pg.screenshot(path=os.path.join(FOTO, f"{dev}-editor-welt.png"))
-    check(dev, A, "kein Angebot «Vorlage kopieren» mehr", not pg.is_visible("text=als Vorlage kopieren"))
-    T = 150; cdp = pg.context.new_cdp_session(pg)
-    tap_el(pg, '#mapbau [data-b="road"]', touch)
-    if touch:  # Wischen ohne Halten scrollt nur, malt nichts
-        n0 = len(lines(pg, "kachel: ")); svg_client(pg, 2.5 * T, 1.5 * T); pg.wait_for_timeout(80); pw = [svg_pos(pg, (k + .5) * T, 1.5 * T) for k in range(1, 5)]
-        drag(pg, cdp, pw, touch, hold=False); check(dev, A, "Baumodus: wischen scrollt und setzt nichts", len(lines(pg, "kachel: ")) == n0)
-    svg_client(pg, 2.5 * T, 3.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 3.5 * T) for k in range(1, 5)]
-    drag(pg, cdp, pts, touch); row = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
-    check(dev, A, "Strasse über Kacheln malen", len(row) >= 4, row)
-    check(dev, A, "neue Welt: breiteste Strasse vorgewählt", row and all("Hauptstrasse" in l for l in row), row[:2])
-    svg_client(pg, 2.5 * T, 2.5 * T); pg.wait_for_timeout(80); pts = [svg_pos(pg, (k + .5) * T, 2.5 * T) for k in range(1, 5)]
-    drag(pg, cdp, pts, touch); r2 = [l for l in lines(pg, "kachel: ") if l.split()[2] == "2"]; r3 = [l for l in lines(pg, "kachel: ") if l.split()[2] == "3"]
-    check(dev, A, "zwei gerade Strassen nebeneinander (keine Kreuzungen)", len(r2) >= 4 and all(l.split()[4] == "EW" for l in r2 + r3), r2 + r3)
-    tap_el(pg, '#mapbau [data-b="wasser"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Wasser malen", any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
-    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 1.5 * T, 3.85 * T, touch)
-    check(dev, A, "Ort: Auswahl erscheint", pg.is_visible(".baupop"))
-    if pg.is_visible(".baupop"): pg.click(".baupop [data-o]"); pg.wait_for_timeout(300)
-    check(dev, A, "Ort setzen", any(l.startswith("ort:") and " 1 3 " in l for l in lines(pg, "ort:")), lines(pg, "ort:"))
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="bild"]', touch); tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(300)
-    svg_tap(pg, 3.6 * T, 1.4 * T, touch); pg.wait_for_timeout(200)
-    if os.environ.get("DBG"): pg.screenshot(path="/tmp/repro/dbg_bild.png")
-    check(dev, A, "Zeichnung setzen", len(lines(pg, "bild:")) == 1, lines(pg, "bild:"))
-    svg_client(pg, 3.8 * T, 1.2 * T); pg.wait_for_timeout(80); X, Y = svg_pos(pg, 3.6 * T, 1.4 * T); X2, Y2 = svg_pos(pg, 4.0 * T, 1.0 * T)
-    drag(pg, cdp, [(X, Y), (X2, Y2)], touch); check(dev, A, "Zeichnung ziehen", lines(pg, "bild:") and lines(pg, "bild:")[0].split()[2] != "3.6", lines(pg, "bild:"))
-    # Was ist das? Bild als Haus für den Ort
-    tap_el(pg, "#mbScan", touch); pg.set_input_files(".scan input[data-f]:not([capture])", DRAW); pg.wait_for_timeout(1500)
-    tap_el(pg, '.scan [data-r="ort"]', touch); check(dev, A, "Scan: Ort-Auswahl", pg.is_visible("#scPl")); tap_el(pg, ".scan [data-ok]", touch); pg.wait_for_timeout(500)
-    check(dev, A, "Scan als Ort: Haus mit Bild", bool(lines(pg, "ortbild:")) and pg.eval_on_selector_all("#map g.look image", "e=>e.length") >= 1, lines(pg, "ortbild:"))
-    tap_el(pg, '#mapbau [data-b="erase"]', touch); svg_tap(pg, 4.5 * T, .5 * T, touch); check(dev, A, "Radieren", not any("Wasser" in l for l in lines(pg, "kachel: 4 0")))
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="select"]', touch); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
-    check(dev, A, "Antippen öffnet ein Fenster gleich bei der Kachel", pg.is_visible("#inspop") and len(pg.text_content("#inspop #bInsp")) > 20)
-    check(dev, A, "Bauleiste: drei Stufen, Bildknöpfe, «Was fehlt noch?»", len(pg.query_selector_all("#mapbau .mbsteps button")) == 3 and pg.is_visible("#mapbau .mbcheck"))
-    if pg.is_visible("#inspop .ipx"): tap_el(pg, "#inspop .ipx", touch); pg.wait_for_timeout(150)
-    check(dev, A, "bearbeitete Kachel leuchtet", pg.eval_on_selector_all("#map .selglow", "e=>e.length") == 1)
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="stadt"]', touch); svg_tap(pg, 5.5 * T, .5 * T, touch); check(dev, A, "Stadtkachel malen", any("Stadt" in l for l in lines(pg, "kachel: 5 0")))
-    tp = []
-    for n in (1, 2, 3):
-        stufe(pg, n, touch); tp.append(pg.is_visible("#mapbau .mbtap") and pg.is_visible("#mapbau .mbera"))
-    check(dev, A, "«👆 Antippen» und «🧽 Radierer» in jeder Stufe als eigene Knöpfe", all(tp), tp)
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="gleis"]', touch); X, Y = svg_pos(pg, 5.5 * T, 1.5 * T); X2, Y2 = svg_pos(pg, 5.5 * T, 2.5 * T); drag(pg, cdp, [(X, Y), (X2, Y2)], touch); pg.wait_for_timeout(200)
-    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="fahrzeug"]', touch); pg.select_option("#mbKind", "zug"); svg_tap(pg, 2.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
-    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
-    check(dev, A, "+ Zug ohne durchgehendes Gleis: sagt, wo Gleis fehlt", "Kachel F1" in pt and "Stadt" in pt and not lines(pg, "zug:"), pt[:160])
-    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
-    pg.select_option("#mbKind", "auto")
-    # Stempel: Bahnhof (Spalte 0), Fluss mit Brücken (Spalte 1), Bushaltestelle
-    stufe(pg, 1, touch); tap_el(pg, '#mapbau [data-b="stempel"]', touch); pg.select_option("#mbKind", "bahnhof"); svg_tap(pg, .5 * T, .5 * T, touch); pg.wait_for_timeout(300)
-    g0 = lines(pg, "kachel: 0 ")
-    check(dev, A, "Stempel Bahnhof: Gleis von Rand zu Rand und Zug", sum("Gleis" in l or "bahn=NS" in l for l in g0) >= 4 and lines(pg, "zug:"), g0[:4] + lines(pg, "zug:")[:1])
-    pg.select_option("#mbKind", "fluss"); svg_tap(pg, 1.5 * T, .5 * T, touch); pg.wait_for_timeout(300); g1 = lines(pg, "kachel: 1 ")
-    check(dev, A, "Stempel Fluss: Wasser und Brücken über die Strassen", any("Wasser" in l for l in g1) and any("Brücke" in l for l in g1), g1[:4])
-    pg.select_option("#mbKind", "bushalt"); svg_tap(pg, 3.5 * T, 2.5 * T, touch); pg.wait_for_timeout(300)
-    check(dev, A, "Stempel Bushaltestelle: Busspur und Haltestelle", any("busspur=" in l for l in lines(pg, "kachel: ")) and lines(pg, "haltestelle:"), lines(pg, "haltestelle:")[:2] + [pg.text_content("#msg")[:80]])
-    tap_el(pg, "#mbUndo", touch); tap_el(pg, "#mbUndo", touch); tap_el(pg, "#mbUndo", touch); pg.wait_for_timeout(300)
-    stufe(pg, 2, touch); tap_el(pg, '#mapbau [data-b="ort"]', touch); svg_tap(pg, 3.5 * T, 3.85 * T, touch)
-    if pg.is_visible(".baupop"): pg.click(".baupop [data-o]:nth-child(3)"); pg.wait_for_timeout(300)
-    pg.evaluate("(()=>{const b=document.querySelector('#bVehPal button');if(b)b.click();})()"); pg.wait_for_timeout(500)
-    check(dev, A, "Fahrzeug zwischen zwei Orten", len(lines(pg, "fahrzeug:")) >= 1, lines(pg, "ort:"))
-    vb = pg.evaluate("(()=>{const g=document.getElementById('gveh');const c=g&&g.children[0];if(!c)return null;const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
-    if vb:
-        if touch: pg.touchscreen.tap(*vb)
-        else: pg.mouse.click(*vb)
-        pg.wait_for_timeout(300)
-    check(dev, A, "Fahrzeug auf der Karte antippen öffnet das Menü", pg.is_visible(".baupop #pP"), vb)
-    if pg.is_visible(".baupop #pOk"): pg.click(".baupop #pOk"); pg.wait_for_timeout(300)
-    st = wait_auto(pg); mk = pg.eval_on_selector_all("#errmarks .errmark", "e=>e.length"); pr = pg.evaluate("window.__avAuto||null")
-    check(dev, A, "Prüfen läuft beim Bauen mit: Knopf zeigt das Ergebnis, Probleme auf der Karte markiert", st == "good" or (st == "bad" and mk > 0), (st, mk, pr))
-    tap_el(pg, "#mbCheck", touch); pg.wait_for_timeout(300)
-    try: pg.wait_for_function("(()=>{const l=document.querySelector('#pruefbox li');return l&&!l.textContent.includes('probiere')})()", timeout=60000)
-    except Exception: pass
-    pt = pg.text_content("#pruefbox") if pg.is_visible("#pruefbox") else ""
-    check(dev, A, "🔍 Prüfen gibt ein Ergebnis", ("Lösbar" in pt or "✗" in pt or "nicht fertig" in pt) and "probiere" not in pt, pt[:120])
-    if pg.is_visible("#pruefX"): tap_el(pg, "#pruefX", touch)
-    # Radierer (fester Knopf): nimmt zuerst das Fahrzeug, dann den Ort, nicht gleich die ganze Kachel
-    nv, no, nk = len(lines(pg, "fahrzeug:")), len(lines(pg, "ort:")), len(lines(pg, "kachel: "))
-    tap_el(pg, "#mapbau .mbera", touch)
-    vb = pg.evaluate("(()=>{const g=document.getElementById('gveh');const c=g&&g.children[0];if(!c)return null;const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
-    if vb:
-        if touch: pg.touchscreen.tap(*vb)
-        else: pg.mouse.click(*vb)
-        pg.wait_for_timeout(300)
-    check(dev, A, "Radierer: Fahrzeug antippen nimmt nur das Fahrzeug weg", len(lines(pg, "fahrzeug:")) == nv - 1 and len(lines(pg, "kachel: ")) == nk, (nv, lines(pg, "fahrzeug:")))
-    svg_tap(pg, 3.5 * T, 3.85 * T, touch); pg.wait_for_timeout(300)
-    check(dev, A, "Radierer: Ort antippen nimmt nur den Ort weg", len(lines(pg, "ort:")) == no - 1 and len(lines(pg, "kachel: ")) == nk, (no, lines(pg, "ort:"), pg.text_content("#msg")[:80]))
-    tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(200)
-    check(dev, A, "keine Fehler im Browser", not E, E[:3])
-
 def t_net(b, base, mode):
     dev = "Mehrspiel"; A = {"strasse": "Mehrspiel Strasse", "welt": "Mehrspiel Kachelwelt"}[mode]
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/{mode}/leitung"); h.wait_for_timeout(1500)
@@ -649,71 +440,6 @@ def t_dienst(b, base):
     check(dev, A, "keine Fehler im Browser", not He and not errs, (He + errs)[:3])
     c.close(); h.close()
 
-def t_bau_group(b, base, mode):
-    dev = "Gemeinsam bauen"; A = {"strasse": "Gemeinsam bauen Strasse", "welt": "Gemeinsam bauen Kachelwelt", "hinueber": "Gemeinsam bauen Hinüber", "auftrag": "Gemeinsam bauen Aufträge"}[mode]
-    path = {"strasse": "/bauen-strasse", "welt": "/bauen", "hinueber": "/bauen-hinueber", "auftrag": "/bauen-auftrag"}[mode]
-    orig = mode; mode = {"hinueber": "strasse", "auftrag": "welt"}.get(mode, mode)  # gleicher Ablauf wie Strasse bzw. Kachelwelt
-    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(base + path + "/leitung"); h.wait_for_timeout(1500); newdlg(h, "Gemeinsame " + orig)
-    if mode == "welt" and h.query_selector("#lvsel"):  # 5 × 5 Kacheln
-        v = h.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Die Kreuzung'));return o?o.value:null}")
-        if v is not None: lvpick(h, v); h.wait_for_timeout(1000)
-    check(dev, A, "Spielleitung: QR-Code, Aufteilung, Bauleiste", h.is_visible("#bauqr svg") and h.is_visible("#bausplit") and h.is_visible("#mapbau"))
-    ms = []
-    for n in ["Rot", "Blau"]:
-        c = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)); pg = c.new_page(); errs = errs_of(pg)
-        pg.goto(base + path); pg.wait_for_timeout(800); pg.fill("#bauname", n); pg.press("#bauname", "Enter"); pg.wait_for_timeout(1200); ms.append((pg, errs))
-    h.select_option("#bausplit", "2"); h.wait_for_timeout(1200)
-    whos = [p.text_content("#bauwho") for p, _ in ms]; check(dev, A, "2 Teile: jedes Gerät hat einen Teil", "Teil A" in whos[0] and "Teil B" in whos[1], whos)
-    if mode == "strasse":
-        Lh = h.evaluate("document.getElementById('map').viewBox.baseVal.width") - 28
-        p0, p1 = ms[0][0], ms[1][0]
-        for q in (p0, p1): stufe(q, 2, True)
-        p0.tap('#mapbau [data-b="ausweich"]'); svg_tap(p0, Lh * .2, 15, True); p0.wait_for_timeout(1200)
-        p1.tap('#mapbau [data-b="hindernis"]'); p1.select_option("#mbKind", "insel"); svg_tap(p1, Lh * .75, 0, True); p1.wait_for_timeout(1200)
-        check(dev, A, "Gruppe A baut in Teil A, Spielleitung sieht es", len(lines(h, "ausweichstelle")) >= 1)
-        check(dev, A, "Gruppe B baut in Teil B, Gruppe A sieht es", len(lines(p0, "insel")) >= 1)
-        svg_tap(p1, Lh * .2, 0, True); check(dev, A, "Gruppe B kann nicht in Teil A bauen", "andere Gruppe" in p1.text_content("#msg"))
-    else:
-        T = 150; p0, p1 = ms[0][0], ms[1][0]; C, Rr = map(int, lines(h, "karte:")[0].split()[1:3])
-        p0.tap('#mapbau [data-b="road"]'); svg_client(p0, T, .5 * T); p0.wait_for_timeout(80); pts = [svg_pos(p0, (x + .5) * T, .5 * T) for x in [0, 1]]
-        drag(p0, p0.context.new_cdp_session(p0), pts, True); p0.wait_for_timeout(1200)
-        p1.tap('#mapbau [data-b="wald"]'); svg_tap(p1, (C - .5) * T, (Rr - .5) * T, True); p1.wait_for_timeout(1200)
-        rows = lambda pg, r: [l for l in lines(pg, "kachel: ") if l.split()[2] == str(r)]
-        check(dev, A, "Gruppe A baut in Teil A, Spielleitung sieht es", len(rows(h, 0)) >= 2, rows(h, 0))
-        check(dev, A, "Gruppe B baut in Teil B, Gruppe A sieht es", f"kachel: {C - 1} {Rr - 1} Wald" in lines(p0, "kachel: "), [C, Rr, rows(p0, Rr - 1), rows(p1, Rr - 1), p1.text_content("#msg")[:90]])
-        svg_tap(p1, .5 * T, 1.5 * T, True); check(dev, A, "Gruppe B kann nicht in Teil A bauen", "andere Gruppe" in p1.text_content("#msg"))
-    p = ms[0][0]; stufe(p, 1, True); p.tap('#mapbau [data-b="bild"]'); p.tap("#mbScan"); p.set_input_files(".scan input[data-f]:not([capture])", DRAW); p.wait_for_timeout(1500); p.tap(".scan [data-ok]"); p.wait_for_timeout(300)
-    if mode == "strasse": svg_tap(p, h.evaluate("document.getElementById('map').viewBox.baseVal.width") * .15, -95, True)
-    else: svg_tap(p, .5 * 150, 1.5 * 150, True)
-    p.wait_for_timeout(2000)
-    check(dev, A, "eingescannte Zeichnung erscheint bei allen", h.eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1 and ms[1][0].eval_on_selector_all("#map g.pics image", "e=>e.length") >= 1)
-    h.select_option("#bausplit", "1"); h.wait_for_timeout(1000); check(dev, A, "«alle zusammen»", all("zusammen" in q.text_content("#bauwho") for q, _ in ms))
-    if mode == "welt" and orig != "auftrag":  # Orte und Fahrzeuge vom Handy (Aufträge: statt Fahrzeug «📋 Aufträge») kommen bei der Spielleitung an, auch wenn zwei am gleichen Ort starten (Fehler 19.11.2026)
-        p = ms[0][0]; stufe(p, 2, True)
-        for xx in (.5, 1.5):
-            p.tap('#mapbau [data-b="ort"]'); svg_tap(p, xx * 150, .85 * 150, True)
-            if p.is_visible(".baupop"): p.tap(".baupop [data-o]"); p.wait_for_timeout(400)
-        p.tap('#mapbau [data-b="fahrzeug"]')
-        for _ in range(2): svg_tap(p, .5 * 150, .5 * 150, True); p.wait_for_timeout(900); p.keyboard.press("Escape")
-        h.wait_for_timeout(1500)
-        check(dev, A, "Orte und Fahrzeuge vom Handy kommen bei der Spielleitung an", len(lines(h, "ort:")) >= 2 and len(lines(h, "fahrzeug:")) >= 2, [lines(h, "ort:"), lines(h, "fahrzeug:"), lines(p, "fahrzeug:")])
-    if mode == "welt":  # Meldung 20.11.2026: gedrehte Kurven sprangen beim gemeinsamen Bauen zurück oder wurden gerade
-        p = ms[1][0]; stufe(p, 1, True); p.tap('#mapbau [data-b="road"]'); svg_client(p, 2.5 * T, 1.5 * T); p.wait_for_timeout(80)
-        pts = [svg_pos(p, (x + .5) * T, (y + .5) * T) for x, y in [(2, 1), (3, 1), (3, 2)]]; drag(p, p.context.new_cdp_session(p), pts, True); p.wait_for_timeout(1200)
-        kl = lambda pg: ([l for l in lines(pg, "kachel: ") if l.split()[1:3] == ["3", "1"]] or [""])[0]
-        before = kl(h); tap_el(p, "#mapbau .mbtap", True); svg_tap(p, 3.5 * T, 1.5 * T, True); p.wait_for_timeout(400)
-        if p.query_selector("#iRot"): p.tap("#iRot"); p.wait_for_timeout(120); p.tap("#iRot"); p.wait_for_timeout(120); p.tap("#iRot")
-        p.wait_for_timeout(2500); after_h, after_m = kl(h), kl(p)
-        check(dev, A, "Kurve drehen beim gemeinsamen Bauen: bleibt gedreht, gleich bei allen", before and after_h == after_m and after_h != before and after_h.split()[-1] not in ("EW", "NS"), (before, after_h, after_m))
-        if p.is_visible(".baupop"): p.keyboard.press("Escape")
-    h.screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-leitung.png")); ms[1][0].screenshot(path=os.path.join(FOTO, f"gruppe-{mode}-handy.png"))
-    h.click("#bauSave"); h.wait_for_timeout(600); check(dev, A, "auf dem Server sichern", "Gesichert" in h.text_content("#msg"), h.text_content("#msg")[:60])
-    h.wait_for_timeout(3000); cn = [r for r in CLOUD if r.get("name") == "Gemeinsame " + orig]
-    check(dev, A, "«Alle Karten»: nur eine Kopie (vom Server-Gerät), keine von den Handys", len(cn) == 1, [(r.get("name"), r.get("key", "")[:6]) for r in CLOUD][:8])
-    check(dev, A, "keine Fehler im Browser", not He and not any(e for _, e in ms), (He + [x for _, e in ms for x in e])[:3])
-    for q, _ in ms: q.context.close()
-    h.close()
-
 def t_modi(b, base):
     """Hinüber und Aufträge als eigene Spielmodi: Startseite, Einzelspiel, Editor, Mehrspiel mit Zentrale."""
     dev = "Mehrspiel"; A = "Spielmodi Hinüber und Aufträge"
@@ -734,12 +460,6 @@ def t_modi(b, base):
     pg.goto(base + "/strasse/allein"); pg.wait_for_timeout(1200)
     n2 = pg.eval_on_selector("#lvsel", "e=>[...e.options].map(o=>o.textContent)")
     check(dev, A, "Eine Strasse: keine Hinüber-Levels mehr", not set(names) & set(n2), [x for x in names if x in n2][:3])
-    pg.goto(base + "/hinueber-bauen/allein"); pg.wait_for_timeout(1500); newdlg(pg, "Mein Hinüber")
-    check(dev, A, "Hinüber bauen: neues Level ist ein Hinüber-Level", "art: hinueber" in pg.eval_on_selector("#lvtext", "e=>e.value"))
-    pg.goto(base + "/auftrag-bauen/allein"); pg.wait_for_timeout(1500)
-    check(dev, A, "Aufträge bauen: kein Einrichten-Fenster über dem Namen", pg.is_visible("#newdlg") and not pg.is_visible("#audlg"))
-    newdlg(pg, "Meine Aufträge")
-    check(dev, A, "Aufträge bauen: Liste «Aufträge» im Baukasten", pg.query_selector("#bJobsBox") is not None and pg.query_selector("#addJob") is not None)
     c.close()
     h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); He = errs_of(h); h.goto(f"{base}/auftrag/leitung"); h.wait_for_timeout(2000)
     m = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)).new_page(); Me = errs_of(m)
@@ -891,16 +611,7 @@ def t_neu_welt(dev, pg, base, touch):
     """24.11.: Kreisel, Autostrasse, Busbahnhof, Verkehr zufällig, 24 Stunden, «Wo?»"""
     A = "Neue Kachelwelt-Teile"; E = errs_of(pg)
     pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
-    alt_bauen(pg); pg.wait_for_timeout(400); newdlg(pg, "Neu")
-    pg.evaluate("t=>{document.body.classList.add('bauen');const a=document.getElementById('lvtext');a.value=t;a.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('edtry').click()}", NEU_WELT); pg.wait_for_timeout(1200)
-    err = pg.evaluate("(document.getElementById('ederr')||{}).textContent||''")
-    check(dev, A, "Welt mit Kreisel, Autostrasse, Busbahnhof ohne Fehler", not err.strip(), err[:120])
-    check(dev, A, "Busbahnhof mit drei Kanten", pg.eval_on_selector_all(".slothit", "e=>e.length") >= 3)
-    check(dev, A, "Verkehr-Editor zeigt den Eintrag", pg.eval_on_selector_all("#bVk .vcard", "e=>e.length") == 1)
-    pg.evaluate("document.getElementById('addVk').click()"); pg.wait_for_timeout(400)
-    check(dev, A, "«+ Verkehr» fügt eine Zeile hinzu", len([l for l in text(pg).split("\n") if l.startswith("verkehr:")]) == 2)
-    if pg.is_visible("#mbDone"): tap_el(pg, "#mbDone", touch); pg.wait_for_timeout(1200)
-    pg.goto(f"{base}/welt/allein"); pg.wait_for_timeout(1000)
+    pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", NEU_WELT); pg.reload(); pg.wait_for_timeout(1200)
     v = pg.eval_on_selector("#lvsel", "e=>{const o=[...e.options].find(o=>o.textContent.includes('Neu 24.11'));return o?o.value:null}")
     if v: lvpick(pg, v); pg.wait_for_timeout(1000)
     check(dev, A, "Digitaluhr 24 h", pg.text_content("#clocktxt").strip() == "22:40", pg.text_content("#clocktxt"))
@@ -910,12 +621,76 @@ def t_neu_welt(dev, pg, base, touch):
         check(dev, A, "«Wo?» sagt, wo das Fahrzeug ist", "Mira" in pg.text_content("#msg"), pg.text_content("#msg")[:80])
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
+GETEILT = {"strasse": "name: Geteilt strasse\nstart: 7:30\nstrasse: Dorfstrasse 600\nfahrzeug: Auto | Mira | Zuhause → Bäckerei | rechts | 70 | 7:40",
+           "welt": "name: Geteilt welt\nkarte: 3 3\nkachel: 0 1 Dorfstrasse EW\nkachel: 1 1 Dorfstrasse WS\nkachel: 1 2 Dorfstrasse NS\nort: Zuhause 0 1 N\nort: Schule 1 2 E\nfahrzeug: Auto | Mira | Zuhause → Schule | 7:45"}
+
+def t_baukasten(dev, pg, base, touch):
+    """Eigene und geteilte Karten aus dem alten Baukasten: im Spiel wählbar, im neuen Baukasten offen und änderbar"""
+    A = "Baukasten"; E = errs_of(pg); teile = "Object.keys(__t.S.teile).length"
+    pg.goto(base + "/welt/allein"); pg.evaluate("t=>localStorage.setItem('av4-custom',JSON.stringify([t]))", GETEILT["welt"].replace("Geteilt welt", "Meine alte Karte")); pg.reload(); pg.wait_for_timeout(1200)
+    v = pg.eval_on_selector("#lvsel", "e=>([...e.options].find(o=>o.textContent.includes('Meine alte Karte'))||{}).value||null")
+    check(dev, A, "alte eigene Karte bleibt im Spiel", v is not None)
+    if v: lvpick(pg, v); pg.wait_for_timeout(600)
+    pg.evaluate("document.getElementById('bauBtn').click()"); pg.wait_for_function("window.__t&&__t.S"); pg.wait_for_timeout(800)
+    check(dev, A, "«✎ Bauen» öffnet genau diese Karte im neuen Baukasten", "Meine alte Karte" in pg.evaluate("__t.$('#titel').textContent") and pg.evaluate(teile) >= 3, pg.evaluate("__t.$('#titel').textContent"))
+    CLOUD[:] = [{"id": "geteilt-strasse", "key": "x", "art": "strasse", "name": "Geteilt strasse", "autor": "Leo", "inhalt": GETEILT["strasse"], "geaendert": "2026-12-01T10:00:00Z"}]
+    pg.goto(base + "/landschaft/allein?form=kachel&welt=strasse"); pg.wait_for_function("window.__t&&__t.S"); pg.locator("#titel").click()
+    pg.get_by_role("button", name="Geteilte Karten zeigen").click(); pg.locator(".karte .auf", has_text="Geteilt strasse").click(); pg.wait_for_timeout(800)
+    check(dev, A, "geteilte Karte geht im neuen Baukasten auf", "Geteilt strasse" in pg.evaluate("__t.$('#titel').textContent"), pg.evaluate("__t.$('#titel').textContent"))
+    for alt in ("/welt-bauen/allein", "/bahn-bauen/allein", "/bauen-waben/leitung"):
+        pg.goto(base + alt); pg.wait_for_function("window.__t&&__t.S", timeout=8000)
+        check(dev, A, f"alte Adresse {alt} führt in den neuen", "landschaft" in pg.url, pg.url)
+    check(dev, A, "keine Fehler im Browser", not E, E[:3])
+
+def t_online(b, base):
+    """Karte aus dem neuen Baukasten hochladen, auf einem zweiten Gerät öffnen, melden, neu hochladen, zurückziehen; Verwaltung zeigt sie"""
+    dev = "Mehrspiel"; A = "Karten online teilen"; CLOUD.clear(); titel = "__t.$('#titel').textContent"; st = "JSON.stringify(Object.entries(__t.S.teile).sort())"
+    neu = lambda: fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)).new_page()
+    def auf(p): p.goto(base + "/landschaft/allein?form=kachel&welt=strasse"); p.wait_for_function("window.__t&&__t.S")
+    def online(p): p.locator("#titel").tap(); p.get_by_role("button", name="Geteilte Karten zeigen").tap(); p.wait_for_timeout(500)
+    knopf = lambda p, t: p.get_by_role("button", name=t, exact=True)
+    p = neu(); E = errs_of(p); auf(p); p.evaluate("__t.beispiel('kachel')"); p.wait_for_timeout(500); p.locator("#titel").tap()
+    p.locator(".karte.jetzt").get_by_role("button", name="Teilen", exact=True).tap(); p.locator(".karte .hochladen input").fill("Leo"); p.screenshot(path=os.path.join(FOTO, "online-teilen.png")); knopf(p, "Hochladen").tap(); p.wait_for_timeout(600)
+    r = CLOUD[0] if CLOUD else {}
+    check(dev, A, "hochgeladen mit Art, Name und Autor", r.get("art") == "landschaft" and r.get("autor") == "Leo" and r.get("name", "").startswith("Beispiel"), {k: str(v)[:60] for k, v in r.items()})
+    check(dev, A, "Knopf sagt «Geteilt ✓»", p.locator(".karte.jetzt").get_by_role("button", name="Geteilt ✓").count() == 1)
+    q = neu(); F = errs_of(q); auf(q); online(q); q.screenshot(path=os.path.join(FOTO, "online-liste.png")); q.locator(".geteilt .auf", has_text=r.get("name", "?")).tap(); q.wait_for_timeout(1200)
+    check(dev, A, "zweites Gerät: gleiche Karte als Kopie", r.get("name", "?") in q.evaluate(titel) and q.evaluate(st) == p.evaluate(st), q.evaluate(titel))
+    n = q.evaluate("Object.keys(localStorage).filter(k=>/^av5-landschaft-/.test(k)).length"); auf(q); online(q); q.locator(".geteilt .auf", has_text=r.get("name", "?")).tap(); q.wait_for_timeout(600)
+    check(dev, A, "nochmals öffnen macht keine zweite Kopie", q.evaluate("Object.keys(localStorage).filter(k=>/^av5-landschaft-/.test(k)).length") == n, n)
+    online(q); knopf(q, "⚑ Melden").tap(); knopf(q, "Nicht in Ordnung?").tap(); q.wait_for_timeout(400)
+    check(dev, A, "melden", any(x[0] == "karte_melden" for x in RPC) and knopf(q, "gemeldet ✓").count() == 1)
+    CLOUD.append({"id": "kaputt", "key": "x", "art": "landschaft", "name": "Kaputte Karte", "autor": None, "inhalt": 'name: K\nlandschaft: {"S":{"n":4,"teile":{"0,0":{"q":0,"r":0,"rot":0,"t":{"e":["zz"]}}}}}', "geaendert": "2026-12-01T10:00:00Z"})
+    knopf(q, "Schliessen").tap(); vor = q.evaluate(titel); online(q); q.locator(".geteilt .auf", has_text="Kaputte Karte").tap(); q.wait_for_timeout(500)
+    check(dev, A, "kaputte Karte wird abgewiesen", "beschädigt" in q.text_content(".geteilt p") and q.evaluate(titel) == vor, q.text_content(".geteilt p"))
+    knopf(p, "Schliessen").tap(); p.evaluate("(()=>{for(const [q,r] of __t.R.plaetze(__t.S)){__t.waehle(q,r);if(__t.feld&&__t.liste.length)return __t.lege(__t.liste[0])}})()"); p.wait_for_timeout(300); p.locator("#titel").tap()
+    t0 = r.get("inhalt"); knopf(p, "Geteilt, geändert").tap(); knopf(p, "Neu hochladen").tap(); p.wait_for_timeout(600)
+    check(dev, A, "neuer Stand ersetzt den alten", len([x for x in CLOUD if x["id"] == r["id"]]) == 1 and CLOUD[0]["inhalt"] != t0)
+    v = b.new_page(viewport={"width": 1280, "height": 900}); G = errs_of(v); zeile = dict(CLOUD[0], erstellt="2026-12-31T10:00:00Z", archiv=False, freigegeben=True, empfohlen=False, meldungen=0, gruende=None, freigabe_modus=False)
+    v.route("**/*supabase.co/**", lambda o: o.fulfill(status=200, content_type="application/json", body=json.dumps([zeile] if "verwaltung_liste" in o.request.url else [])))
+    v.goto(f"{base}/verwaltung"); v.wait_for_timeout(600)
+    if v.is_visible("#vwcode"): v.fill("#vwcode", "1"); v.press("#vwcode", "Enter"); v.wait_for_timeout(900)
+    farben = v.evaluate("(()=>{const c=document.querySelector('[data-land]');if(!c)return 0;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();for(let i=0;i<d.length;i+=400)s.add(d[i]+','+d[i+1]+','+d[i+2]);return s.size})()")
+    check(dev, A, "Verwaltung zeigt eine Vorschau", farben > 5, farben); v.screenshot(path=os.path.join(FOTO, "online-verwaltung.png")); v.close()
+    p.locator(".karte.jetzt").get_by_role("button", name="Geteilt ✓").tap(); knopf(p, "Nicht mehr teilen").tap(); p.wait_for_timeout(500)
+    check(dev, A, "zurückgezogen, hier bleibt sie", not any(x["id"] == r["id"] for x in CLOUD) and p.locator(".karte.jetzt").get_by_role("button", name="Teilen", exact=True).count() == 1)
+    check(dev, A, "keine Fehler im Browser", not E and not F and not G, (E + F + G)[:3]); p.context.close(); q.context.close()
+
+def t_zusammen_bauen(b, base):
+    dev = "Mehrspiel"; A = "Zusammen bauen"; st = "JSON.stringify(Object.entries(__t.S.teile).sort())"
+    h = fake_cloud(b.new_page(viewport={"width": 1280, "height": 900})); E = errs_of(h); h.goto(base + "/bauen-landschaft/leitung?form=kachel&welt=strasse"); h.wait_for_selector("#bauqr svg"); h.click("#mitbauZu"); h.evaluate("__t.beispiel('kachel')")
+    m = fake_cloud(b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)).new_page(); Me = errs_of(m); m.goto(base + "/bauen-landschaft"); m.fill("#bauname", "Ana"); m.click("#baujoin button"); m.wait_for_timeout(1500)
+    check(dev, A, "beide sehen die gleiche Karte", h.evaluate(st) == m.evaluate(st))
+    n = h.evaluate("Object.keys(__t.S.teile).length")
+    m.evaluate("(()=>{for(const [q,r] of __t.R.plaetze(__t.S)){__t.waehle(q,r);if(__t.feld&&__t.liste.length)return __t.lege(__t.liste[0])}})()"); m.wait_for_timeout(1500)
+    check(dev, A, "ein Stück vom Handy kommt bei der Spielleitung an", h.evaluate("Object.keys(__t.S.teile).length") == n + 1 and h.evaluate(st) == m.evaluate(st), n)
+    check(dev, A, "keine Fehler im Browser", not E and not Me, (E + Me)[:3]); m.context.close(); h.close()
+
 def t_sammlung(dev, pg, base, touch):
     A = "Alle Karten (online)"; E = errs_of(pg)
     for mode in ["strasse", "welt"]:
-        mine = [r for r in CLOUD if r.get("art") == mode]
-        check(dev, A, f"{mode}: eigene Karte wurde hochgeladen", len(mine) >= 1, len(CLOUD))
-        if not mine: continue
+        mine = [{"id": "geteilt-" + mode, "key": "x", "art": mode, "name": "Geteilt " + mode, "autor": "Leo", "inhalt": GETEILT[mode], "geaendert": "2026-12-01T10:00:00Z"}]
+        CLOUD[:] = mine + [r for r in CLOUD if r["id"] != mine[0]["id"]]
         pg.goto(f"{base}/{mode}/allein"); pg.wait_for_timeout(1200); tap_el(pg, "#meineBtn", touch); pg.wait_for_timeout(500)
         rows = pg.eval_on_selector_all("#meine [data-id] .mn", "e=>e.map(x=>x.textContent)")
         check(dev, A, f"{mode}: «📁 Meine» zeigt die Karten von allen", any(mine[0]["name"] in r for r in rows), rows[:4])
@@ -926,7 +701,7 @@ def t_sammlung(dev, pg, base, touch):
     check(dev, A, "keine Fehler im Browser", not E, E[:3])
 
 def main():
-    make_drawing(); pr, base, d = start_server(); t0 = time.time()
+    pr, base, d = start_server(); t0 = time.time()
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(args=["--use-gl=swiftshader", "--ignore-gpu-blocklist"])
@@ -934,7 +709,7 @@ def main():
             for dev, opts in DEVICES:
                 if only and (only != dev if os.environ.get("NUR_EXAKT") else only not in dev): continue  # NUR=netz: nur Server-Prüfungen
                 print("Gerät:", dev); touch = bool(opts.get("has_touch"))
-                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_editor_strasse, ()), (t_editor_welt, ()), (t_parkplatz, ()), (t_neu_welt, ()), (t_sammlung, ()), (t_wiederholung, ())]:
+                for fn, args in [(t_start, ()), (t_mode, ("strasse",)), (t_mode, ("welt",)), (t_mode, ("auftrag",)), (t_baukasten, ()), (t_parkplatz, ()), (t_neu_welt, ()), (t_sammlung, ()), (t_wiederholung, ())]:
                     if os.environ.get("NURTEST") and os.environ["NURTEST"] not in fn.__name__: continue
                     c = fake_cloud(b.new_context(accept_downloads=True, **opts)); pg = c.new_page()
                     try: fn(dev, pg, base, *args, touch)
@@ -957,12 +732,13 @@ def main():
                 except Exception as e: check("Server", "t_dienst", "Ablauf", False, repr(e)[:300])
                 for c in list(b.contexts): c.close()  # bricht eine Prüfung ab, bleiben sonst ihre Geräte verbunden und bekommen Fahrzeuge zugeteilt
                 for mode in ["strasse", "welt"]:
-                    for fn in [t_net, t_bau_group]:
+                    for fn in [t_net]:
                         try: fn(b, base, mode)
                         except Exception as e: check("Server", fn.__name__ + " " + mode, "Ablauf", False, repr(e)[:1500])
-                for mode in ["hinueber", "auftrag"]:  # gemeinsam bauen auch für Hinüber und Aufträge
-                    try: t_bau_group(b, base, mode)
-                    except Exception as e: check("Server", "t_bau_group " + mode, "Ablauf", False, repr(e)[:1500])
+                try: t_online(b, base)
+                except Exception as e: check("Server", "t_online", "Ablauf", False, repr(e)[:1500])
+                try: t_zusammen_bauen(b, base)
+                except Exception as e: check("Server", "t_zusammen_bauen", "Ablauf", False, repr(e)[:1500])
             b.close()
     finally:
         pr.terminate(); shutil.rmtree(d, ignore_errors=True)

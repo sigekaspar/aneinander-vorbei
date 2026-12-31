@@ -24,7 +24,6 @@
 - **Wiederholung:** Am Schluss eines Levels läuft die ganze Fahrt nochmals im Zeitraffer, aber nur auf Klick («▶ Wiederholung»).
 - **⚑ Problem:** Knopf in der Werkzeugleiste. Schickt ein Bild der Karte, die Welt als Text und einen kurzen Satz an die Verwaltung (Reiter «🐞 Probleme»). Das Spiel läuft weiter.
 - **Scanner** (im Baukasten «📷 Einscannen»): Zeichnungen und Gegenstände fotografieren. Bilderkennung ohne Internet, Radierer, Pinsel, «Objekt antippen». Danach «Was ist das?»: Fahrzeug (Grösse und Tempo bleiben von der Art, «Wo ist vorne?»), Haus eines Orts, Hindernis oder Schmuck. Im Cockpit stehen die Bilder als Kartonfiguren. «Meine Bilder» bleiben auf dem Gerät.
-- **Stempel** im Kachel-Baukasten: Bahnhof, Fluss mit Brücken, Bushaltestelle mit einem Tipp.
 - **🧽 Radierer** ist in beiden Baukästen ein fester Knopf neben «👆 Antippen», in jeder Stufe. Er nimmt zuerst weg, was man antippt (Fahrzeug, Ort, Hindernis, Zeichnung), sonst die Kachel.
 - **Gelenkbus** in der Kachelwelt: zwei Teile mit Gelenk; jeder Teil biegt sich in der Kurve mit und bleibt auf seiner Spur.
 - **Wiederholung** gibt es auch bei Aufträgen. **Berge** sind in der Draufsicht von oben gezeichnet (Höhenlinien, Grat, Schnee).
@@ -111,7 +110,7 @@ Wer schon dort steht, darf weiterfahren. In den Editoren als Baustein (Strasse: 
 
 ## Meine Levels, Spielstände und «Alle Karten»
 «📁 Meine» zeigt eigene Levels/Welten (spielen, ✎ bauen, umbenennen, löschen), **Alle Karten** und angefangene Spiele (weiterspielen, löschen). Ein Spiel speichert sich von selbst beim Wechseln oder Verlassen; als Datei sichern und laden geht dort auch.
-- **✎ Bauen beginnt immer mit einer leeren Strasse bzw. Welt.** Es gibt keine Startkarten mehr. Eine eigene Karte weiterbauen: in «📁 Meine» bei der Karte «✎ Bauen».
+- **✎ Bauen** öffnet den Baukasten zum Legen (`src/landschaft/`). Eigene Karten aus dem früheren Baukasten bleiben unter «📁 Meine» spielbar und liegen im Baukasten beim Kartennamen unter «Aus dem alten Baukasten». Beim Öffnen werden sie umgewandelt, und der Baukasten sagt, was sich dabei ändert (`src/landschaft/altkarten.js`). Die Angaben zu Texten wie `verkehr:` gelten weiterhin für das Kartenformat der eingebauten Levels.
 - **Alle Karten (online):** Jede eigene Karte geht automatisch in eine gemeinsame Sammlung (Supabase-Projekt «aneinander-vorbei», Tabelle `karten`). Alle Apps (Browser, Windows, Mac, Linux, Android) sehen dieselben Karten. Ohne Internet bleibt alles auf dem Gerät und wird später hochgeladen. Ändern und löschen kann nur das Gerät, das die Karte gemacht hat (geheimer Schlüssel pro Gerät, Zeile `x-schluessel`). Wer eine fremde Karte verändert, macht daraus eine eigene Kopie. Code: `src/sammlung.js`.
 
 ## Fahrzeuge
@@ -139,7 +138,7 @@ Neu: **Kleinbus** (24 × 62 mm, kann eine Linie fahren, z. B. `fahrzeug: Kleinbu
 - **Kreisel:** `kachel: 2 2 Quartierstrasse NESW kreisel` (Bau-Modus: Kachel antippen, «⟲ Kreisel»). Ring 40 mm breit (Mittellinie Radius 44 mm), Insel 16 mm mit 8 mm Pflaster (lange Fahrzeuge dürfen darüber). Gegen den Uhrzeigersinn, höchstens 20 km/h, wer drin ist, hat Vortritt. Felder fest und für alle Strassenarten gleich: der Ring ist in 8 Achtel geteilt (Grenzen 22,5° neben jedem Arm); 1 Feld vor der Einfahrt (bis zur Wartelinie mit den Haifischzähnen), 1 Feld Einfahrt (bis zur ersten Achtel-Grenze), 1 Feld pro Ring-Achtel, 1 Feld Ausfahrt. Rechts 4, geradeaus 6, links 8, wenden 10. Wenden im Kreisel geht immer.
 - **Autostrasse:** 100 mm, drei Spuren: zwei in eine Richtung (`zwei=E`, sonst nach rechts bzw. unten), eine zurück. «Überholen» heisst dort: in die Mittelspur; die Gegenrichtung darf nicht in die Mitte. Mit `busspur=…` kommt eine Busspur (z. B. fürs Postauto) dazu.
 - **Busbahnhof:** zwei Kacheln nebeneinander entlang der Strasse (`kachel: 3 1 Busbahnhof` und `kachel: 4 1 Busbahnhof`; im Bau-Modus setzt der Pinsel die zweite Kachel gleich mit). Drei lange Kanten, auch für den Gelenkbus. Bus, Gelenkbus und Kleinbus mit Start oder Ziel «Busbahnhof» stehen an einer Kante (wie beim Parkplatz).
-- **Zurück zum Start:** Im Baukasten beim Fahrzeug «↩ danach zurück zum Start» (Text: `A → B → A`). Die Frist gilt für die Rückkehr.
+- **Zurück zum Start:** Im Kartentext `A → B → A`. Die Frist gilt für die Rückkehr.
 - **24 Stunden:** Startzeit rund um die Uhr; Fristen, die mehr als 3 Stunden vor dem Start liegen, gelten als nach Mitternacht (Start 22:40, Frist 0:05). Digitaluhr (07:30) neben der Zeigeruhr; Sonne oder Mond im Zifferblatt.
 
 ## Aufbau des Quellcodes
@@ -153,7 +152,7 @@ src/ui.js               gemeinsame Bedienung: Kopf, Karten, Meldungen, Töne
 src/modes/strasse.js    Spielart Strasse (neu geschrieben)
 src/modes/welt.js       Spielart Kachelwelt (Spielablauf, Zeichnen, Verkehrsdienst)
 src/modes/welt-hilfen.js     reine Hilfen der Kachelwelt ohne Spielzustand (Farben, Tafeln, Gleise, Wasser, Texte)
-src/modes/welt-baukasten.js  Baukasten der Kachelwelt; X = Zugang zum Spielzustand
+src/landschaft/                Baukasten zum Legen für alle Formen und Verkehrsmittel (altkarten.js wandelt frühere eigene Karten um)
 src/modes/welt-bahn.js       Gleise, Züge, Schranken, Parkplatz, Tunnel, Sperrungen, Sicht
 src/modes/welt-auftraege.js  Aufträge (Einzelspiel)
 src/modes/welt-karte.js, welt-cockpit.js, welt-verkehr.js, welt-dienst.js, welt-fehler.js, welt-strassen.js
@@ -164,7 +163,7 @@ src/wiederholung.js     Wiederholung am Schluss (Tempo, Spur), für beide Spiela
 src/pruefen.js, pruefen-ui.js   «Prüfen» (im Hintergrund, läuft beim Bauen mit; Meldungen mit Ort für die Markierung)
 src/bildspeicher.js     Zeichnungen getrennt vom Leveltext im Browser-Speicher
 src/teilen.js           eigenes Level per QR-Code teilen
-src/modes/strasse-hilfen.js, strasse-baukasten.js  dasselbe für «Eine Strasse»
+src/modes/strasse-hilfen.js  dasselbe für «Eine Strasse»
 src/icons.js            handgezeichnete Symbole; ersetzen die Emoji in Knöpfen und Hinweisen automatisch
 src/verwaltung.js       Verwaltung der Online-Karten (…/#verwaltung)
 src/net.js              gemeinsam spielen: Spielleitung, Beitreten, QR-Code, Sicht, Speichern
@@ -214,7 +213,7 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Eine Strasse: «Hinüber»
 - `art: hinüber` im Leveltext: zwei Gruppen. Wer `rechts` fährt, startet links; wer `links` fährt, startet rechts. Ziel: alle auf die andere Seite, keine Orte und Fristen.
 - Die Reihenfolge der `fahrzeug:`-Zeilen ist die Aufstellung (erste Zeile = vorne). Vor dem ersten «Los!» stellt jede Seite ihre Reihenfolge mit ▲▼ um (Kasten «Reihenfolge wählen»).
-- Bau-Modus: Baukasten → «Spielart: Hinüber»; bei den Fahrzeugen «▲ nach vorne / ▼ nach hinten».
+- Bauen: Strecke im Baukasten legen, unter «Spielen» «Hinüber» wählen.
 - Level «Der grosse Stau» (`src/levels/hinueber.js`): 10 Fahrzeuge. Erst die eine, dann die andere Seite: 36 Runden.
 
 ## Levelwahl
@@ -232,7 +231,7 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Verkehr: andere Wege, Blinker, Verkehrsdienst
 - Der graue Verkehr biegt ab und zu an einer der ersten Kreuzungen ab und verlässt dort die Karte (fest ausgewürfelt, alle Geräte sehen dasselbe). Einen Feldschritt vorher blinkt er (orange Punkte).
 - **👮 Verkehrsdienst:** Knopf neben «Verkehr». Auf eine Kreuzung tippen: der graue Verkehr von oben/unten hält an; nochmals tippen: von links/rechts; ein drittes Mal: weg. Im Mehrspiel teilt die Spielleitung die Rolle einem Gerät zu (Zeile «👮 Verkehrsdienst»); dieses Gerät ist dann auch bei «Bereit?» dabei.
-- **Verkehr selbst einstellen** (Baukasten, bei «Automatischer Verkehr»): von → nach, **Rundkurs** über Stationen (mit Halt an jeder Station) oder **zufällig** von Kartenrand zu Kartenrand; **Abstand** (alle N Minuten) und **bis** wann oder **immer wieder**. Text: `verkehr: Auto | zufällig | 7:31 | alle 4 immer`, `verkehr: Bus | Bahnhofplatz → Schule → Spitalplatz | 7:30 | rund halt 2`.
+- **Grauer Verkehr** (im Kartentext): von → nach, **Rundkurs** über Stationen (mit Halt an jeder Station) oder **zufällig** von Kartenrand zu Kartenrand; **Abstand** (alle N Minuten) und **bis** wann oder **immer wieder**. Text: `verkehr: Auto | zufällig | 7:31 | alle 4 immer`, `verkehr: Bus | Bahnhofplatz → Schule → Spitalplatz | 7:30 | rund halt 2`.
 - `npm run levels` rechnet Welten mit Verkehr neu nach, wenn sich die Verkehrsregeln ändern (`NPCV` in tools/levels-check.mjs und tools/fristen-check.mjs).
 
 ## Töne und Fehlerstellen

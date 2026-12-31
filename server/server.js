@@ -22,7 +22,21 @@ const DATA = process.env.AV_DATA || (sea ? path.dirname(process.execPath) : DIR)
 const SAVES = path.join(DATA, "spielstaende");
 const OPEN = process.env.AV_OPEN ? process.env.AV_OPEN === "1" : !!sea;
 let PORT = +process.env.PORT || 8080;
-const groups = { strasse: new Map(), hinueber: new Map(), welt: new Map(), waben: new Map(), bahn: new Map(), kanal: new Map(), flug: new Map(), auftrag: new Map(), bauen: new Map(), bauens: new Map(), bauenh: new Map(), bauena: new Map(), bauenw: new Map(), bauenwa: new Map(), wabena: new Map(), fussn: new Map(), fussk: new Map(), fussw: new Map(), bauenb: new Map(), bauenk: new Map(), bauenf: new Map(), bauenl: new Map() };
+const groups = {
+  strasse: new Map(),
+  hinueber: new Map(),
+  welt: new Map(),
+  waben: new Map(),
+  bahn: new Map(),
+  kanal: new Map(),
+  flug: new Map(),
+  auftrag: new Map(),
+  wabena: new Map(),
+  fussn: new Map(),
+  fussk: new Map(),
+  fussw: new Map(),
+  bauenl: new Map()
+};
 
 /* Spielleitung sperren: Nur das Gerät, auf dem der Server läuft, ist automatisch Spielleitung.
    Ein anderes Gerät braucht den 4-stelligen Leitungs-Code (steht im Fenster des Servers und bei der Spielleitung). */
@@ -74,7 +88,11 @@ function readGame(cb) {
 const zlib = require("zlib");
 let gameCache = null;
 function readGamePacked(cb) {
-  const key = sea ? "sea" : GAMEFILE && fs.existsSync(GAMEFILE) ? String(fs.statSync(GAMEFILE).mtimeMs) + ":" + fs.statSync(GAMEFILE).size : "";
+  const key = sea
+    ? "sea"
+    : GAMEFILE && fs.existsSync(GAMEFILE)
+      ? String(fs.statSync(GAMEFILE).mtimeMs) + ":" + fs.statSync(GAMEFILE).size
+      : "";
   if (gameCache && gameCache.key === key) return cb(null, gameCache);
   readGame((e, b) => {
     if (e) return cb(e);
@@ -93,7 +111,11 @@ function sendGame(req, res) {
     }
     /* «no-cache»: der Browser fragt jedes Mal nach, ob es eine neue Version gibt (Updates kommen sofort an) */
     const head = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ETag: g.etag, Vary: "Accept-Encoding" };
-    if (String(req.headers["if-none-match"] || "").split(/\s*,\s*/).includes(g.etag)) {
+    if (
+      String(req.headers["if-none-match"] || "")
+        .split(/\s*,\s*/)
+        .includes(g.etag)
+    ) {
       res.writeHead(304, head);
       res.end();
       return;
@@ -138,7 +160,7 @@ function addresses() {
   for (const a of extra.split(/[\s,]+/)) if (/^\d+\.\d+\.\d+\.\d+$/.test(a) && !a.startsWith("127.") && !out.includes(a)) out.push(a);
   return out;
 }
-const GRUPPEN = ["strasse", "hinueber", "welt", "waben", "bahn", "kanal", "flug", "auftrag", "bauen", "bauens", "bauenh", "bauena", "bauenw", "bauenwa", "wabena", "fussn", "fussk", "fussw", "bauenb", "bauenk", "bauenf", "bauenl"];
+const GRUPPEN = ["strasse", "hinueber", "welt", "waben", "bahn", "kanal", "flug", "auftrag", "wabena", "fussn", "fussk", "fussw", "bauenl"];
 function groupOf(req, u) {
   const g = u.searchParams.get("g");
   if (GRUPPEN.includes(g)) return g;
@@ -146,16 +168,10 @@ function groupOf(req, u) {
   if (/\/bahn(\/|$)/.test(ref)) return "bahn";
   if (/\/kanal(\/|$)/.test(ref)) return "kanal";
   if (/\/flug(\/|$)/.test(ref)) return "flug";
-  return /bauen-strasse/.test(ref)
-    ? "bauens"
-    : /bauen-hinueber/.test(ref)
-      ? "bauenh"
-      : /bauen-auftrag/.test(ref)
-        ? "bauena"
-        : /bauen/.test(ref)
-      ? "bauen"
-      : /waben/.test(ref)
-        ? "waben"
+  return /bauen/.test(ref)
+    ? "bauenl"
+    : /waben/.test(ref)
+      ? "waben"
       : /hinueber/.test(ref)
         ? "hinueber"
         : /auftrag/.test(ref)
