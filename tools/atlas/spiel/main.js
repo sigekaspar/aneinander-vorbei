@@ -110,7 +110,7 @@ async function spiele(x, y, name, fern) {
     if (!t) { app.style.visibility = "visible"; start(app, { form, heim: zurueck }); t = window.__t; richteEin(); }
     if (!R0 || R0.n !== r.n) fahrt = null; R0 = r; HOEHEN(form); hoch.neu(); if (!fahrt || fahrt.r !== r) { fahrt = reise(t, r, () => V.von(form), fluss); fahrt.r = r; } fahrt.ohne();
     const i = fern ? fern.a : r.N.bei(x, y), [q, z] = r.qr(i), S = { n: r.n, teile: {}, fz: [], leute: [] }, c = mitte(r.n, q, z); r.umkreis(S.teile, q, z, WEIT + (fern ? 2 : 0), V.von(form));
-    if (fern) { S.grau = 2; if (!fahrt.plane(S, fern.art, fern.a, fern.b, fern.z, fern.name)) throw new Error("Von hier führt damit kein Weg dorthin. Nimm ein anderes Fahrzeug."); } else besetze(S, ...c);
+    if (fern) { S.grau = 2; if (!fahrt.plane(S, fern.art, fern.a, fern.b, fern.z, fern.name)) throw new Error(fern.z === "G" ? "Der Zug müsste unterwegs die Richtung wechseln. Fahre in zwei Stücken oder nimm ein anderes Fahrzeug." : "Von hier führt damit kein Weg dorthin. Nimm ein anderes Fahrzeug."); } else besetze(S, ...c);
     const alt = t.S ? t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id) : []; sicht("2"); BEISPIEL[form] = S;
     if (t.$('[data-modus="fahren"]').getAttribute("aria-pressed") === "true") t.$('[data-modus="bauen"]').click();
     t.beispiel(form); alt.forEach(id => t.A.loesche(id)); /* nicht jede besuchte Karte aufheben */
