@@ -8,7 +8,7 @@ function VERKEHR(K) {
   const belegt = new Map(), naht = new Map(), zu = new Map(), sperre = new Map(), dienst = new Map(), anlage = new Map(), rang = new Map(), konf = new Map();
   let engste = [];
   const key = (k, e) => k * 3 + e + 1;
-  const breite = (k, e) => { const t = K.kachel(k), A = t && (t["s" + e] || t.s0 || t.s1); if (!A) return 99; let b = 0; for (const w of A) if (w) b = Math.max(b, KERN.BREITE[(w & 15) - 1] || 0); return b < 20 ? 30 : b; };
+  const breite = (k, e) => { const t = K.kachel(k), A = t && (t["s" + e] || t.s0 || t.s1); if (!A) return 99; let b = 0; for (const w of A) if (w) b = Math.max(b, KERN.BREITE[(w & 15) - 1] || 0); const F = e === 0 && anlage.get(k); return (b < 20 ? 30 : b) + (F && F.bucht ? 30 : 0); };
   const arme = (k, e) => { const t = K.kachel(k), A = t && t["s" + e]; return A ? A.reduce((n, w) => n + (w && (w & 15) < 7 ? 1 : 0), 0) : 0; };
   const kreuzung = (k, e) => arme(k, e) > 2;
   const gleis = (k, e) => { const t = K.kachel(k); return !!(t && t["g" + e]); };
@@ -113,6 +113,7 @@ function VERKEHR(K) {
         if (grund) halt(davor - 5, grund, wem);
       }
     }
+    if (v.inBucht) { const j = v.K.indexOf(v.inBucht, v.i); if (j < 0) v.inBucht = null; else halt(Math.max(0, v.C[j] + 75 - v.s), "Wartet in der Ausweichstelle"); }
     const steht = !wer || wer.v < 6; /* rollt es vorne, darf man nachrücken */
     /* Würde das Fahrzeug beim Warten eine Kreuzung verstellen, wenn seine Nase bei n steht? */
     const verstellt = n => { for (let j = v.i; j < v.K.length && v.C[j] < n; j++) if ((j + 1 < v.C.length ? v.C[j + 1] : v.ende) > n - v.L && kreuzung(v.K[j], v.E[j])) return true; return false; };
@@ -139,11 +140,17 @@ function VERKEHR(K) {
     return { frei, warum, wer };
   }
 
+  /* Hat die Kachel i auf dem Weg von v rechts eine Ausweichstelle? */
+  const buchtBei = (v, i) => { const F = !v.E[i] && anlage.get(v.K[i]); if (!F || !F.bucht || i < 1 || i + 1 >= v.K.length) return false; const a = K.R.richtung(v.K[i], v.K[i - 1]), b = K.R.richtung(v.K[i], v.K[i + 1]); return (a < b ? 1 : -1) === F.bucht; };
+  /* Kommt in den nächsten Kacheln jemand entgegen, der hier nicht am Fahrzeug vorbeikommt? */
+  const kommt = v => { for (let j = v.i; j < v.K.length && j < v.i + 5; j++) { const L = belegt.get(key(v.K[j], v.E[j])); if (L) for (let n = 0; n < L.length; n += 2) { const o = L[n], oi = L[n + 1]; if (o !== v && !o.person && v.W + o.W + ENG > breite(v.K[v.i], v.E[v.i]) - 30 && ((oi > 0 && o.K[oi - 1] === v.K[j + 1]) || (j > 0 && oi + 1 < o.K.length && o.K[oi + 1] === v.K[j - 1]))) return true; } } return false; };
   /* ---------- Ausweichen: Stehen zwei Nase an Nase, geht nach kurzer Zeit eines zur Seite ---------- */
   function ausweichen(v, dt) {
     const o = v.stirn; v.stirn = null;
     if (o && v.v < 2 && !(v.selber && o.selber)) { v.nase = (v.nase || 0) + dt; if (v.nase > (v.grau || o.grau ? 1.6 : 3) && !(o.ausSoll > 0) && ((v.grau && !o.grau) || (!!v.grau === !!o.grau && v.nr > o.nr))) { v.ausSoll = 7; v.nase = 0; } } else v.nase = 0;
     if (v.ausSoll > 0) v.ausSoll -= dt; let z = v.ausSoll > 0 ? 1 : v.sirene ? -0.9 : 0;
+    /* Ausweichstelle auf der eigenen Seite: ganz hinein, wenn jemand entgegenkommt oder wenn man dort wartet */
+    { const B = buchtBei(v, v.i); if (B && (v.v < 3 || !v.faehrt || v.inBucht || kommt(v))) { const u = v.s - v.C[v.i]; if (u > 20 && u < 125) z = 1.7; } }
     /* Überholen: eine Spur nach links, bis man vorbei ist */
     if (v.ueber) { const u = v.ueber; z = -breite(v.K[v.i], v.E[v.i]) / 34; if (!u.K || K.zeit() > v.ueberBis || K.vorbei(v, u)) v.ueber = null; } v.aus = (v.aus || 0) + Math.max(-dt * 1.8, Math.min(dt * 1.6, z - (v.aus || 0)));
   }
@@ -162,5 +169,5 @@ function VERKEHR(K) {
       for (; i < z.K.length && z.C[i] < vorn + 160 + z.v * (z.grau ? 9 : 15); i++) { const t = K.kachel(z.K[i]), e = z.E[i]; if (!t || e < 0 || !t["s" + e]) continue; zu.set(z.K[i], 0.7); const L = belegt.get(key(z.K[i], e)); if (L && z.C[i] > vorn) for (let n = 0; n < L.length; n += 2) if (!L[n].person && (L[n].v < 5 || z.C[i] - vorn < 60 + z.v * 5)) /* wer noch rollt, ist weg, bevor der Zug da ist */ z.frei = Math.min(z.frei, z.C[i] - vorn - 40); }
     }
   }
-  return { neu: () => rang.clear(), belege, hinten, grenze, ausweichen, nahe: F => { const L = belegt.get(key(F.k, 0)); return !!L && L.some((o, i) => !(i & 1) && !o.person && o.K && o.C && nahe(o, F)); }, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
+  return { neu: () => rang.clear(), belege, hinten, buchtBei, grenze, ausweichen, nahe: F => { const L = belegt.get(key(F.k, 0)); return !!L && L.some((o, i) => !(i & 1) && !o.person && o.K && o.C && nahe(o, F)); }, schranken, ampel, zufahrt, sperre, dienst, breite, kreuzung, belegt, zu, anlage, key, tick: dt => (uhr += dt), leer() { sperre.clear(); dienst.clear(); anlage.clear(); rang.clear(); zu.clear(); konf.clear(); } , get uhr() { return uhr; } };
 }

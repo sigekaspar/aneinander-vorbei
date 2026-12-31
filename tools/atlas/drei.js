@@ -125,6 +125,7 @@ export function starte(kasten, K, modus) {
   function strasse(G, H, t, e, X, Z) {
     const A = t["s" + e], trott = e === 0 && K.inStadt(t), tief = e === 1 && (t.s0 || t.g0), wasser = K.boden(t.k) === 1, hm = hoehe(t.k, e, "s"), teile = [], kr = kreuzt(t, e);
     K.striche(t, A, teile, t["q" + e]);
+    { const B = e === 0 && K.V.anlage.get(t.k); if (B && B.bucht) { /* Ausweichstelle: Fläche neben der Fahrbahn */ const [a, b] = A.map((w, d) => (w ? d : -1)).filter(d => d >= 0), u = R().ri[b], s = B.bucht, q = [-u[1] * s, u[0] * s], br = KERN.BREITE[(A[a] & 15) - 1] / 2, P = [[-50, br - 2], [-30, br + 30], [30, br + 30], [50, br - 2]].map(([l, h]) => [(X + u[0] * l + q[0] * h) * F, hm + 0.12, (Z + u[1] * l + q[1] * h) * F]); G.eck(s > 0 ? P.reverse() : P, STRASSE[1], 200, true); } }
     if (e === 0 && K.imKreisel(t.k)) { /* Ring mit Insel */
       const x = X * F, z = Z * F, kreis = (rr, y, f) => G.eck(Array.from({ length: 28 }, (_, i) => [x + rr * F * Math.cos((i * Math.PI) / 14), hm + y, z + rr * F * Math.sin((i * Math.PI) / 14)]), f, 190, true); if (trott) kreis(75, 0.032, TROTTOIR); kreis(64, 0.16, STRASSE[1]); kreis(24, 0.2, "#d9d2c3"); kreis(16, 0.3, BODEN[3]); G.form(BAUM.laub[0], x, hm + 0.2, z, 0.9, 1); }
     else if (e === 0 && A.filter(Boolean).length === 1 && teile[0] && teile[0].k < 6) { /* Wendeplatz am Ende der Strasse */

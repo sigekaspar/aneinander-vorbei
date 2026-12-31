@@ -7,7 +7,7 @@
   const fgEbene = (n, g, e) => { const u = kachel(n); return u ? ([e, 0, 1, -1].find(x => u["s" + x] && u["s" + x][g]) ?? 0) : 0; };
   /* Darf man auf dieser Kachel hinüber? 1 = hier ist ein Streifen, 2 = hier könnte einer sein */
   function fgStreifen(k, e) {
-    if (e) return 0; const F = V.anlage.get(k), t = kachel(k); if (F && F.streifen) return 1;
+    if (e) return 0; const F = V.anlage.get(k), t = kachel(k); if (F && F.streifen) return 1; if (F && F.bucht) return 0;
     if (!t || t.g0 || t.g1 || t.s1 || imKreisel(k) || (F && F.halt)) return 0; const L = t.s0.map((w, d) => (w ? d : -1)).filter(d => d >= 0); return L.length === 2 && L.every(d => fgStrasse(t.s0[d])) && Math.abs(L[1] - L[0]) === R.n / 2 ? 2 : 0;
   }
   /* Wohin kann man weiter, wenn man von der Seite a auf der Strassenseite s kommt? [Arm, Seite, über den Streifen] */
@@ -27,6 +27,7 @@
     if (w && imKreisel(k)) w += Math.sign(w) * Math.max(0, 70 - Math.abs(w)) * Math.sin(Math.PI * u);
     if (a >= 0 && b >= 0 && fgWeg(A[a]) && fgWeg(A[b]) && fgZahl(A)) { let z = -1; for (let j = 1, frei = true; j < R.n && frei; j++) { const c = (a - j + R.n) % R.n; if (c === b) z = 1; if (c === b || fgStrasse(A[c])) frei = false; } w += z * 49 * Math.sin(Math.PI * u); } /* von Weg zu Weg neben der Strasse vorbei */
     if (R.wabe && a >= 0 && b >= 0) { const d = (b - a + 6) % 6; if ((d === 1 && w < -36) || (d === 5 && w > 36)) w = Math.sign(w) * (Math.abs(w) - (Math.abs(w) - 36) * Math.sin(Math.PI * u)); } /* enge Innenkurve */
+    { const F = !v.E[i] && a >= 0 && b >= 0 && V.anlage.get(k); if (F && F.bucht && (a < b ? 1 : -1) * F.bucht * w > 0) w += Math.sign(w) * 26 * Math.min(1, 1.6 * Math.sin(Math.PI * u)); }
     if (v.q != null) w *= 1 - 2 * v.q; if (v.aussen) w += Math.sign(w) * v.aussen;
     return { x: p.x - p.ty * w, y: p.y + p.tx * w, tx: p.tx, ty: p.ty, i, u: p.u, w, vorn: p, hinten: p };
   }

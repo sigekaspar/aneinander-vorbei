@@ -49,11 +49,12 @@ export function male(c, L, x, y, fein = 0) {
   c.translate(-x, -y);
 }
 /* Strassen einer Kachel. A[d] = 1 + Klasse an der Seite d. → [Flächen, Linien], Ursprung in der Mitte der Kachel */
-export function strasse(A, wabe, kreisel, bruecke) {
-  return merke("s" + wabe + !!kreisel + !!bruecke + A.map(w => w & 15).join(), () => {
+/* bucht: 1 = Ausweichstelle rechts, wenn man vom ersten zum zweiten Arm fährt, −1 = links */
+export function strasse(A, wabe, kreisel, bruecke, bucht = 0) {
+  return merke("s" + wabe + bucht + !!kreisel + !!bruecke + A.map(w => w & 15).join(), () => {
     const arms = [], ak = {}; let best = 9, zahl = {}; const NA = wabe ? RI6 : RI4; A.forEach((w, d) => { if (!w) return; const k = (w & 15) - 1; if (k > 6) return; arms.push(NA[d]); ak[NA[d]] = ART[k] + (bruecke && !wabe ? "b" : ""); best = Math.min(best, k); zahl[k] = 1; });
     if (!arms.length) return [[], []];
-    const t = { x: 0, y: 0, type: "strasse", kind: ART[best] + (bruecke && !wabe ? "b" : ""), arms, ak, signs: {}, kreisel: !!kreisel }, gF = G(), gL = G();
+    const t = { x: 0, y: 0, type: "strasse", kind: ART[best] + (bruecke && !wabe ? "b" : ""), arms, ak, signs: {}, kreisel: !!kreisel, bay: !bucht ? null : wabe ? (bucht > 0 ? "R" : "L") : arms[0] === "N" ? (bucht > 0 ? "W" : "E") : bucht > 0 ? "N" : "S" }, gF = G(), gL = G();
     if (wabe) return wabenStrasse(t, bruecke);
     if (arms.length === 2 && ak[arms[0]] !== ak[arms[1]] && H.axisOf(t)) { const v = arms.includes("W") ? "W" : "N"; t.kind = ak[v]; t.to = ak[arms.find(d => d !== v)]; }
     bild.drawRoad(gF, gL, t); const m = [1, 0, 0, 1, -75, -75];

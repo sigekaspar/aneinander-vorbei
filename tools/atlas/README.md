@@ -1,5 +1,17 @@
 # Atlas (Versuch, 26.12.2026)
 
+## Neuster Stand 31.12.2026: Welt aus den Kacheln und Waben des Spiels
+
+Entscheid: Das Spiel geht vor. Die echte Karte passt sich den Kacheln an. Wo unten noch von `schraeg`, `zuege`, `verbinde` oder `muende` die Rede ist, gilt dieser Abschnitt.
+
+- `kacheln.mjs` legt das Netz für alle vier Formen (Kacheln und Waben, 25 m und 13,05 m) einmal fertig: `thun-spiez-kacheln.gz`. `kern.js` liest es nur noch (`netz`, `kanal`, `weg`).
+- `zeichnen.js` verwendet den Zeichencode des Spiels (`baue.mjs` packt ihn als `ZEICHNER` ein, `ersatz.js` ersetzt dabei das Dokument). Nach einem Merge von main neu bauen.
+- `fuss.js`: Leute gehen auf dem Trottoir ihrer Seite und wechseln die Strasse nur auf Fussgängerstreifen (`fgPlan`). Fehlt weit und breit einer, entsteht dort einer.
+- Ausweichstellen: `buchtBauen` in seite.js, `V.buchtBei` und `v.inBucht` in verkehr.js.
+- Aufträge: fünf in `KURZ`. `strecke` und `buchten` legen Ausweichstellen auf die Strecke, `grau` graue Fahrzeuge entgegen, `zaehleVorbei` zählt «Aneinander vorbei».
+- «Fahren» lässt die Runden laufen (`losfahren`, `weiterlaufen`), bis `freieRunde` oder der Auftrag etwas zu entscheiden findet. «1 Runde» fährt genau eine.
+- seite.js, welten.js, fuss.js und auftraege.js teilen sich einen Bereich: gleiche Funktionsnamen überschreiben sich still.
+
 Echte Linien statt Kacheln speichern, Kacheln und Waben erst auf dem Gerät bilden. Eigenständige Testseite, nicht mit dem Spiel verbunden.
 
 1. `holen.py` lädt eine Region (Overture Maps / OpenStreetMap, ODbL, © OpenStreetMap-Mitwirkende).

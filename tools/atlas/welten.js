@@ -201,7 +201,7 @@
       else { g = flugGrenze(v, dt); frei = g.frei; soll = v.faehrt || v.hoch > 0 ? g.soll : 0; const l = v.hoch > 0 && v.netz !== "heli"; v.v = v.jetzt ? soll : v.v + Math.max(-((l ? 160 : 60) * dt) / Z, Math.min(((l ? 160 : v.netz === "heli" ? 60 : 20) * dt) / Z, soll - v.v)); v.jetzt = 0; }
       if (frei < 1) v.v = 0; v.warum = v.faehrt ? g.warum : null; v.s += Math.min((v.v / 3.6) * f * dt, Math.max(0, frei)); v.s = Math.min(v.s, v.ende - 0.01); v.i = bei(v, v.s);
       if (v.v < 0.5) { v.steht = (v.steht || 0) + dt; if (v.faehrt && g.warum && !v.haltBei) v.gewartet = (v.gewartet || 0) + dt; } else v.steht = 0;
-      if (v.haltBei && frei < 2 && v.marken.some(m => m.o === v.haltBei && Math.abs(v.C[m.i] + 75 - v.s) < 6)) { v.faehrt = false; v.v = 0; v.bei = v.haltBei; v.haltBei = null; melde(`${v.name} hält in ${v.bei.name}.`); zeige(); } if (v.v > 2) v.bei = null;
+      if (v.haltBei && frei < 2 && v.marken.some(m => m.o === v.haltBei && Math.abs(v.C[m.i] + 75 - v.s) < (v.w === "wasser" && v.ende - v.s < v.L / 2 + 14 ? v.L / 2 + 60 : 6))) { v.faehrt = false; v.v = 0; v.bei = v.haltBei; v.haltBei = null; melde(`${v.name} hält in ${v.bei.name}.`); zeige(); } if (v.v > 2) v.bei = null;
       if (v.netz === "heli" && v.faehrt && frei < 4 && v.ende - v.s < 6 && !(v.plan && v.plan.length)) { v.faehrt = false; v.v = 0; v.hoch = 0; const p = punkt(v, v.s), q = PLATZ.filter(o => o.art === "heli").sort((a, b) => hyp(a.x * f - p.x, a.y * f - p.y) - hyp(b.x * f - p.x, b.y * f - p.y))[0]; melde(`${v.name} ist gelandet: ${q.name}.`); v.ziel = null; zeige(); }
       if (v.w === "wasser" && v.zielM && v.kette.length && !v.haltBei && v.marken.some(m => m.o === v.zielM)) { v.haltBei = v.zielM; v.zielM = null; }
     }
