@@ -21,6 +21,29 @@ const AENDERUNG = {
     ["    get ziele() {", "    get S() {\n      return S;\n    },\n    neuNetz(ohneZurueck) {\n      rest = F.restMerker(S);\n      if (ohneZurueck) alt = [];\n    },\n    rest: (...a) => rest(...a),\n    get ziele() {"],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
+  /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
+  "landschaft/gezeichnet.js": [
+    ["        [a[0] * M, -1.05, a[1] * M],\n        [c[0] * M, -1.05, c[1] * M],\n        [c[0] * M, -0.01, c[1] * M],\n        [a[0] * M, -0.01, a[1] * M]", "        [a[0] * M, H(a) - 1.05, a[1] * M],\n        [c[0] * M, H(c) - 1.05, c[1] * M],\n        [c[0] * M, H(c) - 0.01, c[1] * M],\n        [a[0] * M, H(a) - 0.01, a[1] * M]"],
+    ["    b.grob = 0.05;", "    b.grob = 0.05;\n    const hoch = this.W.hoch,\n      H = p => (hoch ? hoch.lokal(p[0], p[1]) : 0),\n      HD = d => (hoch ? hoch.fuss(d) : 0);"],
+    ["f.g.position.set(d.x * M, 0, d.y * M);", "f.g.position.set(d.x * M, H([d.x, d.y]), d.y * M);"],
+    ["b.bei(d.x * M, 0, d.y * M, 0, -d.a", "b.bei(d.x * M, HD(d), d.y * M, 0, -d.a"],
+    ["    const g = new T.BufferGeometry();\n    g.setAttribute(\"position\", new T.Float32BufferAttribute(p, 3));\n    g.setAttribute(\"normal\"", "    this.W.hoch?.boden(n, p, uv, norm, M);\n    const g = new T.BufferGeometry();\n    g.setAttribute(\"position\", new T.Float32BufferAttribute(p, 3));\n    g.setAttribute(\"normal\""],
+    ["    const g = mitFarben(() => this.teil(q.userData.n, q.userData.t, tief)),", "    this.W.hoch?.stueck(q);\n    const g = mitFarben(() => this.teil(q.userData.n, q.userData.t, tief)),"],
+    ["g.position.set(q.position.x * M, q.position.y * M, q.position.z * M);", "g.position.set(q.position.x * M, q.position.y * M + (this.W.hoch ? this.W.hoch.mitte(q) : 0), q.position.z * M);"],
+    ["      const y = q.position.y * M;", "      const y = q.position.y * M + (this.W.hoch ? this.W.hoch.mitte(q) : 0);"],
+    ["          g.position.x + x * c + z * s,\n          0,", "          g.position.x + x * c + z * s,\n          this.W.hoch ? this.W.hoch.y((g.position.x + x * c + z * s) / M, (g.position.z - x * s + z * c) / M) - 0.05 : 0,"],
+    ["        g.position.set(x, (m.userData.hoch || 0) * M, z);\n        g.rotation.y = m.rotation.y;", "        g.position.set(x, (m.userData.hoch || 0) * M, z);\n        g.rotation.y = m.rotation.y;\n        this.W.hoch?.stelle(g, m, karte === this.fz);"],
+    ["        m = new T.Mesh(q.geometry, this.flach.get(k));", "        m = new T.Mesh(this.W.hoch ? this.W.hoch.form(q) : q.geometry, this.flach.get(k));"],
+    ["      m.scale.copy(q.scale).multiplyScalar(M);", "      m.scale.copy(q.scale).multiplyScalar(M);\n      this.W.hoch?.marke(m, q);"],
+    ["    this.miss(jetzt);\n    if (bewegt) {", "    this.miss(jetzt);\n    const Y = this.W.hoch ? this.W.hoch.blick(this) : 0;\n    if (bewegt) {"],
+    ["    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, 0, W.z * M);", "    k.position.y += Y;\n    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, Y, W.z * M);"],
+    ["    this.ziel.set(W.x * M, 0, W.z * M);", "    this.ziel.set(W.x * M, Y, W.z * M);"]
+  ],
+  /* Schatten: die Mitte folgt der Höhe */
+  "welt3d/lib/stift.js": [
+    ["mitte.set(x, 0, z); stelle(cS", "mitte.set(x, ziel.y || 0, z); stelle(cS"],
+    ["mitte.set(Math.round(ziel.x / p) * p, 0, Math.round(ziel.z / p) * p)", "mitte.set(Math.round(ziel.x / p) * p, ziel.y || 0, Math.round(ziel.z / p) * p)"]
+  ],
   /* Rückspiegel und Tacho der 3D-Welt auch hier brauchen */
   "welt3d/ansicht.js": [["function makeSpiegel(", "export function makeSpiegel("]]
 };

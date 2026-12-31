@@ -54,6 +54,8 @@ export function wegweiser(r, ORTE, W) {
     /* auf dem See führt jede Richtung überallhin: nur die kürzeste anschreiben */
     if (art === "F") { const e = rund(i, art); return e && (e[d] ? e[d][0][0] : null); }
     const schon = new Set(); let a = i, b = d; for (let s = 0; s < 900 && grad(a, art) === 2; s++) { const z = ZIEL[art].get(a); if (z) schon.add(z); let c = 0; while (c === b || !w(a, c, art)) c++; const j = N.nb(a, c); if (!N.drin(j)) break; a = j; b = G(c); if (a === i) break; } const z = ZIEL[art].get(a); if (z) schon.add(z);
+    /* an der Kreuzung davor: Orte, zu denen es wirklich hier am schnellsten geht */
+    if (grad(a, art) > 2) { const e = rund(a, art); if (!e) return undefined; const q = e[b] && e[b].find(q => !schon.has(q[0])); if (q) return q[0]; }
     const L = liste(a, b, art), Z = liste(N.nb(a, b), G(b), art); if (L === undefined || Z === undefined) return undefined; if (!L) return null; const F1 = L.filter(q => !schon.has(q[0])), q = F1.find(([z, v]) => !Z || !Z.some(q => q[0] === z && q[1] < v)) || F1[0]; if (q) return q[0]; const R = liste(i, d, art); return R && (R.find(q => !schon.has(q[0])) || R[0])[0];
   }
   const sofort = (i, d, art) => { let z; while ((z = nach(i, d, art)) === undefined) arbeite(1e9); return z; };

@@ -46,18 +46,18 @@ export function cockpit(t, kam, daten, tempo) {
   }
   const v = new T.Vector3(), z3 = new T.Vector3();
   function bild(bewegt) {
-    const AV = g3.AV, o = kam.ort(), jetzt = performance.now(), dt = Math.min(0.1, (jetzt - zeit) / 1000); zeit = jetzt; g3.miss(jetzt); if (bewegt) { g3.gleiche(); g3.rest = 22; }
+    const AV = g3.AV, o = kam.ort(), jetzt = performance.now(), dt = Math.min(0.1, (jetzt - zeit) / 1000); zeit = jetzt; g3.miss(jetzt); if (W.hoch) W.hoch.blick(g3); if (bewegt) { g3.gleiche(); g3.rest = 22; }
     if (!o) { return --g3.rest > 0; }
     /* Rahmen und Ring zeigen, wer gewählt ist: von innen stören sie */
     for (const [q, m] of g3.zeichen) m.visible = !(q === W.leute.ring || (o.f && o.f.wagen.some(w => w.rahmen === q)));
     const hoch = W.w < W.h, blick = W.sitz.blick, m = o.m; let r = null, kurs = m.rotation.y;
     if (o.f) {
       const k = o.f.x.nr + o.f.x.art + o.f.x.farbe; if (!raeume.has(k)) raeume.set(k, raum(o.f)); r = raeume.get(k); if (zuletzt && zuletzt !== r) zu(zuletzt); zuletzt = r;
-      const aussen = g3.fz.get(o.f); if (aussen) { aussen.teile[0].visible = false; r.g.position.copy(aussen.teile[0].position); r.g.rotation.y = kurs; r.tick(aussen.weg, tempo() / 3.6); }
-      r.g.visible = true; r.g.updateMatrixWorld(true); v.set(...r.augen); r.g.localToWorld(v); cam.fov = hoch ? 80 : 66; const w = -kurs - blick + (hoch && !r.zwei ? 0.16 : 0); cam.position.copy(v); cam.lookAt(v.x + Math.cos(w), v.y - (r.tief || 0.15), v.z + Math.sin(w)); W.yaw = Math.atan2(-Math.cos(w), -Math.sin(w)); z3.set(v.x + Math.cos(w) * 12, 0, v.z + Math.sin(w) * 12);
+      const aussen = g3.fz.get(o.f); if (aussen) { aussen.teile[0].visible = false; r.g.position.copy(aussen.teile[0].position); r.g.rotation.y = kurs; r.g.rotation.z = aussen.teile[0].rotation.z; r.tick(aussen.weg, tempo() / 3.6); }
+      r.g.visible = true; r.g.updateMatrixWorld(true); v.set(...r.augen); r.g.localToWorld(v); cam.fov = hoch ? 80 : 66; const w = -kurs - blick + (hoch && !r.zwei ? 0.16 : 0); cam.position.copy(v); cam.lookAt(v.x + Math.cos(w), v.y - (r.tief || 0.15) + Math.tan(r.g.rotation.z) * Math.cos(w + kurs), v.z + Math.sin(w)); W.yaw = Math.atan2(-Math.cos(w), -Math.sin(w)); z3.set(v.x + Math.cos(w) * 12, W.hoch ? v.y : 0, v.z + Math.sin(w) * 12);
       spiegel.setze(r.sp ? r : null, tempo()); navi(m.position, kurs); AV.M.glas.opacity = 0.05;
     } else {
-      zu(zuletzt); zuletzt = null; spiegel.setze(null); const l = g3.leute.get(o.p); if (l) l.teile.forEach(q => (q.visible = false)); const y = AUGE[o.p.x.art] || 1.55, w = -kurs - blick; cam.fov = hoch ? 84 : 72; cam.position.set(m.position.x * M + Math.cos(-kurs) * 0.16, y, m.position.z * M + Math.sin(-kurs) * 0.16); cam.lookAt(cam.position.x + Math.cos(w), y - (hoch ? 0.42 : 0.34), cam.position.z + Math.sin(w)); W.yaw = Math.atan2(-Math.cos(w), -Math.sin(w)); z3.set(cam.position.x + Math.cos(w) * 7, 0, cam.position.z + Math.sin(w) * 7);
+      zu(zuletzt); zuletzt = null; spiegel.setze(null); const l = g3.leute.get(o.p); if (l) l.teile.forEach(q => (q.visible = false)); const y = (AUGE[o.p.x.art] || 1.55) + (W.hoch ? W.hoch.y(m.position.x, m.position.z) : 0), w = -kurs - blick; cam.fov = hoch ? 84 : 72; cam.position.set(m.position.x * M + Math.cos(-kurs) * 0.16, y, m.position.z * M + Math.sin(-kurs) * 0.16); cam.lookAt(cam.position.x + Math.cos(w), y - (hoch ? 0.42 : 0.34), cam.position.z + Math.sin(w)); W.yaw = Math.atan2(-Math.cos(w), -Math.sin(w)); z3.set(cam.position.x + Math.cos(w) * 7, 0, cam.position.z + Math.sin(w) * 7);
     }
     cam.aspect = W.w / W.h; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); g3.wetter.kuppel.visible = g3.wetter.wolken.visible = true;
     g3.wetter.tick(dt, jetzt / 1000, cam, z3, [], o.f ? { bus: 1 } : null); AV.U.uNebel.value = 1 / 75; g3.wetter.sonne.position.copy(g3.wetter.licht); g3.s.updateMatrixWorld(); g3.schatten.male(z3, 26, g3.wetter.licht); spiegel.male(); g3.tusche.male(g3.s, cam, g3.beweg); AV.sparen.tick(4); return --g3.rest > 0;
@@ -65,7 +65,7 @@ export function cockpit(t, kam, daten, tempo) {
   /* Das weisse Blatt unter der Karte wandert mit, die Karte ist grösser als das Blatt */
   const zeichnung = W.zeichnung; W.zeichnung = function () {
     const neu = this.g3 === undefined, g = zeichnung.call(this); if (g && neu) { let blatt = null; g.s.traverse(m => { if (m.isMesh && m.geometry) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; if (b.max.x - b.min.x > 7900 && Math.abs(b.max.y + 1.07) < 0.01) blatt = m; } }); g.blatt = blatt; if (blatt) { blatt.frustumCulled = false; blatt.matrixAutoUpdate = true; } }
-    if (g && g.blatt) { g.blatt.position.set(Math.round(this.x * M), 0, Math.round(this.z * M)); g.blatt.updateMatrixWorld(true); } return g;
+    if (g && g.blatt) { g.blatt.position.set(Math.round(this.x * M), W.hoch ? W.hoch.tief(g) : 0, Math.round(this.z * M)); g.blatt.updateMatrixWorld(true); } return g;
   };
   return {
     an() { if (!richte()) return false; const o = kam.ort(); W.drei = true; W.kipp = W.schraeg = 0.98; W.sitz = { blick: 0 }; if (o) { W.x = o.m.position.x; W.z = o.m.position.z; } naviOrt = null; W.neu(); return true; },

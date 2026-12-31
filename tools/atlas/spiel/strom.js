@@ -19,7 +19,7 @@ export function strom(W) {
   function sichtbar() {
     const h = W.d * Math.tan((14 * Math.PI) / 180) + 110, b = h * (W.w / Math.max(1, W.h)), L = [], schraeg = W.drei || W.kipp > 0.02;
     /* in 3D: rund um den Punkt etwas vor der Mitte */
-    const weit = schraeg ? (W.sitz ? (handy ? 1050 : 1400) : Math.min(handy ? 900 : 1300, Math.max(700, W.d * 0.7))) : 0, vor = W.sitz ? 0.72 : 0.35, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * vor : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * vor : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
+    const weit = schraeg ? (W.sitz ? (handy ? 1050 : 1400) : Math.min(handy ? 900 : 1300, Math.max(700, W.d * 0.7))) : 0, vor = W.sitz ? 0.72 : W.kipp > 1.05 ? 0.15 : 0.35, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * vor : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * vor : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
     const r0 = Math.floor((Z - v) / RH), r1 = Math.ceil((Z + v) / RH);
     for (let r = r0; r <= r1; r++) { const s = n === 6 ? r / 2 : 0; for (let q = Math.floor((X - u) / 150 - s); q <= Math.ceil((X + u) / 150 - s); q++) { const k = q + "," + r, p = soll.get(k); if (!p) continue; const [x, z] = mitte(n, q, r), d = Math.hypot(x - X, z - Z); if (schraeg && d > weit) continue; L.push([d, k, p]); } }
     return L.sort((a, b) => a[0] - b[0]);

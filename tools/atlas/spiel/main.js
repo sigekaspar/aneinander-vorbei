@@ -14,12 +14,16 @@ import { kamera } from "./kamera.js";
 import { cockpit } from "./cockpit.js";
 import { wegweiser } from "./wegweiser.js";
 import { tafeln } from "./tafeln.js";
+import { hoehen, lies as liesHoehen } from "./hoehen.js";
+import { hoehenlinien } from "./hoehenlinien.js";
+import { hoch3d } from "./hoch3d.js";
 import { vorschlaege } from "./vorschlag.js";
 import ORTSLISTE from "./orte.json";
 import FEST from "./aenderungen.json";
 import kern from "../kern.js?raw";
 import uBin from "./oberland.bin?url";
 import uNetz from "./oberland-netz.gz?url";
+import uHoch from "./oberland-hoehen.gz?url";
 import uWelt from "./oberland-welten.json.gz?url";
 
 const KERN = new Function(kern + ";return KERN")(), WEIT = 15, warte = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s);
@@ -28,9 +32,12 @@ async function hol(u) {
   return b[0] === 31 && b[1] === 139 ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
-let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, suchliste = null;
+let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, hoch = null, suchliste = null;
 const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f])), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
+
+/* Höhen: einmal pro Form gerechnet, wenn die erste Karte aufgeht */
+let HD = null; const HO = {}, grad = (x, y) => { let l = 7.7, b = 46.74; for (let k = 0; k < 6; k++) { const p = landkarte(l, b); l += (x - p.x) / 76500; b -= (y - p.y) / 111200; } return [l, b]; }, HOEHEN = f => HD && (HO[f] ||= hoehen(REGION(f), HD, grad));
 
 /* ---------- Übersicht ---------- */
 const FARBE = { m: [238, 243, 214], w: [172, 208, 170], u: [205, 232, 200], d: [243, 214, 203], t: [226, 214, 204] };
@@ -98,7 +105,7 @@ async function spiele(x, y, name, fern) {
     for (let i = 0; t && t.$("#fahr").inert && i < 60; i++) await warte(40); /* laufende Minute zu Ende */
     const r = REGION(form); if (!r.N.drin(r.N.bei(x, y)) || x < 0 || y < 0 || x > D.br || y > D.ho) throw new Error("Hier ist die Karte zu Ende.");
     if (!t) { app.style.visibility = "visible"; start(app, { form, heim: zurueck }); t = window.__t; richteEin(); }
-    if (!R0 || R0.n !== r.n) fahrt = null; R0 = r; if (!fahrt || fahrt.r !== r) { fahrt = reise(t, r, () => V.von(form), fluss); fahrt.r = r; } fahrt.ohne();
+    if (!R0 || R0.n !== r.n) fahrt = null; R0 = r; HOEHEN(form); hoch.neu(); if (!fahrt || fahrt.r !== r) { fahrt = reise(t, r, () => V.von(form), fluss); fahrt.r = r; } fahrt.ohne();
     const i = fern ? fern.a : r.N.bei(x, y), [q, z] = r.qr(i), S = { n: r.n, teile: {}, fz: [], leute: [] }, c = mitte(r.n, q, z); r.umkreis(S.teile, q, z, WEIT + (fern ? 2 : 0), V.von(form));
     if (fern) { S.grau = 2; if (!fahrt.plane(S, fern.art, fern.a, fern.b, fern.z, fern.name)) throw new Error("Von hier führt damit kein Weg dorthin. Nimm ein anderes Fahrzeug."); } else besetze(S, ...c);
     const alt = t.S ? t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id) : []; sicht("2"); BEISPIEL[form] = S;
@@ -128,11 +135,11 @@ function sicht(a) {
 }
 function zeigSicht() { for (const b of t.$("#sicht").children) b.setAttribute("aria-pressed", b.dataset.sicht === art); folge.hidden = art === "c"; folge.setAttribute("aria-pressed", kam.folgen); t.$("#ganz").hidden = art === "c"; }
 function richteEin() {
-  fluss = strom(t.W); kam = kamera(t);
+  fluss = strom(t.W); const holH = () => R0 && HOEHEN(R0.n === 6 ? "waben" : "kachel"); hoch = hoch3d(t.W, holH); kam = kamera(t);
   ck = cockpit(t, kam, () => { const S = t.fahrt.S || t.S, Z = t.fahrt.Z, v = Z && Z.fz.find(q => q.nr === kam.wer), x = S.fz.find(q => q.nr === kam.wer), P = fahrt && fahrt.plan && v && v.nr === fahrt.plan.nr ? fahrt.plan.P.slice(fahrt.plan.c, fahrt.plan.c + 16) : [], m = k => { const [a, b] = k.split(",").map(Number); return mitte(S.n, a, b); }; return { S, weg: P.length ? P.map(m) : v ? v.weg.map(g => m(g.k)) : [], ziel: x && S.teile[x.zu] ? m(x.zu) : null, name: x ? x.fern || "" : "" }; }, kmh);
   kam.vorBild(() => { if (!kam.ort()) { setTimeout(() => sicht("3")); return; } ck.mit(); }); kam.bei(() => zeigSicht());
   const stil = el("style"); stil.textContent = ".sitz #marken,.sitz #schilder{display:none}#mehr button[aria-pressed=true]{background:#ffe7a3}#sicht button{padding-left:10px;padding-right:10px}#fahrtun{flex-wrap:nowrap}"; t.$("#app").before(stil);
-  const wegw = () => R0 && { r: R0, g: WEGW(R0.n === 6 ? "waben" : "kachel") }; tafeln(t, wegw, k => fluss.soll.has(k), () => { const v = t.fahrt.Z && t.fahrt.S && t.fahrt.Z.fz.find(q => q.nr === kam.wer); return v && { S: t.fahrt.S, v }; });
+  const wegw = () => R0 && { r: R0, g: WEGW(R0.n === 6 ? "waben" : "kachel") }; tafeln(t, wegw, k => fluss.soll.has(k), () => { const v = t.fahrt.Z && t.fahrt.S && t.fahrt.Z.fz.find(q => q.nr === kam.wer); return v && { S: t.fahrt.S, v }; }, holH); const HL = hoehenlinien(t.W, holH, k => fluss.soll.has(k)), male = t.W.male; t.W.male = function (...a) { if (R0) HL.male(R0, fluss.soll.size); male.apply(this, a); };
   const S = t.$("#sicht"), c = document.createElement("button"); S.children[0].textContent = "Oben"; c.dataset.sicht = "c"; c.textContent = "Cockpit"; S.append(c); for (const b of S.children) { b.onclick = null; b.addEventListener("click", () => sicht(b.dataset.sicht)); }
   folge = document.createElement("button"); folge.textContent = "Folgen"; folge.onclick = () => (kam.folgen = !kam.folgen); navi = document.createElement("button"); navi.textContent = "Navi"; navi.onclick = () => { fahrt.navi = !fahrt.navi; navi.setAttribute("aria-pressed", fahrt.navi); }; navi.setAttribute("aria-pressed", true); t.$("#mehr").prepend(navi, folge);
   t.$("#ganz").addEventListener("click", () => (kam.folgen = false), true);
@@ -172,10 +179,10 @@ setInterval(() => wahl.hidden && knopfWeiter(), 250);
 /* ---------- Beginn ---------- */
 (async () => {
   try {
-    const [b, n, w] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt)]); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
+    const [b, n, w, h] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt), hol(uHoch)]); HD = liesHoehen(h); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
     const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; V.bereinige(FEST); ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
     uebersicht(); const o = ORTE.find(o => o.n === "Thun"); zoom(1500 / breite); zeigAuf(o); zeigVorschlaege(); karte();
   } catch (e) { satz.textContent = "Die Karte lässt sich nicht öffnen: " + e.message; console.error(e); }
 })();
 wahl.querySelectorAll("[data-form]").forEach(b => (b.onclick = async () => { satz.textContent = "Einen Moment …"; wahl.querySelectorAll("[data-form]").forEach(q => q.setAttribute("aria-pressed", q === b)); await warte(30); form = b.dataset.form; REGION(form); karte(); }));
-window.__karte = { spiele, waehle, REGION, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, get laeuft() { return laeuft; } };
+window.__karte = { spiele, waehle, REGION, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, HOEHEN, get laeuft() { return laeuft; } };

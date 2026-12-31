@@ -1,0 +1,60 @@
+/* Höhen: jedes Stück bekommt die Höhe seiner Mitte, Strassen, Gleise und Bäche werden ihrem Lauf nach geglättet (Dämme, Einschnitte).
+   Zwischen den Mitten biegt sich der Boden, auf Wegen bleibt er quer zur Fahrt flach. Ohne Bildschirm, damit prüfbar. */
+import { mitte, feldBei } from "../../../src/landschaft/regeln.js";
+export const JE_METER = 0.51; /* 3D-Welt: 25 m sind dort 12,75 m */
+export function lies(u8) {
+  let j = 0; while (u8[j] !== 10) j++; const k = JSON.parse(new TextDecoder().decode(u8.subarray(0, j))), n = k.b * k.h, A = new Int16Array(n), o = j + 1;
+  for (let i = 0; i < n; i++) A[i] = u8[o + i] | (u8[o + n + i] << 8); for (let i = k.b; i < n; i++) A[i] += A[i - k.b]; for (let z = 0; z < k.h; z++) for (let i = 1; i < k.b; i++) A[z * k.b + i] += A[z * k.b + i - 1]; return { ...k, A };
+}
+/* r: Region, G: aus lies, grad(x, y): Karte in Metern → [Länge, Breite] */
+export function hoehen(r, G, grad) {
+  const { n, N, GL, KL, nass, wass } = r, Z = N.W * N.H, H = new Float32Array(Z), SEE = new Uint8Array(Z), netz = Array.from({ length: n }, (_, d) => r.zu(d)), spiel = netz.map((_, b) => netz.indexOf(b)); /* spiel[b]: Richtung im Spiel → im Netz */
+  /* Länge und Breite sind hier fast linear: Ecken genau, dazwischen gemittelt */
+  const X1 = 34000, Y1 = 31500, E = [[0, 0], [X1, 0], [0, Y1], [X1, Y1]].map(p => grad(...p)), M = grad(X1 / 2, Y1 / 2), ort = (x, y) => {
+    const u = x / X1, v = y / Y1, k = 16 * u * (1 - u) * v * (1 - v), g = j => { const s = E[0][j] * (1 - u) * (1 - v) + E[1][j] * u * (1 - v) + E[2][j] * (1 - u) * v + E[3][j] * u * v; return s + k * (M[j] - (E[0][j] + E[1][j] + E[2][j] + E[3][j]) / 4); };
+    return [(g(0) - G.lon) / G.grad, (G.lat - g(1)) / G.grad];
+  }, hole = (a, b) => {
+    a = Math.max(0, Math.min(G.b - 1.01, a)); b = Math.max(0, Math.min(G.h - 1.01, b)); const i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, o = j * G.b + i, A = G.A; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + G.b] * (1 - s) + A[o + G.b + 1] * s) * t;
+  };
+  /* erst jedes vierte Stück genau in Länge und Breite umrechnen, dazwischen gerade */
+  for (let z = 0; z < N.H; z++) for (let a = 0, L = null; a < N.W; a += 4) { const o = z * N.W, P = L || ort(...r.xy(o + a)), b = Math.min(a + 4, N.W - 1), Q = ort(...r.xy(o + b)); L = Q; for (let i = a; i < Math.min(a + 4, N.W); i++) { const t = b > a ? (i - a) / (b - a) : 0; H[o + i] = hole(P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t); } }
+  const DA = new Uint8Array(Z), NB = new Int32Array(Z * n); for (let i = 0; i < Z; i++) if (N.drin(i)) { DA[i] = 1; for (let d = 0; d < n; d++) NB[i * n + d] = N.nb(i, d); }
+  /* Seen sind flach */
+  for (let i = 0; i < Z; i++) if (DA[i] && nass[i]) { let c = 0; for (let d = 0; d < n; d++) if (nass[NB[i * n + d]]) c++; if (c > n / 2) SEE[i] = 1; }
+  for (let i = 0; i < Z; i++) if (DA[i] && nass[i]) { let s = SEE[i]; for (let d = 0; d < n && !s; d++) s = SEE[NB[i * n + d]]; if (!s) continue; const [x, y] = r.xy(i), spiegel = x < 27500 ? 558 : 564; if (Math.abs(H[i] - spiegel) < 60 && y > 13000) { H[i] = spiegel; SEE[i] = 2; } }
+  /* kleine Seen: alle zusammenhängenden Stücke auf ihre mittlere Höhe */
+  for (let i = 0; i < Z; i++) if (SEE[i] === 1) { const L = [i]; SEE[i] = 3; for (let j = 0; j < L.length; j++) for (let d = 0; d < n; d++) { const q = NB[L[j] * n + d]; if (DA[q] && nass[q] && SEE[q] < 2) { SEE[q] = 3; L.push(q); } if (L.length > 3000) break; } const h = L.map(q => H[q]).sort((a, b) => a - b), gut = L.length > 24 && h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] < 12; for (const q of L) { SEE[q] = gut ? 2 : 0; if (gut) H[q] = h[h.length >> 1]; } }
+  for (let i = 0; i < Z; i++) if (SEE[i] !== 2) SEE[i] = 0; const roh0 = H.slice(), WEG = new Uint8Array(Z * n), an = new Uint8Array(Z);
+  for (let i = 0; i < Z; i++) if (DA[i]) for (let d = 0; d < n; d++) { const p = i * n + d; if (GL[p] || KL[p] || (nass[i] && wass(i, d))) WEG[p] = an[i] = 1; }
+  const weg = (i, d) => WEG[i * n + d]; let zw = 0, zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { zw++; for (let d = 0; d < n; d++) zn += WEG[i * n + d]; }
+  const W = new Int32Array(zw), A = new Int32Array(zw + 1), B = new Int32Array(zn), neu = new Float32Array(zw); zw = zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { W[zw++] = i; for (let d = 0; d < n; d++) if (WEG[i * n + d]) B[zn++] = NB[i * n + d]; A[zw] = zn; }
+  for (let k = 0; k < 30; k++) { for (let j = 0; j < W.length; j++) { let s = H[W[j]], c = 1; for (let q = A[j]; q < A[j + 1]; q++) { s += H[B[q]]; c++; } neu[j] = s / c; } for (let j = 0; j < W.length; j++) H[W[j]] = neu[j]; }
+  /* Land neben Wegen zieht etwas mit, sonst stehen Wände an den Strassen */
+  for (let i = 0; i < Z; i++) if (DA[i] && !an[i] && !SEE[i]) { let s = 0, c = 0; for (let d = 0; d < n; d++) { const j = NB[i * n + d]; if (an[j]) { s += H[j] - roh0[j]; c++; } } if (c) H[i] += (0.6 * s) / c; }
+
+  /* Ein Stück mit den Höhen an Mitte, Kanten und Ecken (Richtungen des Spiels, Ecke b liegt zwischen b und b + 1) */
+  const merk = new Map();
+  function stueck(i) {
+    let S = merk.get(i); if (S) return S; if (merk.size > 6000) merk.clear(); const m = [], k = [], w = [], j = []; for (let b = 0; b < n; b++) j.push(N.nb(i, spiel[b])); const see = [...j.map(q => SEE[q])];
+    for (let b = 0; b < n; b++) { m.push(SEE[i] ? H[i] : see[b] ? H[j[b]] : (H[i] + H[j[b]]) / 2); w.push(!!weg(i, spiel[b])); const c = (b + 1) % n, R = [i, j[b], j[c]]; if (n === 4) R.push(N.nb(j[b], spiel[c])); const s = R.find(q => SEE[q]); k.push(s !== undefined ? H[s] : R.reduce((u, q) => u + H[q], 0) / R.length); }
+    merk.set(i, (S = { h: H[i], m, k, w, see: SEE[i] })); return S;
+  }
+  const T = Math.tan(Math.PI / n), U0 = n === 6 ? 0.55 : 0.32, stufe = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), da = i => i >= 0 && i < Z && N.drin(i);
+  /* Höhe in Metern an einer Stelle der Spielkarte */
+  function bei(x, z) {
+    const [q, s] = feldBei(n, x, z), i = r.ix(q, s); if (!da(i)) return 558; const [mx, mz] = mitte(n, q, s), S = stueck(i), X = x - mx, Y = z - mz, a = Math.atan2(Y, X), b = ((Math.round((a * n) / (2 * Math.PI)) % n) + n) % n, f = (2 * Math.PI * b) / n, l = Math.max(0, Math.min(1, (X * Math.cos(f) + Y * Math.sin(f)) / 75)); if (l < 1e-6) return S.h;
+    const quer = (Y * Math.cos(f) - X * Math.sin(f)) / 75, u = Math.min(1, Math.abs(quer) / (l * T)), K = S.k[quer >= 0 ? b : (b + n - 1) % n], g = stufe((u - U0) / (1 - U0)), l1 = Math.max(0, (l - 0.33) / 0.67), L = S.w[b] ? l + (l1 - l) * g : l1; return S.h * (1 - L) + L * (S.m[b] * (1 - g) + K * g);
+  }
+  /* Steigung eines Weges von der Mitte zur Kante, in Prozent, hinauf positiv */
+  const steigung = (i, d) => ((H[N.nb(i, d)] - H[i]) / 25) * 100;
+  /* Höhenlinien in einem Stück: [x0, z0, x1, z1, Höhe, …] */
+  function linien(q, s, schritt) {
+    const i = r.ix(q, s), L = []; if (!da(i)) return L; const S = stueck(i); if (S.see) return L; const [mx, mz] = mitte(n, q, s), R = 75 / Math.cos(Math.PI / n);
+    for (let b = 0; b < n; b++) for (const v of [1, -1]) {
+      const f = (2 * Math.PI * b) / n, e = f + (v * Math.PI) / n, P = [[mx, mz, S.h], [mx + 75 * Math.cos(f), mz + 75 * Math.sin(f), S.m[b]], [mx + R * Math.cos(e), mz + R * Math.sin(e), S.k[v > 0 ? b : (b + n - 1) % n]]], lo = Math.min(P[0][2], P[1][2], P[2][2]), hi = Math.max(P[0][2], P[1][2], P[2][2]);
+      for (let h = Math.ceil(lo / schritt) * schritt; h < hi; h += schritt) { const Q = []; for (let c = 0; c < 3; c++) { const A = P[c], B = P[(c + 1) % 3]; if (A[2] < h === B[2] < h) continue; const t = (h - A[2]) / (B[2] - A[2]); Q.push(A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])); } if (Q.length === 4) L.push(...Q, h); }
+    }
+    return L;
+  }
+  return { bei, H, SEE, steigung, linien, stueck };
+}
