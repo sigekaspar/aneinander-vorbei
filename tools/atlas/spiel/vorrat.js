@@ -29,7 +29,7 @@ export function vorrat(W) {
   /* Jedes Ding wird um eine eigene Stufe angehoben gebaut. So weiss man nachher bei jedem Punkt, zu welchem Ding er gehört */
   function* baue(g3, n, t, e) {
     const AV = g3.AV, b = new AV.Bau(1), E = ecken(n); b.grob = 0.05;
-    E.forEach((a, i) => { const c = E[(i + 1) % n]; b.viereck("matt", "#efe4cc", [a[0] * M, -1.05, a[1] * M], [c[0] * M, -1.05, c[1] * M], [c[0] * M, -0.01, c[1] * M], [a[0] * M, -0.01, a[1] * M]); });
+    if (!t.e.every(k => k === "o")) E.forEach((a, i) => { const c = E[(i + 1) % n]; b.viereck("matt", "#efe4cc", [a[0] * M, -0.3, a[1] * M], [c[0] * M, -0.3, c[1] * M], [c[0] * M, -0.01, c[1] * M], [a[0] * M, -0.01, a[1] * M]); });
     for (const d of dinge(t)) {
       if (d.aus) continue; if (d.o === "baum" || d.o === "tanne") { e.baeume.push(d); continue; }
       if (d.auto) { if (d.auto === 1) { const f = wagen(AV, d.f), g = f.g.clone(true); g.scale.setScalar((d.w * M) / f.laenge); e.autos.push([d, g]); yield "auto"; } continue; }

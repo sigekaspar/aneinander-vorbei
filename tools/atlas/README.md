@@ -11,6 +11,7 @@ Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy
 - `linien.js`: Linie ab einem Halt und Aufträge (Pizza, Schulbus, Lieferung, Post, Feuerwehr, Ambulanz, Taxi). Orte und Strassen sind echt, Hausnummern gewürfelt. `reise.js` gibt dem Spiel die nächsten Halte als `via` und sucht nach einem Umweg den Weg zum nächsten Halt.
 - Tempo: Ein Stück mit `lim` gilt statt der Strassenart, ausser ein Fussgängerstreifen oder eine Engstelle bremst stärker. Autos fahren hier bis 120 km/h, Bergbahnen 40.
 - `namen.js`: Gewässer, Gipfel (nur sichtbare, mit Blick über das Gelände geprüft) und das Tempo-Schild.
+- Übergang in 3D: Die einfache Landschaft (`fernsicht.js`) liegt nur noch knapp unter den genauen Stücken, hat dieselben Farben und kleine Häuser mit roten und grauen Dächern. Die Seitenwände der Stücke sind niedriger (`vorrat.js`).
 - `linien.py` nimmt jetzt auch Schmalspur und Standseilbahnen, sonst fehlt die Niesenbahn. Fahrplanzeiten gibt es nicht.
 
 ## Flüssig, Benchmark, Bergsicht für alle (31.12., Abend)
