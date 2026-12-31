@@ -4,9 +4,10 @@ import * as T from "three";
 import * as F from "../../../src/landschaft/fahrt.js";
 import { mitte } from "../../../src/landschaft/regeln.js";
 const STIL = `.wname,.berg3{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;font:italic 18px/1 var(--hand);color:#2c6f9c;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}.berg3{font-style:normal;font-size:16px;color:#4d4238;text-align:center;background:rgba(255,255,255,.6);border-radius:6px;padding:1px 5px 0;text-shadow:none}.berg3 small{display:block;font-size:13px;color:#6b5a48}.berg3:after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:10px;background:#6b5a48}
-#limit{position:absolute;left:10px;top:50px;width:38px;height:38px;box-sizing:border-box;border-radius:50%;background:#fff;border:5px solid #c8503c;font:19px/28px var(--hand);text-align:center;pointer-events:none}`;
+#limit{position:absolute;left:10px;top:50px;width:38px;height:38px;box-sizing:border-box;border-radius:50%;background:#fff;border:5px solid #c8503c;font:19px/28px var(--hand);text-align:center;pointer-events:none}
+#haupt{position:absolute;left:58px;top:55px;width:22px;height:22px;box-sizing:border-box;transform:rotate(45deg);background:#ffd23a;border:4px solid #fff;outline:1.5px solid #6b5a48;border-radius:3px;pointer-events:none}`;
 export function namen(t, EC, reg, fern, ort) {
-  const W = t.W, P = document.createElement("div"), S = document.createElement("div"), st = document.createElement("style"), E = new Map(); st.textContent = STIL; t.$("#app").before(st); P.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden"; S.id = "limit"; S.hidden = true; t.$("#schilder").after(P); t.$("#uhr").after(S);
+  const W = t.W, P = document.createElement("div"), S = document.createElement("div"), st = document.createElement("style"), E = new Map(); st.textContent = STIL; t.$("#app").before(st); P.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden"; S.id = "limit"; S.hidden = true; t.$("#schilder").after(P); t.$("#uhr").after(S); const HS = document.createElement("div"); HS.id = "haupt"; HS.title = "Hauptstrasse"; HS.hidden = true; S.after(HS);
   const v = new T.Vector3(), faehrt = () => t.$('[data-modus="fahren"]').getAttribute("aria-pressed") === "true"; let sicht = [], bei = "", R1 = null, ux = 0, uz = 0;
   const lage = R => { if (R === R1) return; R1 = R; bei = ""; const i = R.N.bei(16000, 16000), [a, b] = R.xy(i), [x, z] = mitte(R.n, ...R.qr(i)); ux = x - 6 * a; uz = z - 6 * b; };
   /* Gipfel: welche man von hier sieht, nur neu rechnen, wenn man ein Stück weiter ist */
@@ -24,11 +25,12 @@ export function namen(t, EC, reg, fern, ort) {
   }
   /* was hier höchstens erlaubt ist, nur für Fahrzeuge auf der Strasse */
   let stand = 0; function limit() {
-    const o = ort(), Z = t.fahrt.Z, X = t.fahrt.S, f = o && Z && X && o.f && Z.fz.find(q => q.nr === o.nr); let l = 0; if (f && f.an === null && F.zNetz(X, f) === "S") { const k = F.koerper(X, f)[0].seg[0]; l = (X.teile[k]?.lim || F.grundTempo(X, f.weg.find(g => g.k === k) || f.weg[0])) * 10; }
+    const o = ort(), Z = t.fahrt.Z, X = t.fahrt.S, f = o && Z && X && o.f && Z.fz.find(q => q.nr === o.nr); let l = 0, hs = false; if (f && f.an === null && F.zNetz(X, f) === "S") { const k = F.koerper(X, f)[0].seg[0]; l = (X.teile[k]?.lim || F.grundTempo(X, f.weg.find(g => g.k === k) || f.weg[0])) * 10; const g = f.weg.find(g => g.k === k), T = X.teile[k], K = b => T && T.t.e[(b - T.rot + X.n) % X.n]; hs = !!g && [g.a, g.b].some(b => b >= 0 && "hs".includes(K(b) || "-")) && ![g.a, g.b].some(b => b >= 0 && "qekn".includes(K(b) || "-")); }
+    if (HS.hidden === hs) HS.hidden = !hs;
     if (l !== stand) { stand = l; S.textContent = l || ""; S.hidden = !l; }
   }
   const male = W.male; W.male = function (...a) {
-    male.apply(this, a); const R = reg(); if (!R || !EC()) return; const an = faehrt(); S.style.display = an ? "" : "none"; let L = []; if (an) { lage(R); const drei = W.kipp > 0.5; if (!W.sitz) L = oben(); if (drei && (W.sitz ? W.sicht : W.g3)) L.push(...gipfel(W.sitz ? W.sicht : W.g3.k)); if (t.fahrt.Z) limit(); }
+    male.apply(this, a); const R = reg(); if (!R || !EC()) return; const an = faehrt(); S.style.display = HS.style.display = an ? "" : "none"; let L = []; if (an) { lage(R); const drei = W.kipp > 0.5; if (!W.sitz) L = oben(); if (drei && (W.sitz ? W.sicht : W.g3)) L.push(...gipfel(W.sitz ? W.sicht : W.g3.k)); if (t.fahrt.Z) limit(); }
     const da = new Set(); for (const q of L) { let j = 0, k; do k = q.n + "|" + j++; while (da.has(k)); da.add(k); let e = E.get(k); if (!e) { e = document.createElement("div"); e.className = q.art; e.append(q.n); if (q.m) { const s = document.createElement("small"); s.textContent = q.m; e.append(s); } P.append(e); E.set(k, e); } e.style.transform = `translate(${q.X.toFixed(1)}px,${q.Y.toFixed(1)}px) translate(-50%,${q.unten ? "-100%" : "-50%"})`; } for (const [k, e] of E) if (!da.has(k)) { e.remove(); E.delete(k); }
   };
 }

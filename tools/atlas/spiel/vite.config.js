@@ -18,6 +18,8 @@ const AENDERUNG = {
     ["  const M = dijkstra(S, art, von);\n  let best = null;", "  const M = dijkstra(S, art, von, Z.length === 1 && Z[0]);\n  let best = null;"],
     ["    Q.push([d, i]);\n", "    let c = Q.length; const e = [d, i]; while (c) { const u = (c - 1) >> 1; if (Q[u][0] <= d) break; Q[c] = Q[u]; c = u; } Q[c] = e;\n"],
     ["    let b = 0;\n    for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[b][0]) b = i;\n    const [d, i] = Q.splice(b, 1)[0],\n", "    const oben = Q[0], e = Q.pop(); if (Q.length) { let c = 0; for (;;) { let j = 2 * c + 1; if (j >= Q.length) break; if (j + 1 < Q.length && Q[j + 1][0] < Q[j][0]) j++; if (Q[j][0] >= e[0]) break; Q[c] = Q[j]; c = j; } Q[c] = e; }\n    const [d, i] = oben,\n"],
+    /* Hauptstrasse: t.v nennt die Arme ohne Vortritt (gezählt am ungedrehten Stück), siehe vorfahrt in karte.js. Anders als bei der Stopptafel hält man nur, wenn jemand kommt */
+    ["const s = teil(S, k).stop || [];", "const s = teil(S, k).stop || [...(teil(S, k).t.v || \"\")].map(j => (+j + teil(S, k).rot) % S.n);"],
     /* echte Tempolimits: Ein Stück mit lim gilt statt der Strassenart, wo sonst nichts bremst */
     ["const segWeg = (S, g) => {", "export const tempoVon = (S, g, w) => {\n  const l = \"SG\".includes(w.z) && S.teile[g.k]?.lim;\n  return !l ? w.v : w.v === Math.min(LIMIT[w.k1], LIMIT[w.k2]) ? l : Math.min(l, w.v);\n};\nexport const grundTempo = (S, g) => { const w = segInfo(S, g); return Math.min(LIMIT[w.k1], LIMIT[w.k2]); };\nconst segWeg = (S, g) => {"],
     ["w.felder / Math.min(F.max, w.v)", "w.felder / Math.min(F.max, tempoVon(S, g, w))"],
@@ -61,10 +63,20 @@ const AENDERUNG = {
     ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
+  "landschaft/welt3d.js": [["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if (d.o === \"tafel\") continue;\n"]],
+  "landschaft/gehen.js": [['baum = D.filter(d => d.o !== "kiste"),', 'baum = D.filter(d => d.o !== "kiste" && d.o !== "tafel"),']],
+  /* Vortritt: Die Mittellinie der Hauptstrasse läuft durch die Kreuzung, an den Nebenstrassen stehen Haifischzähne und die Tafel «Kein Vortritt» (nicht an Feld- und Fusswegen) */
+  "landschaft/zeichnen.js": [
+    ["const kurz = W.weg.length > 2 && !W.kreisel,", "const kurz = W.weg.length > 2 && !W.kreisel && !(t.v && !t.v.includes(p.a) && !t.v.includes(p.b)),"],
+    ["  zebras(c, t);\n  // Platz H", "  zebras(c, t);\n  for (const j of t.v || \"\") {\n    const w = breite(e[j], n) / 2;\n    inLage(c, { x: 0, y: 0, a: (j * tau) / n }, () => {\n      for (let y = -w + 5; y < -1; y += 7) {\n        linie(c, [[75, y - 2.8], [75, y + 2.8], [68, y]]);\n        c.closePath();\n        c.fillStyle = \"#fff\";\n        c.strokeStyle = \"#3a3a3a\";\n        c.lineWidth = 0.9;\n        c.fill();\n        c.stroke();\n      }\n    });\n  }\n  // Platz H"],
+    ["  const alles = [...fest, ...o];", "  const alles = [...fest, ...o];\n  for (const j of t.v || \"\")\n    if (!\"kn\".includes(t.e[j])) {\n      const a = (j * tau) / n;\n      for (const s of [-1, 1]) {\n        const h = s * (breite(t.e[j], n) / 2 + 8),\n          x = Math.cos(a) * 65 - Math.sin(a) * h,\n          y = Math.sin(a) * 65 + Math.cos(a) * h;\n        if (W.S.weg.some(i => i !== +j && x * Math.cos((i * tau) / n) + y * Math.sin((i * tau) / n) > 0 && Math.abs(y * Math.cos((i * tau) / n) - x * Math.sin((i * tau) / n)) < breite(t.e[i], n) / 2 + 4)) continue;\n        alles.push({ o: \"tafel\", x, y, r: 2, a });\n        break;\n      }\n    }"],
+    ["  if (d.o === \"kiste\") {\n    rechteck(c, -d.w / 2", "  if (d.o === \"tafel\") {\n    linie(c, [[7, -8], [7, 8], [-7, 0]]);\n    c.closePath();\n    c.fillStyle = \"#fff\";\n    c.strokeStyle = \"#c8503c\";\n    c.lineWidth = 3;\n    c.fill();\n    c.stroke();\n  } else if (d.o === \"kiste\") {\n    rechteck(c, -d.w / 2"]
+  ],
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
   "landschaft/flotte.js": [["line: String(x.linie ||", "line: String(x.nummer || x.linie ||"]],
   "landschaft/gezeichnet.js": [
     ["linie: String(x.linie ||", "linie: String(x.nummer || x.linie ||"],
+    ["    if (d.o === \"beet\") {", "    if (d.o === \"tafel\") {\n      b.zyl(\"metall\", \"#8b9197\", [0, 0, 0], [0, 2.75, 0], 0.05, 0.05, 6);\n      b.bei(0.08, 2.3, 0, 0, Math.PI / 2, 0, 1, () => {\n        const D = (r, y) => [[-r * 0.87, y + r / 2], [0, y - r], [r * 0.87, y + r / 2]];\n        b.platte(\"lack\", \"#c8503c\", D(0.72, 0), 0, 0.04);\n        b.platte(\"lack\", \"#ffffff\", D(0.42, 0), 0.035, 0.03);\n      });\n    } else if (d.o === \"beet\") {"],
     /* 3D-Stücke auf Vorrat, siehe vorrat.js */
     ["  teil(n, t, tief = []) {\n", "  teil(n, t, tief = []) {\n    if (this.W.vorrat) return this.W.vorrat.teil(this, n, t, tief);\n"],
     ["      if (!e) {\n        e = this.stelleTeil(k, q);", "      if (!e && this.W.vorrat && !this.W.vorrat.darf(q.userData.t)) continue;\n      if (!e) {\n        e = this.stelleTeil(k, q);"],

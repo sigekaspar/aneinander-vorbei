@@ -9,7 +9,7 @@ export function strom(W) {
   const soll = new Map(), bilder = new Map(), handy = matchMedia("(pointer:coarse)").matches, geo = {}; let n = 4, uhr = 0, stufe = 0;
   const flaeche = n => (geo[n] ||= (() => { const E = ecken(n), p = [], uv = []; for (let i = 0; i < n; i++) for (const z of [[0, 0], E[(i + 1) % n], E[i]]) { p.push(z[0], 0, z[1]); uv.push(0.5 + z[0] / 180, 0.5 - z[1] / 180); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); return g; })());
   const stoff = (t, px) => {
-    const k = px + t.e.join("") + (t.x || "") + t.s + (t.leer || ""); let b = bilder.get(k);
+    const k = px + t.e.join("") + (t.x || "") + t.s + (t.leer || "") + "v" + (t.v || ""); let b = bilder.get(k);
     if (!b) { const tx = new T.CanvasTexture(teilBild(t, px)); tx.anisotropy = W.aniso; b = { m: new T.MeshBasicMaterial({ map: tx, side: T.DoubleSide }), tx, da: 0, zeit: 0, px }; bilder.set(k, b); }
     return b;
   };

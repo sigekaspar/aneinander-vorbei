@@ -33,6 +33,19 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   for (let i = 0; i < Z; i++) if (drin(i)) { const g = arme(GL, i), s = arme(KL, i); if (g.length && s.length && !(grad(g) && grad(s))) s.forEach(d => ohne(KL, i, d)); }
   /* Kurze Stummel ohne Fortsetzung wegnehmen: ein Ende direkt neben einer Kreuzung */
   for (let i = 0; i < Z; i++) if (drin(i)) { const s = arme(KL, i); if (s.length === 1 && !arme(GL, i).length && arme(KL, N.nb(i, s[0])).length > 2) ohne(KL, i, s[0]); }
+  /* Hauptstrassen (Klasse 1 bis 3) sollen durchlaufen. In TABU wird nichts verändert: Wasser, Flüsse, Gleise, feste Stücke */
+  const abst = (a, b) => { const d = Math.abs(a - b) % n; return Math.min(d, n - d); }, TABU = new Set(Object.keys(FEST).map(k => { const [q, z] = k.split(",").map(Number); return (z + N.RA) * N.W + (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX; })), haupt = i => arme(KL, i).filter(d => KL[i * n + d] < 4), lege = (i, d, k) => { for (const p of [i * n + d, N.nb(i, d) * n + G(d)]) if (!KL[p] || KL[p] > k) KL[p] = k; };
+  KETTE.forEach(L => L.forEach(([i]) => TABU.add(i))); const tabu = i => !drin(i) || TABU.has(i) || bo[i] === WASSER || arme(GL, i).length > 0;
+  /* Kleine Lücke zwischen zwei Enden: auf der Nebenstrasse dazwischen oder über freies Land weiterführen, Gleise nur gerade kreuzen */
+  { const ENDE = new Set(), gleis = (j, d) => { const g = arme(GL, j), s = arme(KL, j); return drin(j) && !TABU.has(j) && bo[j] !== WASSER && grad(g) && !g.includes(d) && (!s.length || (grad(s) && s.includes(d))); }; for (let i = 0; i < Z; i++) if (drin(i) && haupt(i).length === 1 && !tabu(i)) ENDE.add(i);
+    for (const a of [...ENDE]) { if (!ENDE.has(a)) continue; const d0 = haupt(a)[0], ka = KL[a * n + d0], Q = [[0, a, d0 === undefined ? -1 : G(d0), null]], da = new Map(); let gut = null;
+      while (Q.length) { Q.sort((x, y) => x[0] - y[0]); const q = Q.shift(), [w, i, her] = q, s = i * n + her; if (da.has(s)) continue; da.set(s, 1); if (i !== a && ENDE.has(i)) { const h = haupt(i)[0], kb = KL[i * n + h]; if ((ka === 1) === (kb === 1) && h !== G(her) && (!wabe || abst(h, G(her)) > 1)) { gut = [q, Math.max(ka, kb)]; break; } }
+        for (let d = 0; d < n; d++) { let j = N.nb(i, d), ueber = 0; const k = KL[i * n + d]; if (d === G(her) || (wabe && abst(d, G(her)) < 2) || (k && k < 4)) continue; if (gleis(j, d)) { j = N.nb(j, d); ueber = 1.5; } if (tabu(j)) continue; if (i !== a && haupt(i).length) continue; const v = w + (k ? 1 : 2.2) + ueber; if (v < 11) Q.push([v, j, d, q, ueber]); } }
+      if (gut) { let q = gut[0]; ENDE.delete(a); ENDE.delete(q[1]); while (q[3]) { lege(q[3][1], q[2], gut[1]); if (q[4]) lege(N.nb(q[3][1], q[2]), q[2], gut[1]); q = q[3]; } } } }
+  /* Waben: An einer Kreuzung darf man nicht scharf abbiegen. Wo zwei Hauptstrassen so nebeneinander ankommen, verbindet ein kurzes Stück ihre Nachbarn (wie die Dreiecke bei echten Abzweigungen). Knickt die Hauptstrasse selbst scharf ab, läuft sie über dieses Stück weiter */
+  if (wabe) for (let i = 0; i < Z; i++) { if (tabu(i) || N.kreisel.has(i) || arme(KL, i).length < 3) continue; const H = haupt(i), P = H.filter(d => H.includes((d + 1) % n)).map(d => [d, (d + 1) % n]); if (!P.length) continue;
+    const V = vorfahrt(i), ok = P.every(([a, b]) => { const X = N.nb(i, a), Y = N.nb(i, b), x = N.richtung(X, Y); return x >= 0 && !tabu(X) && !tabu(Y) && [[X, G(a), x], [Y, G(b), G(x)]].every(([q, zu, neu]) => { const L = haupt(q).filter(d => d !== zu); return L.length && L.every(d => abst(d, neu) > 1); }); }); if (!ok) continue;
+    for (const [a, b] of P) { const X = N.nb(i, a), Y = N.nb(i, b), x = N.richtung(X, Y), selbst = V && V.includes(a) && V.includes(b), k = selbst ? Math.max(KL[i * n + a], KL[i * n + b]) : 4; if (selbst) for (const [q, d] of [[i, a], [i, b]]) { KL[q * n + d] = 4; KL[N.nb(q, d) * n + G(d)] = 4; } lege(X, x, k); } }
   /* Kleine Wege enden am Fluss, wenn sie ihn sonst unterbrechen würden */
   KETTE.forEach(L => L.forEach(([i, d]) => { const s = arme(KL, i); if (s.length && !arme(GL, i).length && !(grad(s) && !s.includes(d))) { const R = s.filter(x => KL[i * n + x] < 5); if (!R.length || (grad(R) && !R.includes(d))) s.forEach(x => KL[i * n + x] > 4 && ohne(KL, i, x)); } }));
   /* Wasser: Kachel mit Strasse oder Gleis darin ist nur dann nass, wenn ein gerader Übergang quer dazu möglich ist */
@@ -55,6 +68,11 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   const xy = i => [N.mx(i) / f, N.my(i) / f], sz = i => [(i % N.W) - N.RX, Math.floor(i / N.W) - N.RA], qr = i => { const [s, z] = sz(i); return wabe ? [s - (z - (z & 1)) / 2, z] : [s, z]; };
   const kanten = i => { const e = Array(n); for (let d = 0; d < n; d++) { const p = i * n + d, w = wass(i, d); e[zu(d)] = GL[p] ? (GL[p] > 1 ? "z" : "g") : KL[p] ? STRASSE[KL[p] - 1] : w ? (w === "o" && (schmal(i) || schmal(N.nb(i, d))) ? "f" : w) : rand(i, d); if (LU.size && LU.has(p)) e[zu(d)] = LU.get(p); } return e; };
   const LU = new Map(); /* Luftstrecken l und Pisten p, siehe flug */
+  /* Welche zwei Arme sind hier die Hauptstrasse? Die zwei wichtigsten, bei drei oder vier gleichen die zwei, die gerade durchgehen. null: Rechtsvortritt */
+  function vorfahrt(i) {
+    const A = arme(KL, i).filter(d => !GL[i * n + d] && KL[i * n + d] < 7).map(d => [KL[i * n + d], d]).sort((a, b) => a[0] - b[0]); if (A.length < 3 || A[1][0] > 3) return null;
+    if (A[1][0] < A[2][0]) return [A[0][1], A[1][1]]; const H = A.filter(a => a[0] <= A[1][0]).map(a => a[1]), g = H.filter(d => d < n / 2 && H.includes(d + n / 2)); if (g.length === 1) return [g[0], g[0] + n / 2]; return null;
+  }
 
   /* Weichen: Der Zweig mündet dorthin, wo die Linie in echt weitergeht */
   const WEICHE = new Map(); if (!wabe) D.L.forEach(e => { if (e.k !== 7 || !e.an) return; const w = N.weg.get(e.nr); if (!w || w.K.length < 2) return; for (let j = 1; j < w.K.length - 1; j++) { const i = w.K[j], g = arme(GL, i), x = N.richtung(i, w.K[j - 1]), y = N.richtung(i, w.K[j + 1]); if (g.length !== 3 || x < 0 || y < 0 || (x - y + 4) % 4 === 2) continue; const ast = g.includes(G(x)) ? y : x, spitze = ast === x ? y : x; WEICHE.set(i, (zu(spitze) - zu(ast) + 4) % 4 === 1 ? "wr" : "wl"); } e.an.forEach((a, z) => {
@@ -89,7 +107,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     }
     /* gedreht ablegen, damit gleiche Muster gleich aussehen */
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
-    t.e = [...b]; const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) ? { lim: TEMPO[i] } : {}) };
+    t.e = [...b]; const V = S && S.weg.length > 2 && t.x !== "kreisel" && vorfahrt(i); if (V) t.v = arme(KL, i).filter(d => !V.includes(d)).map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) ? { lim: TEMPO[i] } : {}) };
   }
   /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
      Namen: höchstens einmal pro Strasse in T */
@@ -123,5 +141,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     const P = FL.P.map(([q, z]) => ix(q, z)), L = P.length; [...P.slice(0, FL.start), ...P.slice(-FL.ziel)].forEach(i => { for (let d = 0; d < n; d++) { if (KL[i * n + d]) ohne(KL, i, d); if (GL[i * n + d]) ohne(GL, i, d); } nass[i] = 0; });
     for (let j = 1; j < L; j++) { const d = N.richtung(P[j - 1], P[j]), c = j < FL.start || j > L - FL.ziel ? "p" : "l"; LU.set(P[j - 1] * n + d, c); LU.set(P[j] * n + G(d), c); } FLUG = { P, start: FL.start, ziel: FL.ziel };
   }
-  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, WEICHE, GL, KL, nass };
+  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }
