@@ -281,7 +281,7 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      bauen: bauKnopf(() => eigen && { art: "bahn", karte: eigen })
+      bauen: bauKnopf(() => ({ art: "bahn", karte: eigen || FB.ausLevel(LEVELS[Math.max(0, lvl)]) }))
     });
   }
   function load(i, quiet, data) {

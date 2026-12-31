@@ -6,6 +6,7 @@
    Die Spielart gibt ein Objekt G mit:
      kind, vehicles(), snapshot(), apply(m,{keepMine}), setPlanRemote(i,v,ln), runMove(sp,lp), busy(),
      say(t,k), update(), loadDefault(), onView(view), warn() (optional), setTraffic(on) (optional) */
+import { zumLevel } from "./bauen-link.js";
 import qrcode from "qrcode-generator";
 import { $, h, esc } from "./ui.js";
 import { VERSION } from "./update.js";
@@ -821,6 +822,7 @@ export function createNet(G) {
       if (!ping || !ping.ok) {
         N.mode = "solo";
         mountSolo();
+        zumLevel();
         return;
       }
       N.addr = ping.addresses || [];

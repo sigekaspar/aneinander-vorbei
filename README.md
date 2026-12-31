@@ -213,7 +213,7 @@ Nach Änderungen an Levels oder Zeichnungen `npm run druck` laufen lassen und di
 ## Eine Strasse: «Hinüber»
 - `art: hinüber` im Leveltext: zwei Gruppen. Wer `rechts` fährt, startet links; wer `links` fährt, startet rechts. Ziel: alle auf die andere Seite, keine Orte und Fristen.
 - Die Reihenfolge der `fahrzeug:`-Zeilen ist die Aufstellung (erste Zeile = vorne). Vor dem ersten «Los!» stellt jede Seite ihre Reihenfolge mit ▲▼ um (Kasten «Reihenfolge wählen»).
-- Bauen: Strecke im Baukasten legen, unter «Spielen» «Hinüber» wählen.
+- Bauen: Strecke im Baukasten legen, unter «Gestalten» «Hinüber» wählen.
 - Level «Der grosse Stau» (`src/levels/hinueber.js`): 10 Fahrzeuge. Erst die eine, dann die andere Seite: 36 Runden.
 
 ## Levelwahl

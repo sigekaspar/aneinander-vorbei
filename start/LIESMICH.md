@@ -17,7 +17,8 @@
 
 ## Bauen – gleich für alle Formen und Verkehrsmittel
 - **«✎ Bauen»** öffnet den Baukasten. Einen freien Platz antippen, er schlägt passende Stücke vor. Mit den Wünschen wird die Auswahl kleiner. Oben von Draufsicht auf 3D umschalten.
-- **Spielen:** Unter «Spielen» Fahrzeuge und Leute wählen, Halte und Zeiten setzen und gleich losfahren.
+- **Gestalten:** Fahrzeuge und Leute wählen, Halte und Zeiten setzen.
+- **Spielen:** Losfahren. Mitten im Spiel zu «Bauen» wechseln, etwas ändern und bei «Spielen» an der gleichen Stelle weiterfahren.
 - **Zeichnung einscannen:** Stück antippen → «Zeichnung» → «Einscannen».
 - **Alte eigene Karten:** Oben auf den Kartennamen tippen → «Aus dem alten Baukasten». Der Baukasten sagt beim Öffnen, was sich ändert.
 - **Gemeinsam bauen** (über «Spiel starten»): Startseite → Mehrspieler → Bauen. Die anderen scannen den QR-Code und geben einen Namen ein.

@@ -20,7 +20,8 @@ import { $, $$, setzeWurzel } from "./dom.js";
 import { ARTEN, NETZE, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
 let mit = null, // gemeinsam bauen: Verbindung zu den anderen Geräten
   fahrt = null,
-  modus = "bauen"; // bauen oder fahren
+  modus = "bauen", // bauen, gestalten (Fahrzeuge und Leute) oder spielen
+  radiert = false;
 let S,
   W,
   id = "",
@@ -30,7 +31,8 @@ let S,
   sichtbar = 0,
   zurueck = [],
   lauf = 0,
-  luecke = null;
+  luecke = null,
+  blick = null; // Ausschnitt im angehaltenen Spiel
 const wunsch = { arten: new Set(), welt: "", form: "", x: "", ort: false };
 let reiter = "strasse"; // welche Welt im Wunschmenü offen ist
 const FORMNAMEN = { strecke: "Normal", kachel: "Kacheln", waben: "Waben" },
@@ -69,12 +71,13 @@ function gelaende() {
   W.bilder.zeige(S);
   W.zeigePlaetze(
     S.n,
-    modus === "fahren"
+    modus !== "bauen"
       ? []
       : R.plaetze(S)
           .filter(([q, r]) => !mit?.fremd(S, q, r))
           .map(([q, r]) => [q, r, true])
   );
+  if (modus === "bauen") fahrt?.zeigePause();
   if (mit && modus === "bauen") W.flotte.zeigeWege([], mit.felder(S));
   schilder();
   $("#rueck").disabled = !zurueck.length;
@@ -517,6 +520,30 @@ function drehe() {
   gelaende();
   sichere();
 }
+// Radieren: jedes angetippte Stück ist gleich weg, bis der Knopf wieder aus ist
+function radieren(an) {
+  radiert = an;
+  $("#radieren").setAttribute("aria-pressed", an);
+  if (!an) return suche();
+  lueckeZu();
+  feld = null;
+  W.waehle(S.n);
+  suche();
+  sage("Radieren: Tippe an, was weg soll. ↶ holt es zurück.");
+}
+function radiere(q, r) {
+  if (reihe()) r = 0;
+  if (!S.teile[R.key(q, r)]) return;
+  const fremd = mit?.fremd(S, q, r);
+  if (fremd) return sage(fremd, "nein");
+  if (Object.keys(S.teile).length < 2) return sage("Ein Stück muss bleiben.", "nein");
+  feld = [q, r];
+  nimmWeg();
+  feld = null;
+  W.waehle(S.n);
+  suche();
+  sage("Weg. Tippe das nächste an, ↶ holt es zurück.");
+}
 function nimmWeg() {
   if (!da() || Object.keys(S.teile).length < 2) return;
   merke();
@@ -769,7 +796,7 @@ function einpassen(schnell) {
   const p = Object.values(S.teile).map(t => R.mitte(S.n, t.q, t.r)),
     xs = p.map(q => q[0]),
     zs = p.map(q => q[1]);
-  const r = modus === "fahren" ? 100 : 245,
+  const r = modus !== "bauen" ? 100 : 245,
     hoch = reihe() ? 90 : r,
     a = Math.min(...xs) - r,
     b = Math.max(...xs) + r,
@@ -823,7 +850,7 @@ function zeigeFremdes(P) {
       W.nimm(k);
       if (S.teile[k]) W.setze(S.n, S.teile[k]);
     }
-  if (modus === "fahren") {
+  if (modus !== "bauen") {
     gelaende();
     return fahrt.frisch();
   }
@@ -873,18 +900,22 @@ function oeffne(neu, S1, n1) {
     lueckeZu();
     sichere();
   }
-  if (modus === "fahren") fahrt.schliesse();
+  if (modus === "spielen") setzeModus("gestalten");
+  if (modus !== "bauen") fahrt.schliesse();
+  fahrt.vergiss();
+  blick = null;
+  if (radiert) radieren(false);
   W.anim.clear();
   S = T;
   id = neu;
   name = n1 || A.liste().find(x => x.id === neu)?.name || A.neuerName("Landschaft");
   zurueck = [];
   zeigeWelt();
-  if (modus === "fahren") fahrt.oeffne();
+  if (modus !== "bauen") fahrt.oeffne();
   einpassen(true);
 }
 function neue(form, art) {
-  if (modus === "fahren") setzeModus("bauen");
+  if (modus !== "bauen") setzeModus("bauen");
   oeffne(A.neueId(), R.neu(form, art), A.neuerName("Landschaft"));
 }
 function beispiel(form = R.formVon(S)) {
@@ -892,23 +923,41 @@ function beispiel(form = R.formVon(S)) {
   sage("Das Beispiel ist geladen. Du darfst es umbauen.");
 }
 function setzeModus(m) {
-  if (m === modus) return;
+  if (m === modus || fahrt.bewegt()) return;
   lueckeZu();
+  if (radiert) radieren(false);
+  const vorher = modus,
+    f = m !== "bauen",
+    lief = fahrt.laeuft();
+  if (vorher !== "bauen") fahrt.schliesse();
   modus = m;
-  const f = m === "fahren";
-  $$("[data-modus]").forEach(b => b.setAttribute("aria-pressed", b.dataset.modus === m));
-  $("#bau").hidden = $("#rueck").hidden = f;
+  const druecke = () => $$("[data-modus]").forEach(b => b.setAttribute("aria-pressed", b.dataset.modus === modus));
+  druecke();
+  if (lief && mit) neuZeichnen(); // andere haben unterdessen gebaut
+  $("#bau").hidden = $("#rueck").hidden = $("#radieren").hidden = f;
   $("#fahr").hidden = !f;
   feld = null;
   W.waehle(S.n);
   if (f) {
-    gelaende();
-    fahrt.oeffne();
-    einpassen();
+    if (vorher === "bauen" || lief) gelaende();
+    const weiter = fahrt.wartet();
+    if (!fahrt.oeffne(m === "spielen") && m === "spielen") {
+      modus = "gestalten";
+      druecke();
+      sage("Zuerst braucht es jemanden, der fährt oder geht: Tippe an, wo gestartet wird.", "nein");
+    }
+    if (vorher === "bauen") weiter && blick ? Object.assign(W, blick) && W.neu() : einpassen();
+    blick = null;
   } else {
-    fahrt.schliesse();
     gelaende();
     suche();
+    if (lief && fahrt.wartet()) {
+      // Beim Umbauen braucht es mehr Übersicht. Danach geht es mit dem gleichen Blick weiter
+      blick = { x: W.x, z: W.z, d: W.d };
+      W.d = Math.max(W.d, (150 * W.h) / (2 * Math.tan((14 * Math.PI) / 180) * Math.min(90, W.w / 4)));
+      W.neu();
+    }
+    if (fahrt.wartet()) sage(`Das Spiel wartet um ${fahrt.wartet()}. Baue um, dann oben auf «Spielen».`);
   }
 }
 
@@ -1319,7 +1368,8 @@ function bedienung() {
     if (e.type === "pointerup" && weg < 9 && !mehrere) {
       if (taste === 2 && modus === "bauen") return drehe();
       const b = W.boden(...L);
-      if (b && modus === "fahren") return fahrt.tippe(...R.feldBei(S.n, ...b), ...b);
+      if (b && modus !== "bauen") return fahrt.tippe(...R.feldBei(S.n, ...b), ...b);
+      if (b && radiert) return radiere(...R.feldBei(S.n, ...b));
       if (b && !stelleZeichnung(...b)) waehle(...R.feldBei(S.n, ...b));
     }
   };
@@ -1366,7 +1416,7 @@ function bedienung() {
     if (wo.tagName === "INPUT") return;
     if (e.ctrlKey || e.metaKey ? e.key.toLowerCase() !== "z" : false) return;
     const k = e.key.toLowerCase();
-    if (modus === "fahren") {
+    if (modus !== "bauen") {
       if (e.ctrlKey || e.metaKey || (k === "enter" && wo.tagName === "BUTTON")) return;
       return fahrt.taste(e);
     }
@@ -1387,12 +1437,13 @@ export function start(root, o = {}) {
   wurzel.append(stil, t.content);
   setzeWurzel(wurzel);
   holen = o.online || null;
+  const mitgenommen = !o.gemeinsam && mitgebracht();
   if (o.heim) {
     $("#heim").hidden = false;
     $("#heim").onclick = () => {
       lueckeZu();
       if (S) sichere();
-      o.heim();
+      o.heim(mitgenommen?.von);
     };
   }
   try {
@@ -1421,9 +1472,18 @@ export function start(root, o = {}) {
     };
   new Ereignisse(W);
   new B.Bilder(W);
-  fahrt = fahrspiel({ W, S: () => S, sage, sichere, neuZeichnen: () => mit && (neuZeichnen(), gelaende()), beispiel: () => beispiel() });
+  fahrt = fahrspiel({
+    W,
+    S: () => S,
+    sage,
+    sichere,
+    neuZeichnen: () => mit && (neuZeichnen(), gelaende()),
+    beispiel: () => beispiel(),
+    modus: setzeModus
+  });
   for (const b of $$("[data-modus]")) b.onclick = () => setzeModus(b.dataset.modus);
   for (const b of $$("[data-welt]")) b.onclick = () => welt(b.dataset.welt);
+  $("#radieren").onclick = () => radieren(!radiert);
   $("#ort").onclick = () => {
     wunsch.ort = !wunsch.ort;
     wuensche();
@@ -1443,12 +1503,12 @@ export function start(root, o = {}) {
   } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
-  // «✎ Bauen» auf einer eigenen alten Karte: gleich diese öffnen
-  const mitgenommen = !o.gemeinsam && mitgebracht();
-  if (mitgenommen) nimmAlte(Alt.alsAlt(mitgenommen.art, mitgenommen.karte));
+  // «✎ Bauen» in einem Level oder auf einer eigenen alten Karte: gleich diese öffnen. ‹ führt dorthin zurück
+  if (mitgenommen?.von) $("#heim").setAttribute("aria-label", "Zurück zum Spiel");
+  if (mitgenommen?.karte) nimmAlte(Alt.alsAlt(mitgenommen.art, mitgenommen.karte));
   else if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
-  if (o.art === "hinueber") sage("Baue die Strecke. Unter «Spielen» stellt «Hinüber» zwei Gruppen auf.");
-  if (o.art === "auftrag") sage("Baue die Karte. Unter «Spielen» gibst du allen einen Auftrag.");
+  if (o.art === "hinueber") sage("Baue die Strecke. Unter «Gestalten» stellt «Hinüber» zwei Gruppen auf.");
+  if (o.art === "auftrag") sage("Baue die Karte. Unter «Gestalten» gibst du allen einen Auftrag.");
   if (o.gemeinsam) verbinde(root);
   window.__t = {
     get S() {

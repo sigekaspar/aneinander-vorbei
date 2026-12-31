@@ -14,7 +14,7 @@ import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
 import * as Landschaft from "./landschaft/spiel.js";
 import { geteilt } from "./sammlung.js";
-import { landschaftUrl, ZUSATZART } from "./bauen-link.js";
+import { landschaftUrl, ZUSATZART, zurueckInsSpiel } from "./bauen-link.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -489,7 +489,7 @@ function route() {
       welt: q.get("welt") || hash().split("/")[2],
       art: q.get("art") || hash().split("/")[3],
       online: geteilt,
-      heim: () => (m ? location.assign("/") : geheZu(""))
+      heim: von => (von ? zurueckInsSpiel(von) : m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
     document.title = "Aneinander vorbei · Strasse · Normal";

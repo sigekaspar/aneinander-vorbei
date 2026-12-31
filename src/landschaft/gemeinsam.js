@@ -80,7 +80,7 @@ export function gemeinsam(platz, h) {
       kindName: "Landschaft",
       label: "Landschaft",
       teilHinweis: "(die Teile haben Farben)",
-      danach: "Jede Änderung wird auf allen Geräten gespeichert. Zum Spielen oben auf «Spielen» tippen."
+      danach: "Jede Änderung wird auf allen Geräten gespeichert. Fahrzeuge und Leute gibt es oben bei «Gestalten»."
     }
   );
   NB.busy = h.beschaeftigt;
