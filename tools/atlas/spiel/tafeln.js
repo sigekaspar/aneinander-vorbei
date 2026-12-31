@@ -4,13 +4,13 @@ import * as F from "../../../src/landschaft/fahrt.js";
 import { mitte, DIRS } from "../../../src/landschaft/regeln.js";
 const STIL = `.tafel{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;font:17px/1.15 var(--hand);white-space:nowrap;border-radius:6px;padding:2px 8px;border:1.5px solid #fff;box-shadow:0 0 0 1.5px var(--ink);background:#4c74a3;color:#fff;pointer-events:none}
 .tafel i,#tafel i{font:16px/1 var(--body);display:inline-block}.tafel.auto{background:#4f8263}.tafel.neben{background:#fff;color:var(--ink)}.tafel.bahn{background:#5b5b63}.tafel.schiff{background:#dcebf5;color:var(--ink)}
-.tafel.steil{background:#fff1b8;color:var(--ink);font-size:16px}#hoehe{position:absolute;left:88px;top:13px;font:16px/1.2 var(--hand);background:rgba(255,255,255,.85);border-radius:6px;padding:0 6px;pointer-events:none}
+#hoehe{position:absolute;left:88px;top:13px;font:16px/1.2 var(--hand);background:rgba(255,255,255,.85);border-radius:6px;padding:0 6px;pointer-events:none}
 #tafel{position:absolute;right:8px;top:8px;background:#4c74a3;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1.5px var(--ink);border-radius:8px;padding:4px 10px;font:19px/1.3 var(--hand);pointer-events:none;max-width:62%}#tafel div{display:flex;gap:8px;align-items:center}#tafel .an{text-decoration:underline;text-underline-offset:3px}
 #steuer .ab{gap:7px}#steuer .ab small{font:15px/1.05 var(--hand);color:#555}`;
 /* weg(): { r, g } Region und Wegweiser, liegt(k): ist das Stück da?, im Cockpit: sitz(), wer() gewähltes Fahrzeug */
 export function tafeln(t, weg, liegt, wer, hoehe) {
   const W = t.W, P = document.createElement("div"), B = document.createElement("div"), E = new Map(), st = document.createElement("style"); st.textContent = STIL; t.$("#app").before(st); P.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden"; B.id = "tafel"; B.hidden = true; t.$("#schilder").after(P, B);
-  const ST = [], HO = document.createElement("div"); HO.id = "hoehe"; t.$("#uhr").after(HO);
+  const HO = document.createElement("div"); HO.id = "hoehe"; t.$("#uhr").after(HO);
   const breite = new Map(), mass = document.createElement("canvas").getContext("2d"), lang = s => { if (!breite.has(s)) { mass.font = "17px " + getComputedStyle(P).getPropertyValue("--hand"); breite.set(s, mass.measureText(s).width + 42); } return breite.get(s); };
   /* Alle Stellen, wo ein Weg das Bild verlässt: Schnitt der Strecke Mitte–Mitte mit dem Rahmen */
   function stellen() {
@@ -39,18 +39,8 @@ export function tafeln(t, weg, liegt, wer, hoehe) {
     }
     for (const [k, e] of E) if (!da.has(k)) { e.remove(); E.delete(k); }
   }
-  /* Steile Strecken: Pfeil hinauf und Steigung, höchstens zwei Schilder */
-  function steil() {
-    const L = [], h = hoehe(); if (h && !W.sitz && W.d < 3300) {
-      const { r, g } = weg(), n = r.n, K = [], b = W.d * 0.22, a = (b * W.w) / Math.max(1, W.h), RH = n === 6 ? 129.9 : 150;
-      for (let z = Math.ceil((W.z - b) / RH); z <= (W.z + b) / RH; z++) { const s = n === 6 ? z / 2 : 0; for (let q = Math.ceil((W.x - a) / 150 - s); q <= (W.x + a) / 150 - s; q++) {
-        const i = r.ix(q, z); if (!r.N.drin(i) || !liegt(q + "," + z)) continue; const D = []; for (let d = 0; d < n; d++) if (g.artVon(i, d) === "S" && g.klasse(i, d) < 7) D.push(d); if (D.length !== 2) continue; const u = h.steigung(i, D[0]), v = h.steigung(i, D[1]), p = Math.abs(u - v) / 2; if (p >= 9 && u * v < 0) K.push([p, q, z, u > v ? D[0] : D[1]]);
-      } }
-      for (const [p, q, z, d] of K.sort((x, y) => y[0] - x[0])) { if (L.length > 1) break; const [x, y] = mitte(n, q, z), [X, Y] = W.schirm(x, 0, y), e = DIRS[n][r.zu(d)], [x1, y1] = mitte(n, q + e[0], z + e[1]), [X1, Y1] = W.schirm(x1, 0, y1); if (X < 40 || X > W.w - 40 || Y < 80 || Y > W.h - 90 || L.some(l => Math.hypot(l[0] - X, l[1] - Y) < 150)) continue; L.push([X, Y, Math.round(p) + " %", (Math.atan2(Y1 - Y, X1 - X) * 180) / Math.PI + 90]); }
-    }
-    for (let i = 0; i < 2; i++) { const e = (ST[i] ||= (() => { const e = document.createElement("div"); e.className = "tafel steil"; e.append(document.createElement("i"), ""); e.firstChild.textContent = "↑"; P.append(e); return e; })()), l = L[i]; e.hidden = !l; e.style.display = l ? "" : "none"; if (!l) continue; e.lastChild.data = l[2]; e.firstChild.style.transform = `rotate(${Math.round(l[3])}deg)`; e.style.transform = `translate(${l[0].toFixed(1)}px,${l[1].toFixed(1)}px) translate(16px,-50%)`; }
-    const o = h && h.bei(W.x, W.z), x = o ? Math.round(o) + " m ü. M." : ""; if (HO.textContent !== x) HO.textContent = x; HO.hidden = !x;
-  }
+  /* Meereshöhe neben der Uhr */
+  function meer() { const h = hoehe(), x = h ? Math.round(W.hoch ? W.hoch.meter() : h.bei(W.x, W.z)) + " m ü. M." : ""; if (HO.textContent !== x) HO.textContent = x; HO.hidden = !x; }
   /* Ort hinter dem Stück k in Richtung b (Richtung im Spiel) */
   function wohin(k, b) { const { r, g } = weg(), i = r.ix(...k.split(",").map(Number)), d = g.netz(b); if (!r.N.drin(i) || d < 0) return ""; const art = g.artVon(i, d); return art ? g.nach(i, d, art) : null; }
   let stand = "";
@@ -64,6 +54,6 @@ export function tafeln(t, weg, liegt, wer, hoehe) {
   /* Abbiegeknöpfe: der Name kommt nach, sobald er gefunden ist */
   globalThis.__wohin = (k, b) => { const e = document.createElement("small"); e.dataset.wohin = k + "|" + b; fuell(e); return e; };
   const fuell = e => { const [k, b] = e.dataset.wohin.split("|"), o = weg() && wohin(k, +b); if (o === undefined) return; delete e.dataset.wohin; if (o) e.textContent = o; else e.remove(); };
-  const male = W.male; W.male = function (...a) { male.apply(this, a); if (!weg()) return; rand(); steil(); tafel(); for (const e of t.$("#steuer").querySelectorAll("[data-wohin]")) fuell(e); if (weg().g.arbeite(3)) this.neu(); };
+  const male = W.male; W.male = function (...a) { male.apply(this, a); if (!weg()) return; rand(); meer(); tafel(); for (const e of t.$("#steuer").querySelectorAll("[data-wohin]")) fuell(e); if (weg().g.arbeite(3)) this.neu(); };
   return { neu() { stand = ""; W.neu(); }, get liste() { return [...E.keys()]; } };
 }

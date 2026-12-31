@@ -20,6 +20,7 @@ import { hoch3d } from "./hoch3d.js";
 import { vorschlaege } from "./vorschlag.js";
 import ORTSLISTE from "./orte.json";
 import FEST from "./aenderungen.json";
+import FLUGWEG from "./flug.json";
 import kern from "../kern.js?raw";
 import uBin from "./oberland.bin?url";
 import uNetz from "./oberland-netz.gz?url";
@@ -33,7 +34,7 @@ async function hol(u) {
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
 let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, hoch = null, suchliste = null;
-const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f])), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
+const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben", FEST[f], FLUGWEG[f])), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* Höhen: einmal pro Form gerechnet, wenn die erste Karte aufgeht */
@@ -68,17 +69,19 @@ rolle.addEventListener("touchmove", e => { if (e.touches.length !== 2 || !fing) 
 rolle.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); const k = rolle.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.004), e.clientX - k.left, e.clientY - k.top); }, { passive: false });
 
 /* ---------- Start und Ziel wählen ---------- */
-let von = null, nach = null, sucheZiel = false; const FAHRT = [["auto", "Auto", "S"], ["bus", "Gelenkbus", "S"], ["velo", "Velo", "S"], ["ic", "Intercity", "G"], ["zug", "Regiozug", "G"], ["boot", "Kursschiff", "F"]], km = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y) / 100) / 10;
+let von = null, nach = null, sucheZiel = false; const FAHRT = [["auto", "Auto", "S"], ["bus", "Gelenkbus", "S"], ["velo", "Velo", "S"], ["ic", "Intercity", "G"], ["zug", "Regiozug", "G"], ["boot", "Kursschiff", "F"], ["propeller", "Propellerflugzeug", "L"], ["jet", "Jet", "L"], ["helikopter", "Helikopter", "L"], ["zeppelin", "Zeppelin", "L"]], km = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y) / 100) / 10;
+/* Beispielflug: Flugzeuge beginnen und enden auf der Piste, Helikopter und Zeppelin bleiben in der Luft */
+const flugEnden = (r, a, b, art) => { const f = r.FLUG; if (!f) return null; const l = f.P.length, nah = o => { const w = i => { const [x, y] = r.xy(i); return Math.hypot(x - o.x, y - o.y); }; return w(f.P[f.start >> 1]) < 1500 ? 0 : w(f.P[l - (f.ziel >> 1)]) < 1500 ? 1 : -1; }, u = nah(a), v = nah(b); if (u < 0 || v < 0 || u === v) return null; const frei = art === "helikopter" || art === "zeppelin", E = frei ? [f.P[f.start + 3], f.P[l - f.ziel - 4]] : [f.P[0], f.P[l - 1]]; return u ? E.reverse() : E; };
 const ANFANG = "Tippe an, wo du beginnen willst, oder suche den Ort.";
 function waehle(o) { $("#treffer").replaceChildren(); if (sucheZiel && von) { nach = o; sucheZiel = false; } else { von = o; nach = null; } karte(); }
 function karte() {
-  const K = $("#karte0"); K.replaceChildren(); K.hidden = !von; schilder(); if (!von) { satz.textContent = ANFANG; return; }
+  const K = $("#karte0"); K.replaceChildren(); K.hidden = !von; $("#flug").hidden = !!von; schilder(); if (!von) { satz.textContent = ANFANG; return; }
   const zu = knopf("Abbrechen", () => { von = nach = null; sucheZiel = false; karte(); });
   if (sucheZiel) { satz.textContent = "Wohin soll es gehen? Tippe das Ziel an oder suche es."; K.append(el("b", "", "Start: " + von.n), zu); return; }
   if (!nach) { satz.textContent = "Hier spielen oder weit fahren?"; K.append(el("b", "", von.n), knopf("Hier spielen", () => spiele(von.x, von.y, von.n), "haupt"), knopf("Weit fahren …", () => { sucheZiel = true; karte(); }), zu); return; }
   const r = REGION(form), da = {}; for (const z of "SGF") { const a = r.nahes(von.x, von.y, z, z === "S" ? 14 : 34), b = r.nahes(nach.x, nach.y, z, z === "S" ? 14 : 34); da[z] = a && b && a[0] !== b[0] && (r.route(a[0], b[0], z) || []).length > 4 ? [a[0], b[0]] : null; }
   satz.textContent = "Womit fährst du?"; K.append(el("b", "", `${von.n} bis ${nach.n}, ${String(km(von, nach)).replace(".", ",")} km Luftlinie`));
-  const L = FAHRT.filter(f => da[f[2]]); if (!L.length) satz.textContent = "Dazwischen führt hier kein Weg."; for (const [art, n, z] of L) K.append(knopf(n, () => spiele(von.x, von.y, von.n, { art, z, a: da[z][0], b: da[z][1], name: nach.n }), art === "auto" ? "haupt" : "")); K.append(zu);
+  const wo = (art, z) => (z === "L" ? flugEnden(r, von, nach, art) : da[z]), L = FAHRT.filter(f => wo(f[0], f[2])); if (!L.length) satz.textContent = "Dazwischen führt hier kein Weg."; for (const [art, n, z] of L) K.append(knopf(n, () => spiele(von.x, von.y, von.n, { art, z, a: wo(art, z)[0], b: wo(art, z)[1], name: nach.n }), art === "auto" ? "haupt" : "")); K.append(zu);
 }
 cv.onclick = e => { const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * D.br, y = ((e.clientY - b.top) / b.height) * D.ho; let n = null, d = 1e9; for (const o of ORTE) { const l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; n = o; } } waehle({ x, y, n: d < 400 ? n.n : "Bei " + n.n }); };
 const flach = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -113,7 +116,7 @@ async function spiele(x, y, name, fern) {
     t.beispiel(form); alt.forEach(id => t.A.loesche(id)); /* nicht jede besuchte Karte aufheben */
     const M = new Map(); for (const p of Object.values(t.S.teile)) { const k = JSON.stringify(p.t); M.has(k) ? (p.t = M.get(k)) : M.set(k, p.t); }
     urS = new Set(Object.keys(t.S.teile)); t.$('[data-modus="fahren"]').click(); t.$("#titel").textContent = fern ? "Nach " + fern.name : name || "Karte"; wahl.hidden = true; app.style.visibility = "visible"; await warte(120);
-    t.W.anim.clear(); t.W.x = c[0]; t.W.z = c[1]; t.W.d = 2600; const b = t.$("#wer button"); if (fern && t.S.fz[0] && fahrt.plan.j < fahrt.plan.P.length - 1) t.S.fz[0].fern = fern.name; if (b) b.click(); if (fern) t.fahrt.zeige(); kam.folgen = true; fluss.fertig();
+    t.W.anim.clear(); t.W.x = c[0]; t.W.z = c[1]; t.W.d = fern && fern.z === "L" ? 1300 : 2600; const b = t.$("#wer button"); if (fern && t.S.fz[0] && fahrt.plan.j < fahrt.plan.P.length - 1) t.S.fz[0].fern = fern.name; if (b) b.click(); if (fern) t.fahrt.zeige(); kam.folgen = true; fluss.fertig();
   } catch (e) { satz.textContent = e.message; console.error(e); return; } finally { wahl.classList.remove("laedt"); }
   von = nach = null; karte();
 }
@@ -135,7 +138,7 @@ function sicht(a) {
 }
 function zeigSicht() { for (const b of t.$("#sicht").children) b.setAttribute("aria-pressed", b.dataset.sicht === art); folge.hidden = art === "c"; folge.setAttribute("aria-pressed", kam.folgen); t.$("#ganz").hidden = art === "c"; }
 function richteEin() {
-  fluss = strom(t.W); const holH = () => R0 && HOEHEN(R0.n === 6 ? "waben" : "kachel"); hoch = hoch3d(t.W, holH); kam = kamera(t);
+  fluss = strom(t.W); const holH = () => R0 && HOEHEN(R0.n === 6 ? "waben" : "kachel"); hoch = hoch3d(t.W, holH); kam = kamera(t); hoch.wer = () => { const o = (kam.folgen || t.W.sitz) && kam.ort(); return o ? o.m : null; };
   ck = cockpit(t, kam, () => { const S = t.fahrt.S || t.S, Z = t.fahrt.Z, v = Z && Z.fz.find(q => q.nr === kam.wer), x = S.fz.find(q => q.nr === kam.wer), P = fahrt && fahrt.plan && v && v.nr === fahrt.plan.nr ? fahrt.plan.P.slice(fahrt.plan.c, fahrt.plan.c + 16) : [], m = k => { const [a, b] = k.split(",").map(Number); return mitte(S.n, a, b); }; return { S, weg: P.length ? P.map(m) : v ? v.weg.map(g => m(g.k)) : [], ziel: x && S.teile[x.zu] ? m(x.zu) : null, name: x ? x.fern || "" : "" }; }, kmh);
   kam.vorBild(() => { if (!kam.ort()) { setTimeout(() => sicht("3")); return; } ck.mit(); }); kam.bei(() => zeigSicht());
   const stil = el("style"); stil.textContent = ".sitz #marken,.sitz #schilder{display:none}#mehr button[aria-pressed=true]{background:#ffe7a3}#sicht button{padding-left:10px;padding-right:10px}#fahrtun{flex-wrap:nowrap}"; t.$("#app").before(stil);
@@ -181,8 +184,11 @@ setInterval(() => wahl.hidden && knopfWeiter(), 250);
   try {
     const [b, n, w, h] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt), hol(uHoch)]); HD = liesHoehen(h); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
     const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; V.bereinige(FEST); ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
+    /* die beiden Flugplätze, nur zum Suchen und für den Knopf */
+    const PI = WD.flug.piste.map(p => ({ x: (p[0] + p[p.length - 2]) / 2, y: (p[1] + p[p.length - 1]) / 2, r: 4 })); ORTE.push({ ...PI[1], n: "Flugplatz Thun" }, { ...PI[0], n: "Flugplatz Reichenbach" });
+    $("#flug button").onclick = () => { sucheZiel = false; von = ORTE.find(o => o.n === "Flugplatz Thun"); nach = ORTE.find(o => o.n === "Flugplatz Reichenbach"); zeigAuf(von); karte(); };
     uebersicht(); const o = ORTE.find(o => o.n === "Thun"); zoom(1500 / breite); zeigAuf(o); zeigVorschlaege(); karte();
   } catch (e) { satz.textContent = "Die Karte lässt sich nicht öffnen: " + e.message; console.error(e); }
 })();
 wahl.querySelectorAll("[data-form]").forEach(b => (b.onclick = async () => { satz.textContent = "Einen Moment …"; wahl.querySelectorAll("[data-form]").forEach(q => q.setAttribute("aria-pressed", q === b)); await warte(30); form = b.dataset.form; REGION(form); karte(); }));
-window.__karte = { spiele, waehle, REGION, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, HOEHEN, get laeuft() { return laeuft; } };
+window.__karte = { spiele, waehle, REGION, flugEnden, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, HOEHEN, get laeuft() { return laeuft; } };

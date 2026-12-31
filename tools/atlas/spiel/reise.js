@@ -17,7 +17,7 @@ export function reise(t, r, V, fluss) {
       const da = {}, S = { n, teile: new Proxy(da, { get: (o, k) => { if (typeof k !== "string" || k in o) return o[k]; return (o[k] = streifen.has(k) ? r.eins(...zahl(k), V()) || undefined : undefined); } }) };
       const M = new Map(), H = [], id = g => g.k + "|" + g.a + "|" + g.b, weit = k => { const [q, s] = zahl(k), x = q - eq, y = s - es; return n === 6 ? Math.max(Math.abs(x), Math.abs(y), Math.abs(x + y)) : Math.abs(x) + Math.abs(y); };
       const rein = (g, d, vor) => { const i = id(g), m = M.get(i); if (m && m.d <= d) return; M.set(i, { g, d, vor }); const w = d + weit(g.k); let c = H.length; H.push(null); while (c) { const o = (c - 1) >> 1; if (H[o][0] <= w) break; H[c] = H[o]; c = o; } H[c] = [w, i, d]; }, raus = () => { const o = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let d = 2 * c + 1; if (d >= H.length) break; if (d + 1 < H.length && H[d + 1][0] < H[d][0]) d++; if (H[d][0] >= l[0]) break; H[c] = H[d]; c = d; } H[c] = l; } return o; };
-      const passt = g => { const p = S.teile[g.k], e = p.t.e[(((g.b - p.rot) % n) + n) % n]; return z === "S" ? ZEIT[e] || 0 : z === "G" ? ("gz".includes(e) ? 1 : 0) : "foc".includes(e) ? 1 : 0; };
+      const passt = g => { const p = S.teile[g.k], e = p.t.e[(((g.b - p.rot) % n) + n) % n]; return z === "S" ? ZEIT[e] || 0 : z === "G" ? ("gz".includes(e) ? 1 : 0) : z === "L" ? ("lp".includes(e) ? 1 : 0) : "foc".includes(e) ? 1 : 0; };
       if (von) rein(von, 0, null); else for (let x = 0; x < n; x++) for (const y of F.ausfahrten(S, grob[0], x)) { const g = { k: grob[0], a: x, b: y }; if (passt(g)) rein(g, 0, null); }
       while (H.length) {
         const [, i, d] = raus(), m = M.get(i); if (d > m.d) continue; if (m.g.k === ende) { const P = []; for (let j = i; j; j = M.get(j).vor) P.unshift(M.get(j).g.k); return P; }
@@ -54,7 +54,7 @@ export function reise(t, r, V, fluss) {
     /* Fahrt vorbereiten: S mit einem Fahrzeug, das Richtung Ziel startet. a, b: Nummern der Stücke */
     plane(S, art, a, b, z, name) {
       const P = genau(a, b, z, null); if (!P || P.length < 3) return null;
-      for (let c = 0; c < Math.min(6, P.length - 2); c++) { let x = null; const j = zwischenziel(S, art, P[c], P, c, k => (x = F.neuesFahrzeug({ ...S, fz: [] }, art, P[c], k))); if (j < 0) continue; if (j < P.length - 1) x.fern = name; x.text = "fährt nach " + name; S.fz = [x]; plan = { nr: x.nr, von: x.von, P, P0: P, c, j, j0: j, ende: b, z, name }; return x; }
+      for (let c = 0; c < Math.min(6, P.length - 2); c++) { let x = null; const j = zwischenziel(S, art, P[c], P, c, k => (x = F.neuesFahrzeug({ ...S, fz: [] }, art, P[c], k))); if (j < 0) continue; if (j < P.length - 1) x.fern = name; x.text = (z === "L" ? "fliegt nach " : "fährt nach ") + name; S.fz = [x]; plan = { nr: x.nr, von: x.von, P, P0: P, c, j, j0: j, ende: b, z, name }; return x; }
       return null;
     },
     ohne() { plan = null; S0 = null; }, pflege, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },

@@ -1,7 +1,7 @@
 /* Höhen: jedes Stück bekommt die Höhe seiner Mitte, Strassen, Gleise und Bäche werden ihrem Lauf nach geglättet (Dämme, Einschnitte).
    Zwischen den Mitten biegt sich der Boden, auf Wegen bleibt er quer zur Fahrt flach. Ohne Bildschirm, damit prüfbar. */
 import { mitte, feldBei } from "../../../src/landschaft/regeln.js";
-export const JE_METER = 0.51; /* 3D-Welt: 25 m sind dort 12,75 m */
+export const JE_METER = 0.3; /* 3D-Welt: 25 m sind dort 12,75 m, massstäblich wären es also 0.51. Wunsch der Person: alles gleichmässig flacher */
 export function lies(u8) {
   let j = 0; while (u8[j] !== 10) j++; const k = JSON.parse(new TextDecoder().decode(u8.subarray(0, j))), n = k.b * k.h, A = new Int16Array(n), o = j + 1;
   for (let i = 0; i < n; i++) A[i] = u8[o + i] | (u8[o + n + i] << 8); for (let i = k.b; i < n; i++) A[i] += A[i - k.b]; for (let z = 0; z < k.h; z++) for (let i = 1; i < k.b; i++) A[z * k.b + i] += A[z * k.b + i - 1]; return { ...k, A };
@@ -26,24 +26,48 @@ export function hoehen(r, G, grad) {
   for (let i = 0; i < Z; i++) if (SEE[i] === 1) { const L = [i]; SEE[i] = 3; for (let j = 0; j < L.length; j++) for (let d = 0; d < n; d++) { const q = NB[L[j] * n + d]; if (DA[q] && nass[q] && SEE[q] < 2) { SEE[q] = 3; L.push(q); } if (L.length > 3000) break; } const h = L.map(q => H[q]).sort((a, b) => a - b), gut = L.length > 24 && h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] < 12; for (const q of L) { SEE[q] = gut ? 2 : 0; if (gut) H[q] = h[h.length >> 1]; } }
   for (let i = 0; i < Z; i++) if (SEE[i] !== 2) SEE[i] = 0; const roh0 = H.slice(), WEG = new Uint8Array(Z * n), an = new Uint8Array(Z);
   for (let i = 0; i < Z; i++) if (DA[i]) for (let d = 0; d < n; d++) { const p = i * n + d; if (GL[p] || KL[p] || (nass[i] && wass(i, d))) WEG[p] = an[i] = 1; }
+  if (r.FLUG) for (const [p, c] of r.LU) if (c === "p") WEG[p] = an[Math.floor(p / n)] = 1;
   const weg = (i, d) => WEG[i * n + d]; let zw = 0, zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { zw++; for (let d = 0; d < n; d++) zn += WEG[i * n + d]; }
   const W = new Int32Array(zw), A = new Int32Array(zw + 1), B = new Int32Array(zn), neu = new Float32Array(zw); zw = zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { W[zw++] = i; for (let d = 0; d < n; d++) if (WEG[i * n + d]) B[zn++] = NB[i * n + d]; A[zw] = zn; }
   for (let k = 0; k < 30; k++) { for (let j = 0; j < W.length; j++) { let s = H[W[j]], c = 1; for (let q = A[j]; q < A[j + 1]; q++) { s += H[B[q]]; c++; } neu[j] = s / c; } for (let j = 0; j < W.length; j++) H[W[j]] = neu[j]; }
+  /* Pisten sind eben */
+  if (r.FLUG) { const { P, start, ziel } = r.FLUG; for (const K of [P.slice(0, start), P.slice(-ziel)]) { const h = K.reduce((a, i) => a + H[i], 0) / K.length; for (const i of K) H[i] = h; } }
   /* Land neben Wegen zieht etwas mit, sonst stehen Wände an den Strassen */
   for (let i = 0; i < Z; i++) if (DA[i] && !an[i] && !SEE[i]) { let s = 0, c = 0; for (let d = 0; d < n; d++) { const j = NB[i * n + d]; if (an[j]) { s += H[j] - roh0[j]; c++; } } if (c) H[i] += (0.6 * s) / c; }
 
-  /* Ein Stück mit den Höhen an Mitte, Kanten und Ecken (Richtungen des Spiels, Ecke b liegt zwischen b und b + 1) */
-  const merk = new Map();
+  /* Ein Stück mit den Höhen an Mitte, Kanten und Ecken (Richtungen des Spiels, Ecke b liegt zwischen b und b + 1).
+     Eine Ecke neben einem Weg liegt so hoch wie der Weg an der Kante, damit er in ganzer Breite flach bleibt */
+  const merk = new Map(), kante = (i, d) => { const j = NB[i * n + d]; return SEE[i] ? H[i] : SEE[j] ? H[j] : (H[i] + H[j]) / 2; };
   function stueck(i) {
-    let S = merk.get(i); if (S) return S; if (merk.size > 6000) merk.clear(); const m = [], k = [], w = [], j = []; for (let b = 0; b < n; b++) j.push(N.nb(i, spiel[b])); const see = [...j.map(q => SEE[q])];
-    for (let b = 0; b < n; b++) { m.push(SEE[i] ? H[i] : see[b] ? H[j[b]] : (H[i] + H[j[b]]) / 2); w.push(!!weg(i, spiel[b])); const c = (b + 1) % n, R = [i, j[b], j[c]]; if (n === 4) R.push(N.nb(j[b], spiel[c])); const s = R.find(q => SEE[q]); k.push(s !== undefined ? H[s] : R.reduce((u, q) => u + H[q], 0) / R.length); }
-    merk.set(i, (S = { h: H[i], m, k, w, see: SEE[i] })); return S;
+    let S = merk.get(i); if (S) return S; if (merk.size > 6000) merk.clear(); const m = [], k = [], arm = []; for (let b = 0; b < n; b++) { m.push(kante(i, spiel[b])); if (weg(i, spiel[b])) arm.push(b); }
+    for (let b = 0; b < n; b++) {
+      const c = (b + 1) % n, d = spiel[b], e = spiel[c], u = NB[i * n + d], v = NB[i * n + e], R = [i, u, v], K = [[i, d], [i, e]]; if (n === 4) { const q = NB[u * n + e]; R.push(q); K.push([u, e], [v, d]); } else K.push([u, spiel[(b + 2) % n]]);
+      const s = R.find(q => SEE[q]), W = K.filter(([q, x]) => DA[q] && weg(q, x)); k.push(s !== undefined ? H[s] : W.length ? W.reduce((a, [q, x]) => a + kante(q, x), 0) / W.length : R.reduce((a, q) => a + H[q], 0) / R.length);
+    }
+    let art = 0, bo = null; if (arm.length === 2) { const [a, b] = arm.map(q => (2 * Math.PI * q) / n), D = Math.sin(b - a); if (Math.abs(D) < 1e-6) art = 1; else { art = 2; /* Schnittpunkt der beiden Kantenlinien: dort ist die Mitte der Kurve */ const cx = (75 * (Math.sin(b) - Math.sin(a))) / D, cz = (75 * (Math.cos(a) - Math.cos(b))) / D; bo = [cx, cz, Math.hypot(75 * Math.cos(a) - cx, 75 * Math.sin(a) - cz)]; } } else if (arm.length) art = 3;
+    merk.set(i, (S = { h: H[i], m, k, arm, art, bo, see: SEE[i] })); return S;
   }
-  const T = Math.tan(Math.PI / n), U0 = n === 6 ? 0.55 : 0.32, stufe = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), da = i => i >= 0 && i < Z && N.drin(i);
-  /* Höhe in Metern an einer Stelle der Spielkarte */
+  const T = Math.tan(Math.PI / n), CO = Array.from({ length: n }, (_, b) => Math.cos((2 * Math.PI * b) / n)), SI = Array.from({ length: n }, (_, b) => Math.sin((2 * Math.PI * b) / n)), stufe = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), da = i => i >= 0 && i < Z && DA[i], HALB = 62;
+  /* Höhe in Metern an einer Stelle der Spielkarte: Gelände als Fächer, darauf der Weg, der nur in Fahrtrichtung steigt */
   function bei(x, z) {
-    const [q, s] = feldBei(n, x, z), i = r.ix(q, s); if (!da(i)) return 558; const [mx, mz] = mitte(n, q, s), S = stueck(i), X = x - mx, Y = z - mz, a = Math.atan2(Y, X), b = ((Math.round((a * n) / (2 * Math.PI)) % n) + n) % n, f = (2 * Math.PI * b) / n, l = Math.max(0, Math.min(1, (X * Math.cos(f) + Y * Math.sin(f)) / 75)); if (l < 1e-6) return S.h;
-    const quer = (Y * Math.cos(f) - X * Math.sin(f)) / 75, u = Math.min(1, Math.abs(quer) / (l * T)), K = S.k[quer >= 0 ? b : (b + n - 1) % n], g = stufe((u - U0) / (1 - U0)), l1 = Math.max(0, (l - 0.33) / 0.67), L = S.w[b] ? l + (l1 - l) * g : l1; return S.h * (1 - L) + L * (S.m[b] * (1 - g) + K * g);
+    const [q, s] = feldBei(n, x, z), i = r.ix(q, s); if (!da(i)) return 558; const [mx, mz] = mitte(n, q, s), S = stueck(i), X = x - mx, Y = z - mz; if (S.see) return S.h;
+    const b = ((Math.round((Math.atan2(Y, X) * n) / (2 * Math.PI)) % n) + n) % n, l = Math.max(0, Math.min(1, (X * CO[b] + Y * SI[b]) / 75)); if (l < 1e-6) return S.h;
+    const quer = (Y * CO[b] - X * SI[b]) / 75, u = Math.min(1, Math.abs(quer) / (l * T)), K = S.k[quer >= 0 ? b : (b + n - 1) % n], F = S.h * (1 - l) + l * (S.m[b] * (1 - u) + K * u); if (!S.art) return F;
+    let W = S.h, weit = 1e9; if (S.art < 3) { const [a, c] = S.arm, A = Math.max(0, 75 - X * CO[a] - Y * SI[a]), C = Math.max(0, 75 - X * CO[c] - Y * SI[c]), t = A + C > 1e-6 ? A / (A + C) : 0.5; W = t < 0.5 ? S.m[a] + (S.h - S.m[a]) * 2 * t : S.h + (S.m[c] - S.h) * (2 * t - 1); weit = S.art === 1 ? Math.abs(Y * CO[a] - X * SI[a]) : Math.abs(Math.hypot(X - S.bo[0], Y - S.bo[1]) - S.bo[2]); }
+    else { weit = Math.hypot(X, Y); for (const a of S.arm) { const v = X * CO[a] + Y * SI[a]; if (v < 0) continue; const w = Math.abs(Y * CO[a] - X * SI[a]); weit = Math.min(weit, w); if (a === b) W = S.h + (S.m[a] - S.h) * Math.max(0, (v / 75 - 0.7) / 0.3); } }
+    /* an den Ecken treffen sich mehrere Wege: dort gilt das Gelände, damit alle Stücke zusammenpassen */
+    let g = (1 - stufe((weit - HALB) / 13)) * (1 - stufe((u - 0.75) / 0.25) * stufe((l - (S.art < 3 ? 0.7 : 0.5)) / 0.2)); for (let d = 0; d < n && g > 0; d++) if (!S.arm.includes(d)) g *= stufe((75 - X * CO[d] - Y * SI[d]) / 12); return F + (W - F) * g;
+  }
+  /* Flughöhe entlang der Luftstrecke: über allem, was in der Nähe liegt, sanft steigend und sinkend, an den Enden auf der Piste */
+  const FH = new Map(); if (r.FLUG) {
+    const { P, start, ziel } = r.FLUG, L = P.length, A = P.map(i => { let h = H[i]; for (let d = 0; d < n; d++) h = Math.max(h, H[NB[i * n + d]]); return h; }), E = A.map((_, j) => { let h = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) h = Math.max(h, A[k]); return h + 22; });
+    let F = E.map((_, j) => { let s = 0, c = 0; for (let k = Math.max(0, j - 12); k <= Math.min(L - 1, j + 12); k++) { s += E[k]; c++; } return s / c; }); const h0 = H[P[0]], h1 = H[P[L - 1]], r0 = start - 4, r1 = L - 1 - (ziel - 4);
+    F = F.map((h, j) => { const a = Math.max(0, Math.min(1, (j - r0) / 26)), b = Math.max(0, Math.min(1, (r1 - j) / 26)); h = h0 + (h - h0) * a * a * (3 - 2 * a); return h1 + (h - h1) * b * b * (3 - 2 * b); }); P.forEach((i, j) => FH.set(i, [j, F[j]]));
+  }
+  const PM = r.FLUG && r.FLUG.P.map(i => mitte(n, ...r.qr(i)));
+  /* Höhe eines Flugzeugs an einer Stelle der Spielkarte, neben der Strecke null */
+  function flug(x, z) {
+    const f = FH.get(r.ix(...feldBei(n, x, z))); if (!f) return null; const j = f[0]; let s = 0, g = 0; for (let k = Math.max(0, j - 2); k <= Math.min(PM.length - 1, j + 2); k++) { const d = Math.hypot(PM[k][0] - x, PM[k][1] - z), w = Math.max(0, 1 - d / 260) ** 2; s += w * FH.get(r.FLUG.P[k])[1]; g += w; } return g ? s / g : f[1];
   }
   /* Steigung eines Weges von der Mitte zur Kante, in Prozent, hinauf positiv */
   const steigung = (i, d) => ((H[N.nb(i, d)] - H[i]) / 25) * 100;
@@ -56,5 +80,5 @@ export function hoehen(r, G, grad) {
     }
     return L;
   }
-  return { bei, H, SEE, steigung, linien, stueck };
+  return { bei, flug, H, SEE, steigung, linien, stueck };
 }

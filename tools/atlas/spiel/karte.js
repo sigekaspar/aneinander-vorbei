@@ -8,7 +8,7 @@ const hash = (i, k) => { let h = Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7,
 
 /* KERN aus kern.js, D gelesene Region, W = { wasser, hafen, schleuse, flug, bahnhof } aus thun-spiez-welten.json */
 /* FEST: Änderungen, die zur Gesamtkarte gehören, { "q,r": Stück oder 0 } */
-export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
+export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
   const R = KERN.raster(wabe), N = KERN.netz(D, R, m, (m > 20 ? 0 : 2) + (wabe ? 1 : 0)), n = R.n, Z = N.W * N.H, f = 150 / m;
   /* Schifffahrtswege wie im Atlas zu Wasser machen */
   const I = new Set();
@@ -48,7 +48,8 @@ export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
   const land = i => (bo[i] === HAUS ? (nah(i) >= 8 ? "t" : "d") : bo[i] === WALD ? "w" : bo[i] === 3 ? "u" : bo[i] === WASSER ? "u" : dicht[i] ? "d" : "m"), nah = i => { let s = dicht[i]; for (let d = 0; d < n; d++) s += dicht[N.nb(i, d)] || 0; return s; };
   const RANG = "tdwum", rand = (i, d) => { const a = land(i), b = land(N.nb(i, d)); return a === b ? a : RANG[Math.max(RANG.indexOf(a), RANG.indexOf(b))]; };
   const xy = i => [N.mx(i) / f, N.my(i) / f], sz = i => [(i % N.W) - N.RX, Math.floor(i / N.W) - N.RA], qr = i => { const [s, z] = sz(i); return wabe ? [s - (z - (z & 1)) / 2, z] : [s, z]; };
-  const kanten = i => { const e = Array(n); for (let d = 0; d < n; d++) { const p = i * n + d, w = wass(i, d); e[zu(d)] = GL[p] ? (GL[p] > 1 ? "z" : "g") : KL[p] ? STRASSE[KL[p] - 1] : w ? (w === "o" && (schmal(i) || schmal(N.nb(i, d))) ? "f" : w) : rand(i, d); } return e; };
+  const kanten = i => { const e = Array(n); for (let d = 0; d < n; d++) { const p = i * n + d, w = wass(i, d); e[zu(d)] = GL[p] ? (GL[p] > 1 ? "z" : "g") : KL[p] ? STRASSE[KL[p] - 1] : w ? (w === "o" && (schmal(i) || schmal(N.nb(i, d))) ? "f" : w) : rand(i, d); if (LU.size && LU.has(p)) e[zu(d)] = LU.get(p); } return e; };
+  const LU = new Map(); /* Luftstrecken l und Pisten p, siehe flug */
 
   /* Weichen: Der Zweig mündet dorthin, wo die Linie in echt weitergeht */
   const WEICHE = new Map(); if (!wabe) D.L.forEach(e => { if (e.k !== 7 || !e.an) return; const w = N.weg.get(e.nr); if (!w || w.K.length < 2) return; for (let j = 1; j < w.K.length - 1; j++) { const i = w.K[j], g = arme(GL, i), x = N.richtung(i, w.K[j - 1]), y = N.richtung(i, w.K[j + 1]); if (g.length !== 3 || x < 0 || y < 0 || (x - y + 4) % 4 === 2) continue; const ast = g.includes(G(x)) ? y : x, spitze = ast === x ? y : x; WEICHE.set(i, (zu(spitze) - zu(ast) + 4) % 4 === 1 ? "wr" : "wl"); } e.an.forEach((a, z) => {
@@ -64,7 +65,8 @@ export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
   /* Ein Stück im Format des Spiels. s: kleiner Zufallswert, damit gleiche Stücke nur einmal gezeichnet werden müssen */
   function stueck(i) {
     const e = kanten(i), N1 = netze(e), t = { e, s: Math.floor(hash(i, 1) * 5) }, S = N1.S, h = hash(i, 2), stadt = "dt".includes(land(i)), H = HALT.get(i), geht = x => SONDER[x].ok(N1, e); let orte = null, r = 0;
-    if (H && geht(H.x)) { t.x = H.x; orte = [H.name]; }
+    if (N1.P) { /* Flugplatz: keine Sonderteile */ }
+    else if (H && geht(H.x)) { t.x = H.x; orte = [H.name]; }
     else if (N1.G && N1.G.weg.length === 3 && n === 4) t.x = WEICHE.get(i) || (h < 0.5 ? "wr" : "wl");
     else if ((N.kreisel.has(i) || SCHARF.has(i)) && S && geht("kreisel")) t.x = "kreisel";
     else if (S && S.weg.length === 1 && geht("parkplatz") && h < 0.3) t.x = "parkplatz";
@@ -95,7 +97,7 @@ export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
   function route(a, b, art) {
     const ZEIT = [0, 1, 1.3, 1.6, 2.6, 2.6, 4], K = new Float32Array(Z).fill(1e9), vor = new Int32Array(Z).fill(-1), H = [], rein = (w, i) => { let c = H.length; H.push(null); while (c) { const o = (c - 1) >> 1; if (H[o][0] <= w) break; H[c] = H[o]; c = o; } H[c] = [w, i]; }, raus = () => { const o = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let d = 2 * c + 1; if (d >= H.length) break; if (d + 1 < H.length && H[d + 1][0] < H[d][0]) d++; if (H[d][0] >= l[0]) break; H[c] = H[d]; c = d; } H[c] = l; } return o; };
     const zx = N.mx(b), zy = N.my(b), rest = i => Math.hypot(N.mx(i) - zx, N.my(i) - zy) / 150; K[a] = 0; rein(rest(a), a);
-    while (H.length) { const [, i] = raus(); if (i === b) break; const g = K[i]; for (let d = 0; d < n; d++) { const p = i * n + d, w = art === "S" ? (GL[p] || KL[p] > 6 ? 0 : ZEIT[KL[p]]) : art === "G" ? (GL[p] ? 1 : 0) : wass(i, d) ? 1 : 0; if (!w) continue; const j = N.nb(i, d); if (!drin(j)) continue; const o = g + w; if (o < K[j]) { K[j] = o; vor[j] = i; rein(o + rest(j), j); } } }
+    while (H.length) { const [, i] = raus(); if (i === b) break; const g = K[i]; for (let d = 0; d < n; d++) { const p = i * n + d, w = art === "S" ? (GL[p] || KL[p] > 6 ? 0 : ZEIT[KL[p]]) : art === "G" ? (GL[p] ? 1 : 0) : art === "L" ? (LU.has(p) ? 1 : 0) : wass(i, d) ? 1 : 0; if (!w) continue; const j = N.nb(i, d); if (!drin(j)) continue; const o = g + w; if (o < K[j]) { K[j] = o; vor[j] = i; rein(o + rest(j), j); } } }
     if (K[b] > 1e8) return null; const L = [b]; while (L[0] !== a) L.unshift(vor[L[0]]); return L;
   }
   /* Das nächste Stück mit diesem Netz: [Nummer, Abstand in Metern] */
@@ -104,5 +106,10 @@ export function region(KERN, D, W, wabe, FEST = {}, m = 25) {
   function strassen() { const M = new Map(); for (const [i, a] of NAME) if (a[0] < 6 && !M.has(a[1])) M.set(a[1], i); return M; }
   /* Für Wegsuche und Wegweiser gelten dieselben Änderungen */
   for (const [k, p] of Object.entries(FEST)) { const i = ix(...k.split(",").map(Number)); for (let d = 0; d < n; d++) { const c = p ? p.t.e[(((zu(d) - p.rot) % n) + n) % n] : "", s = STRASSE.indexOf(c) + 1 || ("bv".includes(c) && c ? 6 : 0), g = c === "z" ? 2 : c === "g" ? 1 : 0; for (const x of [i * n + d, N.nb(i, d) * n + G(d)]) { KL[x] = s; GL[x] = g; } } }
-  return { n, N, R, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
+  /* Beispielflug aus flug.json (tools/atlas/flug.mjs): zwei Pisten und die Luftstrecke dazwischen, Stück für Stück. Wege unter den Pisten fallen weg */
+  let FLUG = null; if (FL) {
+    const P = FL.P.map(([q, z]) => ix(q, z)), L = P.length; [...P.slice(0, FL.start), ...P.slice(-FL.ziel)].forEach(i => { for (let d = 0; d < n; d++) { if (KL[i * n + d]) ohne(KL, i, d); if (GL[i * n + d]) ohne(GL, i, d); } nass[i] = 0; });
+    for (let j = 1; j < L; j++) { const d = N.richtung(P[j - 1], P[j]), c = j < FL.start || j > L - FL.ziel ? "p" : "l"; LU.set(P[j - 1] * n + d, c); LU.set(P[j] * n + G(d), c); } FLUG = { P, start: FL.start, ziel: FL.ziel };
+  }
+  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
 }

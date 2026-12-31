@@ -35,6 +35,7 @@ const AENDERUNG = {
     ["        g.position.set(x, (m.userData.hoch || 0) * M, z);\n        g.rotation.y = m.rotation.y;", "        g.position.set(x, (m.userData.hoch || 0) * M, z);\n        g.rotation.y = m.rotation.y;\n        this.W.hoch?.stelle(g, m, karte === this.fz);"],
     ["        m = new T.Mesh(q.geometry, this.flach.get(k));", "        m = new T.Mesh(this.W.hoch ? this.W.hoch.form(q) : q.geometry, this.flach.get(k));"],
     ["      m.scale.copy(q.scale).multiplyScalar(M);", "      m.scale.copy(q.scale).multiplyScalar(M);\n      this.W.hoch?.marke(m, q);"],
+    ["((w.m.userData.hoch = w.hoch * 95), w.m)", "((w.m.userData.hoch = w.hoch * 95), (w.m.userData.luft = f.z === \"P\"), (w.m.userData.frei = /helikopter|zeppelin/.test(f.x.art)), w.m)"],
     ["    this.miss(jetzt);\n    if (bewegt) {", "    this.miss(jetzt);\n    const Y = this.W.hoch ? this.W.hoch.blick(this) : 0;\n    if (bewegt) {"],
     ["    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, 0, W.z * M);", "    k.position.y += Y;\n    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, Y, W.z * M);"],
     ["    this.ziel.set(W.x * M, 0, W.z * M);", "    this.ziel.set(W.x * M, Y, W.z * M);"]
