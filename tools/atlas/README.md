@@ -6,6 +6,7 @@
 - `spiel/fernsicht.js` gilt jetzt für alle Fahrzeuge und Leute in 3D und Cockpit. Strassen, Gleise und Wasser in der Nähe sind gezeichnete Linien (`zeichne`, in Portionen).
 - `karte.js` `vor` und `reise.js` `voraus`: Stücke für die nächste Minute werden während der Fahrt gerechnet.
 - Wegsuche des Spiels nur in diesem Bau mit Haufen und frühem Ende (`vite.config.js`), weil sie auf dem offenen See zu lange dauerte.
+- Nach dem Benchmark 6 vom Handy (Auto in 3D 27 Bilder pro Sekunde, längster Bauschritt 228 ms): Häuser, Beete und parkierte Autos sind in `vorrat.js` feste Formen (`FORM`, `WAGEN`), die nur verschoben, gedreht und gestreckt werden. Graue Autos wählen an Kreuzungen die Strasse, die grob zum Ziel zeigt, statt den ganzen Weg zu suchen.
 - `spiel/pruefung.js`: Knopf «Benchmark» auf der Übersicht, neun Stufen zu 9 Sekunden, Ergebnis als Textdatei. Im Skript: `__karte.messen(dauer, [Stufen])`.
 
 ## Neuster Stand 31.12.2026: das echte Spiel auf der echten Karte (`spiel/`)

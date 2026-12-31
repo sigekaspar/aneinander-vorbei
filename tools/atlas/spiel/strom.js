@@ -33,7 +33,7 @@ export function strom(W) {
     const st = W.drei || W.kipp > 0.02 ? 2 : W.d > 3300 ? 1 : 0; if (st === 2) takt(); if (st !== stufe) { stufe = st; lage = ""; }
     const jetzt = [Math.round(W.x / 40), Math.round(W.z / 40), Math.round(W.d / 60), Math.round(W.yaw * 8), W.guete, W.drei, W.sitz, W.kipp > 0.02, W.w, W.h, stufe, soll.size].join(); if (jetzt === lage && !offen) return false;
     lage = jetzt; const L = sichtbar(), nah = new Set(L.map(q => q[1])), ab = performance.now(); let neu = false; offen = 0;
-    if (st === 2 && W.zeichnung()) { W.vorrat.arbeite(W.g3, L.map(q => [n, q[2].t]), W.anim.size ? (handy ? 5 : 7) : 20); for (const q of L) if (!W.g3.teile.has(q[1])) { offen++; neu = true; } }
+    if (st === 2 && W.zeichnung()) { W.vorrat.arbeite(W.g3, L.map(q => [n, q[2].t]), W.anim.size ? (handy ? 5 : 7) : 20); if (!W.anim.size && !W.vorrat.offen && W.vorrat.warm(W.g3, [...soll.values()].map(p => p.t), 12)) { offen++; neu = true; } for (const q of L) if (!W.g3.teile.has(q[1])) { offen++; neu = true; } }
     for (const k of [...W.teile.keys()]) if (!nah.has(k)) { weg(k); neu = true; }
     for (const [, k, p] of L) { const g = W.teile.get(k); if (g && g.userData.t === p.t && (g.userData.stufe === stufe || stufe === 2)) continue; if (st !== 2 && performance.now() - ab > zeit) { offen++; continue; } if (g) weg(k); hin(k, p); neu = true; }
     raeume(); return neu;

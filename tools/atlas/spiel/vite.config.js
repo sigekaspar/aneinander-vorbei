@@ -26,6 +26,10 @@ const AENDERUNG = {
     ['z: "P", W: 26, L: 38, max: 4,', 'z: "P", W: 26, L: 38, max: 20,'],
     ['z: "P", W: 28, L: 90, max: 2,', 'z: "P", W: 28, L: 90, max: 12,']
   ],
+  /* Graue Autos wählen an der Kreuzung die Strasse, die grob zum Ziel zeigt. Den ganzen Weg zu suchen kostete auf der grossen Karte am meisten Zeit pro Minute */
+  "landschaft/verkehr.js": [
+    ["const L = A.wahl.map(b => [rest(v.art, { k: A.k, a: A.a, b }, [v.zu]), b])", "const ort = k => { const [q, r] = k.split(\",\").map(Number); return S.n === 6 ? [q + r / 2, r * 0.866] : [q, r]; }, [zx, zy] = ort(v.zu), L = A.wahl.map(b => { const k = F.nachbar(S, A.k, b); if (!k) return [1e6, b]; const [x, y] = ort(k); return [Math.hypot(x - zx, y - zy) + ((v.nr * 7 + x * 13 + y * 29 + b * 5) & 7) / 5, b]; })"]
+  ],
   "landschaft/fahrspiel.js": [
     /* Tempo beim Fliegen in grösseren Schritten */
     ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 9 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 9 ? 5 : 1))"],

@@ -128,7 +128,7 @@ async function messen(dauer, nur) {
   const K = $("#messen"), x = el("span"); let halt = false; K.className = "klein"; K.hidden = false; K.replaceChildren(x, knopf("Abbrechen", () => { halt = true; x.textContent = "Wird beendet …"; }));
   const E = await pruefung({ form: () => form, spiele, weiter, stopp, sicht, t: () => t, ORTE: () => ORTE, REGION, flugEnden, tempo: () => text()[0]?.was || "" }, s => (x.textContent = s), () => halt, dauer, nur);
   zurueck(); K.className = ""; const T = el("table"), z = (a, k = "td") => { const q = el("tr"); a.forEach(v => q.append(el(k, "", v))); T.append(q); }; z(["Stufe", "Bilder/s", "längstes"], "th"); for (const e of E.stufen) z([`${e.nr} ${e.name}`, e.fehler ? "Fehler" : String(e.bilder_pro_s).replace(".", ","), e.fehler ? "" : e.laengstes_ms + " ms"]);
-  const datei = () => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "text/plain" })); a.href = u; a.download = `Benchmark 6 ${form === "waben" ? "Waben" : "Kacheln"}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+  const datei = () => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "text/plain" })); a.href = u; a.download = `Benchmark 7 ${form === "waben" ? "Waben" : "Kacheln"}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
   K.replaceChildren(el("h1", "", "Benchmark fertig"), el("p", "", "Sichere das Ergebnis und lade die Datei im Chat hoch."), T, knopf("Als Datei sichern", datei, "haupt"), " ", knopf("Schliessen", () => (K.hidden = true))); return E;
 }
 $("#mess").onclick = () => messen();
