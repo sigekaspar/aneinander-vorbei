@@ -13,6 +13,7 @@ import { Welt } from "./welt3d.js";
 import { fahrspiel } from "./fahrspiel.js";
 import { teilBild, ecken } from "./zeichnen.js";
 import { BEISPIEL } from "./beispiel.js";
+import * as Zu from "./zufall.js";
 import { CSS, HTML } from "./seite.js";
 import { gemeinsam } from "./gemeinsam.js";
 import { unterschied, einsetzen } from "./paket.js";
@@ -922,6 +923,32 @@ function beispiel(form = R.formVon(S)) {
   oeffne(A.neueId(), JSON.parse(JSON.stringify(BEISPIEL[form])), A.neuerName("Beispiel " + FORMNAMEN[form]));
   sage("Das Beispiel ist geladen. Du darfst es umbauen.");
 }
+// Zufallskarte: würfeln, dann gleich spielen. Die offene Landschaft bleibt, bis die neue da ist. weg: danach löschen (leerer Platzhalter)
+let wuerfelt = false;
+function zufallskarte(form, welt, { hin = false, weg = "" } = {}) {
+  if (wuerfelt) return;
+  wuerfelt = true;
+  const V = Zu.wuerfle(form, welt, Math.random, 5000, hin),
+    sperre = an => ($("#mitte").inert = $("#modus").inert = $("#titel").inert = $("#oben").inert = an);
+  sperre(true);
+  sage("Ich würfle und prüfe, ob es aufgeht …");
+  const weiter = () => {
+    if (!$("#app").isConnected) return; // unterdessen zurück ins Spiel
+    const t = performance.now();
+    let q;
+    do q = V.next();
+    while (!q.done && performance.now() - t < 40);
+    if (!q.done) return void setTimeout(weiter);
+    wuerfelt = false;
+    sperre(false);
+    if (!q.value) return sage("Diesmal hat der Würfel keine gute Karte gefunden. Nochmals würfeln?", "nein");
+    oeffne(A.neueId(), q.value.S, A.neuerName("Zufall " + (hin ? "Hinüber" : Zu.WELT[welt].n)));
+    if (weg) A.loesche(weg);
+    setzeModus("spielen");
+    sage(`Gewürfelt und geprüft: In ${q.value.t} Minuten sind alle am Ziel.`, "gut");
+  };
+  setTimeout(weiter, 30);
+}
 function setzeModus(m) {
   if (m === modus || fahrt.bewegt()) return;
   lueckeZu();
@@ -1194,6 +1221,35 @@ function ordner(auf = true) {
       })
     );
   O.append(el("p", "", "Neu beginnen"), neu);
+  // Zufallskarte: zuerst die Form, dann die Welt antippen
+  let form = R.formVon(S);
+  const wf = el("div", "neu bsp"),
+    ww = el("div", "neu bsp"),
+    male = () => {
+      wf.replaceChildren(
+        ...Object.keys(FORMNAMEN).map(f => {
+          const b = kn(FORMNAMEN[f], () => {
+            form = f;
+            male();
+            wf.querySelector("[aria-pressed=true]").focus();
+          });
+          b.setAttribute("aria-pressed", f === form);
+          return b;
+        })
+      );
+      ww.replaceChildren(
+        ...Object.keys(Zu.WELT)
+          .filter(w => Zu.moeglich(form, w))
+          .map(w =>
+            kn("⚄ " + Zu.WELT[w].n, () => {
+              zu();
+              zufallskarte(form, w);
+            })
+          )
+      );
+    };
+  male();
+  O.append(el("p", "", "Zufallskarte würfeln und spielen"), wf, ww);
   O.append(el("p", "", "Gespeichert auf diesem Gerät"));
   for (const x of A.liste()) {
     const k = el("div", "karte" + (x.id === id ? " jetzt" : "")),
@@ -1437,7 +1493,8 @@ export function start(root, o = {}) {
   wurzel.append(stil, t.content);
   setzeWurzel(wurzel);
   holen = o.online || null;
-  const mitgenommen = !o.gemeinsam && mitgebracht();
+  const mitgenommen = !o.gemeinsam && mitgebracht(),
+    wuerfle = !o.gemeinsam && (mitgenommen?.zufall || /^zufall/.test(o.art));
   if (o.heim) {
     $("#heim").hidden = false;
     $("#heim").onclick = () => {
@@ -1506,8 +1563,11 @@ export function start(root, o = {}) {
   // «✎ Bauen» in einem Level oder auf einer eigenen alten Karte: gleich diese öffnen. ‹ führt dorthin zurück
   if (mitgenommen?.von) $("#heim").setAttribute("aria-label", "Zurück zum Spiel");
   if (mitgenommen?.karte) nimmAlte(Alt.alsAlt(mitgenommen.art, mitgenommen.karte));
-  else if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
-  if (o.art === "hinueber") sage("Baue die Strecke. Unter «Gestalten» stellt «Hinüber» zwei Gruppen auf.");
+  else if (wuerfle) {
+    const w = Zu.moeglich(o.form, o.welt) ? o.welt : "strasse";
+    zufallskarte(o.form || "kachel", w, { hin: /hinueber/.test(o.art), weg: L ? "" : id });
+  } else if (Alt.alte().length) sage("Deine alten Karten findest du oben beim Namen.");
+  if (o.art === "hinueber" && !wuerfle) sage("Baue die Strecke. Unter «Gestalten» stellt «Hinüber» zwei Gruppen auf.");
   if (o.art === "auftrag") sage("Baue die Karte. Unter «Gestalten» gibst du allen einen Auftrag.");
   if (o.gemeinsam) verbinde(root);
   window.__t = {
@@ -1535,6 +1595,7 @@ export function start(root, o = {}) {
     einpassen,
     fahrt,
     neue,
-    beispiel
+    beispiel,
+    zufallskarte
   };
 }

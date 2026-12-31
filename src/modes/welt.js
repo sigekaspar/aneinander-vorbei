@@ -3,8 +3,8 @@
 import { SPUR } from "../spur.js";
 import { auslagernListe, einlagernListe } from "../bildspeicher.js";
 import { createReplay } from "../wiederholung.js";
-import { fussKarten } from "../fuss-karten.js";
-import { bauKnopf, zumBauen } from "../bauen-link.js";
+import { fussKarten, loescheFuss } from "../fuss-karten.js";
+import { bauKnopf, zumBauen, zufallKnopf } from "../bauen-link.js";
 import { makeFuss } from "./welt-fuss.js";
 import { fussLevels } from "../levels/fuss-welt.js";
 import { makeKarte } from "./welt-karte.js";
@@ -2595,6 +2595,7 @@ export function start(root, OPTS) {
   const eigeneKarte = i => ({ art: AUF ? "auftrag" : FUSS ? "fuss" : "welt", karte: getText(i) }),
     bauen = () => bauKnopf(() => eigeneKarte(lvl));
   function buildNav() {
+    const eigFuss = FUSS ? fussKarten(OPTS.fuss) : [];
     levelSelect(
       lvl,
       LV.concat(customs).map((t, i) => ({
@@ -2612,13 +2613,14 @@ export function start(root, OPTS) {
           title: (AUF ? "Aufträge" : FUSS ? "Zu Fuss" : "Kachelwelt") + ": Karten",
           cur: lvl,
           onPick: i => (i < -1 ? eigeneFuss(fussKarten(OPTS.fuss)[-2 - i].txt) : loadLevel(i)),
-          extra: AUF || FUSS || ALLE ? [] : [["⚄ Zufall", () => zufall(), "zufallBtn"]],
+          extra: AUF ? [] : FUSS || ALLE ? zufallKnopf() : [["⚄ Zufall", () => zufall(), "zufallBtn"]],
           haupt: { items: LV.map((t, i) => ({ i, text: t, own: false })) },
           eigene: FUSS
             ? {
-                items: fussKarten(OPTS.fuss).map((k, i) => ({ i: -2 - i, text: k.txt, own: true })),
+                items: eigFuss.map((k, i) => ({ i: -2 - i, text: k.txt, own: true })),
                 leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
-                extra: bauen()
+                extra: bauen(),
+                loeschen: i => loescheFuss(OPTS.fuss, -2 - i, eigFuss[-2 - i]) && buildNav()
               }
             : {
                 items: customs.map((t, k) => ({ i: NB + k, text: t, own: true })),
