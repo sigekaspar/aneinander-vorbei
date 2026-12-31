@@ -94,7 +94,7 @@ begin
   insert into public.karten(id, art, name, inhalt, autor, erstellt, geaendert, archiv, freigegeben, empfohlen, meldungen, schluessel_hash)
   select (r->>'id')::uuid, r->>'art', r->>'name', r->>'inhalt', r->>'autor', coalesce((r->>'erstellt')::timestamptz, now()), coalesce((r->>'geaendert')::timestamptz, now()),
     coalesce((r->>'archiv')::boolean, false), coalesce((r->>'freigegeben')::boolean, true), coalesce((r->>'empfohlen')::boolean, false), 0, 'sicherung'
-  from jsonb_array_elements(daten) r where r ? 'id' and r ? 'inhalt' and (r->>'art') in ('strasse', 'welt')
+  from jsonb_array_elements(daten) r where r ? 'id' and r ? 'inhalt' and (r->>'art') in ('strasse', 'welt', 'hinueber', 'auftrag', 'landschaft')
   on conflict (id) do update set name = excluded.name, inhalt = excluded.inhalt, autor = excluded.autor, archiv = excluded.archiv, freigegeben = excluded.freigegeben, empfohlen = excluded.empfohlen;
   get diagnostics n = row_count; return n;
 end $$;

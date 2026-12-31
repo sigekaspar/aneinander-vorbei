@@ -4,6 +4,7 @@ import { mitgebracht } from "../bauen-link.js";
 import * as R from "./regeln.js";
 import * as A from "./ablage.js";
 import * as Alt from "./altlager.js";
+import * as Tl from "./teilen.js";
 import * as Ev from "./ereignis.js";
 import { Ereignisse } from "./ereignisbild.js";
 import * as B from "./bilder.js";
@@ -912,7 +913,7 @@ function setzeModus(m) {
 }
 
 // ---------- Meine Landschaften: öffnen, umbenennen, löschen, neue anlegen
-function vorschau(c, T) {
+export function vorschau(c, T) {
   // kleines Bild der ganzen Landschaft
   const x = c.getContext("2d"),
     P = Object.values(T.teile).map(p => [p, ...R.mitte(T.n, p.q, p.r)]),
@@ -969,31 +970,153 @@ function alteZeile(x, klein, tun) {
   k.append(auf);
   return k;
 }
-// Karten, die im alten Baukasten online geteilt wurden. holen: { liste(), hole(id) } vom Spiel, in der Handy-Datei gibt es das nicht
+// ---------- Online teilen. holen: Zugang zur Sammlung vom Spiel (sammlung.js), in der Handy-Datei gibt es das nicht
 let holen = null;
+const warum = e =>
+  e?.status === 409
+    ? "Diese Karte wurde in der Verwaltung weggenommen."
+    : e?.status === 400
+      ? "Die Sammlung nimmt diese Karte nicht an."
+      : "Das hat nicht geklappt. Ist das Internet da?";
+const textVon = (T, n) => Tl.alsText(T, n, B.zu(T));
+// Knopf auf einer eigenen Karte: hochladen, neuen Stand hochladen, zurückziehen
+function teilKnopf(k, x, T) {
+  const nr = Tl.nummer(x.id),
+    neuer = nr && Tl.online(nr).text !== Tl.zahl(textVon(T, x.name)),
+    b = kn(!nr ? "Teilen" : neuer ? "Geteilt, geändert" : "Geteilt ✓", () => teilen(k, x, T), "k");
+  return b;
+}
+function teilen(k, x, T) {
+  const nr = Tl.nummer(x.id),
+    f = el("div", "auf hochladen"),
+    e = el("input"),
+    s = el("p", "", "");
+  s.setAttribute("role", "status");
+  e.value = holen.autor.get();
+  e.maxLength = 40;
+  e.placeholder = "Von wem? (freiwillig)";
+  e.setAttribute("aria-label", "Von wem ist die Karte? Freiwillig");
+  const tue = async (wort, was) => {
+    k.querySelectorAll("button,input").forEach(z => (z.disabled = true));
+    s.textContent = wort;
+    try {
+      await was();
+      if (k.isConnected) ordner();
+    } catch (er) {
+      k.querySelectorAll("button,input").forEach(z => (z.disabled = false));
+      s.textContent = warum(er);
+    }
+  };
+  const hoch = kn(
+    nr ? "Neu hochladen" : "Hochladen",
+    () =>
+      tue("Wird hochgeladen …", async () => {
+        const text = textVon(T, x.name);
+        holen.autor.set(e.value.trim());
+        const n = await holen.stelle({ id: nr, art: Tl.ART, name: x.name, text });
+        Tl.merke(n, { id: x.id, eigen: 1, text: Tl.zahl(text) });
+      }),
+    "k haupt"
+  );
+  f.append(
+    el("b", "", `«${x.name}» teilen`),
+    el("small", "", "Alle, die das Spiel haben, sehen die Karte mit Namen und Zeichnungen und können eine Kopie davon öffnen."),
+    e,
+    s
+  );
+  k.replaceChildren(f, hoch);
+  if (nr) k.append(kn("Nicht mehr teilen", () => tue("Wird weggenommen …", () => zurueckziehen(nr)), "k"));
+  k.append(kn("Abbrechen", () => ordner(), "k"));
+  hoch.focus();
+}
+async function zurueckziehen(nr) {
+  await holen.weg(nr);
+  Tl.vergiss(nr);
+}
+// Geteilte Landschaft öffnen: eigene die hier liegende, fremde als Kopie
+async function nimmGeteilte(x) {
+  const m = Tl.online(x.id);
+  if (m && A.lade(m.id) && (m.eigen || m.zeit === x.geaendert)) return (ordner(false), m.id !== id && oeffne(m.id));
+  const t = await holen.hole(x.id);
+  if ($("#ordner").hidden) return; // inzwischen geschlossen
+  const o = Tl.ausText(t);
+  if (!o) throw Object.assign(new Error("ungültig"), { ungueltig: true });
+  B.nimm(o.bilder);
+  const neu = A.neueId(),
+    n = A.neuerName(x.name.slice(0, 40));
+  A.sichere(neu, o.S, n);
+  if (!m?.eigen) Tl.merke(x.id, { id: neu, zeit: x.geaendert });
+  ordner(false);
+  oeffne(neu);
+  sage(`«${n}» ist als Kopie bei dir. Du darfst alles ändern.`, "gut");
+}
 async function geteilte(platz) {
   const w = el("p", "", "Geteilte Karten werden gesucht …");
+  w.setAttribute("role", "status");
   platz.replaceChildren(w);
   try {
     const L = await holen.liste();
     if (!platz.isConnected) return;
-    w.textContent = L.length ? "Online geteilt, aus dem alten Baukasten" : "Online sind keine Karten geteilt";
-    for (const x of L)
-      platz.append(
-        alteZeile(
+    w.textContent = L.length ? "Online geteilt" : "Online sind noch keine Karten geteilt";
+    for (const x of L) {
+      const m = Tl.online(x.id),
+        k = alteZeile(
           x,
-          [Alt.WORT[x.art] || x.art, x.autor, new Date(x.geaendert).toLocaleDateString("de-CH")].filter(Boolean).join(", "),
+          [
+            x.art === Tl.ART ? "" : "alter Baukasten, " + (Alt.WORT[x.art] || x.art),
+            m?.eigen ? "von dir" : x.autor,
+            new Date(x.geaendert).toLocaleDateString("de-CH")
+          ]
+            .filter(Boolean)
+            .join(", "),
           async () => {
             w.textContent = `«${x.name}» wird geholt …`;
             try {
+              if (x.art === Tl.ART) return await nimmGeteilte(x);
               const t = await holen.hole(x.id);
               if (platz.isConnected) nimmAlte(Alt.alsAlt(x.art, t));
-            } catch {
-              w.textContent = "Das hat nicht geklappt. Ist das Internet da?";
+            } catch (e) {
+              w.textContent = e.ungueltig ? `«${x.name}» ist beschädigt und lässt sich nicht öffnen.` : warum(e);
+              w.scrollIntoView({ block: "nearest" });
             }
           }
-        )
-      );
+        );
+      // zweimal tippen: zuerst nachfragen
+      const zweimal = (wort, frage, fertig, was) => {
+        const b = kn(
+          wort,
+          async () => {
+            if (b.textContent !== frage) return void (b.textContent = frage);
+            b.disabled = true;
+            try {
+              await was();
+              fertig(b);
+            } catch (e) {
+              b.disabled = false;
+              b.textContent = wort;
+              w.textContent = warum(e);
+            }
+          },
+          "k"
+        );
+        k.append(b);
+      };
+      if (m?.eigen)
+        zweimal(
+          "Nicht mehr teilen",
+          "Wirklich wegnehmen?",
+          () => k.remove(),
+          () => zurueckziehen(x.id)
+        );
+      else
+        zweimal(
+          "⚑ Melden",
+          "Nicht in Ordnung?",
+          b => (b.textContent = "gemeldet ✓"),
+          () => holen.melden(x.id)
+        );
+      platz.append(k);
+    }
   } catch {
     w.textContent = "Keine Verbindung zu den geteilten Karten";
   }
@@ -1072,13 +1195,14 @@ function ordner(auf = true) {
         "k"
       )
     );
+    if (holen && T && !x.id.startsWith("mit-")) k.append(teilKnopf(k, x, T));
     if (x.id !== id)
       k.append(
         kn(
           "Löschen",
           () =>
             k.replaceChildren(
-              el("span", "auf", `«${x.name}» wirklich löschen?`),
+              el("span", "auf", `«${x.name}» wirklich löschen?${Tl.nummer(x.id) ? " Online bleibt sie geteilt." : ""}`),
               kn(
                 "Ja, löschen",
                 () => {

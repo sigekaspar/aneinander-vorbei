@@ -15,6 +15,7 @@ Object.defineProperty(globalThis, "localStorage", {
 });
 const { wandle } = await import("../src/landschaft/altkarten.js"),
   Alt = await import("../src/landschaft/altlager.js"),
+  { geprueft } = await import("../src/landschaft/teilen.js"),
   A = await import("../src/landschaft/ablage.js"),
   R = await import("../src/landschaft/regeln.js"),
   F = await import("../src/landschaft/fahrt.js"),
@@ -46,6 +47,7 @@ function gut(art, karte) {
     if (SONDER[p.t.x]) assert(SONDER[p.t.x].ok(netze(p.t.e), p.t.e), `${wo} ${k}: ${p.t.x}`);
     assert(!p.ev || Ev.moeglich(p).includes(p.ev.art), `${wo} ${k}: ${p.ev?.art}`);
   }
+  assert.deepEqual(geprueft(S)?.teile, JSON.parse(JSON.stringify(S.teile)), wo + ": lässt sich teilen");
   const vorher = JSON.parse(JSON.stringify(S.fz));
   F.pruefeFz(S);
   assert.deepEqual(JSON.parse(JSON.stringify(S.fz)), vorher, wo + ": Fahrzeuge");

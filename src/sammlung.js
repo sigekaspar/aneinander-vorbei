@@ -139,10 +139,24 @@ async function bilderHoch(t) {
 export const holeBilder = hs => rest("GET", `?hash=in.(${hs.join(",")})&select=hash,data`, null, null, BURL);
 export const mitBildern = t => zusammensetzen(t, holeBilder);
 
-/* Für den neuen Baukasten: alle geteilten Karten, und der ganze Text einer Karte */
+/* Für den neuen Baukasten: alle geteilten Karten, der ganze Text einer Karte, hochladen, zurückziehen, melden */
 export const geteilt = {
   liste: () => rest("GET", "?order=geaendert.desc&limit=300&select=id,art,name,autor,geaendert"),
-  hole: async id => mitBildern((await rest("GET", `?id=eq.${id}&select=inhalt`))[0].inhalt)
+  hole: async id => mitBildern((await rest("GET", `?id=eq.${id}&select=inhalt`))[0].inhalt),
+  autor,
+  /* Karte dieses Geräts hochladen: neu (ohne id) oder den neuen Stand. Liefert die Nummer. */
+  async stelle({ id, art, name, text }) {
+    const row = { art, name: name.slice(0, 80), inhalt: await bilderHoch(text), autor: autor.get() || null };
+    if (id) {
+      const r = await rest("PATCH", `?id=eq.${id}&select=id`, row, "return=representation");
+      if (!Array.isArray(r) || r.length) return id;
+    }
+    const nr = id || uuid();
+    await rest("POST", "", { id: nr, ...row }, "return=minimal"); /* 409: in der Verwaltung archiviert, bleibt weg */
+    return nr;
+  },
+  weg: id => rest("DELETE", "?id=eq." + id),
+  melden: id => rpc("karte_melden", { karte: id, grund: "" })
 };
 
 /* api: kind ("strasse"|"welt"), template, customs() → Texte, add(text) → Index, load(i), changed() (Liste neu zeichnen) */
