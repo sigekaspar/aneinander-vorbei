@@ -1,6 +1,17 @@
 # Atlas (Versuch, 26.12.2026)
 
-## Neuster Stand 31.12.2026: Welt aus den Kacheln und Waben des Spiels
+## Neuster Stand 31.12.2026: das echte Spiel auf der echten Karte (`spiel/`)
+
+Entscheid: Der Atlas baut das Spiel nicht mehr nach. `spiel/` rechnet die echte Karte ins Kartenformat des Spiels um und öffnet sie mit `src/landschaft` (Grafik, Regeln, Leute, 3D unverändert).
+
+- Bauen: `npx vite build -c tools/atlas/spiel/vite.config.js` → `build/atlas-spiel/tools/atlas/spiel/index.html`, eine Datei, lädt nichts nach.
+- `karte.js`: `region` macht aus dem Netz von `kern.js` Spielstücke (Kanten, Land, Sonderteile), `ausschnitt` liefert ein spielbares Gebiet.
+- `strom.js`: zeichnet nur sichtbare Stücke und teilt gleiche Bilder.
+- `main.js`: Übersicht mit Orten, 30 × 30 Stücke (rund 750 m) pro Ort, verteilt Leute und Fahrzeuge, Knopf «Weiter fahren».
+- Bahn und Strasse kreuzen sich immer als Bahnübergang (keine Brücken übereinander). Ausweichstellen, Hausnummern und ein Teil der Fussgängerstreifen sind erfunden.
+- `vite.config.js` ergänzt `laeufe`: Im Spiel bleibt ein Stück, das ringsum an Wasser grenzt, weiss.
+
+## Vorher (31.12.2026, Morgen): Welt aus den Kacheln und Waben des Spiels
 
 Entscheid: Das Spiel geht vor. Die echte Karte passt sich den Kacheln an. Wo unten noch von `schraeg`, `zuege`, `verbinde` oder `muende` die Rede ist, gilt dieser Abschnitt.
 
