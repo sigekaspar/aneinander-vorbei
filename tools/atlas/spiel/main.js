@@ -1,4 +1,5 @@
-/* Die echte Karte im echten Spiel: Ort antippen, dann öffnet sich dort eine Karte im Spiel (src/landschaft). Lädt nichts nach, ändert die Adresse nie. */
+/* Die echte Karte im echten Spiel: Ort wählen, dann läuft dort das Spiel (src/landschaft). Beim Fahren wächst die Karte mit (reise.js).
+   Lädt nichts nach, ändert die Adresse nie. */
 import "../../../src/style.css";
 import "../../../src/bau.css";
 import { start } from "../../../src/landschaft/spiel.js";
@@ -8,35 +9,75 @@ import * as G from "../../../src/landschaft/gehen.js";
 import { mitte } from "../../../src/landschaft/regeln.js";
 import { region } from "./karte.js";
 import { strom } from "./strom.js";
+import { reise } from "./reise.js";
+import { kamera } from "./kamera.js";
+import { cockpit } from "./cockpit.js";
+import { vorschlaege } from "./vorschlag.js";
+import ORTSLISTE from "./orte.json";
 import kern from "../kern.js?raw";
-import uBin from "../thun-spiez.bin?url";
-import uNetz from "../thun-spiez-kacheln.gz?url";
-import uWelt from "../thun-spiez-welten.json.gz?url";
+import uBin from "./oberland.bin?url";
+import uNetz from "./oberland-netz.gz?url";
+import uWelt from "./oberland-welten.json.gz?url";
 
-const KERN = new Function(kern + ";return KERN")(), B = 30, H = 30, warte = ms => new Promise(r => setTimeout(r, ms));
+const KERN = new Function(kern + ";return KERN")(), WEIT = 15, warte = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s);
 async function hol(u) {
   let b; if (u.startsWith("data:")) { const s = atob(u.slice(u.indexOf(",") + 1)); b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); } else b = new Uint8Array(await (await fetch(u)).arrayBuffer());
   return b[0] === 31 && b[1] === 139 ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
 }
-const PLAETZE = [["Thun Bahnhof", 7.6297, 46.7549], ["Thun Altstadt", 7.6281, 46.7598], ["Steffisburg", 7.6354, 46.7775], ["Hünibach", 7.6484, 46.7471], ["Oberhofen", 7.6687, 46.7314], ["Gunten", 7.7016, 46.7135], ["Goldiwil", 7.664, 46.7632], ["Thierachern", 7.575, 46.7543], ["Amsoldingen", 7.5815, 46.7281], ["Einigen", 7.6466, 46.7107], ["Spiez Bahnhof", 7.68, 46.6864], ["Faulensee", 7.6994, 46.6779], ["Wimmis", 7.6368, 46.6734], ["Reutigen", 7.6237, 46.6943]];
-const app = document.getElementById("app"), wahl = document.getElementById("wahl"), cv = wahl.querySelector("canvas"), satz = wahl.querySelector("p"), RG = {};
-let D, WD, form = "kachel", ORTE, t = null, fluss = null, letzte = null;
+const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
+let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, suchliste = null;
 const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben"));
+const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* ---------- Übersicht ---------- */
 const FARBE = { m: [238, 243, 214], w: [172, 208, 170], u: [205, 232, 200], d: [243, 214, 203], t: [226, 214, 204] };
 function uebersicht() {
-  const N = REGION("kachel").N, r = REGION("kachel"), s0 = N.RX, z0 = N.RA, b = Math.ceil(D.br / 25), h = Math.ceil(D.ho / 25), c = cv.getContext("2d"), I = new ImageData(b * 2, h * 2);
+  const r = REGION("kachel"), N = r.N, s0 = N.RX, z0 = N.RA, b = Math.ceil(D.br / 25), h = Math.ceil(D.ho / 25), c = cv.getContext("2d"), I = new ImageData(b, h);
   for (let z = 0; z < h; z++) for (let s = 0; s < b; s++) {
     const i = (z + z0) * N.W + s + s0; let f = r.nass[i] || N.boden[i] === 1 ? [168, 214, 245] : FARBE[r.land(i)], k = 0; for (let d = 0; d < 4; d++) { const a = r.KL[i * 4 + d]; if (r.GL[i * 4 + d]) k = 9; else if (a && k < 9) k = Math.max(k, 8 - a); }
-    if (k === 9) f = [70, 70, 70]; else if (k >= 5) f = k === 7 ? [226, 160, 60] : [140, 140, 140]; else if (k >= 3) f = f.map(v => v * 0.86);
-    for (const o of [0, 1, 2 * b, 2 * b + 1]) { const p = 4 * ((z * 2 * b + s) * 2 + o); I.data[p] = f[0]; I.data[p + 1] = f[1]; I.data[p + 2] = f[2]; I.data[p + 3] = 255; }
+    if (k === 9) f = [70, 70, 70]; else if (k >= 5) f = k === 7 ? [226, 160, 60] : [140, 140, 140]; else if (k >= 3) f = f.map(v => v * 0.9);
+    const p = 4 * (z * b + s); I.data[p] = f[0]; I.data[p + 1] = f[1]; I.data[p + 2] = f[2]; I.data[p + 3] = 255;
   }
-  cv.width = b * 2; cv.height = h * 2; c.putImageData(I, 0, 0);
+  cv.width = b; cv.height = h; c.putImageData(I, 0, 0);
 }
+let breite = 900; const el = (n, k, x) => { const e = document.createElement(n); if (k) e.className = k; if (x !== undefined) e.textContent = x; return e; }, knopf = (x, tun, k = "") => { const b = el("button", "knopf " + k, x); b.onclick = tun; return b; };
+/* Namen: wichtige zuerst, nur wo Platz ist */
 function schilder() {
-  const S = document.getElementById("schilder"); S.replaceChildren(); ORTE.forEach(o => { const e = document.createElement("button"); e.textContent = o.n; e.style.left = (100 * o.x) / D.br + "%"; e.style.top = (100 * o.y) / D.ho + "%"; e.onclick = v => { v.stopPropagation(); spiele(o.x, o.y, o.n); }; S.append(e); });
+  const S = $("#schilder"), da = [], h = (breite * D.ho) / D.br; S.replaceChildren();
+  for (const o of ORTE) { if (o.r > (breite > 2600 ? 3 : breite > 1500 ? 1 : 1)) continue; const x = (o.x / D.br) * breite, y = (o.y / D.ho) * h, w = o.n.length * 8.4 + 20; if (x < w / 2 || x > breite - w / 2 || y < 18 || y > h - 18 || da.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 3 && Math.abs(q[1] - y) < 34)) continue; da.push([x, y, w]); const e = el("button", "", o.n); e.style.left = x + "px"; e.style.top = y + "px"; e.onclick = v => { v.stopPropagation(); waehle(o); }; S.append(e); }
+  for (const [p, k] of [[von, ""], [nach, " ziel"]]) if (p) { const e = el("div", "nadel" + k); e.style.left = (100 * p.x) / D.br + "%"; e.style.top = (100 * p.y) / D.ho + "%"; S.append(e); }
 }
+function zoom(f, px = rolle.clientWidth / 2, py = rolle.clientHeight / 2) {
+  const min = Math.max(rolle.clientWidth, 340), neu = Math.max(min, Math.min(9000, breite * f)), q = neu / breite, x = (rolle.scrollLeft + px) * q - px, y = (rolle.scrollTop + py) * q - py; breite = neu; blatt.style.width = neu + "px"; rolle.scrollTo(x, y); clearTimeout(zoom.t); zoom.t = setTimeout(schilder, 120);
+}
+const zeigAuf = o => rolle.scrollTo((o.x / D.br) * breite - rolle.clientWidth / 2, ((o.y / D.ho) * breite * D.ho) / D.br - rolle.clientHeight / 2);
+wahl.querySelectorAll("[data-zoom]").forEach(b => (b.onclick = () => zoom(+b.dataset.zoom)));
+let fing = 0; const ab = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+rolle.addEventListener("touchstart", e => { if (e.touches.length === 2) fing = ab(e); }, { passive: true });
+rolle.addEventListener("touchmove", e => { if (e.touches.length !== 2 || !fing) return; e.preventDefault(); const a = ab(e), k = rolle.getBoundingClientRect(); if (Math.abs(a / fing - 1) < 0.03) return; zoom(a / fing, (e.touches[0].clientX + e.touches[1].clientX) / 2 - k.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - k.top); fing = a; }, { passive: false });
+rolle.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); const k = rolle.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.004), e.clientX - k.left, e.clientY - k.top); }, { passive: false });
+
+/* ---------- Start und Ziel wählen ---------- */
+let von = null, nach = null, sucheZiel = false; const FAHRT = [["auto", "Auto", "S"], ["bus", "Gelenkbus", "S"], ["velo", "Velo", "S"], ["ic", "Intercity", "G"], ["zug", "Regiozug", "G"], ["boot", "Kursschiff", "F"]], km = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y) / 100) / 10;
+const ANFANG = "Tippe an, wo du beginnen willst, oder suche den Ort.";
+function waehle(o) { $("#treffer").replaceChildren(); if (sucheZiel && von) { nach = o; sucheZiel = false; } else { von = o; nach = null; } karte(); }
+function karte() {
+  const K = $("#karte0"); K.replaceChildren(); K.hidden = !von; schilder(); if (!von) { satz.textContent = ANFANG; return; }
+  const zu = knopf("Abbrechen", () => { von = nach = null; sucheZiel = false; karte(); });
+  if (sucheZiel) { satz.textContent = "Wohin soll es gehen? Tippe das Ziel an oder suche es."; K.append(el("b", "", "Start: " + von.n), zu); return; }
+  if (!nach) { satz.textContent = "Hier spielen oder weit fahren?"; K.append(el("b", "", von.n), knopf("Hier spielen", () => spiele(von.x, von.y, von.n), "haupt"), knopf("Weit fahren …", () => { sucheZiel = true; karte(); }), zu); return; }
+  const r = REGION(form), da = {}; for (const z of "SGF") { const a = r.nahes(von.x, von.y, z, z === "S" ? 14 : 34), b = r.nahes(nach.x, nach.y, z, z === "S" ? 14 : 34); da[z] = a && b && a[0] !== b[0] && (r.route(a[0], b[0], z) || []).length > 4 ? [a[0], b[0]] : null; }
+  satz.textContent = "Womit fährst du?"; K.append(el("b", "", `${von.n} bis ${nach.n}, ${String(km(von, nach)).replace(".", ",")} km Luftlinie`));
+  const L = FAHRT.filter(f => da[f[2]]); if (!L.length) satz.textContent = "Dazwischen führt hier kein Weg."; for (const [art, n, z] of L) K.append(knopf(n, () => spiele(von.x, von.y, von.n, { art, z, a: da[z][0], b: da[z][1], name: nach.n }), art === "auto" ? "haupt" : "")); K.append(zu);
+}
+cv.onclick = e => { const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * D.br, y = ((e.clientY - b.top) / b.height) * D.ho; let n = null, d = 1e9; for (const o of ORTE) { const l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; n = o; } } waehle({ x, y, n: d < 400 ? n.n : "Bei " + n.n }); };
+const flach = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+$("#suche input").oninput = e => {
+  const q = flach(e.target.value.trim()), T = $("#treffer"); T.replaceChildren(); if (q.length < 2) return;
+  if (!suchliste) { const r = REGION("kachel"); suchliste = ORTE.map(o => ({ ...o, f: flach(o.n) })); for (const [n, i] of r.strassen()) { const [x, y] = r.xy(i); let b = null, d = 1e9; for (const o of ORTE) if (o.r < 2) { const l = Math.hypot(o.x - x, o.y - y); if (l < d) { d = l; b = o; } } suchliste.push({ x, y, n: `${n}, ${b.n}`, f: flach(n), r: 5 }); } }
+  const L = suchliste.filter(o => o.f.includes(q)).sort((a, b) => (a.f.startsWith(q) ? 0 : 1) - (b.f.startsWith(q) ? 0 : 1) || a.r - b.r || a.n.localeCompare(b.n)).slice(0, 12);
+  for (const o of L) { const b = el("button", "", o.n); b.onclick = () => { e.target.value = ""; e.target.blur(); if (breite < 1800) zoom(1800 / breite); zeigAuf(o); waehle(o); }; T.append(b); } if (!L.length) T.append(el("button", "", "Nichts gefunden"));
+};
 
 /* ---------- Eine Karte öffnen ---------- */
 /* Fahrzeuge und Leute mit den Regeln des Spiels verteilen, nahe beieinander, damit sie sich begegnen */
@@ -46,59 +87,90 @@ function besetze(S, x, y) {
   const T = nah(5, 0), ab = performance.now(); for (const n of F.verteile(T, 6, zz)) if (performance.now() - ab > 2500 && n > 2) break;
   const U = nah(4, 20); S.fz = T.fz; S.leute = G.verteileLeute(U, G.gehnetz(U), 4, zz); S.grau = 1;
 }
-async function spiele(x, y, name) {
+let urS = null; /* Stand beim Öffnen, um Änderungen zu finden */
+async function spiele(x, y, name, fern) {
   wahl.classList.add("laedt"); satz.textContent = "Die Karte wird gelegt …"; await warte(40);
   try {
-    const r = REGION(form), S = r.ausschnitt(x, y, B, H), i = r.N.bei(x, y), mx = Object.values(S.teile), c = mitte(S.n, ...(() => { const [s, z] = [(i % r.N.W) - r.N.RX, Math.floor(i / r.N.W) - r.N.RA]; return form === "waben" ? [s - (z - (z & 1)) / 2, z] : [s, z]; })());
-    if (!mx.length) throw new Error("Hier ist die Karte zu Ende.");
-    besetze(S, ...c); letzte = { x, y, name };
-    if (!t) { app.style.visibility = "visible"; start(app, { form, heim: zurueck }); t = window.__t; fluss = strom(t.W); }
-    const alt = t.S && t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id); BEISPIEL[form] = S;
+    for (let i = 0; t && t.$("#fahr").inert && i < 60; i++) await warte(40); /* laufende Minute zu Ende */
+    const r = REGION(form); if (!r.N.drin(r.N.bei(x, y)) || x < 0 || y < 0 || x > D.br || y > D.ho) throw new Error("Hier ist die Karte zu Ende.");
+    if (!t) { app.style.visibility = "visible"; start(app, { form, heim: zurueck }); t = window.__t; richteEin(); }
+    if (!R0 || R0.n !== r.n) fahrt = null; R0 = r; if (!fahrt || fahrt.r !== r) { fahrt = reise(t, r, () => V.von(form), fluss); fahrt.r = r; } fahrt.ohne();
+    const i = fern ? fern.a : r.N.bei(x, y), [q, z] = r.qr(i), S = { n: r.n, teile: {}, fz: [], leute: [] }, c = mitte(r.n, q, z); r.umkreis(S.teile, q, z, WEIT + (fern ? 2 : 0), V.von(form));
+    if (fern) { S.grau = 2; if (!fahrt.plane(S, fern.art, fern.a, fern.b, fern.z, fern.name)) throw new Error("Von hier führt damit kein Weg dorthin. Nimm ein anderes Fahrzeug."); } else besetze(S, ...c);
+    const alt = t.S ? t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id) : []; sicht("2"); BEISPIEL[form] = S;
     if (t.$('[data-modus="fahren"]').getAttribute("aria-pressed") === "true") t.$('[data-modus="bauen"]').click();
     t.beispiel(form); alt.forEach(id => t.A.loesche(id)); /* nicht jede besuchte Karte aufheben */
-    /* gleiche Stücke zusammenlegen, damit das Spiel sie nur einmal ausrechnet */
     const M = new Map(); for (const p of Object.values(t.S.teile)) { const k = JSON.stringify(p.t); M.has(k) ? (p.t = M.get(k)) : M.set(k, p.t); }
-    t.$('[data-modus="fahren"]').click(); t.$("#titel").textContent = name || "Thun–Spiez"; wahl.hidden = true; app.style.visibility = "visible"; await warte(120); t.W.anim.clear(); t.W.x = c[0]; t.W.z = c[1]; t.W.d = 2600; anfang(); fluss.fertig();
+    urS = new Set(Object.keys(t.S.teile)); t.$('[data-modus="fahren"]').click(); t.$("#titel").textContent = fern ? "Nach " + fern.name : name || "Karte"; wahl.hidden = true; app.style.visibility = "visible"; await warte(120);
+    t.W.anim.clear(); t.W.x = c[0]; t.W.z = c[1]; t.W.d = 2600; const b = t.$("#wer button"); if (fern && t.S.fz[0] && fahrt.plan.j < fahrt.plan.P.length - 1) t.S.fz[0].fern = fern.name; if (b) b.click(); if (fern) t.fahrt.zeige(); kam.folgen = true; fluss.fertig();
   } catch (e) { satz.textContent = e.message; console.error(e); return; } finally { wahl.classList.remove("laedt"); }
-  satz.textContent = "Tippe an, wo du spielen willst.";
+  von = nach = null; karte();
 }
-function zurueck() { stopp(); wahl.hidden = false; satz.textContent = "Tippe an, wo du spielen willst."; }
-/* Zuerst jemanden zu Fuss oder das erste Fahrzeug zeigen */
-function anfang() { const b = t.$("#wer button"); if (b) b.click(); }
+function merkeVorschlag() {
+  if (!t || !urS || !R0) return 0; const n = V.merke(form, t.S, urS, (q, z) => R0.eins(q, z, null)); return n;
+}
+function zurueck() { stopp(); sicht("2"); if (t.$('[data-modus="bauen"]').getAttribute("aria-pressed") === "true") merkeVorschlag(); wahl.hidden = false; zeigVorschlaege(); karte(); }
+function zeigVorschlaege() {
+  const K = $("#vor"), n = V.zahl(); K.hidden = !n; K.replaceChildren(); if (!n) return;
+  const weg = knopf("Verwerfen", () => { if (weg.textContent !== "Wirklich weg?") return void (weg.textContent = "Wirklich weg?"); V.leere(); zeigVorschlaege(); }); K.append(el("span", "", n === 1 ? "1 Änderungsvorschlag" : n + " Änderungsvorschläge"), knopf("Als Datei sichern", () => V.sichere()), weg);
+}
+
+/* ---------- Ergänzungen an der Bedienung des Spiels ---------- */
+const kmh = () => { const q = text().find(q => q.b.getAttribute("aria-pressed") === "true"), m = q && /(\d+) km\/h/.exec(q.was); return m ? +m[1] : 0; };
+let art = "2", folge, navi;
+function sicht(a) {
+  if (!t) return; if (a === "c" && !kam.ort()) a = "3"; if (a === art) return; const alt = art; art = a; if (alt === "c") ck.aus(); if (a === "c" && !ck.an()) { art = a = "3"; }
+  if (a !== "c") { t.W.schraeg = 0.98; t.W.ansicht(a === "3"); } t.$("#karte").classList.toggle("sitz", a === "c"); zeigSicht();
+}
+function zeigSicht() { for (const b of t.$("#sicht").children) b.setAttribute("aria-pressed", b.dataset.sicht === art); folge.hidden = art === "c"; folge.setAttribute("aria-pressed", kam.folgen); t.$("#ganz").hidden = art === "c"; }
+function richteEin() {
+  fluss = strom(t.W); kam = kamera(t);
+  ck = cockpit(t, kam, () => { const S = t.fahrt.S || t.S, Z = t.fahrt.Z, v = Z && Z.fz.find(q => q.nr === kam.wer), x = S.fz.find(q => q.nr === kam.wer), P = fahrt && fahrt.plan && v && v.nr === fahrt.plan.nr ? fahrt.plan.P.slice(fahrt.plan.c, fahrt.plan.c + 16) : [], m = k => { const [a, b] = k.split(",").map(Number); return mitte(S.n, a, b); }; return { S, weg: P.length ? P.map(m) : v ? v.weg.map(g => m(g.k)) : [], ziel: x && S.teile[x.zu] ? m(x.zu) : null, name: x ? x.fern || "" : "" }; }, kmh);
+  kam.vorBild(() => { if (!kam.ort()) { setTimeout(() => sicht("3")); return; } ck.mit(); }); kam.bei(() => zeigSicht());
+  const stil = el("style"); stil.textContent = ".sitz #marken,.sitz #schilder{display:none}#mehr button[aria-pressed=true]{background:#ffe7a3}#sicht button{padding-left:10px;padding-right:10px}#fahrtun{flex-wrap:nowrap}"; t.$("#app").before(stil);
+  const S = t.$("#sicht"), c = document.createElement("button"); S.children[0].textContent = "Oben"; c.dataset.sicht = "c"; c.textContent = "Cockpit"; S.append(c); for (const b of S.children) { b.onclick = null; b.addEventListener("click", () => sicht(b.dataset.sicht)); }
+  folge = document.createElement("button"); folge.textContent = "Folgen"; folge.onclick = () => (kam.folgen = !kam.folgen); navi = document.createElement("button"); navi.textContent = "Navi"; navi.onclick = () => { fahrt.navi = !fahrt.navi; navi.setAttribute("aria-pressed", fahrt.navi); }; navi.setAttribute("aria-pressed", true); t.$("#mehr").prepend(navi, folge);
+  t.$("#ganz").addEventListener("click", () => (kam.folgen = false), true);
+  t.$("#titel").onclick = zurueck; t.$("#titel").title = "Zur Übersicht";
+  const B = t.$('[data-modus="bauen"]'), P = t.$('[data-modus="fahren"]'); B.textContent = "Ändern";
+  B.addEventListener("click", () => { stopp(); if (art === "c") sicht("3"); c.hidden = true; kam.folgen = false; if (!wahl.hidden) return; t.$("#sag").textContent = "Was du hier änderst, wird ein Vorschlag für die Gesamtkarte."; });
+  P.addEventListener("click", () => { c.hidden = false; if (!wahl.hidden) return; const n = merkeVorschlag(); if (n) t.$("#sag").textContent = n === 1 ? "1 Änderung als Vorschlag gemerkt." : n + " Änderungen als Vorschlag gemerkt."; });
+  /* Beim Weiterfahren gleichmässig und schneller, sonst wie im Spiel */
+  const bewege = t.W.bewege; t.W.bewege = function (dauer, f, ende) { if (!laeuft || dauer !== 1500) return bewege.call(this, dauer, f, ende); return bewege.call(this, art === "c" ? 1000 : art === "3" ? 700 : 480, s => f(s <= 0 ? 0 : s >= 1 ? 1 : 0.5 - Math.sin(Math.asin(1 - 2 * s) / 3)), ende); };
+  zeigSicht();
+}
 
 /* ---------- Weiter fahren: mehrere Minuten, bis jemand etwas entscheiden muss ---------- */
 let laeuft = 0; const stopp = () => (laeuft = 0);
 const text = () => [...t.$("#wer").querySelectorAll("button")].map(b => ({ b, wer: b.querySelector("b")?.textContent, was: b.querySelector("small")?.textContent || "" }));
 function grund(vorher) {
-  const L = text(), w = L.find(q => q.was === "wohin?"); if (w) return [w, `Wohin fährt ${w.wer}?`];
-  const s = L.find(q => q.was === "steht" && vorher && vorher.some(v => v.wer === q.wer && v.was !== "steht")); if (s) return [s, `${s.wer} kommt nicht weiter.`];
-  const da = L.find(q => /^da um/.test(q.was) && vorher && vorher.some(v => v.wer === q.wer && !/^da um/.test(v.was))); if (da) return [null, `${da.wer} ist angekommen.`];
-  return null;
+  const L = text(), w = L.find(q => q.was === "wohin?"); if (w) return `Wohin fährt ${w.wer}? Tippe ${w.wer} an.`;
+  const s = L.find(q => q.was === "steht" && vorher && vorher.some(v => v.wer === q.wer && v.was !== "steht")); if (s) return `${s.wer} kommt nicht weiter.`;
+  const da = L.find(q => /^da um/.test(q.was) && vorher && vorher.some(v => v.wer === q.wer && !/^da um/.test(v.was))); if (da) return `${da.wer} ist angekommen.`;
+  return "";
 }
 async function weiter() {
-  if (laeuft) return stopp(); const nr = (laeuft = performance.now());
-  for (let i = 0; i < 40 && laeuft === nr; i++) {
-    const vor = text(), b = [...t.$("#fahrtun").querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)); if (!b) break; b.click(); do await warte(60); while (t.$("#fahr").inert && laeuft === nr);
-    const g = grund(vor); if (g) { if (g[0]) { const q = text().find(v => v.wer === g[0].wer); q && q.b.click(); } t.$("#sag").textContent = g[1]; break; }
-    if (vor.every((v, j) => v.was === "steht" && text()[j]?.was === "steht")) break;
+  if (laeuft) return stopp(); const nr = (laeuft = performance.now()); knopfWeiter();
+  for (let i = 0; i < 3000 && laeuft === nr; i++) {
+    const vor = text(), b = [...t.$("#fahrtun").querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)); if (!b) break; b.click(); do await new Promise(r => requestAnimationFrame(r)); while (t.$("#fahr").inert && laeuft === nr); knopfWeiter();
+    const g = grund(vor); if (g) { t.$("#sag").textContent = g; break; } if (vor.every((v, j) => v.was === "steht" && text()[j]?.was === "steht")) break; if (fahrt && fahrt.plan) t.$("#sag").textContent = `Noch ${(fahrt.rest() / 1000).toFixed(1).replace(".", ",")} km bis ${fahrt.plan.name}.`;
   }
-  if (laeuft === nr) laeuft = 0; knopf();
+  if (laeuft === nr) laeuft = 0; knopfWeiter();
 }
 /* Knopf neben «1 Minute fahren», wenn ein Fahrzeug gewählt ist und niemand abbiegen muss (wer zu Fuss ist, wartet so lange) */
-function knopf() {
-  const T = t && t.$("#fahrtun"); if (!T) return; let k = T.querySelector(".weiter"); const m = [...T.querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)), an = m && (laeuft || !text().some(q => q.was === "wohin?" || (/^noch \d+ Schritt/.test(q.was) && q.b.getAttribute("aria-pressed") === "true")));
+function knopfWeiter() {
+  const T = t && t.$("#fahrtun"); if (!T) return; navi.hidden = !(fahrt && fahrt.plan); let k = T.querySelector(".weiter"); const m = [...T.querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)), an = m && (laeuft || !text().some(q => q.was === "wohin?" || (/^noch \d+ Schritt/.test(q.was) && q.b.getAttribute("aria-pressed") === "true")));
   if (!an) return k && k.remove(); if (!k) { k = document.createElement("button"); k.className = "haupt weiter"; k.onclick = weiter; T.append(k); } const s = laeuft ? "Anhalten" : "Weiter fahren"; if (k.textContent !== s) k.textContent = s;
 }
-setInterval(() => wahl.hidden && knopf(), 250);
+setInterval(() => wahl.hidden && knopfWeiter(), 250);
 
 /* ---------- Beginn ---------- */
 (async () => {
   try {
     const [b, n, w] = await Promise.all([hol(uBin), hol(uNetz), hol(uWelt)]); D = KERN.lies(b); D.tief = n; WD = JSON.parse(new TextDecoder().decode(w));
-    ORTE = PLAETZE.map(([n, l, b]) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { n, x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; });
-    uebersicht(); schilder(); satz.textContent = "Tippe an, wo du spielen willst."; const o = ORTE[0], R = document.getElementById("rolle"); R.scrollTo((o.x / D.br) * cv.clientWidth - R.clientWidth / 2, (o.y / D.ho) * cv.clientHeight - R.clientHeight / 2);
+    const drin = o => o.x > 0 && o.y > 0 && o.x < D.br && o.y < D.ho; ORTE = [...ORTSLISTE.map(([n, l, b, r]) => ({ n, r, ...landkarte(l, b) })), ...WD.bahnhof.filter(q => q[2]).map(([x, y, n]) => ({ n: "Bahnhof " + n, x, y, r: 3 }))].filter(drin).sort((a, b) => a.r - b.r);
+    uebersicht(); const o = ORTE.find(o => o.n === "Thun"); zoom(1500 / breite); zeigAuf(o); zeigVorschlaege(); karte();
   } catch (e) { satz.textContent = "Die Karte lässt sich nicht öffnen: " + e.message; console.error(e); }
 })();
-cv.onclick = e => { const b = cv.getBoundingClientRect(); spiele(((e.clientX - b.left) / b.width) * D.br, ((e.clientY - b.top) / b.height) * D.ho, ""); };
-wahl.querySelectorAll("[data-form]").forEach(b => (b.onclick = () => { form = b.dataset.form; wahl.querySelectorAll("[data-form]").forEach(q => q.setAttribute("aria-pressed", q === b)); }));
-window.__karte = { spiele, REGION, get t() { return t; }, get fluss() { return fluss; }, get ORTE() { return ORTE; }, setzForm: f => (form = f), weiter, text, get letzte() { return letzte; } };
+wahl.querySelectorAll("[data-form]").forEach(b => (b.onclick = async () => { satz.textContent = "Einen Moment …"; wahl.querySelectorAll("[data-form]").forEach(q => q.setAttribute("aria-pressed", q === b)); await warte(30); form = b.dataset.form; REGION(form); karte(); }));
+window.__karte = { spiele, waehle, REGION, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, get laeuft() { return laeuft; } };

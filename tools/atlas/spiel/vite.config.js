@@ -2,21 +2,43 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import basis from "../../../vite.config.js";
 
-/* Fehler im Spiel (Stand main e795b21): Ein Stück, das ringsum an Wasser grenzt, bleibt weiss, weil laeufe dafür keinen Anfang findet.
-   Hier nur für diese Datei ergänzt. Sobald es im Spiel behoben ist, kann das weg. */
-const see = {
-  name: "ganzer-see",
+/* Kleine Ergänzungen am Spiel, nur für diese Datei. Passt eine Stelle nicht mehr, bricht der Bau ab. */
+const AENDERUNG = {
+  "landschaft/teile.js": [
+    /* Fehler im Spiel (main e795b21): Ein Stück, das ringsum an Wasser grenzt, bleibt weiss */
+    ["export const laeufe = (e, liste) =>\n  liste", "export const laeufe = (e, liste) =>\n  liste.length === e.length ? [[...liste]] : liste"]
+  ],
+  "landschaft/fahrspiel.js": [
+    /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
+    ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
+    /* auch bei «Los!» */
+    ["    wahl = (S.leute[0] || S.fz[0]).nr;", "    if (![...S.leute, ...S.fz].some(q => q.nr === wahl)) wahl = (S.leute[0] || S.fz[0]).nr;"],
+    /* die Karte wächst mit, siehe reise.js */
+    ["        Z = E.Z;\n", "        Z = E.Z;\n        globalThis.__nachMinute?.();\n"],
+    ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__nachMinute?.();\n    offen = false;"],
+    ["    get ziele() {", "    get S() {\n      return S;\n    },\n    neuNetz(ohneZurueck) {\n      rest = F.restMerker(S);\n      if (ohneZurueck) alt = [];\n    },\n    rest: (...a) => rest(...a),\n    get ziele() {"],
+    ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
+  ],
+  /* Rückspiegel und Tacho der 3D-Welt auch hier brauchen */
+  "welt3d/ansicht.js": [["function makeSpiegel(", "export function makeSpiegel("]]
+};
+const ergaenze = {
+  name: "atlas-ergaenzungen",
+  enforce: "pre",
   transform(code, id) {
-    if (!/landschaft\/teile\.js$/.test(id)) return;
-    const neu = code.replace("export const laeufe = (e, liste) =>\n  liste", "export const laeufe = (e, liste) =>\n  liste.length === e.length ? [[...liste]] : liste");
-    if (neu === code) this.warn("laeufe hat sich geändert: Ergänzung prüfen");
-    return neu;
+    const n = Object.keys(AENDERUNG).find(k => id.split("?")[0].endsWith("/src/" + k));
+    if (!n) return;
+    for (const [a, b] of AENDERUNG[n]) {
+      if (code.split(a).length !== 2) this.error("Stelle im Spiel hat sich geändert: " + n + ": " + a);
+      code = code.replace(a, () => b);
+    }
+    return code;
   }
 };
 /* Eine Datei, die nichts nachlädt: npx vite build -c tools/atlas/spiel/vite.config.js → build/atlas-spiel/tools/atlas/spiel/index.html */
 export default defineConfig({
   ...basis,
   assetsInclude: ["**/*.bin", "**/*.gz"],
-  plugins: [see, ...basis.plugins],
+  plugins: [ergaenze, ...basis.plugins],
   build: { ...basis.build, outDir: "build/atlas-spiel", rollupOptions: { input: fileURLToPath(new URL("index.html", import.meta.url)) } }
 });

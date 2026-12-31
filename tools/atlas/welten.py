@@ -76,7 +76,7 @@ S = []
 for lo, la, n, d in [(7.63245, 46.75644, 'Schleuse Bahnhofbrücke', 0), (7.62156, 46.76198, 'Schleuse Schwäbis', 1)]:
     q = p(lo, la); S.append((int(q[0]), int(q[1]), n, d))
 # ---------- Flugplatz ----------
-FL = dict(piste=[rund(geo(r).coords) for r in infra if r['class'] == 'runway'], rollweg=[rund(geo(r).coords) for r in infra if r['class'] == 'taxiway'], heli=[rund([geo(r).centroid.coords[0]]) for r in infra if r['class'] == 'helipad'])
+FL = dict(piste=[rund(geo(r).coords) for r in infra if r['class'] == 'runway' and geo(r).geom_type == 'LineString'], rollweg=[rund(geo(r).coords) for r in infra if r['class'] == 'taxiway' and geo(r).geom_type == 'LineString'], heli=[rund([geo(r).centroid.coords[0]]) for r in infra if r['class'] == 'helipad'])
 BHF = [(*rund([geo(r).centroid.coords[0]]), name(r)) for r in infra if r['class'] in ('railway_station', 'railway_halt') and drin(*geo(r).centroid.coords[0])]
 out = dict(wasser=[[a, rund(P)] for a, P in W], hafen=[(int(round(x)), int(round(y)), n) for x, y, n in hafen], schleuse=S, flug=FL, bahnhof=BHF)
 b = gzip.compress(json.dumps(out, separators=(',', ':'), ensure_ascii=False).encode(), 9, mtime=0); open(ZIEL, 'wb').write(b)

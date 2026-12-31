@@ -5,11 +5,16 @@
 Entscheid: Der Atlas baut das Spiel nicht mehr nach. `spiel/` rechnet die echte Karte ins Kartenformat des Spiels um und öffnet sie mit `src/landschaft` (Grafik, Regeln, Leute, 3D unverändert).
 
 - Bauen: `npx vite build -c tools/atlas/spiel/vite.config.js` → `build/atlas-spiel/tools/atlas/spiel/index.html`, eine Datei, lädt nichts nach.
-- `karte.js`: `region` macht aus dem Netz von `kern.js` Spielstücke (Kanten, Land, Sonderteile), `ausschnitt` liefert ein spielbares Gebiet.
+- Region: Länge 7.48–7.92, Breite 46.60–46.88 (Münsingen bis Interlaken, 34 × 31 km). Neu erzeugen: `holen.py <Daten> <Box>`, `linien.py <Daten> spiel/oberland.bin <Box>`, `welten.py <Daten> <Ziel> <Box>`, `kacheln.mjs spiel/oberland.bin <Formen mit "/"> spiel/oberland-netz.gz` (nur 25 m, Kacheln und Waben).
+- `karte.js`: `region` macht aus dem Netz von `kern.js` Spielstücke; `umkreis` legt die Umgebung eines Stücks, `eins` ein einzelnes, `route` sucht einen groben Weg ohne Abbiegeregeln. Weichen zeigen dorthin, wo die Linie in echt weitergeht. Bei Waben steht dort ein Kreisel, wo sich zwei grosse Strassen in scharfem Winkel träfen (Abbiegen wäre sonst verboten).
+- `reise.js`: weite Fahrten. Die Karte wächst um jedes eigene Fahrzeug und fällt weit hinten weg. `genau` sucht den Weg nach den Regeln des Spiels, das Spiel bekommt immer ein Zwischenziel auf der Karte. «Navi» stellt Abzweigungen ein.
+- `kamera.js`: Bedienung wie in den Levels (3D: ein Finger dreht, zwei schieben und zoomen; Oben: ein Finger schiebt) und «Folgen».
+- `cockpit.js`: Sicht aus jedem Fahrzeug und zu Fuss, mit Innenraum, Spiegel, Tacho und Navi aus `src/welt3d`.
+- `vorschlag.js`: «Ändern» merkt Unterschiede zur echten Karte als Vorschläge (localStorage), wendet sie überall an und sichert sie als Datei.
 - `strom.js`: zeichnet nur sichtbare Stücke und teilt gleiche Bilder.
-- `main.js`: Übersicht mit Orten, 30 × 30 Stücke (rund 750 m) pro Ort, verteilt Leute und Fahrzeuge, Knopf «Weiter fahren».
+- `main.js`: Übersicht mit Suche, «Hier spielen», «Weit fahren …», «Weiter fahren».
+- `vite.config.js` ergänzt das Spiel nur für diese Datei (Wasserstück ringsum weiss, beim gewählten Fahrzeug bleiben, Zugriffe für `reise.js`). Passt eine Stelle nicht mehr, bricht der Bau ab.
 - Bahn und Strasse kreuzen sich immer als Bahnübergang (keine Brücken übereinander). Ausweichstellen, Hausnummern und ein Teil der Fussgängerstreifen sind erfunden.
-- `vite.config.js` ergänzt `laeufe`: Im Spiel bleibt ein Stück, das ringsum an Wasser grenzt, weiss.
 
 ## Vorher (31.12.2026, Morgen): Welt aus den Kacheln und Waben des Spiels
 

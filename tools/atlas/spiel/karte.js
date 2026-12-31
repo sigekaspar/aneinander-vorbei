@@ -49,6 +49,12 @@ export function region(KERN, D, W, wabe, m = 25) {
   const xy = i => [N.mx(i) / f, N.my(i) / f], sz = i => [(i % N.W) - N.RX, Math.floor(i / N.W) - N.RA], qr = i => { const [s, z] = sz(i); return wabe ? [s - (z - (z & 1)) / 2, z] : [s, z]; };
   const kanten = i => { const e = Array(n); for (let d = 0; d < n; d++) { const p = i * n + d, w = wass(i, d); e[zu(d)] = GL[p] ? (GL[p] > 1 ? "z" : "g") : KL[p] ? STRASSE[KL[p] - 1] : w ? (w === "o" && (schmal(i) || schmal(N.nb(i, d))) ? "f" : w) : rand(i, d); } return e; };
 
+  /* Weichen: Der Zweig mündet dorthin, wo die Linie in echt weitergeht */
+  const WEICHE = new Map(); if (!wabe) D.L.forEach(e => { if (e.k !== 7 || !e.an) return; const w = N.weg.get(e.nr); if (!w || w.K.length < 2) return; for (let j = 1; j < w.K.length - 1; j++) { const i = w.K[j], g = arme(GL, i), x = N.richtung(i, w.K[j - 1]), y = N.richtung(i, w.K[j + 1]); if (g.length !== 3 || x < 0 || y < 0 || (x - y + 4) % 4 === 2) continue; const ast = g.includes(G(x)) ? y : x, spitze = ast === x ? y : x; WEICHE.set(i, (zu(spitze) - zu(ast) + 4) % 4 === 1 ? "wr" : "wl"); } e.an.forEach((a, z) => {
+    if (!a) return; const o = N.weg.get(a.o.nr), i = z ? w.K[w.K.length - 1] : w.K[0], j = o ? o.K.indexOf(i) : -1; if (j < 0 || o.K[j + a.r] === undefined) return; const ast = N.richtung(i, z ? w.K[w.K.length - 2] : w.K[1]), spitze = N.richtung(i, o.K[j + a.r]); if (ast >= 0 && spitze >= 0 && !WEICHE.has(i)) WEICHE.set(i, (zu(spitze) - zu(ast) + 4) % 4 === 1 ? "wr" : "wl"); }); });
+  /* Waben: An einer Kreuzung darf man nicht scharf abbiegen. Wo sich so zwei Hauptstrassen träfen, steht ein Kreisel */
+  const SCHARF = new Set(); if (wabe) for (let i = 0; i < Z; i++) if (drin(i)) { const s = arme(KL, i); if (s.length > 2 && s.some(d => { const a = KL[i * n + d], b = KL[i * n + ((d + 1) % n)]; return a && b && a < 4 && b < 4; })) SCHARF.add(i); }
+
   /* Bahnhöfe und Häfen: das nächste passende Stück */
   const HALT = new Map(), such = (x, y, ok, weit = 6) => { let b = null, bd = 1e9; const i0 = N.bei(x, y); for (let dz = -weit; dz <= weit; dz++) for (let ds = -weit; ds <= weit; ds++) { const i = i0 + dz * N.W + ds; if (!drin(i) || !ok(i)) continue; const [u, v] = xy(i), d = Math.hypot(u - x, v - y); if (d < bd) { bd = d; b = i; } } return b; };
   W.bahnhof.forEach(([x, y, name]) => { if (!name) return; const i = such(x, y, i => grad(arme(GL, i)) && !arme(KL, i).length && !HALT.has(i)); if (i !== null) HALT.set(i, { x: "bahnhof", name: "Bahnhof " + name }); });
@@ -58,8 +64,8 @@ export function region(KERN, D, W, wabe, m = 25) {
   function stueck(i) {
     const e = kanten(i), N1 = netze(e), t = { e, s: Math.floor(hash(i, 1) * 5) }, S = N1.S, h = hash(i, 2), stadt = "dt".includes(land(i)), H = HALT.get(i), geht = x => SONDER[x].ok(N1, e); let orte = null, r = 0;
     if (H && geht(H.x)) { t.x = H.x; orte = [H.name]; }
-    else if (N1.G && N1.G.weg.length === 3 && n === 4) t.x = h < 0.5 ? "wr" : "wl";
-    else if (N.kreisel.has(i) && S && geht("kreisel")) t.x = "kreisel";
+    else if (N1.G && N1.G.weg.length === 3 && n === 4) t.x = WEICHE.get(i) || (h < 0.5 ? "wr" : "wl");
+    else if ((N.kreisel.has(i) || SCHARF.has(i)) && S && geht("kreisel")) t.x = "kreisel";
     else if (S && S.weg.length === 1 && geht("parkplatz") && h < 0.3) t.x = "parkplatz";
     else if (S && S.gerade && TIEF[i] && geht("tunnelS")) t.x = "tunnelS";
     else if (S && S.gerade) {
@@ -71,16 +77,29 @@ export function region(KERN, D, W, wabe, m = 25) {
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
     t.e = [...b]; const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte ? { orte } : {}) };
   }
-  /* Ausschnitt mit b × h Stücken um einen Punkt (Meter). Namen: höchstens einmal pro Strasse */
-  function ausschnitt(x, y, b, h) {
-    const T = {}, i0 = N.bei(x, y), schon = new Set(), L = [];
-    for (let v = -(h >> 1); v < h - (h >> 1); v++) for (let u = -(b >> 1); u < b - (b >> 1); u++) { const i = i0 + v * N.W + u, s = (i0 % N.W) + u; if (s < 1 || s >= N.W - 1 || !drin(i)) continue; L.push(i); }
-    L.forEach(i => { const p = stueck(i); T[p.q + "," + p.r] = p; });
-    L.map(i => [hash(i, 9), i]).sort((a, b) => a[0] - b[0]).forEach(([, i]) => {
-      const a = NAME.get(i); if (!a || a[0] > 4 || schon.has(a[1]) || !"dt".includes(land(i))) return; const [q, z] = qr(i), p = T[q + "," + z]; if (p.orte || p.t.x || !p.t.e.some(k => "dt".includes(k)) || !p.t.e.some(istNetz)) return;
-      schon.add(a[1]); p.orte = [`${a[1]} ${1 + Math.floor(hash(i, 5) * 40)}`];
-    });
-    return { n, teile: T };
+  const ix = (q, z) => (z + N.RA) * N.W + (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX, gibts = (q, z) => { const s = (wabe ? q + (z - (z & 1)) / 2 : q) + N.RX; return s > 0 && s < N.W - 1 && z + N.RA > 0 && z + N.RA < N.H - 1; };
+  /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
+     Namen: höchstens einmal pro Strasse in T */
+  const gleich = new Map(), teilen = t => { const k = JSON.stringify(t); return gleich.get(k) || (gleich.set(k, t), t); };
+  function eins(q, r, V) { const k = q + "," + r; if (V && k in V) return V[k] ? { ...V[k], t: teilen(V[k].t) } : null; if (!gibts(q, r)) return null; const p = stueck(ix(q, r)); p.t = teilen(p.t); return p; }
+  function umkreis(T, q0, r0, weit, V, nur = () => true) {
+    const s0 = wabe ? q0 + (r0 - (r0 & 1)) / 2 : q0, neu = [], schon = new Set(); Object.values(T).forEach(p => (p.orte || []).forEach(o => schon.add(o.replace(/ \d+$/, ""))));
+    for (let r = r0 - weit; r <= r0 + weit; r++) for (let u = s0 - weit; u <= s0 + weit; u++) { const q = wabe ? u - (r - (r & 1)) / 2 : u, k = q + "," + r; if (T[k] || !nur(k)) continue; const p = eins(q, r, V); if (p) { T[k] = p; neu.push(p); } }
+    neu.map(p => [hash(ix(p.q, p.r), 9), p]).sort((a, b) => a[0] - b[0]).forEach(([, p]) => { const i = ix(p.q, p.r), a = NAME.get(i); if (!a || a[0] > 4 || schon.has(a[1]) || p.orte || p.t.x || !p.t.e.some(k => "dt".includes(k)) || !p.t.e.some(istNetz)) return; schon.add(a[1]); p.orte = [`${a[1]} ${1 + Math.floor(hash(i, 5) * 40)}`]; });
+    return neu;
   }
-  return { n, N, R, f, xy, kanten, land, stueck, ausschnitt, HALT, GL, KL, nass };
+  /* Fehlt am Rand des Umkreises etwas, das es gibt? */
+  function umkreisFehlt(T, q0, r0, weit, V) { const s0 = wabe ? q0 + (r0 - (r0 & 1)) / 2 : q0; for (let j = -weit; j <= weit; j++) for (const [u, r] of [[s0 + j, r0 - weit], [s0 + j, r0 + weit], [s0 - weit, r0 + j], [s0 + weit, r0 + j]]) { const q = wabe ? u - (r - (r & 1)) / 2 : u, k = q + "," + r; if (!T[k] && (V && k in V ? V[k] : gibts(q, r))) return true; } return false; }
+  /* Kürzester Weg auf dem groben Netz, als Liste von Nummern. art: S Strasse, G Gleis, F Wasser */
+  function route(a, b, art) {
+    const ZEIT = [0, 1, 1.3, 1.6, 2.6, 2.6, 4], K = new Float32Array(Z).fill(1e9), vor = new Int32Array(Z).fill(-1), H = [], rein = (w, i) => { let c = H.length; H.push(null); while (c) { const o = (c - 1) >> 1; if (H[o][0] <= w) break; H[c] = H[o]; c = o; } H[c] = [w, i]; }, raus = () => { const o = H[0], l = H.pop(); if (H.length) { let c = 0; for (;;) { let d = 2 * c + 1; if (d >= H.length) break; if (d + 1 < H.length && H[d + 1][0] < H[d][0]) d++; if (H[d][0] >= l[0]) break; H[c] = H[d]; c = d; } H[c] = l; } return o; };
+    const zx = N.mx(b), zy = N.my(b), rest = i => Math.hypot(N.mx(i) - zx, N.my(i) - zy) / 150; K[a] = 0; rein(rest(a), a);
+    while (H.length) { const [, i] = raus(); if (i === b) break; const g = K[i]; for (let d = 0; d < n; d++) { const p = i * n + d, w = art === "S" ? (GL[p] || KL[p] > 6 ? 0 : ZEIT[KL[p]]) : art === "G" ? (GL[p] ? 1 : 0) : wass(i, d) ? 1 : 0; if (!w) continue; const j = N.nb(i, d); if (!drin(j)) continue; const o = g + w; if (o < K[j]) { K[j] = o; vor[j] = i; rein(o + rest(j), j); } } }
+    if (K[b] > 1e8) return null; const L = [b]; while (L[0] !== a) L.unshift(vor[L[0]]); return L;
+  }
+  /* Das nächste Stück mit diesem Netz: [Nummer, Abstand in Metern] */
+  function nahes(x, y, art, weit = 14) { const hat = i => { let c = 0; for (let d = 0; d < n; d++) { const p = i * n + d; if (art === "S" ? KL[p] && KL[p] < 7 && !GL[p] : art === "G" ? GL[p] : wass(i, d)) c++; } return c > 1 && (art !== "S" || !arme(GL, i).length); }, i = such(x, y, hat, weit); if (i === null) return null; const [u, v] = xy(i); return [i, Math.hypot(u - x, v - y)]; }
+  /* Strassennamen mit einer Stelle, zum Suchen */
+  function strassen() { const M = new Map(); for (const [i, a] of NAME) if (a[0] < 6 && !M.has(a[1])) M.set(a[1], i); return M; }
+  return { n, N, R, f, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
 }

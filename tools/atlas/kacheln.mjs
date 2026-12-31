@@ -125,6 +125,6 @@ function lege(wabe, m) {
 const FORMEN = [[false, 25], [true, 25], [false, 13.05], [true, 13.05]], teile = [];
 /* geht[]: welche Strasse am Ende einer Linie weiterführt */
 KERN.gitter(D);
-for (const [w, m] of FORMEN) { if (nur && nur !== `${+w},${m}`) { teile.push(Buffer.alloc(0)); continue; } const t = Date.now(); const b = lege(w, m); teile.push(b); console.log("  ", Math.round((Date.now() - t) / 100) / 10, "s", Math.round(gzipSync(b, { level: 9 }).length / 1024), "KB"); }
+for (const [w, m] of FORMEN) { if (nur && !nur.split("/").includes(`${+w},${m}`)) { teile.push(Buffer.alloc(0)); continue; } const t = Date.now(); const b = lege(w, m); teile.push(b); console.log("  ", Math.round((Date.now() - t) / 100) / 10, "s", Math.round(gzipSync(b, { level: 9 }).length / 1024), "KB"); }
 const kopf = Buffer.alloc(16); teile.forEach((t, i) => kopf.writeUInt32LE(t.length, 4 * i));
 writeFileSync(process.argv[4] || bin.replace(/\.bin$/, "-kacheln.gz"), gzipSync(Buffer.concat([kopf, ...teile]), { level: 9 }));

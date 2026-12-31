@@ -19,7 +19,7 @@ export function strom(W) {
   function sichtbar() {
     const h = W.d * Math.tan((14 * Math.PI) / 180) + 110, b = h * (W.w / Math.max(1, W.h)), L = [], schraeg = W.drei || W.kipp > 0.02;
     /* in 3D: rund um den Punkt etwas vor der Mitte */
-    const weit = schraeg ? Math.min(handy ? 900 : 1300, Math.max(700, W.d * 0.7)) : 0, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * 0.35 : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * 0.35 : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
+    const weit = schraeg ? (W.sitz ? (handy ? 1050 : 1400) : Math.min(handy ? 900 : 1300, Math.max(700, W.d * 0.7))) : 0, vor = W.sitz ? 0.72 : 0.35, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * vor : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * vor : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
     const r0 = Math.floor((Z - v) / RH), r1 = Math.ceil((Z + v) / RH);
     for (let r = r0; r <= r1; r++) { const s = n === 6 ? r / 2 : 0; for (let q = Math.floor((X - u) / 150 - s); q <= Math.ceil((X + u) / 150 - s); q++) { const k = q + "," + r, p = soll.get(k); if (!p) continue; const [x, z] = mitte(n, q, r), d = Math.hypot(x - X, z - Z); if (schraeg && d > weit) continue; L.push([d, k, p]); } }
     return L.sort((a, b) => a[0] - b[0]);
@@ -27,10 +27,10 @@ export function strom(W) {
   let offen = 0, lage = "";
   function fuelle(zeit) {
     const st = !W.drei && W.kipp < 0.02 && W.d > 3300 ? 1 : 0; if (st !== stufe) { stufe = st; lage = ""; }
-    const jetzt = [Math.round(W.x / 40), Math.round(W.z / 40), Math.round(W.d / 60), Math.round(W.yaw * 8), W.drei, W.kipp > 0.02, W.w, W.h, stufe, soll.size].join(); if (jetzt === lage && !offen) return false;
-    lage = jetzt; const L = sichtbar(), nah = new Set(L.map(q => q[1])), ab = performance.now(); let neu = false; offen = 0;
+    const jetzt = [Math.round(W.x / 40), Math.round(W.z / 40), Math.round(W.d / 60), Math.round(W.yaw * 8), W.drei, W.sitz, W.kipp > 0.02, W.w, W.h, stufe, soll.size].join(); if (jetzt === lage && !offen) return false;
+    lage = jetzt; const L = sichtbar(), nah = new Set(L.map(q => q[1])), ab = performance.now(); let neu = false, dazu = 0; const viel = W.drei && W.teile.size > 20 ? 2 : 1e9; /* 3D-Stücke sind teuer: höchstens zwei pro Bild */ offen = 0;
     for (const k of [...W.teile.keys()]) if (!nah.has(k)) { weg(k); neu = true; }
-    for (const [, k, p] of L) { const g = W.teile.get(k); if (g && g.userData.t === p.t && g.userData.stufe === stufe) continue; if (performance.now() - ab > zeit) { offen++; continue; } if (g) weg(k); hin(k, p); neu = true; }
+    for (const [, k, p] of L) { const g = W.teile.get(k); if (g && g.userData.t === p.t && g.userData.stufe === stufe) continue; if (performance.now() - ab > zeit || dazu >= viel) { offen++; continue; } dazu++; if (g) weg(k); hin(k, p); neu = true; }
     raeume(); return neu;
   }
   W.leeren();
