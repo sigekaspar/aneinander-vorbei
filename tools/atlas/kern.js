@@ -134,7 +134,7 @@ const KERN = (() => {
           }
           if (!gleis) { if (ej === 0 && GL[0][j]) { const r = GL[0][j]; if (popc(r) !== 2 || r & bit || r & gb || !(r & (r >> (n / 2)) & 7)) { if (!o.not) continue; w += 15; } if (j === nach && !o.not) continue; w += 2.5; } if (ej !== 0 && GL[ej][j]) w += 0.5; }
         }
-        if (o.wasser ? bod(j) !== 1 : S && bod(j) === 1 && ej === 0) w += o.wasser ? 3 : gleis ? 1.5 : 2;
+        if (o.wasser ? bod(j) !== 1 : S && bod(j) === 1 && ej === 0) w += o.wasser ? 3 + (N.belag && N.belag[j] ? 12 : 0) : gleis ? 1.5 : 2;
         const t = j * 8 + d; if (w < (best.get(t) ?? 1e18)) { best.set(t, w); vor.set(t, q); rein(w, t); }
       }
     }
@@ -153,8 +153,14 @@ const KERN = (() => {
     });
     N.kreisel = new Set(); for (let k = u(); k--; ) N.kreisel.add(u()); N.boden = new Uint8Array(W * H); for (let i = 0; i < W * H; ) { const c = u(); N.boden.fill(c & 7, i, i + (c >> 3)); i += c >> 3; }
     /* Wo eine Strasse oder ein Gleis auf dem Boden liegt, ist Land */
-    D.L.forEach(e => { const w = N.weg.get(e.nr); if (w) for (let j = 0; j < w.K.length; j++) if (N.boden[w.K[j]] === 1 && (!w.E || !w.E[j])) N.boden[w.K[j]] = 0; });
+    N.belag = new Uint8Array(W * H); D.L.forEach(e => { const w = N.weg.get(e.nr); if (w) for (let j = 0; j < w.K.length; j++) if (!w.E || !w.E[j]) { N.belag[w.K[j]] |= e.k === 7 ? 1 : 2; if (N.boden[w.K[j]] === 1) N.boden[w.K[j]] = 0; } });
+    N.strasse0 = k => (N.belag[N.ix(k)] & 2) > 0;
     N.kreiselK = new Set([...N.kreisel].map(N.key)); R.N = N; R.f = 150 / m; R.merk = new Map(); return N;
+  }
+  /* Wo Schiffe fahren, ist Wasser. Strassen und Gleise führen dort als Brücke darüber. I = Kachelnummern der Schifffahrtswege */
+  function kanal(D, R, I) {
+    const N = R.N, S = new Set(I); S.forEach(i => { N.boden[i] = 1; N.belag[i] = 0; });
+    D.L.forEach(e => { const w = N.weg.get(e.nr); if (!w) return; for (let j = 0; j < w.K.length; j++) if (S.has(w.K[j]) && (!w.E || !w.E[j])) { if (!w.E) { w.E = new Int8Array(w.K.length); w.N = new Uint8Array(w.K.length).fill(1); } w.E[j] = 1; R.merk.delete(e.nr); } });
   }
   /* Kachelweg einer Linie: K Kacheln, E Ebene (1 Brücke, −1 Tunnel), N Zahl der Gleise, A Meter, Q Richtung am Übergang (immer gerade durch die Seite).
      Wasserwege, Flugwege und andere später erfundene Linien werden hier gelegt. */
@@ -251,5 +257,5 @@ const KERN = (() => {
     const bo = new Uint8Array(BLATT * BLATT), haus = []; for (let z = 0; z < BLATT; z++) for (let s = 0; s < BLATT; s++) { const c = s + s0 + N.RX, r = z + z0 + N.RA, b = c < N.W && r < N.H ? N.boden[r * N.W + c] : 0; bo[z * BLATT + s] = b; if (b === 4) haus.push(...stadt(R, R.key(s + s0, z + z0))); }
     return { sx, sy, kacheln: [...T.values()], boden: bo, haus };
   }
-  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, netz, gitternetz, suche, weg, kurve, zuege, baender, blatt, stadt };
+  return { BLATT, BREITE, TEMPO, W3, lies, gitter, raster, netz, kanal, gitternetz, suche, weg, kurve, zuege, baender, blatt, stadt };
 })();

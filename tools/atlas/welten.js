@@ -19,6 +19,11 @@
       for (const [t, y] of n.an) { if (t === s && y === z) continue; if (t.ein && y === 1) continue; const d = hinaus(t, y), c = h[0] * d[0] + h[1] * d[1], w = (Math.atan2(h[0] * d[1] - h[1] * d[0], c) * 180) / Math.PI; if (s.netz === "bahn" && c < 0.3) continue; if (t === s && s.A !== s.B) continue; L.push([t, y, w, s.netz === "bahn" && t.e === s.e ? 14 : 0]); }
       return L.sort((a, b) => a[2] - b[2]);
     }
+    /* Kachel einer Marke. Ein Bahnhof liegt auf einem geraden Stück ohne Strasse, wenn es in der Nähe eines gibt */
+    function platzK(e, w, o) {
+      const i = stelle(e, w, o.m); if (o.art !== "halt") return i; const N = R.N, gut = j => j > 0 && j < w.K.length - 1 && !w.E[j] && !N.strasse0(w.K[j]) && (R.richtung(w.K[j], w.K[j - 1]) + R.n / 2) % R.n === R.richtung(w.K[j], w.K[j + 1]);
+      let b = i, bw = 0; for (let d = -4; d <= 4; d++) { const j = i + d; if (!gut(j)) continue; const n = 10 + (gut(j - 1) ? 4 : 0) + (gut(j + 1) ? 4 : 0) - 1.5 * Math.abs(d); if (n > bw) { bw = n; b = j; } } return b;
+    }
     const winkel = o => Math.abs(o[2]) - o[3], gerade = L => L.reduce((b, o, i) => (winkel(o) < winkel(L[b]) ? i : b), 0); /* die durchgehende Strecke gilt als geradeaus */
     /* ---- Bahn: die echten Gleise, an Berührungen geteilt ---- */
     {
@@ -30,7 +35,7 @@
       SEG.forEach(s => { if (s.len < 170) return; const n = Math.max(1, Math.round(s.len / 1500)); [1, 0].forEach(hin => { for (let i = 1; i <= n; i++) { const d = (s.len * i) / n - 45; s.marken.push({ art: "signal", id: `${s.nr}/${hin}/${i}`, hin, seg: s, m: hin ? s.a + d : s.b - d, rot: false }); } }); });
     }
     /* ---- Wasser ---- */
-    ROH.wasser.forEach(([art, p]) => { const e = linieAus(p, 2); strecke("wasser", art, e, 0, e.len, 30); });
+    ROH.wasser.forEach(([art, p]) => { const e = linieAus(p, 2); e.nass = true; strecke("wasser", art, e, 0, e.len, 30); });
     ROH.hafen.forEach(([x, y, n]) => { let b = null; SEG.forEach(s => { if (s.netz !== "wasser") return; const [d, m] = naheM(s.e.p, x, y); if (!b || d < b[0]) b = [d, s, m]; }); const o = { art: "hafen", name: n, seg: b[1], m: Math.max(45, Math.min(b[1].len - 45, b[2])), x, y }; b[1].marken.push(o); PLATZ.push({ ...o, art: "name", name: "Hafen " + n }, o); });
     const SCHLEUSE = ROH.schleuse.map(([x, y, name, doppel]) => { let b = null; SEG.forEach(s => { if (s.art !== "fluss") return; const [d, m] = naheM(s.e.p, x, y); if (!b || d < b[0]) b = [d, s, m]; }); const n = doppel ? 2 : 1; return { name, seg: b[1], n, m: b[2], stand: Array(n).fill(0), wechsel: Array(n).fill(0), tore: Array.from({ length: n + 1 }, () => ({ zu: true })) }; });
     const kammer = () => Math.max(56, 520 / f); /* Länge einer Kammer in Metern */
@@ -58,7 +63,7 @@
       const w = KERN.weg(R, f, s.e), i = stelle(s.e, w, hin ? s.a : s.b), j = stelle(s.e, w, hin ? s.b : s.a), K = v.K, ab = K.length;
       const schieb = (k, e, q, n) => { let c = -1; for (let u = K.length - 1; u >= Math.max(0, K.length - 7); u--) if (K[u] === k) { c = u; break; } if (c >= 0) { K.length = v.E.length = v.Q.length = v.N.length = c + 1; v.marken = v.marken.filter(o => o.i <= c); return c; } K.push(k); v.E.push(e); v.Q.push(q || null); v.N.push(n || 1); return K.length - 1; };
       if (K.length && K[K.length - 1] !== w.K[i] && R.richtung(K[K.length - 1], w.K[i]) < 0) { const a = R.mitte(K[K.length - 1]), b = R.mitte(w.K[i]), z = KERN.weg(R, f, { nr: 5e6 + K[K.length - 1] * 7 + (w.K[i] % 7), k: 2, eb: [], p: [a[0] / f, a[1] / f, b[0] / f, b[1] / f], len: hyp(a[0] - b[0], a[1] - b[1]) / f, geht: [null, null] }); z.K.forEach((k, q) => schieb(k, 0, z.Q[q], 1)); }
-      const ST = new Map(); s.marken.forEach(o => { if (o.hin !== undefined && o.hin !== (hin ? 1 : 0)) return; const q = stelle(s.e, w, o.m); (ST.get(q) || ST.set(q, []).get(q)).push(o); });
+      const ST = new Map(); s.marken.forEach(o => { if (o.hin !== undefined && o.hin !== (hin ? 1 : 0)) return; const q = platzK(s.e, w, o); (ST.get(q) || ST.set(q, []).get(q)).push(o); });
       const glied = { s, hin, i0: ab }; v.kette.push(glied);
       for (let q = i; hin ? q <= j : q >= j; q += hin ? 1 : -1) { const ri = q === i ? null : hin ? w.Q[q] : w.Q[q + 1] && [-w.Q[q + 1][0], -w.Q[q + 1][1]], n = schieb(w.K[q], w.E[q], ri, w.N ? (hin ? w.N[q] : w.N[q + 1]) || w.N[q] : 1); if (ST.has(q)) ST.get(q).forEach(o => v.marken.some(m => m.o === o && m.i === n) || v.marken.push({ i: n, o })); }
       for (let u = 1; u < K.length; u++) if (R.richtung(K[u], K[u - 1]) < 0) { /* sollte nicht vorkommen */ v.bruch = true; }
@@ -317,7 +322,7 @@
     function flaechen() { if (flaechenStand === stand) return FL; flaechenStand = stand; FL = SEG.filter(s => s.netz === "wasser" || (s.netz === "flug" && ["piste", "rollweg", "stand"].includes(s.art))).map(s => { const v = { L: 1, s: 0, w: "x" }; neuerWeg(v); haenge(v, s, true); const P = []; for (let u = 0; u <= v.ende; u += 25) { const p = punkt(v, Math.min(u, v.ende - 0.02)); P.push([p.x, p.y, p.tx, p.ty]); } const b = [1e9, 1e9, -1e9, -1e9]; P.forEach(p => { b[0] = Math.min(b[0], p[0] - 110); b[1] = Math.min(b[1], p[1] - 110); b[2] = Math.max(b[2], p[0] + 110); b[3] = Math.max(b[3], p[1] + 110); }); return { art: s.art, netz: s.netz, P, b: s.art === "piste" ? 200 : 62, box: b }; }); return FL; }
     /* Ort einer Marke (Signal, Tor, Hafen, Halt) auf der Kachelspur: Punkt und Richtung */
     let ortStand = -1; const ORT = new Map();
-    function ortVon(o) { if (ortStand !== stand) { ortStand = stand; ORT.clear(); } let q = ORT.get(o); if (!q) { const w = KERN.weg(R, f, o.seg.e), i = Math.max(1, Math.min(w.K.length - 2, stelle(o.seg.e, w, o.m))), v = { K: w.K, E: w.E, Q: w.Q, C: null, i: 0 }; messe(v); const p = punkt(v, v.C[i] + 75), n = w.N ? w.N[i] || 1 : 1, z = o.hin === 0 ? -1 : 1; ORT.set(o, (q = { x: p.x, y: p.y, tx: p.tx * z, ty: p.ty * z, n, e: w.E[i], k: w.K[i] })); } return q; }
+    function ortVon(o) { if (ortStand !== stand) { ortStand = stand; ORT.clear(); } let q = ORT.get(o); if (!q) { const w = KERN.weg(R, f, o.seg.e), i = Math.max(1, Math.min(w.K.length - 2, platzK(o.seg.e, w, o))), v = { K: w.K, E: w.E, Q: w.Q, C: null, i: 0 }; messe(v); const p = punkt(v, v.C[i] + 75), n = w.N ? w.N[i] || 1 : 1, z = o.hin === 0 ? -1 : 1, geradeAus = q => { let l = 0; for (let j = i + q; l < 4 && j > 0 && j < w.K.length - 1 && (R.richtung(w.K[j], w.K[j - 1]) + R.n / 2) % R.n === R.richtung(w.K[j], w.K[j + 1]); j += q) l++; return l; }; ORT.set(o, (q = { x: p.x, y: p.y, tx: p.tx * z, ty: p.ty * z, n, e: w.E[i], k: w.K[i], vor: Math.min(188, 60 + 150 * geradeAus(z)), nach: Math.min(188, 60 + 150 * geradeAus(-z)) })); } return q; }
     const marken = art => SEG.flatMap(s => s.marken.filter(o => o.art === art));
     const signale = marken("signal"), haefen = marken("hafen"), halte = marken("halt"), tore = marken("tor");
     /* zeigt das Signal rot? Für die Anzeige: vom Stellwerk gestellt oder gerade von einem Zug so gelesen */
