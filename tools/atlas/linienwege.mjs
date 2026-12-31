@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { region } from "./spiel/karte.js";
 import { reise } from "./spiel/reise.js";
-import { SONDER, netze } from "../../src/landschaft/teile.js";
+import { SONDER, netze, istNetz } from "../../src/landschaft/teile.js";
 const B = "tools/atlas/spiel/", u8 = b => new Uint8Array(b[0] === 31 && b[1] === 139 ? gunzipSync(b) : b), KERN = new Function(readFileSync("tools/atlas/kern.js", "utf8") + ";return KERN")(), WD = JSON.parse(gunzipSync(readFileSync(B + "oberland-welten.json.gz"))), FEST = JSON.parse(readFileSync(B + "aenderungen.json")), FLUG = JSON.parse(readFileSync(B + "flug.json")), L = JSON.parse(readFileSync(process.argv[2])).filter(l => l.nr !== "2360" && l.halte.length >= (l.art === "bus" ? 4 : 2)), EC = JSON.parse(readFileSync(process.argv[3])), nur = process.argv[4], ziel = process.argv[5], ORTSLISTE = JSON.parse(readFileSync(B + "orte.json"));
 const kurz = s => s.replace(/^(Thun|Steffisburg|Spiez|Münsingen|Interlaken|Unterseen|Matten b\. I\.), (?!Bahnhof)/, "").replace(/, Bahnhof$/, " Bahnhof");
 const KREUZ = JSON.parse(readFileSync(process.argv[3].replace(/[^/]*$/, "br.json"))); /* aus bruecken.py, im selben Ordner wie echt.json */
@@ -30,7 +30,7 @@ function lege(f) {
     const q = s.P.map(k => k.split(",").map(Number)); W.push({ a: q[0], w: q.slice(1).map(([x, y], j) => DI.findIndex(d => d[0] === x - q[j][0] && d[1] === y - q[j][1])).join(""), h: s.H.map(([j, p]) => [J[j], p]) }); if (/-/.test(W.at(-1).w)) throw new Error("Lücke " + l.nr);
   }
   const da = W.filter(Boolean).length, H1 = L.reduce((s, l, j) => s + (W[j] ? l.halte.length : 0), 0), H2 = W.reduce((s, w) => s + (w ? w.h.length : 0), 0); console.log(f, HST.length, "Haltestellen von", O.size, "|", da, "Linien von", L.length, "| Halte", H2, "von", H1, "| nicht:", aus.join("; "));
-  luecken(r, f); console.log(f, orte.length, "Orte von", EC.orte.length, "|", zebra.split(",").length, "Streifen von", EC.zebra.length, "| Tempo", Object.entries(tempo).map(([v, s]) => v + ": " + s.split(",").length).join(" "), "|", fluss.length, "Flüsse von", EC.fluss.length); return { fluss, halte: HST, orte, zebra, tempo, wege: W };
+  luecken(r, f); console.log(f, orte.length, "Orte von", EC.orte.length, "|", zebra.split(",").length, "Streifen von", EC.zebra.length, "| Tempo", Object.entries(tempo).map(([v, s]) => v + ": " + s.split(",").length).join(" "), "|", fluss.length, "Flüsse von", EC.fluss.length); return { fluss, halte: HST, orte, wahr: wahrzeichen(r), zebra, tempo, wege: W };
 }
 /* Eine Bahn für sich: ihr ganzes Gleis suchen, ihre Enden sind die Bahnhöfe */
 function allein(r, halte) {
@@ -67,6 +67,12 @@ function plaetze(r, belegt, fest) {
 let ORTE = null; const rx = () => ORTE ||= ORTSLISTE.filter(o => o[3] < 2).map(([n, l, b]) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4, D = globalThis.__D; return { n, x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; });
 function streifen(r, belegt) {
   const L = new Set(); for (const [x, y] of EC.zebra) { const i0 = r.N.bei(x, y); let b = null, bw = 45; for (let a = -2; a <= 2; a++) for (let c = -2; c <= 2; c++) { const i = i0 + a * r.N.W + c; if (!r.bau.drin(i) || belegt.has(i) || r.HALT.has(i)) continue; const e = r.kanten(i); if (!SONDER.zebra.ok(netze(e), e) || e.some(k => k === "a")) continue; const [u, v] = r.xy(i), g = Math.hypot(u - x, v - y); if (g < bw) { bw = g; b = i; } } if (b !== null) L.add(b); } return kette36([...L]);
+}
+/* Wahrzeichen: das nächste freie Stück ohne Strasse, Gleis und Wasser */
+function wahrzeichen(r) {
+  const L = [], da = new Set(), fluss = new Set(r.KETTE.flatMap(k => k.map(p => p[0])));
+  for (const [name, x, y, art] of JSON.parse(readFileSync(process.argv[3].replace(/[^/]*$/, "wahr.json")))) { const i0 = r.N.bei(x, y); let b = null, bw = 110; for (let a = -6; a <= 6; a++) for (let c = -6; c <= 6; c++) { const i = i0 + a * r.N.W + c; if (!r.bau.drin(i) || da.has(i) || r.nass[i] || r.quer(i) || fluss.has(i) || r.kanten(i).some(istNetz)) continue; const [u, v] = r.xy(i), w = Math.hypot(u - x, v - y); if (w < bw) { bw = w; b = i; } } if (b === null) { console.log("Wahrzeichen ohne Platz:", name); continue; } da.add(b); L.push([...r.qr(b), name, art]); }
+  return L;
 }
 /* Tempo: für jedes Strassenstück das Limit der nächsten echten Strasse gleicher Art. Was dem Tempo im Spiel entspricht, wird weggelassen */
 function limits(r) {

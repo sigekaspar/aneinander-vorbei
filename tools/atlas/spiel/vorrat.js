@@ -4,7 +4,7 @@ import * as T from "three";
 import ORDNE from "virtual:ordne";
 import { dinge, ecken, teilBild } from "../../../src/landschaft/zeichnen.js";
 const LEER = new T.BufferAttribute(new Uint16Array(0), 1), M = 0.085, STUFE = 200, TEIL = 4;
-const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "") + "b" + (t.b || "");
+const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "") + "b" + (t.b || "") + (t.w || "");
 export function vorrat(W) {
   const L = new Map(), handy = matchMedia("(pointer:coarse)").matches; let job = null, uhr = 0, frist = 0, rest = false, arbeiter = null, nr = 0; const wartet = new Map(), Z = { gebaut: 0, schritt: 0, gelegt: 0, formen: 0, art: {} };
   try { const u = URL.createObjectURL(new Blob([ORDNE], { type: "text/javascript" })); arbeiter = new Worker(u); arbeiter.onerror = () => { arbeiter = null; }; arbeiter.onmessage = e => { const { nr, J, sp } = e.data, v = wartet.get(nr); wartet.delete(nr); if (!v || !J) return; v.index = new T.BufferAttribute(J, 1); v.sp = sp; for (const g of v.lebt) { g.setIndex(v.index); g.userData.sp = sp; } }; } catch (e) { arbeiter = null; }

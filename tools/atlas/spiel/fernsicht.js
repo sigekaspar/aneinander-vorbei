@@ -3,6 +3,7 @@
    Beides lässt genau die Felder frei, auf denen ein Stück des Spiels liegt. Neu gerechnet wird in kleinen Portionen, damit nichts ruckt. */
 import * as T from "three";
 import { JE_METER as J } from "./hoehen.js";
+import { vielecke } from "./bauwerke.js";
 import { ecken } from "../../../src/landschaft/zeichnen.js";
 import { feldBei, mitte } from "../../../src/landschaft/regeln.js";
 const M = 0.085, WEIT = 38400, ZELL = 160, BILD = 256, MASKE = 128, RUND = 58, NAH = 7200, NBILD = 1024;
@@ -34,17 +35,21 @@ export function fernsicht(W, r, hol, F, ort, karte, gross, darf) {
     const fern = AV.eigen({ uniforms: U, side: T.DoubleSide }, VERT, KOPF + LUFT + BODEN + `uniform vec4 uFeld;
       void main() { vec2 p = w.xz / ${M}, q = (p - uFeld.xy) / uFeld.z; if (min(min(q.x, q.y), min(1. - q.x, 1. - q.y)) > .012) discard; float wald = smoothstep(750., 950., hh) * (1. - smoothstep(1550., 1850., hh)); fertig(berg(mix(vec3(.94, .955, .90), vec3(.74, .84, .73), wald * .8)), distance(w, cameraPosition), .8); }`);
     const ding = AV.eigen({ uniforms: U, side: T.DoubleSide }, KOPF + "in vec3 farbe; out vec3 c; out vec3 w; void main() { w = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vec2 o = instanceMatrix[3].xz / " + M + "; c = farbe; float d = distance(w, cameraPosition); gl_Position = belegt(o) ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.); }", LUFT + "in vec3 c; in vec3 w; void main() { float d = distance(w, cameraPosition); fertig(c, d, .75 * (1. - .85 * smoothstep(150., 700., d))); }");
+    /* Wahrzeichen: alle in einem Netz, jedes verschwindet, sobald sein genaues Stück da ist */
+    const stein = AV.eigen({ uniforms: U, side: T.DoubleSide }, KOPF + "in vec3 farbe; in vec2 ort; out vec3 c; out vec3 w; void main() { w = (modelMatrix * vec4(position, 1.)).xyz; c = farbe; gl_Position = belegt(ort) ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.); }", LUFT + "in vec3 c; in vec3 w; void main() { fertig(c, distance(w, cameraPosition), .7); }");
     const netz = (nx, nz, m) => { const q = new T.BufferGeometry(); for (const [k, s] of [["position", 3], ["normal", 3], ["meer", 1]]) q.setAttribute(k, new T.BufferAttribute(new Float32Array(nx * nz * s), s)); q.setIndex(flaechen(nx, nz)); const e = new T.Mesh(q, m); e.frustumCulled = false; return e; };
     /* Dreiecke mit fester Schattierung: Tanne als Kegel, Haus mit Dach */
     const form = D => { const p = [], f = []; for (const [c, ...E] of D) for (let i = 1; i < E.length - 1; i++) for (const e of [E[0], E[i], E[i + 1]]) { p.push(...e); f.push(...c); } const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(p, 3)); q.setAttribute("farbe", new T.Float32BufferAttribute(f, 3)); return q; };
     const ring = [0, 1, 2, 3, 4].map(i => [Math.cos(i * 1.2566) * 2.1, 0.6, Math.sin(i * 1.2566) * 2.1]), baum = form(ring.map((a, i) => [[0.36 + i * 0.03, 0.6 + (i % 3) * 0.05, 0.4 + i * 0.02], a, ring[(i + 1) % 5], [0, 6.4, 0]]));
     const x = 1.35, z = 1, h = 1.7, d = 2.7, wand = [0.95, 0.93, 0.89], w2 = [0.86, 0.84, 0.81], hausform = (rot, rot2) => form([[wand, [-x, -2, z], [x, -2, z], [x, h, z], [-x, h, z]], [w2, [-x, -2, -z], [x, -2, -z], [x, h, -z], [-x, h, -z]], [w2, [x, -2, -z], [x, -2, z], [x, h, z], [x, d, 0], [x, h, -z]], [wand, [-x, -2, -z], [-x, -2, z], [-x, h, z], [-x, d, 0], [-x, h, -z]], [rot, [-x, h, z], [x, h, z], [x, d, 0], [-x, d, 0]], [rot2, [-x, h, -z], [x, h, -z], [x, d, 0], [-x, d, 0]]]);
     const viele = (q, n) => { const e = new T.InstancedMesh(q, ding, n); e.count = 0; e.frustumCulled = false; return e; };
-    G = new T.Group(); G.nah = netz(ZELL + 1, ZELL + 1, nah); G.fern = netz(F.b, F.h, fern); G.baum = viele(baum, 5200); G.haus = viele(hausform([0.88, 0.45, 0.38], [0.78, 0.38, 0.33]), 4600); G.haus2 = viele(hausform([0.62, 0.62, 0.65], [0.53, 0.53, 0.57]), 2600); G.add(G.nah, G.fern, G.baum, G.haus, G.haus2); G.visible = false; g.s.add(G); lage = null; R0 = null;
+    G = new T.Group(); G.nah = netz(ZELL + 1, ZELL + 1, nah); G.fern = netz(F.b, F.h, fern); G.baum = viele(baum, 5200); G.haus = viele(hausform([0.88, 0.45, 0.38], [0.78, 0.38, 0.33]), 4600); G.haus2 = viele(hausform([0.62, 0.62, 0.65], [0.53, 0.53, 0.57]), 2600); G.wahr = new T.Mesh(new T.BufferGeometry(), stein); G.wahr.frustumCulled = false; G.add(G.nah, G.fern, G.baum, G.haus, G.haus2, G.wahr); G.visible = false; g.s.add(G); lage = null; R0 = null;
   }
   function form(R) {
     R0 = R; const i = R.ix(...feldBei(R.n, 60000, 60000)), [mx, mz] = mitte(R.n, ...R.qr(i)), [a, b] = R.xy(i); ux = mx - 6 * a; uz = mz - 6 * b; U.uForm.value = R.n;
     const p = G.fern.geometry.attributes.position.array, h = G.fern.geometry.attributes.meer.array; for (let z = 0; z < F.h; z++) for (let s = 0; s < F.b; s++) { const o = z * F.b + s, k = karte(F.lon + s * F.dx, F.lat - z * F.dy); p[3 * o] = (k.x * 6 + ux) * M; p[3 * o + 2] = (k.y * 6 + uz) * M; h[o] = F.A[o]; p[3 * o + 1] = F.A[o] * J - 2; }
+    { const P = [], C = [], O = []; for (const [i, [, art]] of R.WAHR) { const [mx, mz] = mitte(R.n, ...R.qr(i)), y = hoehe(mx, mz) * J, f = [1, 3, 5]; for (const [farbe, ...E] of vielecke(art)) { const c = f.map(k => parseInt(farbe.slice(k, k + 2), 16) / 255); for (let k = 1; k < E.length - 1; k++) for (const e of [E[0], E[k], E[k + 1]]) { P.push(e[0] + mx * M, e[1] + y, e[2] + mz * M); C.push(...c); O.push(mx, mz); } } }
+      const q = new T.BufferGeometry(); q.setAttribute("position", new T.Float32BufferAttribute(P, 3)); q.setAttribute("farbe", new T.Float32BufferAttribute(C, 3)); q.setAttribute("ort", new T.Float32BufferAttribute(O, 2)); G.wahr.geometry.dispose(); G.wahr.geometry = q; }
     normalen(p, F.b, F.h, G.fern.geometry.attributes.normal.array); for (const q of Object.values(G.fern.geometry.attributes)) q.needsUpdate = true; lage = null; arbeit = null; nLage = null; nArbeit = null;
   }
   /* die nahe Landschaft um einen Punkt, in Portionen */

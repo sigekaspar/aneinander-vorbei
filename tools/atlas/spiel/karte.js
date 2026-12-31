@@ -101,6 +101,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   /* aus echtes.json.gz: Bushaltestellen [q, r, Name], Orte für Aufträge [q, r, Nummer], Fussgängerstreifen und Tempolimits als Abstände zwischen Nummern */
   const PLATZ = new Map(), ZEB = new Set(), TEMPO = new Uint8Array(Z), reihe = (s, tun) => { let i = 0; if (s) for (const c of s.split(",")) { i += parseInt(c, 36); if (drin(i)) tun(i); } };
   (EC.orte || []).forEach(([q, z, o]) => PLATZ.set(ix(q, z), o)); reihe(EC.zebra, i => ZEB.add(i)); for (const v in EC.tempo || {}) reihe(EC.tempo[v], i => (TEMPO[i] = +v / 10));
+  const WAHR = new Map((EC.wahr || []).map(([q, z, name, art]) => [ix(q, z), [name, art]])); /* Wahrzeichen, siehe bauwerke.js */
   (EC.halte || []).forEach(([q, z, name]) => { const i = ix(q, z); if (drin(i)) HALT.set(i, { x: "halt", name }); });
   W.bahnhof.forEach(([x, y, name]) => { if (!name) return; const i = such(x, y, i => grad(arme(GL, i)) && !arme(KL, i).length && !HALT.has(i)); if (i !== null) HALT.set(i, { x: "bahnhof", name: "Bahnhof " + name }); });
   W.schleuse.forEach(([x, y, name]) => { const i = such(x, y, i => nass[i] && quer[i] < 0 && nw[i] === 2 && SONDER.schleuse.ok(netze(kanten(i)), kanten(i))); if (i !== null) HALT.set(i, { x: "schleuse", name }); });
@@ -120,6 +121,7 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
       for (const [x, bis] of W1) if (h < bis) { if (x && geht(x) && (stadt || x === "ausweich")) t.x = x; break; }
       if (t.x && SONDER[t.x].seite && hash(i, 3) < 0.5) r = n / 2;
     }
+    if (WAHR.has(i) && !e.some(istNetz)) { [orte, t.w] = [[WAHR.get(i)[0]], WAHR.get(i)[1]]; t.s = 0; }
     /* gedreht ablegen, damit gleiche Muster gleich aussehen */
     let b = null, rot = 0; for (let j = 0; j < n; j++) { const v = e.map((_, q) => e[(q + j) % n]).join(""); if (b === null || v < b || (v === b && j === r)) { b = v; rot = j; } }
     t.e = [...b]; const B = BR.get(i); if (B) t.b = [B.o, G(B.o)].map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const V = S && S.weg.length > 2 && t.x !== "kreisel" && vorfahrt(i); if (V) t.v = arme(KL, i).filter(d => !V.includes(d)).map(d => (zu(d) - rot + n) % n).sort((a, c) => a - c).join(""); const [q, z] = qr(i); return { q, r: z, rot, t, ...(orte || PLATZ.has(i) ? { orte: orte || [PLATZ.get(i)] } : {}), ...(TEMPO[i] && (S || N1.G) && !(B && B.oS && B.uS) ? { lim: TEMPO[i] } : {}) };
@@ -166,5 +168,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     /* Wo dieselbe Kante bei einem Stück oben und beim nächsten unten wäre, bleibt nur eine Brücke */
     for (const [i, b] of [...BR]) for (const [d, oben] of [[b.o, 1], [G(b.o), 1], [b.u, 0], [G(b.u), 0]]) { const c = BR.get(N.nb(i, d)); if (c && ((c.o % (n / 2) === d % (n / 2)) ? 1 : 0) !== oben) { BR.delete(i); break; } }
   }
-  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
+  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }
