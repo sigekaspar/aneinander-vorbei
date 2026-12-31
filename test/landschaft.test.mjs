@@ -6,6 +6,7 @@ import * as G from "../src/landschaft/gehen.js";
 import * as V from "../src/landschaft/verkehr.js";
 import * as Anl from "../src/landschaft/anlagen.js";
 import * as Ev from "../src/landschaft/ereignis.js";
+import * as P from "../src/landschaft/paket.js";
 import * as T from "../src/landschaft/teile.js";
 import { pruefe, mindestens, mitLuft } from "../src/landschaft/loesung.js";
 import { BEISPIEL } from "../src/landschaft/beispiel.js";
@@ -725,5 +726,108 @@ if (FORMEN.includes("strecke")) {
     assert(da(spiel(S, 60)).every(Boolean), a + " kommt an " + a + " vorbei");
     assert(alle(S).length === 7);
   }
+}
+/* 8. Kontrollschiff: bedient die Schleusen, fährt daneben vorbei und kommt nie an */
+if (FORMEN.includes("strecke")) {
+  const S = reihe(9, "f", { 4: "schleuse" }),
+    K = G.gehnetz(S),
+    rest = F.restMerker(S);
+  S.anl = 1;
+  stelle(S, "boot", "0,0", "8,0");
+  stelle(S, "kontroll", "7,0", "0,0");
+  let Z = F.lauf(S);
+  Z.leute = [];
+  Anl.start(S, Z);
+  assert.match(Anl.warumNicht(S, Z, "4,0"), /Kontrollschiff/, "zu weit weg");
+  let bedient = 0;
+  while (Z.t < 60 && Z.fz[0].an === null) {
+    const w = Anl.brauchtWasser(S, Z, Z.fz[0]);
+    if (w && Anl.wechsle(S, Z, w.c)) bedient++;
+    Z.fz[0].w = F.GAS;
+    Z.fz[1].w = Anl.warumNicht(S, Z, "4,0").includes("Kontrollschiff") ? F.GAS : 0;
+    Z = V.minute(S, K, Z, rest, z).Z;
+  }
+  assert(Z.fz[0].an && bedient === 2, "das Boot kommt durch, bedient: " + bedient);
+  assert.equal(Z.fz[1].an, null);
+  // allein bis ans Ende, vorbei an einer Schleuse, deren Tore auf seiner Seite zu sind
+  S.fz.shift();
+  Z = F.lauf(S);
+  Z.leute = [];
+  Anl.start(S, Z);
+  for (let i = 0; i < 20; i++) {
+    Z.fz[0].w = F.GAS;
+    Z = V.minute(S, K, Z, rest, z).Z;
+  }
+  assert(F.koerper(S, Z.fz[0])[0].seg.includes("0,0") && Z.fz[0].an === null, "fährt an der Kammer vorbei und bleibt da");
+}
+/* 9. Gemeinsam bauen: Pakete zwischen Geräten */
+for (const form of FORMEN) {
+  const A = JSON.parse(JSON.stringify(BEISPIEL[form])),
+    kopie = () => JSON.parse(JSON.stringify(A));
+  assert.equal(P.unterschied(A, kopie()), null);
+  assert.deepEqual(P.lies(P.text({ id: "a", name: "Zwei\nZeilen", S: A })).S, A);
+  // zwei Geräte ändern gleichzeitig Verschiedenes
+  const [B, C] = [kopie(), kopie()],
+    [t1, t2] = Object.values(B.teile).filter(p => R.zusaetze(B, p).length > 1);
+  if (t1) t1.orte = ["Bei mir"];
+  B.fz.pop();
+  B.anl = 1;
+  C.leute.pop();
+  if (t2 && form !== "strecke") C.teile[R.key(t2.q, t2.r)].orte = ["Bei dir"];
+  const H = kopie();
+  assert(P.einsetzen(H, P.unterschied(A, B)));
+  assert(P.einsetzen(H, P.unterschied(A, C)));
+  assert.equal(H.fz.length, A.fz.length - 1);
+  assert.equal(H.leute.length, A.leute.length - 1);
+  assert.equal(H.anl, 1);
+  if (t1) assert.deepEqual(H.teile[R.key(t1.q, t1.r)].orte, ["Bei mir"]);
+  if (t2 && form !== "strecke") assert.deepEqual(H.teile[R.key(t2.q, t2.r)].orte, ["Bei dir"]);
+  // gleiche Nummer auf zwei Geräten: beide bleiben
+  const D = kopie(),
+    E = kopie(),
+    neu = { ...A.fz[0], nr: 40, name: "Eins" };
+  D.fz = [...D.fz.slice(0, 2), neu];
+  E.fz = [...E.fz.slice(0, 2), { ...neu, name: "Zwei" }, { ...neu, nr: 41, name: "Drei", nach: 40 }];
+  assert(P.einsetzen(D, { fz: { neu: E.fz.slice(2), anders: [], weg: [] } }) === false);
+  const zwei = D.fz.find(x => x.name === "Zwei");
+  assert(zwei.nr !== 40 && D.fz.find(x => x.name === "Drei").nach === zwei.nr);
+  assert.equal(new Set(D.fz.map(x => x.nr)).size, D.fz.length);
+  if (form === "strecke") continue;
+  // zufällig weiterbauen auf zwei Geräten: es passt immer alles zusammen, und nach dem Abgleich haben alle dasselbe
+  const host = kopie();
+  let abgelehnt = 0;
+  for (let i = 0; i < 25; i++) {
+    const G1 = [0, 1].map(() => {
+      const X = JSON.parse(JSON.stringify(host)),
+        [q, r] = wahl(R.plaetze(host).slice(0, 6)),
+        v = R.vorschlaege(X, q, r, wunsch()).liste;
+      const g = v.length && wahl(v);
+      if (g) R.setze(X, q, r, g.t, g.rots[0]);
+      return passt(X) ? X : JSON.parse(JSON.stringify(host));
+    });
+    const alt = JSON.parse(JSON.stringify(host));
+    for (const X of G1) {
+      const p = P.unterschied(alt, X);
+      if (p && !P.einsetzen(host, p)) abgelehnt++;
+    }
+    assert(passt(host), form + ": Ränder passen nach dem Zusammenführen");
+    for (const X of G1) {
+      const p = P.unterschied(X, host);
+      if (p) P.einsetzen(X, p);
+      assert.deepEqual(P.unterschied(X, host), null, form + ": beide Geräte haben dasselbe");
+    }
+  }
+  // Aufteilung: jedes Teil gehört genau einem, fremde Teile bleiben
+  const gr = P.grenzen(host, 3),
+    teile = Object.values(host.teile).map(p => P.teilVon(host, gr, 3, p.q, p.r));
+  assert.deepEqual([...new Set(teile)].sort(), [0, 1, 2]);
+  const X = JSON.parse(JSON.stringify(host));
+  for (const p of Object.values(X.teile)) p.orte = ["X"];
+  assert.equal(
+    P.einsetzen(host, P.unterschied(host, X), (q, r) => P.teilVon(host, gr, 3, q, r) === 1),
+    false
+  );
+  for (const p of Object.values(host.teile)) assert.equal(p.orte?.[0] === "X", P.teilVon(host, gr, 3, p.q, p.r) === 1);
+  console.log("Gemeinsam bauen:", form, "abgelehnt, weil jemand schneller war:", abgelehnt);
 }
 console.log("Landschaft: alles gut");

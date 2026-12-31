@@ -313,6 +313,8 @@ function bauten(t, N) {
     }
     // Die Tore stehen in anlagen.js, weil sie auf- und zugehen
     if (x === "doppelschleuse") K(p, 0, 0, L, 3, 0, 6, "#cfc7b6");
+    K(p, 0, -(b + 16), 112, 15, 0, 1.2, "#e9dfc8", { duenn: 1 }); // Bootsrampe für das Kontrollschiff
+    Z.push(...[-40, 0, 40].map(v => [...an(p, v, -(b + 16)), 12]));
     K(p, -20, b + 16, 13, 12, 0, 13, "#ffd9a0");
     K(p, -20, b + 16, 16, 15, 13, 16, "#d8352a");
     Z.push([...an(p, -20, b + 16), 12]);

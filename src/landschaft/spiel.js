@@ -9,9 +9,12 @@ import { fahrspiel } from "./fahrspiel.js";
 import { teilBild, ecken } from "./zeichnen.js";
 import { BEISPIEL } from "./beispiel.js";
 import { CSS, HTML } from "./seite.js";
+import { gemeinsam } from "./gemeinsam.js";
+import { unterschied, einsetzen } from "./paket.js";
 import { $, $$, setzeWurzel } from "./dom.js";
 import { ARTEN, NETZE, WELTEN, FORMEN, FORMNAME, SONDER, istNetz, netz } from "./teile.js";
-let fahrt = null,
+let mit = null, // gemeinsam bauen: Verbindung zu den anderen Geräten
+  fahrt = null,
   modus = "bauen"; // bauen oder fahren
 let S,
   W,
@@ -32,6 +35,8 @@ const wort = () => (reihe() ? "Abschnitt" : S.n === 6 ? "Wabe" : "Kachel"),
   eine = () => (reihe() ? "einen Abschnitt" : "eine " + wort());
 let voll = false;
 const sichere = () => {
+  if (mit && !mit.bereit()) return; // Mitbauende: die Karte der Spielleitung ist noch nicht da
+  mit?.changed();
   if (!A.sichere(id, S, name) && !voll) {
     voll = true;
     sage("Dieses Gerät speichert hier nichts. Beim Schliessen ist die Landschaft weg.", "nein");
@@ -51,7 +56,15 @@ function merke() {
 function gelaende() {
   Ev.pruefe(S);
   W.ereignis.zeige(S);
-  W.zeigePlaetze(S.n, modus === "fahren" ? [] : R.plaetze(S).map(([q, r]) => [q, r, true]));
+  W.zeigePlaetze(
+    S.n,
+    modus === "fahren"
+      ? []
+      : R.plaetze(S)
+          .filter(([q, r]) => !mit?.fremd(S, q, r))
+          .map(([q, r]) => [q, r, true])
+  );
+  if (mit && modus === "bauen") W.flotte.zeigeWege([], mit.felder(S));
   schilder();
   $("#rueck").disabled = !zurueck.length;
 }
@@ -398,6 +411,13 @@ function waehle(q, r) {
   hinzu(q, r);
 }
 function hinzu(q, r = 0) {
+  const fremd = mit?.fremd(S, q, r);
+  if (fremd) {
+    feld = null;
+    W.waehle(S.n);
+    suche();
+    return sage(fremd, "nein");
+  }
   if (!S.teile[R.key(q, r)] && !R.nachbarn(S, q, r).some(Boolean)) {
     feld = null;
     W.waehle(S.n);
@@ -606,7 +626,7 @@ function zeigeWelt() {
   for (const e of schildEl.values()) e.remove();
   schildEl = new Map();
   neuZeichnen();
-  $("#titel").textContent = name + " ▾";
+  $("#titel").textContent = name + (mit?.host === false ? "" : " ▾");
   $("#davor").hidden = $("#danach").hidden = !reihe();
   $("#tun").classList.toggle("vier", reihe());
   if (reihe()) {
@@ -616,6 +636,68 @@ function zeigeWelt() {
   gelaende();
   sichere();
   wuensche();
+}
+// ---------- Gemeinsam bauen: ein anderes Gerät hat etwas geändert
+// Zurück (↶) nimmt nur die eigenen Schritte weg: Die Änderungen der anderen kommen auch in die gemerkten Fassungen
+function fremdes(P) {
+  if (!P) return;
+  zurueck = zurueck.slice(-40).map(t => {
+    const T = JSON.parse(t);
+    einsetzen(T, P);
+    return JSON.stringify(T);
+  });
+}
+function zeigeFremdes(P) {
+  fremdes(P);
+  A.sichere(id, S, name);
+  if (fahrt.laeuft()) return; // wird nach der Fahrt gezeichnet
+  if (P?.ganz) neuZeichnen();
+  else
+    for (const k in P?.teile || {}) {
+      W.nimm(k);
+      if (S.teile[k]) W.setze(S.n, S.teile[k]);
+    }
+  if (modus === "fahren") {
+    gelaende();
+    return fahrt.frisch();
+  }
+  const nah =
+    feld &&
+    (P?.ganz || [feld, ...R.DIRS[S.n].map(([a, b]) => [feld[0] + a, feld[1] + b])].some(([q, r]) => R.key(q, r) in (P?.teile || {})));
+  if (feld && !da() && !R.nachbarn(S, ...feld).some(Boolean)) feld = null;
+  W.waehle(S.n, ...(feld || []));
+  gelaende();
+  if (nah) suche();
+}
+// Stand der Spielleitung. Dieselbe Landschaft wird an Ort und Stelle geändert, damit niemand den Faden verliert
+function uebernimm(o) {
+  if (o.id !== id) return oeffne(o.id, o.S, o.name);
+  if (o.name !== name) {
+    name = o.name;
+    $("#titel").textContent = name + (mit?.host === false ? "" : " ▾");
+  }
+  const P = unterschied(S, o.S);
+  if (!P) return gelaendeTeile();
+  for (const f in S) if (!(f in o.S)) delete S[f];
+  Object.assign(S, o.S);
+  zeigeFremdes(P);
+}
+const gelaendeTeile = () => S && mit && modus === "bauen" && gelaende();
+function verbinde(root) {
+  mit = gemeinsam(root, {
+    knopf: $("#mit"),
+    sage,
+    lesen: () => ({ id, name, S }),
+    setzen: uebernimm,
+    eingesetzt: zeigeFremdes,
+    geteilt: () => mit && gelaendeTeile(),
+    beschaeftigt: () =>
+      luecke !== null || !$("#ordner").hidden || fahrt.rechnet() || $("#app").getRootNode().activeElement?.tagName === "INPUT"
+  });
+  if (!mit.host) {
+    $("#titel").disabled = true;
+    sage("Gib deinen Namen ein, dann kommt die Karte der Spielleitung.");
+  }
 }
 function oeffne(neu, S1, n1) {
   // ohne S1: gespeicherte Landschaft
@@ -985,7 +1067,7 @@ export function start(root, o = {}) {
       W.ansicht(b.dataset.sicht === "3");
     };
   new Ereignisse(W);
-  fahrt = fahrspiel({ W, S: () => S, sage, sichere, beispiel: () => beispiel() });
+  fahrt = fahrspiel({ W, S: () => S, sage, sichere, neuZeichnen: () => mit && (neuZeichnen(), gelaende()), beispiel: () => beispiel() });
   for (const b of $$("[data-modus]")) b.onclick = () => setzeModus(b.dataset.modus);
   for (const b of $$("[data-welt]")) b.onclick = () => welt(b.dataset.welt);
   $("#ort").onclick = () => {
@@ -1000,9 +1082,14 @@ export function start(root, o = {}) {
         T && (!o.form || R.formVon(T) === o.form) && (o.form !== "strecke" || !ART || R.streckenNetz(T).replace("P", "L") === netz(ART))
       );
     });
-  if (L) oeffne(L.id);
+  if (o.gemeinsam && !/\/leitung\/?$/.test(location.pathname)) {
+    // Mitbauende bekommen die Karte der Spielleitung. Bis dahin steht ein Platzhalter da, der nicht gespeichert wird
+    mit = { bereit: () => false, host: false, fremd: () => "Warte auf die Karte der Spielleitung.", felder: () => [] };
+    oeffne("", R.neu("waben", "q"), "Gemeinsam");
+  } else if (L) oeffne(L.id);
   else neue(o.form || "waben", ART);
   if (WELTEN.some(w => w.id === o.welt)) welt(o.welt);
+  if (o.gemeinsam) verbinde(root);
   window.__t = {
     get S() {
       return S;
