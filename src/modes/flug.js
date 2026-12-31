@@ -255,7 +255,7 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      bauen: bauKnopf(() => eigen && { art: "flug", karte: eigen })
+      bauen: bauKnopf(() => ({ art: "flug", karte: eigen || FFB.ausLevel(LEVELS[Math.max(0, lvl)]) }))
     });
   }
   function load(i, quiet, data) {

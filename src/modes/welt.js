@@ -2593,7 +2593,7 @@ export function start(root, OPTS) {
     }, 40);
   }
   const eigeneKarte = i => ({ art: AUF ? "auftrag" : FUSS ? "fuss" : "welt", karte: getText(i) }),
-    bauen = () => bauKnopf(() => (lvl < 0 || isCustom(lvl)) && eigeneKarte(lvl));
+    bauen = () => bauKnopf(() => eigeneKarte(lvl));
   function buildNav() {
     levelSelect(
       lvl,

@@ -204,7 +204,7 @@ export function start(root, OPTS) {
         own: isCustom(i)
       })),
       i => load(i),
-      bauKnopf(() => isCustom(lvl) && { art: KIND, karte: getText(lvl) }),
+      bauKnopf(() => ({ art: KIND, karte: getText(lvl) })),
       () =>
         openKarten({
           kind: "strasse",

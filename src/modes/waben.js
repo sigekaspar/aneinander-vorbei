@@ -245,8 +245,7 @@ export function start(root, OPTS = {}) {
     return W;
   }
   let fussVorher = 0; /* «Zu Fuss»: das Level vor der eigenen Karte (Level −1) */
-  const bauen = () =>
-    bauKnopf(() => (lvl < 0 || lvl >= LEVELS.length) && { art: AUF ? "waben-auftrag" : FUSS ? "waben-fuss" : "waben", karte: txt0 });
+  const bauen = () => bauKnopf(() => ({ art: AUF ? "waben-auftrag" : FUSS ? "waben-fuss" : "waben", karte: txt0 }));
   function loadLevel(i, text) {
     if (RP) RP.reset();
     endMsg = null;

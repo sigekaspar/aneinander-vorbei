@@ -11,7 +11,7 @@ header{display:flex;align-items:center;gap:6px 14px}h1,h2{font-family:var(--hand
 #sag.lang{font-size:14px;line-height:1.08}#sag.gut{border-color:#2c8549;color:#1f6b38}#sag.nein{border-color:#cf2059;color:#b0174a}
 #sicht{display:flex}#sicht button{padding:4px 10px;font-family:var(--hand);font-size:18px}#sicht button:first-child{border-radius:12px 0 0 10px;border-right-width:1px}#sicht button:last-child{border-radius:0 14px 10px 0;border-left-width:1px;min-width:48px}#mehr{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}#mehr button{min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}
 #schilder{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-header button{min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}.paar{display:flex}.paar button:first-child{border-radius:12px 0 0 10px;border-right-width:1px}.paar button:last-child{border-radius:0 14px 10px 0;border-left-width:1px}#rueck{min-width:46px;font-size:21px}
+header button{min-height:42px;padding:2px 12px;font-family:var(--hand);font-size:18px}.paar{display:flex}.paar button{border-radius:0;border-inline-width:1px}.paar button:first-child{border-radius:12px 0 0 10px;border-left-width:2.2px}.paar button:last-child{border-radius:0 14px 10px 0;border-right-width:2.2px}#rueck{min-width:46px;font-size:21px}
 .schild{white-space:pre!important;text-align:center;position:absolute;left:0;top:0;background:rgba(255,255,255,.88);border-radius:8px;padding:0 6px;font:16px/1.15 var(--hand);white-space:nowrap}.klein .schild{display:none}
 #mitte{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 #bau{display:flex;flex-direction:column;gap:7px;min-width:0}
@@ -49,9 +49,9 @@ header{justify-content:space-between}
 @media(prefers-reduced-motion:reduce){.teil canvas{transition:none}}
 `;
 export const HTML = `<div id="app">
-<header><button id="heim" aria-label="Zurück zur Startseite" hidden>‹</button><button id="titel" title="Meine Landschaften"></button><button id="mit" aria-label="Gemeinsam bauen: Geräte und Aufteilung" hidden>👥</button><div class="paar" id="modus"><button data-modus="bauen" aria-pressed="true">Bauen</button><button data-modus="fahren" aria-pressed="false">Spielen</button></div></header>
+<header><button id="heim" aria-label="Zurück zur Startseite" hidden>‹</button><button id="titel" title="Meine Landschaften"></button><button id="mit" aria-label="Gemeinsam bauen: Geräte und Aufteilung" hidden>👥</button><div class="paar" id="modus"><button data-modus="bauen" aria-pressed="true">Bauen</button><button data-modus="gestalten" aria-pressed="false">Gestalten</button><button data-modus="spielen" aria-pressed="false">Spielen</button></div></header>
 <div id="oben"><div id="sag" role="status"></div><div id="sicht"><button data-sicht="2" aria-pressed="true">Draufsicht</button><button data-sicht="3" aria-pressed="false">3D</button></div></div>
-<div id="mitte"><div id="karte"><canvas id="c"></canvas><div id="schilder"></div><div id="marken"></div><div id="uhr"></div><div id="mehr"><button id="rueck" aria-label="Einen Schritt zurück">↶</button><button id="ganz">Alles zeigen</button></div></div>
+<div id="mitte"><div id="karte"><canvas id="c"></canvas><div id="schilder"></div><div id="marken"></div><div id="uhr"></div><div id="mehr"><button id="radieren" aria-pressed="false">Radieren</button><button id="rueck" aria-label="Einen Schritt zurück">↶</button><button id="ganz">Alles zeigen</button></div></div>
 <div id="bau"><div class="reihe" id="welten" role="group" aria-label="Welt"><button data-welt="land">Land</button><button data-welt="strasse">Strasse</button><button data-welt="fuss">Zu Fuss</button><button data-welt="schiene">Schiene</button><button data-welt="wasser">Wasser</button><button data-welt="luft">Luft</button><button id="ort" aria-pressed="false">Name</button></div>
 <div class="reihe" id="arten" role="group" aria-label="Art"></div>
 <div class="reihe" id="form" role="group" aria-label="Form und Sonderteile"></div>

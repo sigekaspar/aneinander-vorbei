@@ -482,7 +482,7 @@ const mmVon = (S, v, f) => {
   }
   return mm;
 };
-const segBei = (S, v, f) => {
+export const segBei = (S, v, f) => {
   let i = 0;
   while (i < v.weg.length - 1 && f > segInfo(S, v.weg[i]).felder) f -= segInfo(S, v.weg[i++]).felder;
   return i;
@@ -700,6 +700,34 @@ export function waehle(S, v, A, b) {
   v.weg.length = A.i;
   v.weg.push({ k: A.k, a: A.a, b });
   verlaengere(S, v);
+}
+// Nach einem Umbau: der Weg gilt bis zum ersten veränderten Stück. gleich(k): Stück k ist noch wie vorher.
+// felder: Felder je Wegstück, wie sie vor dem Umbau waren. Liefert false, wenn das Fahrzeug selber auf etwas Verändertem steht
+export function passeWegAn(S, v, gleich, felder) {
+  const w = v.weg,
+    bei = f => {
+      let i = 0;
+      while (i < w.length - 1 && f > felder[i]) f -= felder[i++];
+      return i;
+    },
+    a = bei(Math.max(0, v.f - FAHRZEUGE[v.art].L / FELD)),
+    b = bei(v.f),
+    anschluss = i => nachbar(S, w[i - 1].k, w[i - 1].b) === w[i].k;
+  for (let i = a; i <= b; i++) if (!gleich(w[i].k) || (i > a && !anschluss(i))) return false;
+  let von = a,
+    bis = b + 1;
+  while (von > 0 && gleich(w[von - 1].k) && anschluss(von)) von--;
+  while (bis < w.length && gleich(w[bis].k) && anschluss(bis)) bis++;
+  // Endete der Weg hier und geht jetzt weiter, oder umgekehrt: dieses Stück neu suchen
+  const g = w[bis - 1];
+  if (g.ende ? ausfahrten(S, g.k, g.a).length : !nachbar(S, g.k, g.b)) {
+    if (bis - 1 > b) bis--;
+    else if (g.ende) w[bis - 1] = { k: g.k, a: g.a, b: ausfahrten(S, g.k, g.a)[0] };
+  }
+  for (let i = 0; i < von; i++) v.f -= felder[i];
+  v.weg = w.slice(von, bis);
+  verlaengere(S, v);
+  return true;
 }
 export function buchtVoraus(S, v) {
   const i0 = segBei(S, v, v.f),

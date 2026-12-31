@@ -216,7 +216,7 @@ export function start(root, OPTS = {}) {
         load(i);
         NET.update();
       },
-      bauen: bauKnopf(() => eigen && { art: "kanal", karte: eigen })
+      bauen: bauKnopf(() => ({ art: "kanal", karte: eigen || KFB.ausLevel(LEVELS[Math.max(0, lvl)]) }))
     });
   }
   function load(i, quiet, data) {
