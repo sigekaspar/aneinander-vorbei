@@ -12,6 +12,8 @@ import { strom } from "./strom.js";
 import { reise } from "./reise.js";
 import { kamera } from "./kamera.js";
 import { cockpit } from "./cockpit.js";
+import { wegweiser } from "./wegweiser.js";
+import { tafeln } from "./tafeln.js";
 import { vorschlaege } from "./vorschlag.js";
 import ORTSLISTE from "./orte.json";
 import kern from "../kern.js?raw";
@@ -26,7 +28,7 @@ async function hol(u) {
 }
 const app = $("#app"), wahl = $("#wahl"), cv = $("#blatt canvas"), satz = wahl.querySelector("p"), rolle = $("#rolle"), blatt = $("#blatt"), RG = {}, V = vorschlaege();
 let D, WD, form = "kachel", ORTE = [], t = null, fluss = null, kam = null, ck = null, R0 = null, fahrt = null, suchliste = null;
-const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben"));
+const REGION = f => (RG[f] ||= region(KERN, D, WD, f === "waben")), WG = {}, WEGW = f => (WG[f] ||= wegweiser(REGION(f), ORTE, WD));
 const landkarte = (l, b) => { const p = (b * 3600 - 169028.66) / 1e4, q = (l * 3600 - 26782.5) / 1e4; return { x: 2600072.37 + 211455.93 * q - 10938.51 * q * p - 0.36 * q * p * p - 44.54 * q ** 3 - D.x0, y: D.ho - (1200147.07 + 308807.95 * p + 3745.25 * q * q + 76.63 * p * p - 194.56 * q * q * p + 119.79 * p ** 3 - D.y0) }; };
 
 /* ---------- Übersicht ---------- */
@@ -128,6 +130,7 @@ function richteEin() {
   ck = cockpit(t, kam, () => { const S = t.fahrt.S || t.S, Z = t.fahrt.Z, v = Z && Z.fz.find(q => q.nr === kam.wer), x = S.fz.find(q => q.nr === kam.wer), P = fahrt && fahrt.plan && v && v.nr === fahrt.plan.nr ? fahrt.plan.P.slice(fahrt.plan.c, fahrt.plan.c + 16) : [], m = k => { const [a, b] = k.split(",").map(Number); return mitte(S.n, a, b); }; return { S, weg: P.length ? P.map(m) : v ? v.weg.map(g => m(g.k)) : [], ziel: x && S.teile[x.zu] ? m(x.zu) : null, name: x ? x.fern || "" : "" }; }, kmh);
   kam.vorBild(() => { if (!kam.ort()) { setTimeout(() => sicht("3")); return; } ck.mit(); }); kam.bei(() => zeigSicht());
   const stil = el("style"); stil.textContent = ".sitz #marken,.sitz #schilder{display:none}#mehr button[aria-pressed=true]{background:#ffe7a3}#sicht button{padding-left:10px;padding-right:10px}#fahrtun{flex-wrap:nowrap}"; t.$("#app").before(stil);
+  const wegw = () => R0 && { r: R0, g: WEGW(R0.n === 6 ? "waben" : "kachel") }; tafeln(t, wegw, k => fluss.soll.has(k), () => { const v = t.fahrt.Z && t.fahrt.S && t.fahrt.Z.fz.find(q => q.nr === kam.wer); return v && { S: t.fahrt.S, v }; });
   const S = t.$("#sicht"), c = document.createElement("button"); S.children[0].textContent = "Oben"; c.dataset.sicht = "c"; c.textContent = "Cockpit"; S.append(c); for (const b of S.children) { b.onclick = null; b.addEventListener("click", () => sicht(b.dataset.sicht)); }
   folge = document.createElement("button"); folge.textContent = "Folgen"; folge.onclick = () => (kam.folgen = !kam.folgen); navi = document.createElement("button"); navi.textContent = "Navi"; navi.onclick = () => { fahrt.navi = !fahrt.navi; navi.setAttribute("aria-pressed", fahrt.navi); }; navi.setAttribute("aria-pressed", true); t.$("#mehr").prepend(navi, folge);
   t.$("#ganz").addEventListener("click", () => (kam.folgen = false), true);

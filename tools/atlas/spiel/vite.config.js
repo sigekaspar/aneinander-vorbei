@@ -13,6 +13,8 @@ const AENDERUNG = {
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
     /* auch bei «Los!» */
     ["    wahl = (S.leute[0] || S.fz[0]).nr;", "    if (![...S.leute, ...S.fz].some(q => q.nr === wahl)) wahl = (S.leute[0] || S.fz[0]).nr;"],
+    /* Abbiegeknöpfe mit dem nächsten Ort, siehe tafeln.js */
+    ["k.append(i, richtung(A, x));", "k.append(i, richtung(A, x));\n              const ort = globalThis.__wohin?.(A.k, x);\n              if (ort) k.append(ort);"],
     /* die Karte wächst mit, siehe reise.js */
     ["        Z = E.Z;\n", "        Z = E.Z;\n        globalThis.__nachMinute?.();\n"],
     ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__nachMinute?.();\n    offen = false;"],

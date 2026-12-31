@@ -101,5 +101,5 @@ export function region(KERN, D, W, wabe, m = 25) {
   function nahes(x, y, art, weit = 14) { const hat = i => { let c = 0; for (let d = 0; d < n; d++) { const p = i * n + d; if (art === "S" ? KL[p] && KL[p] < 7 && !GL[p] : art === "G" ? GL[p] : wass(i, d)) c++; } return c > 1 && (art !== "S" || !arme(GL, i).length); }, i = such(x, y, hat, weit); if (i === null) return null; const [u, v] = xy(i); return [i, Math.hypot(u - x, v - y)]; }
   /* Strassennamen mit einer Stelle, zum Suchen */
   function strassen() { const M = new Map(); for (const [i, a] of NAME) if (a[0] < 6 && !M.has(a[1])) M.set(a[1], i); return M; }
-  return { n, N, R, f, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
+  return { n, N, R, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
 }
