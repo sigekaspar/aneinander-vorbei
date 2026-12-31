@@ -3,6 +3,7 @@
 // beschaeftigt(), sage, geteilt() (Aufteilung neu zeigen), knopf (öffnet das Fenster)
 import { createBauNet, PART_COL, PART_N } from "../baunet.js";
 import * as P from "./paket.js";
+import * as B from "./bilder.js";
 export function gemeinsam(platz, h) {
   // Das Fenster liegt ausserhalb des Shadow DOM, weil baunet.js seine Teile im Dokument sucht
   const F = document.createElement("div");
@@ -29,13 +30,14 @@ export function gemeinsam(platz, h) {
         else if (!G || Gfuer !== fuer) G = P.grenzen(o.S, NB.split);
         Gfuer = fuer;
       }
-      return { ...o, G };
+      return { ...o, G, bilder: B.zu(o.S) };
     },
     text = () => P.text(ganz());
   function setze(t) {
     const o = P.lies(t);
     if (!o) return;
     G = o.G || null;
+    B.nimm(o.bilder);
     if (!host()) o.id = "mit-" + o.id;
     h.setzen(o);
     bereit = true;
@@ -52,11 +54,15 @@ export function gemeinsam(platz, h) {
       getText: text,
       useText: t => (setze(t), 0),
       diff(a, b) {
-        const [A, B] = [P.lies(a), P.lies(b)];
-        return A && B && "mit-" + A.id.replace(/^mit-/, "") === "mit-" + B.id.replace(/^mit-/, "") ? P.unterschied(A.S, B.S) : null;
+        const [A, N] = [P.lies(a), P.lies(b)];
+        const p = A && N && "mit-" + A.id.replace(/^mit-/, "") === "mit-" + N.id.replace(/^mit-/, "") ? P.unterschied(A.S, N.S) : null,
+          neu = p && B.zu(p);
+        if (neu) p.bilder = neu;
+        return p;
       },
       apply(p, teil) {
         if (!p) return false;
+        B.nimm(p.bilder);
         if (h.beschaeftigt()) wartet.push([p, teil]);
         else nimm(p, teil);
         return true;

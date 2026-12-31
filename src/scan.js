@@ -121,7 +121,7 @@ const ROLES = [
   ["ort", "🏠", "Haus / Ort", "wird das Haus eines Orts"],
   ["hindernis", "🪨", "Hindernis", "sperrt eine Spur"]
 ];
-/* opts: { roles: true, vehTypes: [[key, name]], places: [name] } */
+/* opts: { fest: "fahrzeug" (ohne Auswahl) } oder { roles: true, vehTypes: [[key, name]], places: [name] } */
 export function openScanner(onDone, opts = {}) {
   mlZeit = "";
   const dlg = document.createElement("div");
@@ -414,6 +414,11 @@ export function openScanner(onDone, opts = {}) {
         cut();
       })
   );
+  /* Von einem Fahrzeug aus geöffnet: Was es ist, steht schon fest, nur «Wo ist vorne?» braucht es noch */
+  if (opts.fest) {
+    role = opts.fest;
+    q("[data-t=front]").hidden = role !== "fahrzeug";
+  }
   dlg.querySelectorAll("[data-t]").forEach(
     b =>
       (b.onclick = () => {
@@ -486,7 +491,7 @@ export function openScanner(onDone, opts = {}) {
       url: fertig.url,
       name: q("[data-n]").value.trim(),
       role,
-      veh: role === "fahrzeug" ? q("#scVeh").value : null,
+      veh: role === "fahrzeug" ? (q("#scVeh")?.value ?? null) : null,
       target: role === "fahrzeug" && q("#scFor") ? +q("#scFor").value : -1,
       place: role === "ort" && q("#scPl") ? q("#scPl").value : null,
       front: deg,
