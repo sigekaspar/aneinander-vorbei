@@ -1,5 +1,13 @@
 # Atlas (Versuch, 26.12.2026)
 
+## Flüssig, Benchmark, Bergsicht für alle (31.12., Abend)
+
+- `spiel/vorrat.js`: 3D-Stücke werden nur einmal und in kleinen Schritten zwischen den Bildern gebaut, danach nur noch auf ihre Höhe gelegt. Vorher hielt ein Stück mit vielen Häusern das Bild kurz an. `strom.js` legt die Stücke beim Fahrzeug zuerst und verkleinert den genauen Umkreis (`W.guete`), wenn es stockt.
+- `spiel/fernsicht.js` gilt jetzt für alle Fahrzeuge und Leute in 3D und Cockpit. Strassen, Gleise und Wasser in der Nähe sind gezeichnete Linien (`zeichne`, in Portionen).
+- `karte.js` `vor` und `reise.js` `voraus`: Stücke für die nächste Minute werden während der Fahrt gerechnet.
+- Wegsuche des Spiels nur in diesem Bau mit Haufen und frühem Ende (`vite.config.js`), weil sie auf dem offenen See zu lange dauerte.
+- `spiel/pruefung.js`: Knopf «Benchmark» auf der Übersicht, neun Stufen zu 9 Sekunden, Ergebnis als Textdatei. Im Skript: `__karte.messen(dauer, [Stufen])`.
+
 ## Neuster Stand 31.12.2026: das echte Spiel auf der echten Karte (`spiel/`)
 
 Entscheid: Der Atlas baut das Spiel nicht mehr nach. `spiel/` rechnet die echte Karte ins Kartenformat des Spiels um und öffnet sie mit `src/landschaft` (Grafik, Regeln, Leute, 3D unverändert).

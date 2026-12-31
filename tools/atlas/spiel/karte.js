@@ -84,7 +84,9 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
   /* Alle Stücke im Umkreis (in Stücken) um (q, r) in T ergänzen. V: Änderungsvorschläge { "q,r": Stück oder 0 }. Liefert die neuen.
      Namen: höchstens einmal pro Strasse in T */
   const gleich = new Map(), teilen = t => { const k = JSON.stringify(t); return gleich.get(k) || (gleich.set(k, t), t); };
-  function eins(q, r, V) { const k = q + "," + r; if (V && k in V) return V[k] ? { ...V[k], t: teilen(V[k].t) } : null; if (!gibts(q, r)) return null; const f = FEST[k]; if (f === 0) return null; const p = f ? { ...f, t: { ...f.t } } : stueck(ix(q, r)); p.t = teilen(p.t); return p; }
+  /* Stücke im Voraus: zwischen den Bildern gerechnet, damit die neue Minute sofort beginnt. Jedes wird nur einmal herausgegeben */
+  const VOR = new Map(); function vor(T, q0, r0, weit, ms) { const ab = performance.now(); if (VOR.size > 4000) VOR.clear(); for (let r = r0 - weit; r <= r0 + weit; r++) for (let u = -weit; u <= weit; u++) { const q = wabe ? q0 + u - Math.floor((r - r0) / 2) : q0 + u, k = q + "," + r; if (T[k] || VOR.has(k)) continue; VOR.set(k, eins(q, r, null)); if (performance.now() - ab > ms) return; } }
+  function eins(q, r, V) { const k = q + "," + r; if (V !== null && VOR.has(k) && !(V && k in V)) { const p = VOR.get(k); VOR.delete(k); return p; } if (V && k in V) return V[k] ? { ...V[k], t: teilen(V[k].t) } : null; if (!gibts(q, r)) return null; const f = FEST[k]; if (f === 0) return null; const p = f ? { ...f, t: { ...f.t } } : stueck(ix(q, r)); p.t = teilen(p.t); return p; }
   function umkreis(T, q0, r0, weit, V, nur = () => true) {
     const s0 = wabe ? q0 + (r0 - (r0 & 1)) / 2 : q0, neu = [], schon = new Set(); Object.values(T).forEach(p => (p.orte || []).forEach(o => schon.add(o.replace(/ \d+$/, ""))));
     for (let r = r0 - weit; r <= r0 + weit; r++) for (let u = s0 - weit; u <= s0 + weit; u++) { const q = wabe ? u - (r - (r & 1)) / 2 : u, k = q + "," + r; if (T[k] || !nur(k)) continue; const p = eins(q, r, V); if (p) { T[k] = p; neu.push(p); } }
@@ -111,5 +113,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25) {
     const P = FL.P.map(([q, z]) => ix(q, z)), L = P.length; [...P.slice(0, FL.start), ...P.slice(-FL.ziel)].forEach(i => { for (let d = 0; d < n; d++) { if (KL[i * n + d]) ohne(KL, i, d); if (GL[i * n + d]) ohne(GL, i, d); } nass[i] = 0; });
     for (let j = 1; j < L; j++) { const d = N.richtung(P[j - 1], P[j]), c = j < FL.start || j > L - FL.ziel ? "p" : "l"; LU.set(P[j - 1] * n + d, c); LU.set(P[j] * n + G(d), c); } FLUG = { P, start: FL.start, ziel: FL.ziel };
   }
-  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
+  return { n, N, R, LU, FLUG, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, HALT, SCHARF, WEICHE, GL, KL, nass };
 }

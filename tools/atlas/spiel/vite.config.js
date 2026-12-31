@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import basis from "../../../vite.config.js";
 
@@ -10,6 +11,13 @@ const AENDERUNG = {
   ],
   /* Auf der echten Karte sind alle Felder gleich lang (1 Feld = 10 km/h). Im Spiel zählt eines in der Luft 100 km/h, darum waren Flugzeuge hier langsamer als Autos */
   "landschaft/fahrt.js": [
+    /* Wegsuche mit einem Haufen statt der ganzen Liste: Auf dem offenen See dauerte sie sonst über eine halbe Sekunde */
+    /* und beim einzigen Ziel aufhören, sobald es erreicht ist */
+    ["function dijkstra(S, art, von) {", "function dijkstra(S, art, von, halt) {"],
+    ["    if (d > x.d) continue;\n    const k = nachbar(S, x.g.k, x.g.b),", "    if (d > x.d) continue;\n    if (halt && x.g.k === halt) break;\n    const k = nachbar(S, x.g.k, x.g.b),"],
+    ["  const M = dijkstra(S, art, von);\n  let best = null;", "  const M = dijkstra(S, art, von, Z.length === 1 && Z[0]);\n  let best = null;"],
+    ["    Q.push([d, i]);\n", "    let c = Q.length; const e = [d, i]; while (c) { const u = (c - 1) >> 1; if (Q[u][0] <= d) break; Q[c] = Q[u]; c = u; } Q[c] = e;\n"],
+    ["    let b = 0;\n    for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[b][0]) b = i;\n    const [d, i] = Q.splice(b, 1)[0],\n", "    const oben = Q[0], e = Q.pop(); if (Q.length) { let c = 0; for (;;) { let j = 2 * c + 1; if (j >= Q.length) break; if (j + 1 < Q.length && Q[j + 1][0] < Q[j][0]) j++; if (Q[j][0] >= e[0]) break; Q[c] = Q[j]; c = j; } Q[c] = e; }\n    const [d, i] = oben,\n"],
     ["F: 5, L: 100 }", "F: 5, L: 10 }"],
     ["p: 6, r: 2, x: 2, l: 8 }", "p: 20, r: 2, x: 2, l: 40 }"],
     ['z: "P", W: 62, L: 78, max: 8,', 'z: "P", W: 62, L: 78, max: 40,'],
@@ -36,6 +44,13 @@ const AENDERUNG = {
   ],
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
   "landschaft/gezeichnet.js": [
+    /* 3D-Stücke auf Vorrat, siehe vorrat.js */
+    ["  teil(n, t, tief = []) {\n", "  teil(n, t, tief = []) {\n    if (this.W.vorrat) return this.W.vorrat.teil(this, n, t, tief);\n"],
+    ["      if (!e) {\n        e = this.stelleTeil(k, q);", "      if (!e && this.W.vorrat && !this.W.vorrat.darf(q.userData.t)) continue;\n      if (!e) {\n        e = this.stelleTeil(k, q);"],
+    ["        this.s.remove(e.g);\n        loesche(e.g, true);\n        this.teile.delete(k);", "        this.s.remove(e.g);\n        e.g.userData.weg ? e.g.userData.weg() : loesche(e.g, true);\n        this.teile.delete(k);"],
+    ["      this.s.remove(e.g);\n      loesche(e.g, true);\n      this.stelleTeil(k, e.q, tief)", "      this.s.remove(e.g);\n      e.g.userData.weg ? e.g.userData.weg() : loesche(e.g, true);\n      this.stelleTeil(k, e.q, tief)"],
+    /* früher gröber zeichnen, wenn es stockt */
+    ["/ 12 > 48", "/ 12 > 30"],
     ["        [a[0] * M, -1.05, a[1] * M],\n        [c[0] * M, -1.05, c[1] * M],\n        [c[0] * M, -0.01, c[1] * M],\n        [a[0] * M, -0.01, a[1] * M]", "        [a[0] * M, H(a) - 1.05, a[1] * M],\n        [c[0] * M, H(c) - 1.05, c[1] * M],\n        [c[0] * M, H(c) - 0.01, c[1] * M],\n        [a[0] * M, H(a) - 0.01, a[1] * M]"],
     ["    b.grob = 0.05;", "    b.grob = 0.05;\n    const hoch = this.W.hoch,\n      H = p => (hoch ? hoch.lokal(p[0], p[1]) : 0),\n      HD = d => (hoch ? hoch.fuss(d) : 0);"],
     ["f.g.position.set(d.x * M, 0, d.y * M);", "f.g.position.set(d.x * M, H([d.x, d.y]), d.y * M);"],
@@ -51,7 +66,7 @@ const AENDERUNG = {
     ["((w.m.userData.hoch = w.hoch * 95), w.m)", "((w.m.userData.hoch = w.hoch * 95), (w.m.userData.luft = f.z === \"P\"), (w.m.userData.frei = /helikopter|zeppelin/.test(f.x.art)), w.m)"],
     ["    this.miss(jetzt);\n    if (bewegt) {", "    this.miss(jetzt);\n    const Y = this.W.hoch ? this.W.hoch.blick(this) : 0;\n    if (bewegt) {"],
     ["    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, 0, W.z * M);", "    k.position.y += Y;\n    k.up.copy(W.k.up);\n    k.lookAt(W.x * M, Y, W.z * M);"],
-    ["k.far = W.d * M * 5 + 200;", "k.far = this.W.fliegt ? 32000 : W.d * M * 5 + 200;"],
+    ["k.far = W.d * M * 5 + 200;", "k.far = this.W.hoch?.fern?.an ? 32000 : W.d * M * 5 + 200;"],
     ["    this.ziel.set(W.x * M, 0, W.z * M);", "    this.ziel.set(W.x * M, Y, W.z * M);"]
   ],
   /* Schatten: die Mitte folgt der Höhe */
@@ -61,6 +76,22 @@ const AENDERUNG = {
   ],
   /* Rückspiegel und Tacho der 3D-Welt auch hier brauchen */
   "welt3d/ansicht.js": [["function makeSpiegel(", "export function makeSpiegel("]]
+};
+/* ordne aus src/welt3d/lib/sparen.js als eigener Prozess */
+const ordne = {
+  name: "atlas-ordne",
+  resolveId: id => (id === "virtual:ordne" ? "\0ordne" : null),
+  load(id) {
+    if (id !== "\0ordne") return;
+    const s = readFileSync(new URL("../../../src/welt3d/lib/sparen.js", import.meta.url), "utf8"),
+      kopf = s.match(/MASCHE = \[[^\]]*\], STUF = \d+, dStufe = [^;]+;/),
+      a = s.indexOf("  const ordne = g => {"),
+      b = s.indexOf("  const v = new T.Vector3();", a);
+    if (!kopf || a < 0 || b < 0) this.error("Stelle im Spiel hat sich geändert: sparen.js");
+    const code = `const T = { BufferAttribute: class { constructor(a) { this.array = a; } } }, ${kopf[0]}\n${s.slice(a, b)}
+onmessage = e => { const { nr, P, N, I, w3 } = e.data, g = { userData: {}, groups: [], index: { array: I }, attributes: { position: { array: P }, normal: { array: N, itemSize: w3 } }, setIndex(x) { this.J = x.array; }, setDrawRange() {} }; ordne(g); postMessage({ nr, J: g.J, sp: g.userData.sp }, g.J ? [g.J.buffer] : []); };`;
+    return "export default " + JSON.stringify(code);
+  }
 };
 const ergaenze = {
   name: "atlas-ergaenzungen",
@@ -79,6 +110,6 @@ const ergaenze = {
 export default defineConfig({
   ...basis,
   assetsInclude: ["**/*.bin", "**/*.gz"],
-  plugins: [ergaenze, ...basis.plugins],
+  plugins: [ordne, ergaenze, ...basis.plugins],
   build: { ...basis.build, outDir: "build/atlas-spiel", rollupOptions: { input: fileURLToPath(new URL("index.html", import.meta.url)) } }
 });

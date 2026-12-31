@@ -52,6 +52,8 @@ export function reise(t, r, V, fluss) {
     for (const v of Z.fz) { if (v.grau || v.an !== null || !plan || v.nr !== plan.nr) continue; for (let i = 0; i < 4; i++) { const A = F.abzweigung(S, v); if (!A || A.jetzt !== undefined) break; const P = plan.P, m = P.indexOf(A.k, Math.max(0, plan.c - 2)), nach = m >= 0 && P[m + 1] && (m === 0 || v.weg.some(g => g.k === P[m - 1])) ? A.wahl.find(b => F.nachbar(S, A.k, b) === P[m + 1]) : undefined; /* auf dem Weg: einfach folgen */ if (nach !== undefined) { F.waehle(S, v, A, nach); if (v.w === 0) v.w = F.GAS; continue; } const L = A.wahl.map(b => [F.restzeit(S, v.art, { k: A.k, a: A.a, b }, v.zu), b]).sort((a, b) => a[0] - b[0]); if (L[0][0] > 1e8) break; F.waehle(S, v, A, L[0][1]); if (v.w === 0) v.w = F.GAS; } }
   }
   globalThis.__nachMinute = pflege;
+  /* während der Fahrt schon rechnen, was als Nächstes dazukommt: ein Stück voraus auf dem Weg */
+  function voraus(ms) { const S = t.fahrt.S, Z = t.fahrt.Z; if (!S || !Z) return; for (const v of Z.fz) if (v.an === null && !v.grau) { const g = v.weg[v.weg.length - 1] || v.weg[0]; if (g) { r.vor(S.teile, ...zahl(g.k), NEU, ms); return; } } }
   return {
     /* Fahrt vorbereiten: S mit einem Fahrzeug, das Richtung Ziel startet. a, b: Nummern der Stücke */
     plane(S, art, a, b, z, name) {
@@ -59,7 +61,7 @@ export function reise(t, r, V, fluss) {
       for (let c = 0; c < Math.min(6, P.length - 2); c++) { let x = null; const j = zwischenziel(S, art, P[c], P, c, k => (x = F.neuesFahrzeug({ ...S, fz: [] }, art, P[c], k))); if (j < 0) continue; if (j < P.length - 1) x.fern = name; x.text = (z === "L" ? "fliegt nach " : "fährt nach ") + name; S.fz = [x]; plan = { nr: x.nr, von: x.von, P, P0: P, c, j, j0: j, ende: r.ix(...zahl(P.at(-1))), z, name }; return x; }
       return null;
     },
-    ohne() { plan = null; S0 = null; }, pflege, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
+    ohne() { plan = null; S0 = null; }, pflege, voraus, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
     rest: () => (plan ? Math.max(0, plan.P.length - 1 - plan.c) * 25 : 0)
   };
 }
