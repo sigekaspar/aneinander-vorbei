@@ -105,15 +105,16 @@ const AENDERUNG = {
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
   "landschaft/flotte.js": [
     ["for (const s of new Set(k.seg)) v ||= verdeckt(S, s, f.z);", "k.seg.forEach((s, i) => (v ||= verdeckt(S, s, f.z, k.st && k.st[i])));"],
-    ["line: String(x.linie ||", "line: String(x.nummer || x.linie ||"]],
+    ["line: String(x.linie ||", "line: String(/^Bus (.+)/.exec(x.name)?.[1] || x.linie ||"]],
   "landschaft/gezeichnet.js": [
     /* Schärfe und Schatten, siehe schaerfe.js */
     ["klein ? 1.5 : AV.QU.dichte);\n    this.grob = 1;", "klein ? 1.75 : AV.QU.dichte);\n    this.grob = klein ? 0.86 : 1;"],
     ["  miss(t) {\n", "  miss(t) {\n    return schaerfe(this, t);\n  }\n  missAlt(t) {\n"],
     ["const r = an ? this.dichte * this.grob", "const r = an ? this.zielDichte || this.dichte * this.grob"],
     ["    if (baum || neu) this.schatten.neu();", "    if (baum || neu) this.schattig = true;"],
-    ["import { teilBild, dinge, ecken } from \"./zeichnen.js\";", "import { teilBild, dinge, ecken } from \"./zeichnen.js\";\nimport { bruecke3d } from \"../../tools/atlas/spiel/bruecke3d.js\";\nimport { schaerfe } from \"../../tools/atlas/spiel/schaerfe.js\";\nimport { baue as wahrzeichen3d } from \"../../tools/atlas/spiel/bauwerke.js\";\nimport { baue as natur3d } from \"../../tools/atlas/spiel/natur.js\";"],
-    ["linie: String(x.linie ||", "linie: String(x.nummer || x.linie ||"],
+    ["import { teilBild, dinge, ecken } from \"./zeichnen.js\";", "import { teilBild, dinge, ecken } from \"./zeichnen.js\";\nimport { bruecke3d } from \"../../tools/atlas/spiel/bruecke3d.js\";\nimport { schaerfe } from \"../../tools/atlas/spiel/schaerfe.js\";\nimport { bergbahn, BERGBAHN } from \"../../tools/atlas/spiel/bergbahn.js\";\nimport { baue as wahrzeichen3d } from \"../../tools/atlas/spiel/bauwerke.js\";\nimport { baue as natur3d } from \"../../tools/atlas/spiel/natur.js\";"],
+    ["linie: String(x.linie ||", "linie: String(/^Bus (.+)/.exec(x.name)?.[1] || x.linie ||"],
+    ["        const v = neu(i),", "        const v = BERGBAHN[f.x.name] && f.x.art === \"zug\" ? bergbahn(AV, f.x, i) : neu(i),"],
     ["    if (d.o === \"beet\") {", "    if (d.o === \"tafel\") {\n      b.zyl(\"metall\", \"#8b9197\", [0, 0, 0], [0, 2.75, 0], 0.05, 0.05, 6);\n      b.bei(0.08, 2.3, 0, 0, Math.PI / 2, 0, 1, () => {\n        const D = (r, y) => [[-r * 0.87, y + r / 2], [0, y - r], [r * 0.87, y + r / 2]];\n        b.platte(\"lack\", \"#c8503c\", D(0.72, 0), 0, 0.04);\n        b.platte(\"lack\", \"#ffffff\", D(0.42, 0), 0.035, 0.03);\n      });\n    } else if (d.o === \"bruecke\") bruecke3d(b, d);\n    else if (d.o === \"wahr\") wahrzeichen3d(b, d.k);\n    else if ([\"schilf\", \"steg\", \"fels\"].includes(d.o)) natur3d(b, d);\n    else if (d.o === \"beet\") {"],
     /* 3D-Stücke auf Vorrat, siehe vorrat.js */
     ["  teil(n, t, tief = []) {\n", "  teil(n, t, tief = []) {\n    if (this.W.vorrat) return this.W.vorrat.teil(this, n, t, tief);\n"],

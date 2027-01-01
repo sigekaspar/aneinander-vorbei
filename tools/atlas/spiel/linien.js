@@ -1,4 +1,5 @@
 /* Echte Linien und Aufträge an echten Orten. EC = echtes.json.gz: { linien, kachel|waben: { halte, orte, wege, … } }, siehe ../linienwege.mjs und ../README.md */
+import { BERGBAHN } from "./bergbahn.js";
 const RI = { 6: [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]], 4: [[1, 0], [0, 1], [-1, 0], [0, -1]] }, k = q => q[0] + "," + q[1];
 const STI = /^(\d|[2345]\d)$/, FARBE = { bus: "#c8503c", zug: "#c8503c", seil: "#4f8263" };
 export function linien(EC, r, form) {
@@ -14,7 +15,7 @@ export function linien(EC, r, form) {
     bei(o, weit = 350) { const M = new Map(); for (const h of alle()) { if (h.letzter) continue; const d = Math.hypot(h.x - o.x, h.y - o.y); if (d < weit && !(M.has(h.i) && M.get(h.i).d <= d)) M.set(h.i, { ...h, d }); } return [...M.values()].sort((a, b) => a.i - b.i); },
     fahrt(i, j) {
       const l = EC.linien[i], w = A.wege[i], P = weg(i); for (const [h, p] of w.h) { const i = r.ix(...P[p]); if (!r.HALT.has(i) && !r.PLATZ.has(i)) r.PLATZ.set(i, l.halte[h]); } if (l.art === "seil") for (const p of P) r.TEMPO[r.ix(...p)] = 2; /* Bergbahnen fahren gemütlich */ const ab = w.h[j][1], art = l.art === "bus" ? (STI.test(l.nr) || /^10[1-5]$/.test(l.nr) ? "bus" : "kleinbus") : /^(IC|EC)/.test(l.nr) ? "ic" : "zug", n = w.h.length - j;
-      return { art, z: l.art === "bus" ? "S" : "G", name: ende(i), titel: titel(i), l: { P: P.slice(ab).map(k), H: w.h.slice(j).map(([h, p]) => ({ p: p - ab, name: l.halte[h] })), wer: l.art === "bus" ? "Bus " + l.nr : l.nr === "68" ? "Zahnradbahn" : l.nr === "GPX" ? "GoldenPass" : l.nr, linie: l.nr, farbe: FARBE[l.art], text: `nach ${ende(i)}, ${n} Halte` } };
+      return { art, z: l.art === "bus" ? "S" : "G", name: ende(i), titel: titel(i), l: { P: P.slice(ab).map(k), H: w.h.slice(j).map(([h, p]) => ({ p: p - ab, name: l.halte[h] })), wer: l.art === "bus" ? "Bus " + l.nr : l.nr === "68" ? "Zahnradbahn" : l.nr === "GPX" ? "GoldenPass" : l.nr, linie: l.nr, farbe: BERGBAHN[l.nr === "68" ? "Zahnradbahn" : l.nr]?.[0] || FARBE[l.art], text: `nach ${ende(i)}, ${n} Halte` } };
     }
   };
 }
