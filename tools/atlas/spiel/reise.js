@@ -90,7 +90,7 @@ export function reise(t, r, V, fluss) {
         if (l) { plan.H0 = l.H.filter(h => h.p > c + 1 && h.p < P.length - 1); plan.H = plan.H0.map(h => ({ ...h })); x.name = l.wer; x.text = l.text; if (l.linie) x.nummer = l.linie; if (l.farbe) x.farbe = l.farbe; if (l.was) { x.was = l.was; x.wo = l.wo; } halte(x); } return x; }
       return null;
     },
-    strecke, ohne() { plan = null; S0 = null; }, pflege, voraus, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
+    genau, strecke, ohne() { plan = null; S0 = null; }, pflege, voraus, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
     halt: () => (plan && plan.H && plan.H.length ? plan.H[0].name : ""), rest: () => (plan ? Math.max(0, plan.P.length - 1 - plan.c) * 25 : 0)
   };
 }

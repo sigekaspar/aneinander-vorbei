@@ -83,6 +83,8 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
   const wass = (i, d) => { const j = N.nb(i, d); if (quer[i] >= 0) return (d === quer[i] || G(d) === quer[i]) && (nass[j] || quer[j] === quer[i]) ? "f" : 0; if (!nass[i]) return 0; if (quer[j] >= 0) return d === quer[j] || G(d) === quer[j] ? "f" : 0; return nass[j] ? "o" : 0; };
   /* schmale Rinne: Fluss; wo das Wasser mindestens zwei Stücke breit ist: See */
   const nw = new Uint8Array(Z), breit = new Uint8Array(Z); for (let i = 0; i < Z; i++) if (drin(i) && nass[i]) for (let d = 0; d < n; d++) if (wass(i, d)) { nw[i]++; const a = N.nb(i, d), c = N.nb(i, (d + 1) % n); if (nass[a] && nass[c] && (wabe || nass[N.nb(a, (d + 1) % n)])) breit[i] = 1; }
+  /* Liegt zwischen den Wasserkanten zweimal Land, ist es eine Enge. Als See wären es im Spiel zwei getrennte Wasser, als Fluss fahren Schiffe durch */
+  for (let i = 0; i < Z; i++) if (breit[i]) { let m = 0; for (let d = 0; d < n; d++) if (wass(i, d) && !wass(i, (d + 1) % n)) m++; if (m > 1) breit[i] = 0; }
   const schmal = i => !breit[i];
   /* Häuserdichte für Dorf oder Stadt */
   const dicht = new Uint8Array(Z); D.H.forEach(h => { const i = N.bei(h[0], h[1]); if (dicht[i] < 255) dicht[i]++; });
