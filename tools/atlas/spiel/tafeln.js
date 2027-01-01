@@ -28,7 +28,7 @@ export function tafeln(t, weg, liegt, wer, hoehe) {
     return L.sort((a, b) => a.k - b.k);
   }
   function rand() {
-    const da = new Set(), L = []; if (!W.sitz && W.d < 5200 && t.$('[data-modus="fahren"]')) {
+    const da = new Set(), L = []; if (!W.sitz && W.d < 5200 && t.$('[data-modus="spielen"]')) {
       const g = weg().g, viel = W.w < 600 ? 6 : 9; const Q = [...t.$("#marken").querySelectorAll(".ziel,.pfeil")].map(e => { const m = /translate\(([-\d.]+)px, ?([-\d.]+)px/.exec(e.style.transform); return m && [+m[1], +m[2], e.textContent ? lang(e.textContent) / 2 : 18, ""]; }).filter(Boolean);
       for (const s of stellen()) {
         if (L.length >= viel) break; if (s.k > 4 && L.length > 3) break; const name = g.nach(s.i, s.d, s.art); if (!name) continue;

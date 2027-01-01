@@ -8,7 +8,7 @@ const STIL = `.wname,.berg3{position:absolute;left:0;top:0;white-space:nowrap;po
 #haupt{position:absolute;left:58px;top:55px;width:22px;height:22px;box-sizing:border-box;transform:rotate(45deg);background:#ffd23a;border:4px solid #fff;outline:1.5px solid #6b5a48;border-radius:3px;pointer-events:none}`;
 export function namen(t, EC, reg, fern, ort) {
   const W = t.W, P = document.createElement("div"), S = document.createElement("div"), st = document.createElement("style"), E = new Map(); st.textContent = STIL; t.$("#app").before(st); P.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden"; S.id = "limit"; S.hidden = true; t.$("#schilder").after(P); t.$("#uhr").after(S); const HS = document.createElement("div"); HS.id = "haupt"; HS.title = "Hauptstrasse"; HS.hidden = true; S.after(HS);
-  const v = new T.Vector3(), faehrt = () => t.$('[data-modus="fahren"]').getAttribute("aria-pressed") === "true"; let sicht = [], bei = "", R1 = null, ux = 0, uz = 0;
+  const v = new T.Vector3(), faehrt = () => t.$('[data-modus="spielen"]').getAttribute("aria-pressed") === "true"; let sicht = [], bei = "", R1 = null, ux = 0, uz = 0;
   const lage = R => { if (R === R1) return; R1 = R; bei = ""; const i = R.N.bei(16000, 16000), [a, b] = R.xy(i), [x, z] = mitte(R.n, ...R.qr(i)); ux = x - 6 * a; uz = z - 6 * b; };
   /* Gipfel: welche man von hier sieht, nur neu rechnen, wenn man ein Stück weiter ist */
   function gipfel(cam) {

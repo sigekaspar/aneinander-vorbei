@@ -12,7 +12,7 @@ import * as L from "../../src/landschaft/loesung.js";
 import { wege } from "../../src/landschaft/zeichnen.js";
 const [, , form, idee, ziel, sek = "50", samen = "1"] = process.argv;
 if (form === "zusammen") {
-  const A = { kachel: [], waben: [] }, RANG = ["strasse", "schiene", "wasser", "luft", "fuss", "alles"];
+  const A = { kachel: [], waben: [] }, RANG = ["strasse", "stadt", "schiene", "wasser", "luft", "fuss", "alles"];
   for (const f of process.argv.slice(3)) { const d = JSON.parse(readFileSync(f)); A[d.form].push(d.L); }
   for (const k in A) A[k].sort((a, b) => RANG.indexOf(a.id) - RANG.indexOf(b.id));
   writeFileSync(B + "levels.json", JSON.stringify(A)); for (const k in A) console.log(k, A[k].map(l => `${l.id} ${l.best} Min.`).join(", ")); process.exit(0);
@@ -47,16 +47,22 @@ function gedankenlos(S0) {
   }
   return Z.fz.filter(v => v.an !== null).length / Math.max(1, alle);
 }
-const löse = (S, zeit) => { const g = L.pruefe(S, G.gehnetz(S), zz, zeit, 70); let q; do q = g.next(); while (!q.done); return q.value; };
+const löse = (S, zeit) => { const g = L.pruefe(S, G.gehnetz(S), zz, zeit, I.hoechst || 70); let q; do q = g.next(); while (!q.done); return q.value; };
 const ort = (S, k) => (S.teile[k].orte || [])[0];
 const WO = {};
 const IDEEN = {
-  strasse: { w: 9, grau: 1, mitte: [23209, 20815], titel: "Postauto im Steinschlag", ort: "Beatenberg",
-    text: "Immer wieder rollen Steine auf die Bergstrasse, und weiter unten versperrt ein Unfall den Weg. Das Postauto und der Milchlastwagen müssen trotzdem aneinander vorbei.",
-    baue(h) { const E = h.misch(h.rand("S").concat(h.enden("S"))), a = E[0], b = h.zu("bus", a, 11, 30), c = E.find(k => k !== a && k !== b && h.weit(k, b) > 6);
-      const bus = h.f("bus", a, b, [], { text: "fährt als Postauto" }); const W = h.spur(bus).slice(3, -3), ok = h.misch(W).filter(k => !h.S.teile[k].t.x);
-      const lw = h.f("lastwagen", b, a, [], { text: "bringt Milch ins Tal" }); h.ev(ok[0], "fels", { alle: 5, dauer: 2 }); const u = ok.find(k => h.weit(k, ok[0]) > 3); h.ev(u, "unfall");
-      h.f("polizei", c, a, [], { text: "räumt zuerst den Unfall" }); const d = h.misch(W)[0]; h.f("auto", E.find(k => ![a, b, c].includes(k)) || d, h.eins([a, b])); return lw; } },
+  strasse: { w: 13, luft: 5, lang: 42, zeit: 3000, hoechst: 75, grau: 1, mitte: [23209, 20815], titel: "Postauto im Steinschlag", ort: "Beatenberg",
+    text: "Auf zwei Stellen der Bergstrasse rollen immer wieder Steine, und ein Unfall versperrt den Weg. Zwei Postautos, der Milchlastwagen und die Polizei sind weit unterwegs und müssen aneinander vorbei. Niemand bremst von selbst.",
+    baue(h) { const E = h.misch(h.rand("S").concat(h.enden("S"))), a = E[0], b = h.zu("bus", a, 15, 25); const bus = h.f("bus", a, b, [], { text: "fährt als Postauto" }), W = h.spur(bus).slice(3, -3), ok = h.misch(W).filter(k => !h.S.teile[k].t.x);
+      h.f("lastwagen", b, a, [], { text: "bringt Milch ins Tal" }); h.ev(ok[0], "fels", { alle: 5, dauer: 2 }); const u = ok.find(k => h.weit(k, ok[0]) > 4) || h.weg(); h.ev(u, "unfall"); const v = ok.find(k => h.weit(k, ok[0]) > 3 && h.weit(k, u) > 3) || h.weg(); h.ev(v, "fels", { alle: 7, dauer: 2 });
+      const c = E.find(k => k !== a && k !== b && h.weit(k, u) > 6) || h.weg(); h.f("polizei", c, h.eins([a, b]), [], { text: "räumt zuerst den Unfall" }); const d = E.find(k => ![a, b, c].includes(k)) || h.weg(); h.f("bus", d, h.zu("bus", d, 9, 20), [], { text: "fährt als zweites Postauto" }); const g = h.misch(W).find(k => !h.S.teile[k].ev); h.f("auto", g, h.eins([a, b])); } },
+  /* viele Strassen: Lieferungen mit Halten, ein Brand, eine Sperre, alle über dieselben Engstellen */
+  stadt: { w: 11, luft: 5, lang: 42, zeit: 3000, hoechst: 75, grau: 1, mitte: [11321, 13626], titel: "Feierabend in Thun", ort: "Thun",
+    text: "Alle wollen quer durch die Stadt: Die Feuerwehr muss zum Brand, der Bus holt Gäste ab, Pizza und Pakete werden geliefert. Eine Strasse ist gesperrt. Welcher Weg ist frei, und wer lässt wen durch? Niemand bremst von selbst.",
+    baue(h) { const A = h.misch(h.auf("S")), O = A.filter(k => h.S.teile[k].orte), a = A[0], b = h.zu("bus", a, 12, 22), halt = O.find(k => h.weit(k, a) > 3 && h.weit(k, a) < 9) || h.weg(); const bus = h.f("bus", a, b, [halt], { was: { [halt]: "h" } });
+      const W = h.spur(bus).slice(3, -3), ok = h.misch(W).filter(k => !h.S.teile[k].t.x && k !== halt); const br = ok.find(k => !h.S.teile[k].t.e.some(x => "ek".includes(x))) || h.weg(); h.ev(br, "brand"); const f = A.find(k => !W.includes(k) && h.weit(k, br) > 2.5 && h.weit(k, br) < 7) || h.weg(); h.f("feuerwehr", f, h.zu("feuerwehr", f, 9, 24), [], { text: "löscht zuerst den Brand" });
+      const p = O.find(k => k !== halt) || h.weg(), pz = h.zu("pizza", p, 4, 9, O), c = h.zu("pizza", p, 2, 5); h.f("pizza", c, pz, [p], { was: { [p]: "h" } }); const lw = h.zz() < 0.4 ? b : A[1]; h.f("lastwagen", lw, lw === b ? a : h.zu("lastwagen", lw, 12, 24), [], { text: "bringt Pakete" });
+      const d = A.find(k => h.weit(k, br) > 5) || h.weg(); h.f("taxi", d, h.zu("taxi", d, 10, 22), [], { text: "hat es eilig" }); const s2 = h.misch(h.spur(h.S.fz.at(-1)).slice(3, -3)).find(k => Ev.moeglich(h.S.teile[k]).includes("gesperrt") && !h.S.teile[k].ev && k !== p && k !== pz && k !== halt) || h.weg(); h.ev(s2, "gesperrt", { von: 0, bis: 14 }); } },
   schiene: { w: 9, lang: 32, mitte: [32163, 27515], titel: "Vier Züge, ein Gleis", ort: "Zweilütschinen",
     text: "In Zweilütschinen teilt sich die Bahn nach Lauterbrunnen und Grindelwald. Überall gibt es nur ein Gleis, und auf einer Strecke liegt ein Baum. Wer darf zuerst?",
     baue(h) { const R = h.rand("G"), B = h.halt("G", "bahnhof")[0], oben = R.slice().sort((a, b) => h.S.teile[a].r - h.S.teile[b].r), y = k => h.S.teile[k].r, nord = oben[0], sued = oben.at(-1), ost = R.filter(k => k !== nord && k !== sued).sort((a, b) => h.S.teile[b].q + h.S.teile[b].r / 2 - h.S.teile[a].q - h.S.teile[a].r / 2)[0]; if (!ost || !B || y(nord) === y(sued)) h.weg();
@@ -74,7 +80,7 @@ const IDEEN = {
       const he = h.f("helikopter", h.eins(Lu), nah[0], [], { text: "bringt jemanden vom Berg" }); h.f(h.eins(["propeller", "jet"]), nah[1], h.eins(fern), [], { text: "will vor dem Gewitter weg" }); h.f("propeller", h.eins(Lu), nah[2], [], { text: "hat nicht mehr viel Benzin" }); if (h.zz() < 0.6) h.f("zeppelin", nah[3], h.eins(fern), [], { text: "fliegt langsam" });
       const str = h.misch(h.auf("S").filter(k => h.weit(k, he.zu) < 2.05)), w = h.misch(h.rand("S").concat(h.enden("S"))).find(k => h.weit(k, he.zu) > 7); h.f("ambulanz", str[0], w, [], { nach: he.nr, text: "wartet auf den Helikopter" });
       h.ev(h.eins(Lu.filter(k => Ev.moeglich(h.S.teile[k]).includes("gewitter"))), "gewitter", { von: 6, bis: 16 }); } },
-  fuss: { w: 7, lang: 38, grau: 1, mitte: [11321, 13626], titel: "Markttag in der Altstadt", ort: "Thun",
+  fuss: { w: 7, luft: 5, lang: 38, grau: 1, mitte: [11321, 13626], titel: "Markttag in der Altstadt", ort: "Thun",
     text: "Am Markttag ist es eng auf den Trottoirs. Rollstuhl und Kinderwagen brauchen zwei Felder Platz. Lasst einander durch, und geht nur über die Fussgängerstreifen.",
     /* fünf Wege, die sich kreuzen: alle beginnen und enden anderswo, Ziele mit Namen zuerst */
     baue(h) { const K = h.T0.gehnetz ||= G.gehnetz(h.S), A = h.misch(Object.keys(h.S.teile).filter(k => G.platzAuf(K, k, 2, null, new Set()))), O = A.filter(k => h.S.teile[k].orte), a = O[0], n = k => h.S.teile[k].orte, da = new Set([a]), nimm = (L, k, d0, d1) => { const q = L.find(x => !da.has(x) && h.weit(x, k) >= d0 && h.weit(x, k) <= d1); if (!q) h.weg(); da.add(q); return q; };
@@ -94,13 +100,13 @@ while (Date.now() - ab < +sek * 1000) {
   Z.v++; let S; try { S = versuch(I, T0); } catch (e) { if (e) { console.log(e.stack.slice(0, 400)); break; } continue; } if (!S) continue; Z.auf++;
   const lang = [...L.mindestens(S).values()]; if (Math.max(...lang) > (I.lang || 26)) { Z.lang = (Z.lang || 0) + 1; continue; }
   const g = S.fz.length ? gedankenlos(S) : 0; if (g > 0.75) { Z.leicht++; continue; }
-  const E = löse(S, I.zeit || 1500); if (!E || E.t > 45) { if (process.env.WO) console.log("ungelöst", E?.t, S.fz.map(x => x.art + " " + x.von + ">" + x.zu + " " + F.allein(S, x)).join("; ")); continue; } Z.geht++; const M = L.mindestens(S), alle = [...S.fz, ...S.leute], warten = alle.map(x => E.an.get(x.nr) - (x.nach !== undefined ? E.an.get(x.nach) : 0) - M.get(x.nr)), viele = warten.filter(w => w >= 2).length;
-  const P = viele * 3 + Math.min(12, warten.reduce((a, b) => a + Math.max(0, b), 0) / 2) + alle.length * 2 + (1 - g) * 5 - Math.max(0, E.t - 28) * 0.7 - Math.max(0, 9 - E.t) * 2;
+  const E = löse(S, I.zeit || 1500); if (!E || E.t > (I.hoechst ? 62 : 45)) { if (process.env.WO) console.log("ungelöst", E?.t, S.fz.map(x => x.art + " " + x.von + ">" + x.zu + " " + F.allein(S, x)).join("; ")); continue; } Z.geht++; const M = L.mindestens(S), alle = [...S.fz, ...S.leute], warten = alle.map(x => E.an.get(x.nr) - (x.nach !== undefined ? E.an.get(x.nach) : 0) - M.get(x.nr)), viele = warten.filter(w => w >= 2).length;
+  const P = viele * 3 + Math.min(12, warten.reduce((a, b) => a + Math.max(0, b), 0) / 2) + alle.length * 2 + (1 - g) * 5 - Math.max(0, E.t - (I.hoechst ? 45 : 28)) * 0.7 - Math.max(0, 9 - E.t) * 2;
   TOP.push({ P, S, E, viele, g });
 }
 /* die beste nehmen, die auch auf einem grösseren Ausschnitt mit Zeiten zweimal hintereinander aufgeht, so wie im Spiel */
 const T1 = {}; r.umkreis(T1, q, z, I.w + 6, null); for (const c of TOP.sort((a, b) => b.P - a.P).slice(0, 6)) {
-  for (const x of [...c.S.fz, ...c.S.leute]) x.frist = L.mitLuft(c.E.an.get(x.nr)); const S = { ...c.S, teile: { ...T1, ...c.S.teile } }, P = [löse(S, 2500), löse(S, 2500)]; if (P.every(p => p && !p.spaet)) { best = c; break; }
+  for (const x of [...c.S.fz, ...c.S.leute]) x.frist = L.mitLuft(c.E.an.get(x.nr)) + (I.luft || 0); const S = { ...c.S, teile: { ...T1, ...c.S.teile } }, P = [löse(S, 2500), löse(S, 2500)]; if (P.every(p => p && !p.spaet)) { best = c; break; }
 }
 if (process.env.WO) console.log(Object.entries(WO).sort((a, b) => b[1] - a[1]).slice(0, 5).join(" | "));
 if (!best) { console.log(form, idee, "nichts gefunden", JSON.stringify(Z)); process.exit(1); }

@@ -58,6 +58,11 @@ const AENDERUNG = {
     ["const L = A.wahl.map(b => [rest(v.art, { k: A.k, a: A.a, b }, [v.zu]), b])", "const ort = k => { const [q, r] = k.split(\",\").map(Number); return S.n === 6 ? [q + r / 2, r * 0.866] : [q, r]; }, [zx, zy] = ort(v.zu), L = A.wahl.map(b => { const k = F.nachbar(S, A.k, b); if (!k) return [1e6, b]; const [x, y] = ort(k); return [Math.hypot(x - zx, y - zy) + ((v.nr * 7 + x * 13 + y * 29 + b * 5) & 7) / 5, b]; })"]
   ],
   "landschaft/fahrspiel.js": [
+    ["T.append(vorne || frage, los);", "T.append(...[vorne, frage, los].filter(Boolean));"],
+    /* Niemand bremst von selbst: Wer in jemanden oder in eine Sperre fahren würde, hat einen Zusammenstoss. Die Minute gilt nicht und wird nochmals gefahren.
+       Hinter grauen Autos wird weiter gewartet, denn die sieht man nicht voraus */
+    ["    G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);\n    Anl.anschluss(E.Z);\n    alt.push(", "    const krach = Z.fz.findIndex((f, i) => { const g = E.grund[i]; if (f.grau || f.an !== null || !g || g === \"wohin\" || (g.nr >= 200)) return false; const soll = F.erlaubt(S, f, f.w); return soll !== 0 && Math.abs(E.e[i]) < Math.abs(soll); }),\n      womit = krach < 0 ? null : E.grund[krach];\n    G.minuteVorbei(S.n, E.Z.leute, S.leute, E.Z.t);\n    Anl.anschluss(E.Z);\n    alt.push("],
+    ["        $(\"#fahr\").inert = false;\n        Z = E.Z;\n", "        $(\"#fahr\").inert = false;\n        if (womit) {\n          const ich = kf(Z.fz[krach].nr),\n            wen = womit.ev ? \"in die Sperre: \" + Ev.EREIGNIS[S.teile[womit.ev].ev.art].n : womit.fuss ? \"fast in \" + kf(womit.nr).name : \"in \" + kf(womit.nr).name;\n          alt.pop();\n          globalThis.__krach = (globalThis.__krach || 0) + 1;\n          globalThis.__halt?.();\n          wahl = ich.nr;\n          lageZeigen();\n          stand = `Zusammenstoss! ${ich.name} fährt ${wen}. Die Minute gilt nicht: Bremse oder warte.`;\n          zeige();\n          hin();\n          h.sage(stand, \"nein\");\n          return;\n        }\n        Z = E.Z;\n"],
     /* Tempo beim Fliegen in grösseren Schritten */
     ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 12 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 12 ? 5 : 1))"],
     ["setze(Math.max(0, e - 1))", "setze(Math.max(0, e - (hoechst > 12 ? 5 : 1)))"],
@@ -65,24 +70,23 @@ const AENDERUNG = {
     ["  const uhr = t => {\n", "  const uhr = t => {\n    if (globalThis.__uhr) return globalThis.__uhr(t);\n"],
     ["knopf(\"Minute zurück\",", "knopf(globalThis.__uhr ? \"Stück zurück\" : \"Minute zurück\","],
     ["h.sage(\"Eine Minute zurück.\")", "h.sage(globalThis.__uhr ? \"Ein Stück zurück.\" : \"Eine Minute zurück.\")"],
+    ["wären es ${min(ideal)}.`));", "wären es ${min(ideal)}.` + (globalThis.__krach ? ` Zusammenstösse: ${globalThis.__krach}.` : \" Ohne Zusammenstoss!\")));"],
     ["el(\"p\", \"satz\", `Alle sind da. Ihr", "el(\"p\", \"satz\", globalThis.__uhr ? globalThis.__uhr.da(Z.t) : `Alle sind da. Ihr"],
     ["? \"1 Minute fahren\" :", "? (globalThis.__uhr ? \"Ein Stück fahren\" : \"1 Minute fahren\") :"],
     ["    if (x.linie)\n      return", "    if (x.nummer) return `${x.name} ${x.text}`;\n    if (x.linie)\n      return"],
     /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
-    /* auch bei «Los!» */
-    ["    wahl = (S.leute[0] || S.fz[0]).nr;", "    if (![...S.leute, ...S.fz].some(q => q.nr === wahl)) wahl = (S.leute[0] || S.fz[0]).nr;"],
     /* Abbiegeknöpfe mit dem nächsten Ort, siehe tafeln.js */
     ["k.append(i, richtung(A, x));", "k.append(i, richtung(A, x));\n              const ort = globalThis.__wohin?.(A.k, x);\n              if (ort) k.append(ort);"],
     /* die Karte wächst mit, siehe reise.js */
     ["        Z = E.Z;\n", "        Z = E.Z;\n        globalThis.__nachMinute?.();\n"],
-    ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__nachMinute?.();\n    offen = false;"],
+    ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__krach = 0;\n    globalThis.__nachMinute?.();\n    offen = false;"],
     ["    get ziele() {", "    get S() {\n      return S;\n    },\n    neuNetz(ohneZurueck) {\n      rest = F.restMerker(S);\n      if (ohneZurueck) alt = [];\n    },\n    rest: (...a) => rest(...a),\n    get ziele() {"],
     ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
   "landschaft/welt3d.js": [["if (this.h && !this.anim.size) this.d", "if (this.h) this.d"], /* sonst wandert die Karte mit jeder Runde weiter weg, weil nur das Grösserwerden zählt */ ["PerspectiveCamera(28, 1, 20, 20000)", "PerspectiveCamera(28, 1, 20, 60000)"], /* lange Linien am Schluss ganz zeigen */ ["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if ([\"tafel\", \"bruecke\", \"wahr\", \"schilf\", \"steg\", \"fels\"].includes(d.o)) continue;\n"]],
-  "landschaft/gehen.js": [["export function pruefeLeute(S, K) {", "export function pruefeLeute(S, K) {\n  if (globalThis.__level) return;"], /* Levels: Leute bleiben, wo sie geprüft wurden */ 
+  "landschaft/gehen.js": [["export function pruefeLeute(S, K) {", "export function pruefeLeute(S, K) {\n  if (globalThis.__level) return;"], ["    if (!LEUTE[x.art] || !S.teile[x.von] || !S.teile[x.zu]) continue;", "    if (!LEUTE[x.art] || !S.teile[x.von] || !S.teile[x.zu]) continue;\n    if (x.start && x.ziel) {\n      const P = [x.start, ...(x.halte || []), x.ziel];\n      if (P.slice(1).reduce((a, q, j) => a + (flut(K, LEUTE[x.art].breit, ...P[j]).get(q + \"\") ?? NaN), 0) === x.d) {\n        S.leute.push(x);\n        continue;\n      }\n    }"], /* wer seinen Weg noch hat, bleibt stehen */ /* Levels: Leute bleiben, wo sie geprüft wurden */ 
     ["if (z === \"F\" && t.x !== \"klapp\") continue; // auf der Brücke", "if (t.b || (z === \"F\" && t.x !== \"klapp\")) continue; // auf der Brücke"],
     ["else if (S.weg.length > 2 || S.kreisel)", "else if ((S.weg.length > 2 && !t.b) || S.kreisel)"],
     ["let s = S ? abstand(S, p, n) : { d: 1e9 };", "let s = S ? abstand(S.fuss || S, p, n) : { d: 1e9 };"],
@@ -112,6 +116,13 @@ const AENDERUNG = {
   ],
   /* echte Höhen in der 3D-Welt, siehe hoch3d.js. Ohne Höhen (W.hoch leer) bleibt alles wie im Spiel */
   "landschaft/flotte.js": [
+    /* von oben gezeichnet wie in den Levels, siehe vonoben.js */
+    ["import { flachesBild, hole } from \"./bilder.js\";", "import { flachesBild, hole } from \"./bilder.js\";\nimport { vonOben } from \"../../tools/atlas/spiel/vonoben.js\";"],
+    ["      roh.traverse(o => {\n        if (o.isMesh || o.isLineSegments) {\n          o.material = o.material.clone();", "      if (!(x.bild && hole(x.bild.k))) {\n        roh.visible = false;\n        m.add(vonOben(x, F, l, i, n, planes, () => this.W.neu()));\n      }\n      roh.traverse(o => {\n        if (o.isMesh || o.isLineSegments) {\n          o.material = o.material.clone();"],
+    /* Fahrweg fein und ohne schwarzen Rand */
+    ["        band(w.breit + 1.4, \"#1d1d1d\", 0.6, 5);\n        band(w.breit, w.farbe, 0.7, 6);", "        band(w.breit * 0.35, w.farbe, 0.7, 5);"],
+    ["        kreise(w.punkte, w.breit + 3.2, \"#1d1d1d\", 0.8, 7);\n        kreise(w.punkte, w.breit + 1.8, \"#ffffff\", 0.9, 8);", "        kreise(w.punkte, 2.2, w.farbe, 0.8, 5);"],
+    ["        kreise([w.ende], w.breit + 7, \"#1d1d1d\", 1, 9);\n        kreise([w.ende], w.breit + 5.4, w.farbe, 1.1, 10);", "        kreise([w.ende], 4.6, w.farbe, 1, 5);\n        kreise([w.ende], 2.8, \"#ffffff\", 1.1, 5);"],
     ["for (const s of new Set(k.seg)) v ||= verdeckt(S, s, f.z);", "k.seg.forEach((s, i) => (v ||= verdeckt(S, s, f.z, k.st && k.st[i])));"],
     ["line: String(x.linie ||", "line: String(/^Bus (.+)/.exec(x.name)?.[1] || x.linie ||"]],
   "landschaft/gezeichnet.js": [
