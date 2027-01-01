@@ -82,7 +82,7 @@ const AENDERUNG = {
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
   "landschaft/welt3d.js": [["if (this.h && !this.anim.size) this.d", "if (this.h) this.d"], /* sonst wandert die Karte mit jeder Runde weiter weg, weil nur das Grösserwerden zählt */ ["PerspectiveCamera(28, 1, 20, 20000)", "PerspectiveCamera(28, 1, 20, 60000)"], /* lange Linien am Schluss ganz zeigen */ ["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if ([\"tafel\", \"bruecke\", \"wahr\", \"schilf\", \"steg\", \"fels\"].includes(d.o)) continue;\n"]],
-  "landschaft/gehen.js": [
+  "landschaft/gehen.js": [["export function pruefeLeute(S, K) {", "export function pruefeLeute(S, K) {\n  if (globalThis.__level) return;"], /* Levels: Leute bleiben, wo sie geprüft wurden */ 
     ["if (z === \"F\" && t.x !== \"klapp\") continue; // auf der Brücke", "if (t.b || (z === \"F\" && t.x !== \"klapp\")) continue; // auf der Brücke"],
     ["else if (S.weg.length > 2 || S.kreisel)", "else if ((S.weg.length > 2 && !t.b) || S.kreisel)"],
     ["let s = S ? abstand(S, p, n) : { d: 1e9 };", "let s = S ? abstand(S.fuss || S, p, n) : { d: 1e9 };"],
