@@ -7,6 +7,7 @@ import { BEISPIEL } from "../../../src/landschaft/beispiel.js";
 import * as F from "../../../src/landschaft/fahrt.js";
 import * as G from "../../../src/landschaft/gehen.js";
 import { mitte } from "../../../src/landschaft/regeln.js";
+import { gehfeld } from "../../../src/landschaft/gehen.js";
 import { region } from "./karte.js";
 import { strom } from "./strom.js";
 import { reise } from "./reise.js";
@@ -15,7 +16,7 @@ import { cockpit } from "./cockpit.js";
 import { wegweiser } from "./wegweiser.js";
 import { tafeln } from "./tafeln.js";
 import { namen } from "./namen.js";
-import { hoehen, lies as liesHoehen } from "./hoehen.js";
+import { hoehen, hoehenLauf, lies as liesHoehen } from "./hoehen.js";
 import { hoehenlinien } from "./hoehenlinien.js";
 import { hoch3d } from "./hoch3d.js";
 import { fernsicht, liesFern } from "./fernsicht.js";
@@ -116,6 +117,16 @@ function besetze(S, x, y) {
   const T = nah(5, 0), ab = performance.now(); for (const n of F.verteile(T, 6, zz)) if (performance.now() - ab > 2500 && n > 2) break;
   const U = nah(4, 20); S.fz = T.fz; S.leute = G.verteileLeute(U, G.gehnetz(U), 4, zz); S.grau = 1;
 }
+/* Solange die Übersicht offen ist, in kleinen Portionen vorarbeiten: Höhen und Trottoirs rund um den gewählten Ort. Sonst wartet man beim ersten Öffnen auf dem Handy viele Sekunden */
+let vorlauf = null, vorFuer = "";
+function* vorarbeiten(f, o) {
+  const r = REGION(f); yield; if (!HO[f]) { const L = hoehenLauf(r, HD, grad); let q; while (!(q = L.next()).done) { yield; if (HO[f]) break; } HO[f] ||= q.value; }
+  const [q0, z0] = r.qr(r.N.bei(o.x, o.y)), F = []; for (let z = -WEIT; z <= WEIT; z++) for (let q = -WEIT; q <= WEIT; q++) F.push([q * q + z * z, q0 + (r.n === 6 ? q - Math.floor(z / 2) : q), z0 + z]); for (const [, q, z] of F.sort((a, b) => a[0] - b[0])) { const p = r.eins(q, z, {}); if (p) gehfeld(p.t); yield; }
+}
+setInterval(() => {
+  if (wahl.hidden || !ORTE.length || wahl.classList.contains("laedt")) return; const o = von || ORTE.find(q => q.n === "Thun"), k = form + o.x + "," + o.y; if (k !== vorFuer) { vorFuer = k; vorlauf = vorarbeiten(form, o); } if (!vorlauf) return;
+  const ab = performance.now(); try { do if (vorlauf.next().done) { vorlauf = null; break; } while (performance.now() - ab < 12); } catch (e) { vorlauf = null; console.error(e); }
+}, 30);
 let urS = null; /* Stand beim Öffnen, um Änderungen zu finden */
 async function spiele(x, y, name, fern) {
   wahl.classList.add("laedt"); satz.textContent = "Die Karte wird gelegt …"; await warte(40);
@@ -129,7 +140,7 @@ async function spiele(x, y, name, fern) {
     const alt = t.S ? t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id) : []; sicht("2"); BEISPIEL[form] = S;
     if (t.$('[data-modus="fahren"]').getAttribute("aria-pressed") === "true") t.$('[data-modus="bauen"]').click();
     t.beispiel(form); alt.forEach(id => t.A.loesche(id)); /* nicht jede besuchte Karte aufheben */
-    const M = new Map(); for (const p of Object.values(t.S.teile)) { const k = JSON.stringify(p.t); M.has(k) ? (p.t = M.get(k)) : M.set(k, p.t); }
+    for (const p of Object.values(t.S.teile)) p.t = r.teilen(p.t); /* gleiche Stücke nur einmal, auch die schon vorbereiteten */
     urS = new Set(Object.keys(t.S.teile)); t.$('[data-modus="fahren"]').click(); t.$("#titel").textContent = fern ? fern.titel || "Nach " + fern.name : name || "Karte"; wahl.hidden = true; app.style.visibility = "visible"; await warte(120);
     t.W.anim.clear(); t.W.x = c[0]; t.W.z = c[1]; t.W.d = fern && fern.z === "L" ? 1300 : 2600; const b = t.$("#wer button"); if (fern && t.S.fz[0] && fahrt.plan.j < fahrt.plan.P.length - 1) t.S.fz[0].fern = fern.name; if (b) b.click(); if (fern) t.fahrt.zeige(); kam.folgen = true; fluss.fertig();
   } catch (e) { satz.textContent = e.message; console.error(e); return false; } finally { wahl.classList.remove("laedt"); }
@@ -215,4 +226,4 @@ setInterval(() => wahl.hidden && knopfWeiter(), 250);
   } catch (e) { satz.textContent = "Die Karte lässt sich nicht öffnen: " + e.message; console.error(e); }
 })();
 wahl.querySelectorAll("[data-form]").forEach(b => (b.onclick = async () => { satz.textContent = "Einen Moment …"; wahl.querySelectorAll("[data-form]").forEach(q => q.setAttribute("aria-pressed", q === b)); await warte(30); form = b.dataset.form; REGION(form); karte(); }));
-window.__karte = { LINIEN, get EC() { return EC; }, auftraege: o => auftraege(EC, REGION(form), form, o), auftragFahrt: a => auftragSuche(a, REGION(form)), messen, spiele, waehle, REGION, flugEnden, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, HOEHEN, get laeuft() { return laeuft; } };
+window.__karte = { LINIEN, vorlauf: () => [vorFuer, !!vorlauf, Object.keys(HO), !!von, wahl.hidden], get EC() { return EC; }, auftraege: o => auftraege(EC, REGION(form), form, o), auftragFahrt: a => auftragSuche(a, REGION(form)), messen, spiele, waehle, REGION, flugEnden, sicht, V, zurueck, weiter, text, setzForm: f => (form = f), get form() { return form; }, get t() { return t; }, get fluss() { return fluss; }, get kam() { return kam; }, get reise() { return fahrt; }, get ORTE() { return ORTE; }, HOEHEN, get laeuft() { return laeuft; } };

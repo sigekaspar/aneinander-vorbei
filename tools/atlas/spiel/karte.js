@@ -174,5 +174,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     /* Wo dieselbe Kante bei einem Stück oben und beim nächsten unten wäre, bleibt nur eine Brücke */
     for (const [i, b] of [...BR]) for (const [d, oben] of [[b.o, 1], [G(b.o), 1], [b.u, 0], [G(b.u), 0]]) { const c = BR.get(N.nb(i, d)); if (c && ((c.o % (n / 2) === d % (n / 2)) ? 1 : 0) !== oben) { BR.delete(i); break; } }
   }
-  return { n, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, SEE, zone, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
+  return { n, teilen, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, SEE, zone, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }

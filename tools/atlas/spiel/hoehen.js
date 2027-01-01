@@ -8,7 +8,9 @@ export function lies(u8) {
   for (let i = 0; i < n; i++) A[i] = u8[o + i] | (u8[o + n + i] << 8); for (let i = k.b; i < n; i++) A[i] += A[i - k.b]; for (let z = 0; z < k.h; z++) for (let i = 1; i < k.b; i++) A[z * k.b + i] += A[z * k.b + i - 1]; return { ...k, A };
 }
 /* r: Region, G: aus lies, grad(x, y): Karte in Metern → [Länge, Breite] */
-export function hoehen(r, G, grad) {
+export function hoehen(r, G, grad) { const L = hoehenLauf(r, G, grad); for (;;) { const q = L.next(); if (q.done) return q.value; } }
+/* dasselbe in kleinen Schritten, zum Vorarbeiten */
+export function* hoehenLauf(r, G, grad) {
   const { n, N, GL, KL, nass, wass } = r, Z = N.W * N.H, H = new Float32Array(Z), SEE = new Uint8Array(Z), netz = Array.from({ length: n }, (_, d) => r.zu(d)), spiel = netz.map((_, b) => netz.indexOf(b)); /* spiel[b]: Richtung im Spiel → im Netz */
   /* Länge und Breite sind hier fast linear: Ecken genau, dazwischen gemittelt */
   const X1 = 34000, Y1 = 31500, E = [[0, 0], [X1, 0], [0, Y1], [X1, Y1]].map(p => grad(...p)), M = grad(X1 / 2, Y1 / 2), ort = (x, y) => {
@@ -18,23 +20,23 @@ export function hoehen(r, G, grad) {
     a = Math.max(0, Math.min(G.b - 1.01, a)); b = Math.max(0, Math.min(G.h - 1.01, b)); const i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, o = j * G.b + i, A = G.A; return (A[o] * (1 - s) + A[o + 1] * s) * (1 - t) + (A[o + G.b] * (1 - s) + A[o + G.b + 1] * s) * t;
   };
   /* erst jedes vierte Stück genau in Länge und Breite umrechnen, dazwischen gerade */
-  for (let z = 0; z < N.H; z++) for (let a = 0, L = null; a < N.W; a += 4) { const o = z * N.W, P = L || ort(...r.xy(o + a)), b = Math.min(a + 4, N.W - 1), Q = ort(...r.xy(o + b)); L = Q; for (let i = a; i < Math.min(a + 4, N.W); i++) { const t = b > a ? (i - a) / (b - a) : 0; H[o + i] = hole(P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t); } }
-  const DA = new Uint8Array(Z), NB = new Int32Array(Z * n); for (let i = 0; i < Z; i++) if (N.drin(i)) { DA[i] = 1; for (let d = 0; d < n; d++) NB[i * n + d] = N.nb(i, d); }
+  for (let z = 0; z < N.H; z++) for (let a = 0, L = z & 15 ? null : (yield) || null; a < N.W; a += 4) { const o = z * N.W, P = L || ort(...r.xy(o + a)), b = Math.min(a + 4, N.W - 1), Q = ort(...r.xy(o + b)); L = Q; for (let i = a; i < Math.min(a + 4, N.W); i++) { const t = b > a ? (i - a) / (b - a) : 0; H[o + i] = hole(P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t); } }
+  const DA = new Uint8Array(Z), NB = new Int32Array(Z * n); for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && N.drin(i)) { DA[i] = 1; for (let d = 0; d < n; d++) NB[i * n + d] = N.nb(i, d); }
   /* Seen sind flach */
-  for (let i = 0; i < Z; i++) if (DA[i] && nass[i]) { let c = 0; for (let d = 0; d < n; d++) if (nass[NB[i * n + d]]) c++; if (c > n / 2) SEE[i] = 1; }
-  for (let i = 0; i < Z; i++) if (DA[i] && nass[i]) { let s = SEE[i]; for (let d = 0; d < n && !s; d++) s = SEE[NB[i * n + d]]; if (!s) continue; const [x, y] = r.xy(i), spiegel = x < 27500 ? 558 : 564; if (Math.abs(H[i] - spiegel) < 60 && y > 13000) { H[i] = spiegel; SEE[i] = 2; } }
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && DA[i] && nass[i]) { let c = 0; for (let d = 0; d < n; d++) if (nass[NB[i * n + d]]) c++; if (c > n / 2) SEE[i] = 1; }
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && DA[i] && nass[i]) { let s = SEE[i]; for (let d = 0; d < n && !s; d++) s = SEE[NB[i * n + d]]; if (!s) continue; const [x, y] = r.xy(i), spiegel = x < 27500 ? 558 : 564; if (Math.abs(H[i] - spiegel) < 60 && y > 13000) { H[i] = spiegel; SEE[i] = 2; } }
   /* kleine Seen: alle zusammenhängenden Stücke auf ihre mittlere Höhe */
-  for (let i = 0; i < Z; i++) if (SEE[i] === 1) { const L = [i]; SEE[i] = 3; for (let j = 0; j < L.length; j++) for (let d = 0; d < n; d++) { const q = NB[L[j] * n + d]; if (DA[q] && nass[q] && SEE[q] < 2) { SEE[q] = 3; L.push(q); } if (L.length > 3000) break; } const h = L.map(q => H[q]).sort((a, b) => a - b), gut = L.length > 24 && h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] < 12; for (const q of L) { SEE[q] = gut ? 2 : 0; if (gut) H[q] = h[h.length >> 1]; } }
-  for (let i = 0; i < Z; i++) if (SEE[i] !== 2) SEE[i] = 0; const roh0 = H.slice(), WEG = new Uint8Array(Z * n), an = new Uint8Array(Z);
-  for (let i = 0; i < Z; i++) if (DA[i]) for (let d = 0; d < n; d++) { const p = i * n + d; if (GL[p] || KL[p] || (nass[i] && wass(i, d))) WEG[p] = an[i] = 1; }
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && SEE[i] === 1) { const L = [i]; SEE[i] = 3; for (let j = 0; j < L.length; j++) for (let d = 0; d < n; d++) { const q = NB[L[j] * n + d]; if (DA[q] && nass[q] && SEE[q] < 2) { SEE[q] = 3; L.push(q); } if (L.length > 3000) break; } const h = L.map(q => H[q]).sort((a, b) => a - b), gut = L.length > 24 && h[Math.floor(h.length * 0.9)] - h[Math.floor(h.length * 0.1)] < 12; for (const q of L) { SEE[q] = gut ? 2 : 0; if (gut) H[q] = h[h.length >> 1]; } }
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && SEE[i] !== 2) SEE[i] = 0; const roh0 = H.slice(), WEG = new Uint8Array(Z * n), an = new Uint8Array(Z);
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && DA[i]) for (let d = 0; d < n; d++) { const p = i * n + d; if (GL[p] || KL[p] || (nass[i] && wass(i, d))) WEG[p] = an[i] = 1; }
   if (r.FLUG) for (const [p, c] of r.LU) if (c === "p") WEG[p] = an[Math.floor(p / n)] = 1;
-  const weg = (i, d) => WEG[i * n + d]; let zw = 0, zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { zw++; for (let d = 0; d < n; d++) zn += WEG[i * n + d]; }
-  const W = new Int32Array(zw), A = new Int32Array(zw + 1), B = new Int32Array(zn), neu = new Float32Array(zw); zw = zn = 0; for (let i = 0; i < Z; i++) if (an[i] && !SEE[i]) { W[zw++] = i; for (let d = 0; d < n; d++) if (WEG[i * n + d]) B[zn++] = NB[i * n + d]; A[zw] = zn; }
-  for (let k = 0; k < 30; k++) { for (let j = 0; j < W.length; j++) { let s = H[W[j]], c = 1; for (let q = A[j]; q < A[j + 1]; q++) { s += H[B[q]]; c++; } neu[j] = s / c; } for (let j = 0; j < W.length; j++) H[W[j]] = neu[j]; }
+  const weg = (i, d) => WEG[i * n + d]; let zw = 0, zn = 0; for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && an[i] && !SEE[i]) { zw++; for (let d = 0; d < n; d++) zn += WEG[i * n + d]; }
+  const W = new Int32Array(zw), A = new Int32Array(zw + 1), B = new Int32Array(zn), neu = new Float32Array(zw); zw = zn = 0; for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && an[i] && !SEE[i]) { W[zw++] = i; for (let d = 0; d < n; d++) if (WEG[i * n + d]) B[zn++] = NB[i * n + d]; A[zw] = zn; }
+  for (let k = 0; k < 30; k++) { yield; for (let j = 0; j < W.length; j++) { let s = H[W[j]], c = 1; for (let q = A[j]; q < A[j + 1]; q++) { s += H[B[q]]; c++; } neu[j] = s / c; } for (let j = 0; j < W.length; j++) H[W[j]] = neu[j]; }
   /* Pisten sind eben */
   if (r.FLUG) { const { P, start, ziel } = r.FLUG; for (const K of [P.slice(0, start), P.slice(-ziel)]) { const h = K.reduce((a, i) => a + H[i], 0) / K.length; for (const i of K) H[i] = h; } }
   /* Land neben Wegen zieht etwas mit, sonst stehen Wände an den Strassen */
-  for (let i = 0; i < Z; i++) if (DA[i] && !an[i] && !SEE[i]) { let s = 0, c = 0; for (let d = 0; d < n; d++) { const j = NB[i * n + d]; if (an[j]) { s += H[j] - roh0[j]; c++; } } if (c) H[i] += (0.6 * s) / c; }
+  for (let i = 0; i < Z; i++) if ((i & 32767 || (yield) || 1) && DA[i] && !an[i] && !SEE[i]) { let s = 0, c = 0; for (let d = 0; d < n; d++) { const j = NB[i * n + d]; if (an[j]) { s += H[j] - roh0[j]; c++; } } if (c) H[i] += (0.6 * s) / c; }
 
   /* Brücken: Beide Wege sind auf dem Stück flach, der eine liegt höher, der andere tiefer. Die Nachbarn steigen und sinken halb mit. KE: feste Höhe einer Kante */
   const KE = new Map(), BR = r.BR || new Map(), bb = BRUECKE; if (BR.size) {
