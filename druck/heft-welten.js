@@ -673,7 +673,7 @@ export function heftWasser() {
     [
       ["Schiffsführer:innen", "Je ein Schiff: sagen jede Runde ihr Tempo und fahren."],
       ["Kontrollschiff", "Fährt zu den Schleusen und Brücken, öffnet und schliesst Tore, wechselt das Wasser."],
-      ["Allein spielen", "Du fährst die Kontrollschiffe, die anderen Schiffe fahren selbst."]
+      ["Allein spielen", "Du fährst alle Schiffe und bedienst mit den Kontrollschiffen die Schleusen."]
     ]
   );
   spielfeld(c, "Wasserstrasse mit Ufern", "19 Schiffswelt Kacheln und Waben");
@@ -997,7 +997,7 @@ export function heftLuft() {
     [
       ["Tower (1 pro Flughafen)", "Gibt Start- und Landefreigaben und schickt in die Warteschlaufe."],
       ["Pilot:innen", "Je ein Flugzeug: wählen Strecke für Strecke die Route und sagen ihr Tempo."],
-      ["Allein spielen", "Du bist der Tower, die Flugzeuge fliegen selbst."]
+      ["Allein spielen", "Du fliegst alle Flugzeuge und bist dazu der Tower."]
     ]
   );
   spielfeld(c, "Piste mit Rollwegen und Strecken", "20 Flugwelt Kacheln und Waben");

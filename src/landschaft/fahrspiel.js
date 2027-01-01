@@ -5,6 +5,7 @@ import * as R from "./regeln.js";
 import * as F from "./fahrt.js";
 import * as G from "./gehen.js";
 import * as V from "./verkehr.js";
+import { uebertrage } from "./umbau.js";
 import { pruefe, mitLuft, verspaetung } from "./loesung.js";
 import * as Anl from "./anlagen.js";
 import * as Ev from "./ereignis.js";
@@ -14,7 +15,7 @@ import { $ } from "./dom.js";
 import { SONDER } from "./teile.js";
 const { FAHRZEUGE, GAS } = F;
 const NETZNAME = { S: "Strasse", G: "Gleis", F: "Wasser", P: "Luft" };
-// h: Zugriff auf Landschaft und Karte: S(), W, sage, sichere, beispiel()
+// h: Zugriff auf Landschaft und Karte: S(), W, sage, sichere, beispiel(), modus(bauen, gestalten oder spielen)
 export function fahrspiel(h) {
   const W = h.W,
     B = new Flotte(W),
@@ -43,6 +44,7 @@ export function fahrspiel(h) {
     probe = null, // Ergebnis von «Lösbar?»
     beweis = null, // letzter gefundener Weg, gilt weiter, solange nur Zeiten ändern
     sicher = "", // wartet auf das zweite Antippen, bevor eigene Aufgaben ersetzt werden
+    pause = null, // angehaltenes Spiel, während umgebaut wird: { A: Landschaft, Z, wahl, alt, ideal, verloren }
     K = null; // K: wo man gehen kann
   const el = (t, k, x) => {
     const e = document.createElement(t);
@@ -169,15 +171,20 @@ export function fahrspiel(h) {
     Z.fz.slice(S.fz.length).forEach(f => B.dazu(f));
     S.leute.forEach(x => M.dazu(x));
   }
-  function flotteNeu() {
-    B.leeren();
-    M.leeren();
+  function netzNeu() {
     K = G.gehnetz(S);
     rest = F.restMerker(S);
-    Z = F.lauf(S);
-    Z.leute = G.stand(S.leute);
-    V.dazu(S, Z);
-    Anl.start(S, Z);
+  }
+  function flotteNeu(Z1) {
+    B.leeren();
+    M.leeren();
+    if (!Z1) netzNeu();
+    Z = Z1 || F.lauf(S);
+    if (!Z1) {
+      Z.leute = G.stand(S.leute);
+      V.dazu(S, Z);
+      Anl.start(S, Z);
+    }
     flotteDazu();
     alt = [];
     lageZeigen();
@@ -550,10 +557,16 @@ export function fahrspiel(h) {
           )
         );
     }
-    const los = knopf("Los!", losfahren, "haupt");
+    const los = knopf(pause ? "Weiterspielen" : "Los!", () => h.modus("spielen"), "haupt"),
+      vorne =
+        pause &&
+        knopf("Von vorne", () => {
+          pause = null;
+          h.modus("spielen");
+        });
     const frage = knopf("Lösbar?", loesbar);
     los.disabled = frage.disabled = !mitZiel().length;
-    T.append(frage, los);
+    T.append(vorne || frage, los);
     if (sicher) return h.sage("Eure Aufgaben gehen verloren. Nochmals antippen?", "nein");
     if (probe) return h.sage(probe.text, probe.wie);
     const braucht = Ev.fehlt(S)[0];
@@ -1590,17 +1603,7 @@ export function fahrspiel(h) {
       );
     T.append(
       knopf("Nochmals", losfahren),
-      knopf(
-        "Zu den Aufgaben",
-        () => {
-          laeuft = false;
-          S = h.S();
-          h.neuZeichnen();
-          flotteNeu();
-          zeige();
-        },
-        "haupt"
-      )
+      knopf("Zu den Aufgaben", () => h.modus("gestalten"), "haupt")
     );
     h.sage(mit.length && !zu.length ? "Alle pünktlich am Ziel!" : "Alle am Ziel!", "gut");
   }
@@ -1613,9 +1616,57 @@ export function fahrspiel(h) {
     stand = "";
     zeige();
   }
+  // Fahrzeuge und Leute an die veränderte Landschaft anpassen. Wer dabei wegfällt, wird fürs angehaltene Spiel gemerkt
+  function pruefeAlle() {
+    const vorher = alle().map(x => x.nr);
+    F.pruefeFz(S);
+    G.pruefeLeute(S, G.gehnetz(S));
+    Anl.pruefe(S);
+    if (pause) for (const nr of vorher) if (!kf(nr)) pause.verloren.add(nr);
+  }
+  const und = l => (l.length > 1 ? l.slice(0, -1).join(", ") + " und " : "") + l.at(-1);
+  // Nach dem Umbauen dort weiter, wo das Spiel angehalten wurde
+  function weiterspielen() {
+    const p = pause;
+    pause = null;
+    S = JSON.parse(JSON.stringify(h.S()));
+    netzNeu();
+    let o = null;
+    if (fuer(p.A) === fuer()) {
+      S = p.A;
+      netzNeu();
+      flotteNeu(p.Z);
+      alt = p.alt;
+    } else {
+      o = uebertrage(S, K, p.A, p.Z, p.verloren);
+      if (o.neu.length === alle().length) return losfahren(); // niemand von vorher ist noch dabei
+      netzNeu();
+      flotteNeu(o.Z);
+    }
+    imSpiel();
+    ideal = o ? Math.max(0, ...mitZiel().map(x => mindest(x))) : p.ideal;
+    wahl = kf(p.wahl) ? p.wahl : (S.leute[0] || S.fz[0]).nr;
+    zeige();
+    const T = [`Weiter um ${uhr(Z.t)}.`];
+    if (o?.weg.length)
+      T.push(
+        `${und(o.weg)} ${o.weg.length > 1 ? "haben" : "hat"} keinen Weg mehr und ${o.weg.length > 1 ? "sind" : "ist"} nicht mehr dabei.`
+      );
+    if (o?.ohne.length) T.push(`Für ${und(o.ohne)} hat es am Start gerade keinen Platz.`);
+    if (o?.neu.length) T.push(`${und(o.neu)} ${o.neu.length > 1 ? "beginnen" : "beginnt"} am Start.`);
+    h.sage(T.join(" "), o?.weg.length || o?.ohne.length ? "nein" : "gut");
+  }
   function losfahren() {
+    pause = null;
     S = JSON.parse(JSON.stringify(h.S())); // eigene Fassung, damit andere Geräte unterdessen weiterbauen können
     flotteNeu();
+    imSpiel();
+    ideal = Math.max(0, ...mitZiel().map(x => mindest(x)));
+    if (!kf(wahl)) wahl = (S.leute[0] || S.fz[0]).nr;
+    zeige();
+    hin(1);
+  }
+  function imSpiel() {
     laeuft = true;
     offen = false;
     soll = null;
@@ -1623,10 +1674,6 @@ export function fahrspiel(h) {
     stand = "";
     start = art = ziele = null;
     gibt = null;
-    ideal = Math.max(0, ...mitZiel().map(x => mindest(x)));
-    wahl = (S.leute[0] || S.fz[0]).nr;
-    zeige();
-    hin(1);
   }
   function fahre() {
     if (fahre.zu) return;
@@ -1677,18 +1724,18 @@ export function fahrspiel(h) {
           ].filter(Boolean),
           vergessen = E0.find((f, i) => f.an === null && f.via?.length && E.e[i] && F.koerper(S, f)[0].seg[0] === f.zu);
         const wie = [...Z.leute].find(q => q.an === null);
-        if (wie) wahl = wie.nr; // zuerst gehen die Leute
+        // Beim gewählten Fahrzeug bleiben, bis es am Ziel ist; dann sind zuerst die Leute dran
+        const bleibt = [...Z.fz, ...Z.leute].find(q => q.nr === wahl)?.an === null;
+        if (!bleibt) wahl = (wie || (i >= 0 && Z.fz[i]) || (w >= 0 && Z.fz[w]) || E0.find(f => f.an === null) || { nr: wahl }).nr;
         if (frei) {
           stand = `${Ev.EREIGNIS[S.teile[frei.k].ev.art].satz}. Die Strasse ist frei.`;
           h.sage(stand, "gut");
         } else if (i >= 0) {
-          if (!wie) wahl = Z.fz[i].nr;
           const g = E.grund[i].nr < 200 ? kf(E.grund[i].nr).name : "das graue Auto";
           const vor = E.grund[i].vor;
           stand = vor ? `${kf(Z.fz[i].nr).name} lässt ${g} zuerst fahren.` : `Hup! Hier ist es zu eng für ${kf(Z.fz[i].nr).name} und ${g}.`;
           h.sage(stand, vor ? "" : "nein");
         } else if (w >= 0) {
-          if (!wie) wahl = Z.fz[w].nr;
           stand = `${kf(Z.fz[w].nr).name} steht an einer Abzweigung. Wohin?`;
           h.sage(stand);
         } else if (zu >= 0) {
@@ -1974,7 +2021,7 @@ export function fahrspiel(h) {
     zeige();
   }
   let zuletzt = "";
-  const fuer = () => S.n + JSON.stringify([S.teile, S.fz, S.leute, S.anl]);
+  const fuer = (X = S) => X.n + JSON.stringify([X.teile, X.fz, X.leute, X.anl, X.grau, X.mix]);
   return {
     schieb: () => {
       schieb();
@@ -1983,7 +2030,8 @@ export function fahrspiel(h) {
     tippe,
     fahre: () => laeuft && !$("#fahr").inert && fahre(),
     taste,
-    oeffne() {
+    // spielen: gleich losfahren oder weiterspielen. Liefert, ob gespielt wird
+    oeffne(spielen) {
       an = true;
       S = h.S();
       S.fz ||= [];
@@ -1991,9 +2039,7 @@ export function fahrspiel(h) {
       const neu = fuer();
       if (neu !== zuletzt || !Z) {
         laeuft = false;
-        F.pruefeFz(S);
-        G.pruefeLeute(S, G.gehnetz(S));
-        Anl.pruefe(S);
+        pruefeAlle();
         wahl = alle()[0]?.nr ?? 0;
         flotteNeu();
       } else {
@@ -2003,7 +2049,36 @@ export function fahrspiel(h) {
       start = art = ziele = probe = soll = gibt = null;
       offen = false;
       sicher = waehlt = stand = "";
+      if (spielen && mitZiel().length) {
+        pause ? weiterspielen() : losfahren();
+        return true;
+      }
       zeige();
+      return false;
+    },
+    // Im Baumodus: wo alle stehen, solange das Spiel wartet. Auf der Strecke nur, bis sich etwas verschiebt
+    zeigePause() {
+      if (!pause || an) return;
+      const { A, Z: Z0 } = pause;
+      B.leeren();
+      M.leeren();
+      if (A.form === "strecke" && JSON.stringify(Object.keys(A.teile).sort()) !== JSON.stringify(Object.keys(h.S().teile).sort())) return;
+      A.fz.forEach((x, i) => {
+        if (Z0.fz[i].an !== null) return;
+        B.dazu(x);
+        B.stelle(A, x.nr, F.koerper(A, Z0.fz[i]));
+      });
+      A.leute.forEach((x, i) => {
+        if (Z0.leute[i].an !== null) return;
+        M.dazu(x);
+        M.stelle(A.n, x.nr, Z0.leute[i]);
+      });
+      W.neu();
+    },
+    wartet: () => (pause ? uhr(pause.Z.t) : ""),
+    vergiss() {
+      pause = null;
+      $("#uhr").textContent = "";
     },
     // Ein anderes Gerät hat gebaut
     frisch() {
@@ -2015,9 +2090,7 @@ export function fahrspiel(h) {
         waehlt = "";
         if (!start) ziele = null;
       }
-      F.pruefeFz(S);
-      G.pruefeLeute(S, G.gehnetz(S));
-      Anl.pruefe(S);
+      pruefeAlle();
       probe = null;
       flotteNeu();
       if (waehlt) sucheAus(waehlt);
@@ -2025,6 +2098,7 @@ export function fahrspiel(h) {
     },
     laeuft: () => an && laeuft,
     rechnet: () => !!sucht || !!fahre.zu,
+    bewegt: () => !!fahre.zu,
     schliesse() {
       an = false;
       aus();
@@ -2032,10 +2106,12 @@ export function fahrspiel(h) {
       sucht = null;
       $("#fahr").inert = false;
       if (laeuft) {
+        if (!fertig()) pause = { A: S, Z, wahl, alt, ideal, verloren: new Set() };
         laeuft = false; // auf der Fassung für diese Fahrt wird nicht weitergebaut
         S = h.S();
         Z = null;
       }
+      $("#uhr").textContent = pause ? uhr(pause.Z.t) : "";
       zuletzt = S ? fuer() : "";
       flotteLeer();
       W.neu();

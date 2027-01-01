@@ -1,5 +1,5 @@
 /* Kanalwelt · Spielart: Schiffe fahren durch Kanäle, Flüsse und Schleusen; Kontrollschiffe bedienen die Schleusen.
-   Einzelspiel: eine Person macht alles (Schiffe fahren selbst oder werden selbst gesteuert).
+   Einzelspiel: eine Person macht alles (alle Schiffe werden gesteuert; auf Wunsch fährt eines von selbst).
    Mehrspiel: jedes Kind ein Schiff oder ein Kontrollschiff. Schleusen bedient nur, wer ein Kontrollschiff an der Schleuse hat. */
 import { SPUR } from "../spur.js";
 import * as K from "../engine/kanal.js";
@@ -8,7 +8,23 @@ import { formWahl, FORM_NAME } from "../levels/auswahl.js";
 import { LEVELS, levelOf, FORM_ANZAHL } from "../levels/kanal.js";
 import { KACHEL, formLevel, wasserBreite, SCHIFF_B } from "../engine/kanalform.js";
 import * as KFB from "../engine/kanalformbau.js";
-import { $, h, esc, shell, say as uiSay, playerCard, honk, ding, fanfare, uiAudio, sound, MELDE, zoomKeep } from "../ui.js";
+import {
+  $,
+  h,
+  esc,
+  shell,
+  say as uiSay,
+  SCHMAL,
+  sagGeschichte,
+  playerCard,
+  honk,
+  ding,
+  fanfare,
+  uiAudio,
+  sound,
+  MELDE,
+  zoomKeep
+} from "../ui.js";
 import { el, txt } from "../draw/pen.js";
 import { schiffOben } from "../draw/fahrzeuge-form.js";
 import { landschaft, abstandZuLinien } from "../draw/umgebung.js";
@@ -210,14 +226,29 @@ export function start(root, OPTS = {}) {
       lvl,
       haupt: AW.zeig.map(i => ({ i, name: AW.name(i), kap: AW.kap(i), stars: best[i], L: () => levelOf(i) })),
       eigene: meine()
-        .map((d, k) => ({ i: LEVELS.length + k, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
+        .map((d, k) => ({ i: LEVELS.length + k, k, d, name: d.name || "Eigenes Netz", L: eigenLevel(d) }))
         .filter(x => x.L),
+      key: MEINE,
+      /* Die offene Karte gelöscht: erstes Level. Sonst läuft das Spiel weiter, nur die Nummer rutscht nach */
+      geloescht: i => {
+        if (i === lvl) {
+          load(AW.zeig[0]);
+          return NET.update();
+        }
+        if (lvl > i) lvl--;
+        nav();
+      },
       onPick: i => {
         load(i);
         NET.update();
       },
-      bauen: bauKnopf(() => eigen && { art: "kanal", karte: eigen })
+      bauen: bauKnopf(() => ({ art: "kanal", karte: eigen || KFB.ausLevel(LEVELS[Math.max(0, lvl)]) }))
     });
+  }
+  /* Alle Schiffe steuern die Spielenden: am Anfang und nach der Musterlösung */
+  function alleSteuern() {
+    selbst = L.schiffe.map(() => true);
+    plan = g.S.map(s => s.v);
   }
   function load(i, quiet, data) {
     stopDemo(true);
@@ -235,8 +266,7 @@ export function start(root, OPTS = {}) {
     N = K.build(L);
     if (N.errors.length) console.warn("Kanalwelt", N.errors);
     g = K.newGame(N);
-    plan = L.schiffe.map(() => 0);
-    selbst = L.schiffe.map((_, k) => K.isKS(N, k));
+    alleSteuern();
     hist = [];
     histFr = [];
     endMsg = null;
@@ -251,7 +281,7 @@ export function start(root, OPTS = {}) {
     buildCards();
     CK.onBuild();
     fit();
-    if (!quiet) say(L.story);
+    if (!quiet) sagGeschichte(say, L.story);
     showBtns();
     update();
   }
@@ -757,7 +787,7 @@ export function start(root, OPTS = {}) {
       return;
     }
     if (!box) {
-      box = h("details", { class: "box kdurch", id: "kdurch", open: "" });
+      box = h("details", { class: "box kdurch", id: "kdurch", ...(SCHMAL ? {} : { open: "" }) });
       $("storybox").after(box);
     }
     box.hidden = false;
@@ -1058,6 +1088,7 @@ export function start(root, OPTS = {}) {
     clearTimeout(demo.t);
     demo = null;
     if (!quiet) {
+      alleSteuern();
       showBtns();
       update();
     }
@@ -1067,7 +1098,9 @@ export function start(root, OPTS = {}) {
     const st = L.loesung[demo.k];
     if (!st || finished) {
       demo = null;
+      alleSteuern();
       showBtns();
+      update();
       return;
     }
     for (const [i, id, a] of st.acts) K.tueAktion(N, g, +i, id, a);
@@ -1095,7 +1128,7 @@ export function start(root, OPTS = {}) {
         const ev = lastEv.filter(e => e.type !== "signal");
         const ksAngekommen = ksIdx().some(i => before.S[i].c !== g.S[i].c && g.S[i].c === g.S[i].ziel);
         const wartet = g.S.some((s, i) => !K.isKS(N, i) && !s.done && s.v === 0 && before.S[i].v > 0);
-        if (n >= 20 || ev.length || ksAngekommen || wartet || crashAt != null) return;
+        if (n >= 20 || ev.length || ksAngekommen || wartet || crashAt != null || niemandFaehrt(before)) return;
         setTimeout(one, 120);
       });
     };
@@ -1130,7 +1163,7 @@ export function start(root, OPTS = {}) {
           extra += `<span class="kgrp" id="grp${i}_${id}" hidden>${kz ? `<b class="kkam">${esc(kz)}:</b>` : ""}<button type="button" class="small kact" id="tu${i}_${id}"></button><button type="button" class="small kact" id="to${i}_${id}"></button><button type="button" class="small kact" id="tw${i}_${id}"></button></span>`;
         }
       } else
-        extra = `<button type="button" class="small" id="self${i}" title="Selbst steuern oder selbst fahren lassen">🎮 Selbst steuern</button>`;
+        extra = `<button type="button" class="small" id="self${i}" title="Schiff von selbst fahren lassen oder wieder steuern">🤖 Von selbst fahren</button>`;
       const v = {
         person: s.id,
         label: t.ks
@@ -1205,7 +1238,7 @@ export function start(root, OPTS = {}) {
     if (s.done) return `✓ angekommen ${fmtT(tm(s.arr))}${s.arr <= sh.wunsch ? " ★" : " (zu spät)"}`;
     const vs = K.vorschau(N, g, i, 14),
       parts = [];
-    if (!selbst[i]) parts.push("fährt selbst");
+    if (!selbst[i]) parts.push("fährt von selbst");
     const v = selbst[i] ? plan[i] : null;
     if (v > 0 && vs.lim.slice(0, v).some((x, k) => x < k + 1)) parts.push(`⚠ so schnell geht es hier nicht`);
     if (v > 0 && vs.tor && vs.tor.d <= v) parts.push("⚠ Tor zu – das Schiff hält davor");
@@ -1240,7 +1273,7 @@ export function start(root, OPTS = {}) {
       $("kmh" + i).textContent = shown == null ? "auto" : shown * KMH();
       $("minus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) <= 0);
       $("plus" + i).disabled = busy || (shown != null && a.indexOf(plan[i]) >= a.length - 1);
-      $("pips" + i).textContent = shown == null ? "fährt selbst" : plan[i] + " Feld" + (plan[i] === 1 ? "" : "er");
+      $("pips" + i).textContent = shown == null ? "von selbst" : plan[i] + " Feld" + (plan[i] === 1 ? "" : "er");
       $("note" + i).textContent = noteOf(i);
       $("due" + i).textContent = t.ks ? "" : `Wunsch ${fmtT(tm(sh.wunsch))}`;
       if (t.ks) {
@@ -1276,7 +1309,7 @@ export function start(root, OPTS = {}) {
         }
       } else {
         const sb = $("self" + i);
-        sb.setAttribute("aria-pressed", !!selbst[i]);
+        sb.setAttribute("aria-pressed", !selbst[i]);
         sb.disabled = !!anim || finished || s.done || !NET.canCtl(i) || !!demo;
       }
       const hp = $("halte" + i);
@@ -1357,14 +1390,33 @@ export function start(root, OPTS = {}) {
       g = res.g;
       lastEv = res.ev;
       crashAt = null;
-      report(res.ev);
+      report(res.ev, before);
       update();
       NET.afterAnim();
       if (after) after();
     };
     tick();
   }
-  function report(ev) {
+  const haeltGerade = (s, i) =>
+    s.haltN > 0 && (L.schiffe[i].halte || []).some((x, k) => !s.halts[k] && (x.at || x) === N.cells[s.c].station);
+  /* Eine Minute, in der sich nichts bewegt hat: Es fehlt eine Eingabe (nicht: jemand hält gerade oder das Wasser läuft) */
+  function niemandFaehrt(vor) {
+    return (
+      g.S.some((s, i) => !K.isKS(N, i) && !s.done && g.round > (L.schiffe[i].ab || 0)) &&
+      g.S.every((s, i) => s.c === vor.S[i].c && s.done === vor.S[i].done && !haeltGerade(s, i)) &&
+      !Object.values(g.SS).some(s => s.fuell > 0)
+    );
+  }
+  function warumStill() {
+    for (let i = 0; i < g.S.length; i++) {
+      if (K.isKS(N, i) || g.S[i].done) continue;
+      const t = K.vorschau(N, g, i).tor;
+      if (t && t.d <= 1)
+        return `${L.schiffe[i].id} wartet vor dem geschlossenen Tor (${slName(t.id)}). Schickt das Kontrollschiff hin und öffnet das Tor.`;
+    }
+    return "Niemand fährt. Gebt euren Schiffen mit + ein Tempo.";
+  }
+  function report(ev, vor) {
     const zi = ev.filter(e => e.type === "ziel"),
       ha = ev.filter(e => e.type === "halt"),
       wa = ev.filter(e => e.type === "wasser"),
@@ -1453,6 +1505,10 @@ export function start(root, OPTS = {}) {
       say([...ha.map(e => `${L.schiffe[e.i].id}: Halt in ${e.at} erledigt.`), ...neu].join(" "), "good");
       return;
     }
+    if (!neu.length && !demo && vor && niemandFaehrt(vor)) {
+      say(warumStill(), "warn");
+      return;
+    }
     say(neu.join(" "), neu.some(x => /wartet|kommt|hält/.test(x)) ? "warn" : "good");
   }
   function undo() {
@@ -1511,7 +1567,7 @@ export function start(root, OPTS = {}) {
       <li><b>Schleuse:</b> Ein Tor geht nur auf, wenn das Wasser auf seiner Seite steht, und nur zu, wenn kein Schiff im Tor steht. Wasser wechseln nur mit beiden Toren zu, das dauert 2 Minuten (in der gleichen Runde wieder abwählbar). Bedienen kann nur ein Kontrollschiff direkt vor oder hinter der Kammer. Kontrollschiffe fahren über die Bootsrampe (gestrichelt).</li>
       <li><b>Doppelschleuse:</b> Zwei Kammern nebeneinander, beide von beiden Seiten. Ein Schiff fährt in die Kammer, deren Tor auf seiner Seite offen ist und die Platz hat.</li>
       <li><b>Spur:</b> Die gestrichelte Linie zeigt, wie weit jedes Schiff in dieser Runde fährt.</li>
-      <li><b>Selbst fahren:</b> Schiffe ohne 🎮 fahren so schnell sie dürfen, warten vor geschlossenen Toren und fahren nicht in eine enge Strecke, in der ihnen ein Schiff entgegenkommt, das nicht vorbeipasst. Mit 🎮 steuerst du selbst – vor einem geschlossenen Tor hält dein Schiff an, aber bei zu wenig Platz gibt es einen Zusammenstoss (die Runde gilt nicht).</li>
+      <li><b>Steuern:</b> Du gibst jedem Schiff mit − und + sein Tempo. Vor einem geschlossenen Tor hält es an, aber bei zu wenig Platz gibt es einen Zusammenstoss (die Runde gilt nicht). Hast du allein zu viele Schiffe, kann eines mit 🤖 von selbst fahren: Es fährt so schnell es darf, wartet vor geschlossenen Toren und vor engen Strecken mit Gegenverkehr.</li>
       <li>Sterne: je Schiff bis zur Wunschzeit (mit allen Halten). ⏩ fährt Runden, bis etwas passiert.</li>
     </ul>`;
   $("people").after(reg);

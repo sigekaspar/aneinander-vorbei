@@ -4,6 +4,8 @@
    Jede Welt liefert ihre Levels (fertig gebaut, mit tracks/wege und deco.namen) und ihre Zeichenfunktionen. */
 import { levelSelect, wiederholungImMenue } from "../ui.js";
 import { openKarten } from "../levelcards.js";
+import { zufallKnopf } from "../bauen-link.js";
+import { loescheKarte } from "../fuss-karten.js";
 import { createReplay } from "../wiederholung.js";
 import { el } from "../draw/pen.js";
 
@@ -135,7 +137,8 @@ export function formInfo(welt, L, name) {
 }
 
 /* Levelwahl wie bei Strasse · Kachel: Knopf «Karten», «Bauen» im Menü.
-   o: { welt, titel, lvl, haupt: [{i, name, L, stars}], eigene: [{i, name, L}], onPick(i), bauen: Knöpfe aus bauen-link.js } */
+   o: { welt, titel, lvl, haupt: [{i, name, L, stars}], eigene: [{i, name, L}], onPick(i), bauen: Knöpfe aus bauen-link.js,
+        key: Speicher der eigenen Karten, geloescht(i): Levelwahl neu aufbauen; eigene[].k und .d: Platz und Inhalt im Speicher } */
 export function formNav(o) {
   const items = o.haupt
     .map(x => ({ i: x.i, name: x.name + (x.stars ? " " + "★".repeat(x.stars) : ""), kap: x.kap }))
@@ -147,11 +150,16 @@ export function formNav(o) {
       title: o.titel + ": Karten",
       cur: o.lvl,
       onPick: o.onPick,
+      extra: zufallKnopf(),
       haupt: { items: o.haupt.map(x => karte(x, false)) },
       eigene: {
         items: o.eigene.map(x => karte(x, true)),
         leer: "Hier stehen Karten aus dem alten Baukasten. Neue Karten baust und spielst du mit «✎ Bauen».",
-        extra: o.bauen
+        extra: o.bauen,
+        loeschen: i => {
+          const x = o.eigene.find(y => y.i === i);
+          if (loescheKarte(o.key, x.k, x.d)) o.geloescht(i);
+        }
       }
     })
   );

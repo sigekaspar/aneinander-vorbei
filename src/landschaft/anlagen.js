@@ -136,14 +136,15 @@ export function anschluss(Z) {
   const L = [...Z.fz, ...(Z.leute || [])];
   for (const x of L) if (x.nach !== undefined && L.find(y => y.nr === x.nach)?.an !== null) delete x.nach;
 }
-// Zu Beginn der Fahrt
-export function start(S, Z) {
+// Zu Beginn der Fahrt. tor: Stand der Schleusen, wenn nach einem Umbau weitergespielt wird
+export function start(S, Z, tor = {}) {
   Z.tor = {};
   for (const k of schleusen(S)) {
     const K = kanten(S, k);
     if (K.length < 2) continue;
     Z.tor[k] = { a: K[0] };
     if (S.teile[k].t.x === "doppelschleuse") Z.tor[k + "+"] = { a: K[1] };
+    for (const c of [k, k + "+"]) if (Z.tor[c] && tor[c]) Z.tor[c] = { ...tor[c] };
   }
   const alle = new Set([...S.fz, ...(S.leute || [])].map(x => x.nr));
   for (const x of [...S.fz, ...(S.leute || [])])

@@ -28,7 +28,7 @@ details.people>summary{font-family:var(--hand);font-size:20px;cursor:pointer}
 #lvsel{font:inherit;font-family:var(--hand);font-size:19px;padding:4px 8px;border:2px solid var(--ink);border-radius:8px;background:#fff;max-width:min(60vw,22em)}
 .levels{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .levels .mini{padding:4px 10px;font-size:15px}
-/* Schritt 4: auf der Karte bauen */ /* wischen scrollt, kurz halten malt (tapgate.js) */
+/* Schritt 4: auf der Karte bauen */
 .baupop{position:fixed;z-index:60;padding:10px 12px;max-width:min(92vw,420px);display:grid;gap:8px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .baupop .orte{display:flex;flex-wrap:wrap;gap:5px}
 .baupop .frow{display:flex;gap:6px}.baupop input{font:inherit;padding:4px 8px;border:1.5px solid var(--ink);border-radius:8px;min-width:0;flex:1}

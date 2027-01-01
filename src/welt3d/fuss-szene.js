@@ -922,7 +922,8 @@ export function baueSzene(THREE, AV, D) {
       h.g.scale.y = weich(0, 1, h.u) * 0.94 + 0.06;
     });
   };
-  /* Sitzplatz im Fahrzeug: Beim Einsteigen entsteht das genau gezeichnete Innere (nur Auto, Bus, Velo, Töff) */
+  /* Sitzplatz im Fahrzeug: Beim Einsteigen entsteht das genau gezeichnete Innere.
+     Kleinbus wie in der Strassenwelt (strassenSitz in einbau.js): der Bus-Führerstand, vorne bündig */
   O.sitz = i => {
     const c = GR[i];
     if (!c || !c.g.visible) return null;
@@ -931,10 +932,12 @@ export function baueSzene(THREE, AV, D) {
       /* das Innere gibt es nur in der genauesten Stufe, auch auf dem Handy (wie genau() in einbau.js) */
       const ohne = AV.ohneNah;
       AV.ohneNah = false;
-      if (["auto", "bus", "velo", "töff"].includes(c.v.key in FZ ? c.v.key : "auto")) {
-        const n = wagen(c.v, GRAU, { ich: 1 });
+      const art = c.v.key in FZ ? c.v.key : "auto";
+      if (["auto", "bus", "kleinbus", "velo", "töff"].includes(art)) {
+        const n = wagen(art === "kleinbus" ? { ...c.v, key: "bus" } : c.v, GRAU, { ich: 1 });
         if (n.f.augen) {
           c.ich = n;
+          if (art === "kleinbus") n.f.g.position.x = ((c.f.laenge - n.f.laenge) / 2) * c.s;
           n.f.g.visible = false;
           if (n.f.tausch) n.f.tausch(true);
           c.g.add(n.f.g);

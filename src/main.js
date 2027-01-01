@@ -14,7 +14,7 @@ import * as Kanal from "./modes/kanal.js";
 import * as Flug from "./modes/flug.js";
 import * as Landschaft from "./landschaft/spiel.js";
 import { geteilt } from "./sammlung.js";
-import { landschaftUrl, ZUSATZART } from "./bauen-link.js";
+import { landschaftUrl, ZUSATZART, zurueckInsSpiel } from "./bauen-link.js";
 import qrcode from "qrcode-generator";
 import { aufraeumen as bilderAufraeumen } from "./bildspeicher.js";
 import { vollbildKnopf, vollbildMerken } from "./vollbild.js";
@@ -187,7 +187,7 @@ function wahl(el, multi, server, extra) {
     if (vm === "alle")
       return {
         k: "alle",
-        name: `Alles zusammen · ${was === "bauen" && wie === "einzel" ? formName() : "Kachel" + (form === "kachel" ? "" : " (gibt es erst als Kachel)")}`
+        name: `Alles zusammen · ${formName()}`
       };
     const vmName = VERKEHR.find(v => v[0] === vm)[1];
     if (vm !== "strasse") return { k: WELT[vm], name: `${vmName} · ${formName()}`, f: WFORM[form] };
@@ -210,7 +210,13 @@ function wahl(el, multi, server, extra) {
   };
   /* Welche Dokumente passen zur Wahl? */
   const druckGruppen = () => (vm === "strasse" ? ["strasse-" + form, "fahrzeuge", "alle"] : vm === "alle" ? ["alle"] : [vm, "alle"]);
-  const draw = () => {
+  /* «Alles zusammen» gibt es fertig nur als Kachel, bauen geht in jeder Form */
+  const alleDa = () => was === "bauen" || form === "kachel" || wo === "analog" || (wie === "mehr" && multi === "mitspielen");
+  const draw = zuletzt => {
+    if (vm === "alle" && !alleDa()) {
+      if (zuletzt === "form") store.set("start-vm", (vm = "strasse"));
+      else store.set("start-form", (form = "kachel"));
+    }
     const w = wahlNow(),
       [zk, zn] = zusatzVon(form),
       zAus = false;
@@ -223,7 +229,7 @@ function wahl(el, multi, server, extra) {
       schritt(
         2,
         "Verkehrsmittel",
-        `<div class="vmblock">${seg("vm", vm, VERKEHR)}<button type="button" class="small allezus" data-vm="${ALLE[0]}" aria-pressed="${vm === ALLE[0]}"><span class="wi" aria-hidden="true">${ALLE[2]}</span> ${ALLE[1]}</button></div>` +
+        `<div class="vmblock">${seg("vm", vm, VERKEHR)}${alleDa() ? `<button type="button" class="small allezus" data-vm="${ALLE[0]}" aria-pressed="${vm === ALLE[0]}"><span class="wi" aria-hidden="true">${ALLE[2]}</span> ${ALLE[1]}</button>` : ""}</div>` +
           zusatzKnopf
       ) +
       schritt(
@@ -267,7 +273,7 @@ function wahl(el, multi, server, extra) {
     const ana = document.getElementById("analogslot");
     if (ana) ana.innerHTML = unten;
     document.body.classList.toggle("start-analog", wo === "analog");
-    const knopf = (attr, set) => el.querySelectorAll(`[data-${attr}]`).forEach(b => (b.onclick = () => (set(b.dataset[attr]), draw())));
+    const knopf = (attr, set) => el.querySelectorAll(`[data-${attr}]`).forEach(b => (b.onclick = () => (set(b.dataset[attr]), draw(attr))));
     knopf("form", v => store.set("start-form", (form = v)));
     knopf("vm", v => store.set("start-vm", (vm = v)));
     knopf("wie", v => store.set("start-wie", (wie = v)));
@@ -324,16 +330,7 @@ function leitung(p) {
   qrInto("hubqr", hubUrl(p));
   const WO = {
     start: "Startseite",
-    strasse: "Strasse · Normal",
-    hinueber: "Strasse · Normal · Hinüber",
-    welt: "Strasse · Kachel",
-    auftrag: "Strasse · Kachel · Aufträge",
-    bahn: "Schiene",
-    kanal: "Wasser",
-    flug: "Luft",
-    bauenl: "Landschaft bauen",
-    wabena: "Strasse · Wabe · Aufträge",
-    waben: "Strasse · Wabe"
+    ...Object.fromEntries(Object.entries(SPIEL).map(([k, s]) => [k, s[0]]))
   };
   let last = "";
   const poll = () =>
@@ -379,6 +376,7 @@ const SPIEL = {
   strasse: ["Strasse · Normal", "/strasse", "mitspielen"],
   hinueber: ["Strasse · Normal · Hinüber", "/hinueber", "mitspielen"],
   welt: ["Strasse · Kachel", "/welt", "mitspielen"],
+  alle: ["Alles zusammen · Kachel", "/alle", "mitspielen"],
   waben: ["Strasse · Wabe", "/waben", "mitspielen"],
   wabena: ["Strasse · Wabe · Aufträge", "/waben-auftrag", "mitspielen"],
   auftrag: ["Strasse · Kachel · Aufträge", "/auftrag", "mitspielen"],
@@ -489,7 +487,7 @@ function route() {
       welt: q.get("welt") || hash().split("/")[2],
       art: q.get("art") || hash().split("/")[3],
       online: geteilt,
-      heim: () => (m ? location.assign("/") : geheZu(""))
+      heim: von => (von ? zurueckInsSpiel(von) : m ? location.assign("/") : geheZu(""))
     });
   } else if (r === "strasse") {
     document.title = "Aneinander vorbei · Strasse · Normal";
