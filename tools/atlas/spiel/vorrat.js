@@ -2,12 +2,14 @@
    Vorher hielt ein einziges Stück mit vielen Häusern das Bild kurz an. Das Vereinfachen für die Ferne (sparen.js) rechnet ein zweiter Prozess. */
 import * as T from "three";
 import ORDNE from "virtual:ordne";
+import Maler from "./maler.js?worker&inline";
 import { dinge, ecken, teilBild } from "../../../src/landschaft/zeichnen.js";
 const LEER = new T.BufferAttribute(new Uint16Array(0), 1), M = 0.085, STUFE = 200, TEIL = 4;
 const schluessel = t => t.e.join("") + (t.x || "") + "." + t.s + (t.leer || "") + "v" + (t.v || "") + "b" + (t.b || "") + (t.w || "") + "g" + (t.g || "");
 export function vorrat(W) {
   const L = new Map(), handy = matchMedia("(pointer:coarse)").matches; let job = null, dazu = 0, takt = 0, zuletzt = 0, uhr = 0, frist = 0, rest = false, arbeiter = null, nr = 0; const wartet = new Map(), Z = { gebaut: 0, schritt: 0, gelegt: 0, formen: 0, art: {} };
   try { const u = URL.createObjectURL(new Blob([ORDNE], { type: "text/javascript" })); arbeiter = new Worker(u); arbeiter.onerror = () => { arbeiter = null; }; arbeiter.onmessage = e => { const { nr, J, sp } = e.data, v = wartet.get(nr); wartet.delete(nr); if (!v || !J) return; v.index = new T.BufferAttribute(J, 1); v.sp = sp; for (const g of v.lebt) { g.setIndex(v.index); g.userData.sp = sp; } }; } catch (e) { arbeiter = null; }
+  let maler = null, mnr = 0; const malt = new Map(); try { maler = new Maler(); maler.onerror = () => { maler = null; }; maler.onmessage = e => { const f = malt.get(e.data.nr); malt.delete(e.data.nr); if (f) f.bild = e.data.bild; else e.data.bild.close(); }; } catch (e) { maler = null; }
   /* Gleiche Häuser und Beete nur einmal rechnen, danach verschieben und drehen. Ein Haus dauert sonst auf dem Handy bis zu einer Fünftelsekunde */
   const FORM = new Map(), WAGEN = new Map();
   function setze(g3, b, d0, y) {
@@ -25,10 +27,15 @@ export function vorrat(W) {
     return false;
   }
   /* Beim ersten Wechsel in 3D: die vier Autos und zehn Hausformen, die überall vorkommen */
-  let grund = false; function grundlage(g3) { grund = true; farben(() => { for (const c of FARBEN) wagen(g3.AV, c); for (const f of ["#c9", "#fff"]) for (const z of [0.1, 0.4, 0.55, 0.65, 0.8]) { const b = new g3.AV.Bau(1); b.grob = 0.05; setze(g3, b, { o: "haus", x: 0, y: 0, a: 0, w: 30, h: 24, r: 0, f, z }, 0); } }); }
+  /* Jeden Stoff einmal winzig zeichnen: Sonst übersetzt die Grafik ihn erst, wenn er in der Fahrt zum ersten Mal vorkommt (erste Brücke, erster Bahnhof), und das hält an */
+  let proben = null, probt = 0; function probe(g3) {
+    const AV = g3.AV; proben = new T.Group(); for (const k of Object.keys(AV.M)) { if (/^(krone|kroneFest|halm|fern)$/.test(k)) continue; const b = new AV.Bau(1); try { b.kiste(k, "#888888", 0, 0, 0, 1, 1, 1); proben.add(b.fertig()); } catch (e) { /* dieser Stoff braucht es nicht */ } }
+    proben.traverse(o => (o.frustumCulled = false)); proben.scale.setScalar(0.0001); proben.position.set(W.x * M, -3, W.z * M); g3.ebene(proben, 1); g3.s.add(proben); probt = 12;
+  }
+  let grund = false; function grundlage(g3) { grund = true; farben(() => { probe(g3); for (const c of FARBEN) wagen(g3.AV, c); for (const f of ["#c9", "#fff"]) for (const z of [0.1, 0.4, 0.55, 0.65, 0.8]) { const b = new g3.AV.Bau(1); b.grob = 0.05; setze(g3, b, { o: "haus", x: 0, y: 0, a: 0, w: 30, h: 24, r: 0, f, z }, 0); } }); }
   /* Jedes Ding wird um eine eigene Stufe angehoben gebaut. So weiss man nachher bei jedem Punkt, zu welchem Ding er gehört */
   function* baue(g3, n, t, e) {
-    const AV = g3.AV, b = new AV.Bau(1), E = ecken(n); b.grob = 0.05;
+    const AV = g3.AV, b = new AV.Bau(1), E = ecken(n), px = AV.QU.q > 1 ? 640 : 384; b.grob = 0.05; if (maler && !e.sofort && !/^(platzh|parkplatz)$/.test(t.x || "")) { e.malt = ++mnr; malt.set(mnr, e); maler.postMessage({ nr: mnr, t, px }); }
     if (!t.e.every(k => k === "o")) E.forEach((a, i) => { const c = E[(i + 1) % n], q = j => [(a[0] + ((c[0] - a[0]) * j) / 8) * M, (a[1] + ((c[1] - a[1]) * j) / 8) * M]; for (let j = 0; j < 8; j++) { const [x, z] = q(j), [u, v] = q(j + 1); b.viereck("matt", "#efe4cc", [x, -0.3, z], [u, -0.3, v], [u, -0.01, v], [x, -0.01, z]); } }); /* in acht Teilen, damit der Rand dem Boden folgt, auch im Einschnitt unter einer Brücke */
     for (const d of dinge(t)) {
       if (d.aus) continue; if (d.o === "baum" || d.o === "tanne") { e.baeume.push(d); continue; }
@@ -42,11 +49,13 @@ export function vorrat(W) {
       const v = { m, kugel, y, an, sp: undefined, index: m.geometry.index, lebt: new Set() }; e.V.push(v); const I = v.index && v.index.array, N = m.geometry.attributes.normal;
       if (arbeiter && I && N && I.length >= 360 && !m.geometry.groups.length) { v.sp = null; const Q = P.slice(); for (let i = 0; i < y.length; i++) Q[3 * i + 1] = y[i] + an[i] * 60; wartet.set(++nr, v); arbeiter.postMessage({ nr, P: Q, N: N.array, I, w3: N.itemSize }, [Q.buffer]); } yield "punkte";
     }
-    const tx = new T.CanvasTexture(teilBild(t, AV.QU.q > 1 ? 640 : 384, true)); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = W.aniso; e.boden = AV.farbstift({ map: tx, vertexColors: false }, 9, { tusche: 0 }); yield "boden"; W.r.initTexture(tx); /* als eigener Schritt zur Grafik, sonst kämen mehrere Bodenbilder im selben Bild */ e.fertig = true; Z.gebaut++; return "hochladen";
+    while (maler && e.malt && !e.bild && !e.sofort) yield "wartet";
+    let tx; if (e.bild) { tx = new T.Texture(e.bild); tx.flipY = false; tx.needsUpdate = true; tx.onUpdate = () => { tx.onUpdate = null; e.bild.close(); }; } else { malt.delete(e.malt); tx = new T.CanvasTexture(teilBild(t, px, true)); } tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = W.aniso; e.boden = AV.farbstift({ map: tx, vertexColors: false }, 9, { tusche: 0 }); yield "boden"; W.r.initTexture(tx); /* als eigener Schritt zur Grafik, sonst kämen mehrere Bodenbilder im selben Bild */ e.fertig = true; e.zeit = ++uhr; Z.gebaut++; return "hochladen";
   }
   const farben = f => { const alt = T.ColorManagement.enabled; T.ColorManagement.enabled = true; try { return f(); } finally { T.ColorManagement.enabled = alt; } };
   const neu = (g3, n, t) => { const e = { D: [], V: [], autos: [], baeume: [], boden: null, fertig: false, zahl: 0, zeit: 0, n }; e.lauf = baue(g3, n, t, e); return e; };
-  const schritt = e => { const a = performance.now(), q = farben(() => e.lauf.next()); const ms = performance.now() - a; Z.schritt = Math.max(Z.schritt, ms); const o = (Z.art[q.value] ||= [0, 0, 0]); o[0]++; o[1] += ms; o[2] = Math.max(o[2], ms); return q.done; };
+  const schritt = e => { const a = performance.now(), q = farben(() => e.lauf.next()); const ms = performance.now() - a; Z.schritt = Math.max(Z.schritt, ms); const o = (Z.art[q.value] ||= [0, 0, 0]); o[0]++; o[1] += ms; o[2] = Math.max(o[2], ms); if (q.value !== "wartet") merke(q.value.split(" ")[0]); e.wartet = q.value === "wartet"; return q.done; };
+  const merke = k => { if (W.tat) W.tat[k] = (W.tat[k] || 0) + 1; }; /* für den Benchmark: was geschah in diesem Bild? */
   function raeume() { const max = handy ? 90 : 160; if (L.size <= max) return; for (const [k, e] of [...L].filter(q => q[1].fertig && !q[1].zahl).sort((a, b) => a[1].zeit - b[1].zeit)) { for (const v of e.V) v.m.geometry.dispose(); e.boden.map.dispose(); e.boden.dispose(); L.delete(k); if (L.size <= max * 0.85) return; } }
   /* der Boden als Fächer mit wenigen Punkten, jeder nur einmal gerechnet */
   function boden(n, m) {
@@ -58,12 +67,12 @@ export function vorrat(W) {
   const api = {
     Z, warm, FORM, get offen() { return !!job || rest; }, bereit: t => !!L.get(schluessel(t))?.fertig,
     /* darf dieses Stück in diesem Bild noch dazu? */
-    darf(t) { if (!api.bereit(t)) return false; if (performance.now() > frist || (W.anim.size && dazu >= Math.max(W.fliegt ? 2 : 1, Math.round(takt / 28)))) { rest = true; return false; } dazu++; return true; },
+    darf(t) { if (!api.bereit(t)) return false; if (performance.now() > frist || (W.anim.size && dazu >= Math.max(W.fliegt ? 2 : 1, Math.round(takt / 28)))) { rest = true; return false; } dazu++; merke("dazu"); return true; },
     /* einmal pro Bild: bis ms am Vorrat bauen, das nächste fehlende zuerst. wunsch: Liste von [n, t] */
-    arbeite(g3, wunsch, ms) { if (!grund) grundlage(g3); const ab = performance.now(); rest = false; dazu = 0; takt = Math.min(140, ab - zuletzt); zuletzt = ab; for (const [n, t] of wunsch) { const k = schluessel(t); let e = L.get(k); if (e && e.fertig) continue; if (!e) L.set(k, (e = neu(g3, n, t))); job = e; while (!schritt(e)) if (performance.now() - ab > ms) { frist = performance.now() + ms / 2; return; } job = null; raeume(); if (performance.now() - ab > ms) break; } job = null; frist = performance.now() + ms; },
+    arbeite(g3, wunsch, ms) { if (!grund) grundlage(g3); else if (proben && !--probt) { g3.s.remove(proben); proben.traverse(o => o.geometry && o.geometry.dispose()); proben = null; } const ab = performance.now(); rest = false; dazu = 0; takt = Math.min(140, ab - zuletzt); zuletzt = ab; for (const [n, t] of wunsch) { const k = schluessel(t); let e = L.get(k); if (e && e.fertig) continue; if (!e) L.set(k, (e = neu(g3, n, t))); if (e.wartet && !e.bild && maler) { job = e; continue; } if (!e.malt && malt.size > 5) { rest = true; break; } job = e; while (!schritt(e) && !e.wartet) if (performance.now() - ab > ms) { frist = performance.now() + ms / 2; return true; } if (e.wartet) continue; job = null; raeume(); if (performance.now() - ab > ms) break; } if (job && job.fertig) job = null; frist = performance.now() + ms; return !!job || rest; },
     /* fertiges Stück für einen Platz; q0 ist in hoch3d.js schon gesetzt */
     teil(g3, n, t, tief) {
-      const k = schluessel(t); let e = L.get(k); if (!e) L.set(k, (e = neu(g3, n, t))); while (!e.fertig) schritt(e); const H = W.hoch, g = new T.Group(), h = [0], fl = [1]; e.zahl++; e.zeit = ++uhr; Z.gelegt++;
+      const k = schluessel(t); let e = L.get(k); if (!e) L.set(k, (e = neu(g3, n, t))); if (!e.fertig) e.sofort = true; while (!e.fertig) schritt(e); const H = W.hoch, g = new T.Group(), h = [0], fl = [1]; e.zahl++; e.zeit = ++uhr; Z.gelegt++;
       e.D.forEach(d => { h.push(H ? H.fuss(d) : 0); fl.push(tief.includes(d) ? 0.1 : 1); }); const eigene = [], hub = H ? 7 + Math.max(...h.map(Math.abs)) : 0;
       for (const v of e.V) {
         const a = v.m.geometry.attributes, P = a.position.array.slice(), q = new T.BufferGeometry(); for (let i = 0; i < v.y.length; i++) { const j = v.an[i]; P[3 * i + 1] = j ? v.y[i] * fl[j] + h[j] : v.y[i] + (H ? H.lokal(P[3 * i] / M, P[3 * i + 2] / M) : 0); }

@@ -4,7 +4,7 @@ const mitte = L => [...L].sort((a, b) => a - b)[L.length >> 1];
 export function schaerfe(g, t) {
   const W = g.W, S = (g.S ||= { alt: 0, D: [], J: [], decke: 1, sperre: 0, takt: 0, gleich: 0, still: Math.min(devicePixelRatio || 1, matchMedia("(pointer:coarse)").matches ? 2.25 : 2.5), R: [] }), d = t - S.alt, faehrt = W.anim.size > 0; S.alt = t;
   /* Schatten nach neuen Stücken höchstens jedes vierte Bild neu */
-  if (g.schattig && (!faehrt || ++S.takt % 4 === 0)) { g.schattig = false; g.schatten.neu(); }
+  if (g.schattig && (!faehrt || ++S.takt % 4 === 0)) { g.schattig = false; g.schatten.neu(); if (W.tat) W.tat.schatten = 1; }
   const wo = [W.x, W.z, W.d, W.yaw, W.kipp, W.sitz && W.sitz.blick].join(); S.gleich = faehrt || wo !== S.wo ? 0 : S.gleich + 1; S.wo = wo;
   if (g.fest) return; /* Benchmark mit fester Schärfe */
   if (g.zielDichte) { if (!S.gleich) { g.zielDichte = 0; S.D = []; } else if (d < 1000) { S.R.push(d); if (S.R.length > 7) { if (mitte(S.R) > 110) S.still = Math.max(g.dichte, S.still - 0.35); S.R = []; } } }

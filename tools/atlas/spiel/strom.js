@@ -38,11 +38,13 @@ export function strom(W) {
     for (const [, k, p] of L) { const g = W.teile.get(k); if (g && g.userData.t === p.t && (g.userData.stufe === stufe || stufe === 2)) continue; if (st !== 2 && performance.now() - ab > zeit) { offen++; continue; } if (g) weg(k); hin(k, p); neu = true; }
     raeume(); return neu;
   }
+  /* Im Stehen die weiteren Stücke ringsum bauen, ohne dabei zu zeichnen. So ist beim Losfahren schon viel da */
+  let baut = 0; function vorbau() { baut = 0; if (W.anim.size || stufe !== 2 || !W.g3 || offen) return; const L = [...soll.values()].map(p => { const [x, z] = mitte(n, p.q, p.r); return [Math.hypot(x - W.x, z - W.z), p.t]; }).sort((a, b) => a[0] - b[0]).slice(0, handy ? 75 : 130).map(q => [n, q[1]]); if (W.vorrat.arbeite(W.g3, L, 8)) baut = setTimeout(vorbau, 24); }
   W.leeren();
   W.setze = (N, p) => { n = N; const k = p.q + "," + p.r; if (soll.has(k)) return; soll.set(k, p); lage = ""; };
   W.nimm = k => { soll.delete(k); weg(k); lage = ""; };
   W.leeren = function () { soll.clear(); for (const k of [...W.teile.keys()]) weg(k); lage = ""; this.waehle(6); this.zeigePlaetze(6, []); };
   const male = W.male;
-  W.male = function (t, anders = true) { const drei = W.kipp > 0.02, ab0 = performance.now(); if (fuelle(drei ? 14 : W.anim.size ? 10 : 22)) anders = true; male.call(this, t, anders); this.rechnet = performance.now() - ab0; if (offen) this.neu(); };
+  W.male = function (t, anders = true) { const drei = W.kipp > 0.02, ab0 = performance.now(); if (fuelle(drei ? 14 : W.anim.size ? 10 : 22)) anders = true; male.call(this, t, anders); this.rechnet = performance.now() - ab0; if (offen) this.neu(); else if (!baut && !W.anim.size && stufe === 2) baut = setTimeout(vorbau, 250); };
   return { get offen() { return offen; }, soll, bilder, fertig: () => { for (let i = 0; i < 40 && fuelle(1e9) && stufe !== 2; i++); W.neu(); } /* in 3D kommen die Stücke erst mit den Bildern */, feldBei };
 }

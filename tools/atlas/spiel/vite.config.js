@@ -182,5 +182,6 @@ export default defineConfig({
   ...basis,
   assetsInclude: ["**/*.bin", "**/*.gz"],
   plugins: [ordne, ergaenze, ...basis.plugins],
+  worker: { format: "iife", plugins: () => [ergaenze] },
   build: { ...basis.build, outDir: "build/atlas-spiel", rollupOptions: { input: fileURLToPath(new URL("index.html", import.meta.url)) } }
 });
