@@ -30,7 +30,7 @@ export function namen(t, EC, reg, fern, ort) {
     if (l !== stand) { stand = l; S.textContent = l || ""; S.hidden = !l; }
   }
   const male = W.male; W.male = function (...a) {
-    male.apply(this, a); const R = reg(); if (!R || !EC()) return; const an = faehrt(); S.style.display = HS.style.display = an ? "" : "none"; let L = []; if (an) { lage(R); const drei = W.kipp > 0.5; if (!W.sitz) L = oben(); if (drei && (W.sitz ? W.sicht : W.g3)) L.push(...gipfel(W.sitz ? W.sicht : W.g3.k)); if (t.fahrt.Z) limit(); }
+    male.apply(this, a); const R = reg(); P.hidden = !R; if (!R || !EC()) { S.hidden = HS.hidden = true; stand = null; return; } const an = faehrt(); S.style.display = HS.style.display = an ? "" : "none"; let L = []; if (an) { lage(R); const drei = W.kipp > 0.5; if (!W.sitz) L = oben(); if (drei && (W.sitz ? W.sicht : W.g3)) L.push(...gipfel(W.sitz ? W.sicht : W.g3.k)); if (t.fahrt.Z) limit(); }
     const da = new Set(); for (const q of L) { let j = 0, k; do k = q.n + "|" + j++; while (da.has(k)); da.add(k); let e = E.get(k); if (!e) { e = document.createElement("div"); e.className = q.art; e.append(q.n); if (q.m) { const s = document.createElement("small"); s.textContent = q.m; e.append(s); } P.append(e); E.set(k, e); } e.style.transform = `translate(${q.X.toFixed(1)}px,${q.Y.toFixed(1)}px) translate(-50%,${q.unten ? "-100%" : "-50%"})`; } for (const [k, e] of E) if (!da.has(k)) { e.remove(); E.delete(k); }
   };
 }

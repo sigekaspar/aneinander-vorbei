@@ -21,7 +21,7 @@ export function strom(W) {
   function sichtbar() {
     const h = W.d * Math.tan((14 * Math.PI) / 180) + 110, b = h * (W.w / Math.max(1, W.h)), L = [], schraeg = W.drei || W.kipp > 0.02;
     /* in 3D: rund um den Punkt etwas vor der Mitte */
-    const weit = schraeg ? (W.sitz || W.fliegt ? (handy ? 640 : 900) : Math.min(handy ? 760 : 1100, Math.max(620, W.d * 0.6))) * W.guete /* dahinter zeigt fernsicht.js eine einfache Landschaft */ : 0, vor = W.sitz ? 0.72 : W.fliegt ? 0.9 : W.kipp > 1.05 ? 0.15 : 0.35, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * vor : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * vor : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
+    const weit = schraeg ? (soll.size < 60 ? 4000 /* ein Streifen: ganz */ : W.sitz || W.fliegt ? (handy ? 640 : 900) : Math.min(handy ? 760 : 1100, Math.max(620, W.d * 0.6))) * W.guete /* dahinter zeigt fernsicht.js eine einfache Landschaft */ : 0, vor = W.sitz ? 0.72 : W.fliegt ? 0.9 : W.kipp > 1.05 ? 0.15 : 0.35, X = W.x - (schraeg ? Math.sin(W.yaw) * weit * vor : 0), Z = W.z - (schraeg ? Math.cos(W.yaw) * weit * vor : 0), u = schraeg ? weit : b, v = schraeg ? weit : h, RH = n === 6 ? 129.9 : 150;
     const r0 = Math.floor((Z - v) / RH), r1 = Math.ceil((Z + v) / RH);
     for (let r = r0; r <= r1; r++) { const s = n === 6 ? r / 2 : 0; for (let q = Math.floor((X - u) / 150 - s); q <= Math.ceil((X + u) / 150 - s); q++) { const k = q + "," + r, p = soll.get(k); if (!p) continue; const [x, z] = mitte(n, q, r), d = Math.hypot(x - X, z - Z); if (schraeg && d > weit) continue; L.push([schraeg && !W.fliegt ? Math.hypot(x - W.x, z - W.z) : d, k, p]); } } /* beim Fahrzeug zuerst */
     return L.sort((a, b) => a[0] - b[0]);

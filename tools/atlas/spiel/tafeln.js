@@ -54,6 +54,6 @@ export function tafeln(t, weg, liegt, wer, hoehe) {
   /* Abbiegeknöpfe: der Name kommt nach, sobald er gefunden ist */
   globalThis.__wohin = (k, b) => { const e = document.createElement("small"); e.dataset.wohin = k + "|" + b; fuell(e); return e; };
   const fuell = e => { const [k, b] = e.dataset.wohin.split("|"), o = weg() && wohin(k, +b); if (o === undefined) return; delete e.dataset.wohin; if (o) e.textContent = o; else e.remove(); };
-  const male = W.male; W.male = function (...a) { male.apply(this, a); if (!weg()) return; rand(); meer(); tafel(); for (const e of t.$("#steuer").querySelectorAll("[data-wohin]")) fuell(e); if (weg().g.arbeite(3)) this.neu(); };
+  const male = W.male; W.male = function (...a) { male.apply(this, a); P.hidden = !weg(); if (!weg()) { HO.hidden = B.hidden = true; return; } rand(); meer(); tafel(); for (const e of t.$("#steuer").querySelectorAll("[data-wohin]")) fuell(e); if (weg().g.arbeite(3)) this.neu(); };
   return { neu() { stand = ""; W.neu(); }, get liste() { return [...E.keys()]; } };
 }

@@ -1,5 +1,13 @@
 # Atlas (Versuch, 26.12.2026)
 
+## Atlas im Menü des Spiels (Beispiel) und 20 Strassenkarten
+
+`beispiel.vite.config.js` baut das unveränderte Spiel und ergänzt dabei nur die Startseite um den Schritt «Karten» (Berner Oberland oder bisherige Karten). `beispiel.mjs` packt dieses Spiel und den Atlas (`spiel/`) in eine Datei, jedes in einem eigenen Rahmen. Die Wahl geht per `postMessage` an `menue()` in `spiel/main.js`.
+
+    npx vite build -c tools/atlas/beispiel.vite.config.js && npx vite build -c tools/atlas/spiel/vite.config.js && node tools/atlas/beispiel.mjs Ziel.html
+
+Je fünf Strassenkarten für Normal, Hinüber, Kachel und Wabe, alle aus `levels.mjs`. «Normal» und «Hinüber» (`REIHEN`) sind abgewickelte echte Strassen: Umgebung und Strassennamen kommen von der Karte, Engstellen, Tunnel und Baustellen sind erfunden. «Hinüber» löst `spiel/gruppen.js` Seite für Seite.
+
 ## Echte Linien, Orte, Tempo, Flüsse, Namen (31.12., Nacht)
 
 Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy nur noch liest.

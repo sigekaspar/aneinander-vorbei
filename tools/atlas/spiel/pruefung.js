@@ -13,7 +13,7 @@ const STUFEN = [
 const warte = ms => new Promise(r => setTimeout(r, ms)), r1 = x => Math.round(x * 10) / 10;
 /* K: { form(), spiele, weiter, stopp, sicht, t(), ORTE(), REGION, flugEnden }, sag(text), dauer in ms je Stufe */
 export async function pruefung(K, sag, abbruch, dauer = 9000, nur = null) {
-  const form = K.form(), aus = { titel: "Benchmark 16, Atlas im echten Spiel", form, zeit: new Date().toISOString(), geraet: {}, stufen: [] };
+  const form = K.form(), aus = { titel: "Benchmark 17, Atlas im echten Spiel", form, zeit: new Date().toISOString(), geraet: {}, stufen: [] };
   const n = navigator; aus.geraet = { bildschirm: [innerWidth, innerHeight], pixel: devicePixelRatio, kerne: n.hardwareConcurrency, speicherGB: n.deviceMemory, browser: n.userAgent };
   for (let i = 0; i < STUFEN.length && !abbruch(); i++) {
     if (nur && !nur.includes(i)) continue; const s = STUFEN[i], e = { nr: i + 1, name: s.n }; aus.stufen.push(e); sag(`Stufe ${i + 1} von ${STUFEN.length}: ${s.n}`);

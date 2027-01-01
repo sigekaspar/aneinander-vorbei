@@ -51,6 +51,11 @@ const AENDERUNG = {
     ['z: "P", W: 28, L: 90, max: 2,', 'z: "P", W: 28, L: 90, max: 12,']
   ],
   /* Graue Autos wählen an der Kreuzung die Strasse, die grob zum Ziel zeigt. Den ganzen Weg zu suchen kostete auf der grossen Karte am meisten Zeit pro Minute */
+  "landschaft/loesung.js": [
+    /* «Hinüber» mit vielen Fahrzeugen: zuerst Seite für Seite probieren */
+    ['import * as F from "./fahrt.js";', 'import * as F from "./fahrt.js";\nimport { gruppen } from "../../tools/atlas/spiel/gruppen.js";'],
+    ["  if (!S) return null;\n", "  if (!S) return null;\n  if (S.hin) {\n    const H = gruppen(S);\n    if (H) return H;\n  }\n"]
+  ],
   "landschaft/verkehr.js": [
     /* graue Autos im Gegenverkehr geben eine verfahrene Lage früher frei */
     /* steht eines einem eigenen Fahrzeug im Weg, schon nach zwei Minuten */
