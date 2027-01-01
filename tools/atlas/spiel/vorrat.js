@@ -21,8 +21,11 @@ export function vorrat(W) {
   }
   const FARBEN = ["#8fc3e6", "#e9b44c", "#c9c9c9", "#b7d3a8"], wagen = (AV, c) => { let f = WAGEN.get(c); if (!f) { f = AV.auto({ farbe: c }); AV.giesse(f.g); WAGEN.set(c, f); } return f; };
   /* Im Stehen vorarbeiten: Autos und Häuser der ganzen geladenen Karte. gibt false zurück, wenn alles da ist */
+  const STADT = ["#c9c9c9", "#c9c9c9", "#c9c9c9", "#ff5a4e", "#c9c9c9"].map((f, i) => ({ o: "stadt", x: 0, y: 0, a: 0, w: 32, h: 26, r: 0, f, hoch: 24 + (i % 4) * 9, z: (i % 4) / 4 + 0.1 }));
   const gesehen = new Set(); function warm(g3, liste, ms) {
     const ab = performance.now(), AV = g3.AV;
+    /* zuerst die Blöcke der Städte: Der erste kostete sonst mitten in der Fahrt am meisten */
+    for (const d of STADT) { const b = new AV.Bau(1); b.grob = 0.05; if (setze(null, b, d, 0)) { farben(() => setze(g3, b, d, 0)); if (performance.now() - ab > ms) return true; } }
     for (const t of liste) { const k = schluessel(t); if (gesehen.has(k)) continue; for (const d of dinge(t)) { if (d.aus || d.auto || d.o === "baum" || d.o === "tanne") continue; const b = new AV.Bau(1); b.grob = 0.05; if (setze(null, b, d, 0)) { farben(() => setze(g3, b, d, 0)); if (performance.now() - ab > ms) return true; } } gesehen.add(k); if (performance.now() - ab > ms) return true; }
     return false;
   }
@@ -45,7 +48,8 @@ export function vorrat(W) {
     AV.rauch.length = 0; const g = b.fertig(); yield "giessen " + e.D.length;
     for (const m of g.children) {
       const P = m.geometry.attributes.position.array, y = new Float32Array(P.length / 3), an = new Uint16Array(y.length); if (Math.abs(m.position.y) > STUFE / 2) { const j = Math.floor((m.position.y + 50) / STUFE); an.fill(j); m.position.y -= j * STUFE; y.forEach((_, i) => (y[i] = P[3 * i + 1])); } else for (let i = 0; i < y.length; i++) { const j = Math.floor((P[3 * i + 1] + 50) / STUFE); an[i] = j; y[i] = P[3 * i + 1] - j * STUFE; }
-      m.geometry.computeBoundingSphere(); const kugel = m.geometry.boundingSphere; if (an.some(j => j)) { const V = new T.Vector3(), B = new T.Box3(); for (let i = 0; i < y.length; i++) B.expandByPoint(V.set(P[3 * i], y[i], P[3 * i + 2])); B.getBoundingSphere(kugel); }
+      if (y.length > 4000) yield "punkte";
+      m.geometry.computeBoundingSphere(); const kugel = m.geometry.boundingSphere; if (an.some(j => j)) { const V = new T.Vector3(), B = new T.Box3(); for (let i = 0; i < y.length; i++) B.expandByPoint(V.set(P[3 * i], y[i], P[3 * i + 2])); B.getBoundingSphere(kugel); if (y.length > 4000) yield "punkte"; }
       const v = { m, kugel, y, an, sp: undefined, index: m.geometry.index, lebt: new Set() }; e.V.push(v); const I = v.index && v.index.array, N = m.geometry.attributes.normal;
       if (arbeiter && I && N && I.length >= 360 && !m.geometry.groups.length) { v.sp = null; const Q = P.slice(); for (let i = 0; i < y.length; i++) Q[3 * i + 1] = y[i] + an[i] * 60; wartet.set(++nr, v); arbeiter.postMessage({ nr, P: Q, N: N.array, I, w3: N.itemSize }, [Q.buffer]); } yield "punkte";
     }
