@@ -55,7 +55,7 @@ export function reise(t, r, V, fluss) {
     if (da.length && Object.keys(S.teile).length > VIEL) for (const k of Object.keys(S.teile)) if (!S.fest.has(k) && da.every(([v, h]) => rund(k, h) > WEG && !v.weg.some(g => g.k === k))) { delete S.teile[k]; t.W.nimm(k); weg = true; }
     if (weg) for (const v of Z.fz) if (v.grau && v.weg.some(g => !S.teile[g.k])) { v.an = Z.t; }
     if (neu || weg) f.neuNetz(weg);
-    if (plan) ziel(S, Z); if (navi) lenke(S, Z);
+    if (plan) ziel(S, Z); if (plan && plan.H0 && plan.H) { const da = plan.H0.length - plan.H.length; if (da > (plan.da || 0) && globalThis.__uhr) { const h = plan.H0[da - 1]; if (h.min !== null) globalThis.__uhr.halt(h.min, Z.t); } plan.da = da; } if (navi) lenke(S, Z);
   }
   /* Halte vor dem Zwischenziel an das Spiel geben. Liegt einer hinter der Nase, gilt er als verpasst */
   function halte(x, v) { if (!plan.H) return; while (plan.H.length && plan.H[0].p < plan.c) plan.H.shift(); const L = plan.H.filter(h => h.p < plan.j).map(h => plan.P[h.p]); plan.gab = L.length; for (const q of v ? [x, v] : [x]) if (L.length) q.via = [...L]; else delete q.via; }
@@ -93,6 +93,6 @@ export function reise(t, r, V, fluss) {
       return null;
     },
     genau, strecke, ohne() { plan = null; S0 = null; }, pflege, voraus, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
-    halt: () => (plan && plan.H && plan.H.length ? plan.H[0].name : ""), rest: () => (plan ? Math.max(0, plan.P.length - 1 - plan.c) * 25 : 0)
+    halt: () => (plan && plan.H && plan.H.length ? plan.H[0].name + (plan.H[0].um ? `, ${plan.H[0].um} Uhr` : "") : ""), rest: () => (plan ? Math.max(0, plan.P.length - 1 - plan.c) * 25 : 0)
   };
 }

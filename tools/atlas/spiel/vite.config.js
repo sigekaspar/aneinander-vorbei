@@ -62,6 +62,11 @@ const AENDERUNG = {
     ["Math.min(hoechst, e + 1) >= hoechst ? GAS : e + 1)", "Math.min(hoechst, e + (hoechst > 12 ? 5 : 1)) >= hoechst ? GAS : e + (hoechst > 12 ? 5 : 1))"],
     ["setze(Math.max(0, e - 1))", "setze(Math.max(0, e - (hoechst > 12 ? 5 : 1)))"],
     /* echte Linien, siehe linien.js */
+    ["  const uhr = t => {\n", "  const uhr = t => {\n    if (globalThis.__uhr) return globalThis.__uhr(t);\n"],
+    ["knopf(\"Minute zurück\",", "knopf(globalThis.__uhr ? \"Stück zurück\" : \"Minute zurück\","],
+    ["h.sage(\"Eine Minute zurück.\")", "h.sage(globalThis.__uhr ? \"Ein Stück zurück.\" : \"Eine Minute zurück.\")"],
+    ["el(\"p\", \"satz\", `Alle sind da. Ihr", "el(\"p\", \"satz\", globalThis.__uhr ? globalThis.__uhr.da(Z.t) : `Alle sind da. Ihr"],
+    ["? \"1 Minute fahren\" :", "? (globalThis.__uhr ? \"Ein Stück fahren\" : \"1 Minute fahren\") :"],
     ["    if (x.linie)\n      return", "    if (x.nummer) return `${x.name} ${x.text}`;\n    if (x.linie)\n      return"],
     /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
@@ -76,7 +81,7 @@ const AENDERUNG = {
     ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
     ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
   ],
-  "landschaft/welt3d.js": [["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if ([\"tafel\", \"bruecke\", \"wahr\", \"schilf\", \"steg\", \"fels\"].includes(d.o)) continue;\n"]],
+  "landschaft/welt3d.js": [["if (this.h && !this.anim.size) this.d", "if (this.h) this.d"], /* sonst wandert die Karte mit jeder Runde weiter weg, weil nur das Grösserwerden zählt */ ["PerspectiveCamera(28, 1, 20, 20000)", "PerspectiveCamera(28, 1, 20, 60000)"], /* lange Linien am Schluss ganz zeigen */ ["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if ([\"tafel\", \"bruecke\", \"wahr\", \"schilf\", \"steg\", \"fels\"].includes(d.o)) continue;\n"]],
   "landschaft/gehen.js": [
     ["if (z === \"F\" && t.x !== \"klapp\") continue; // auf der Brücke", "if (t.b || (z === \"F\" && t.x !== \"klapp\")) continue; // auf der Brücke"],
     ["else if (S.weg.length > 2 || S.kreisel)", "else if ((S.weg.length > 2 && !t.b) || S.kreisel)"],

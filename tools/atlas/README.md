@@ -20,11 +20,13 @@ Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy
 - Schärfe: `spiel/schaerfe.js` ersetzt `miss` des Spiels. In Fahrt wird das Bild nur gröber, wenn die Grafik bremst (nicht der Rechner), und danach wieder feiner. Im Stand zeichnet es einige Bilder mit höherer Schärfe. Gegen Ruckler: Bodenbilder gehen einzeln zur Grafik (`initTexture` in `vorrat.js`), in Fahrt kommen nur ein oder zwei neue Stücke pro Bild dazu, das Bodenbild der Fernsicht wechselt in acht Streifen.
 - Ruckler: `spiel/maler.js` malt die Bodenbilder der 3D-Stücke in einem eigenen Prozess. `vorbau` in `strom.js` baut im Stehen weitere Stücke ringsum, ohne zu zeichnen. `probe` in `vorrat.js` zeichnet beim Wechsel in 3D jeden Stoff einmal winzig, damit die Grafik ihn nicht erst in der Fahrt übersetzt. Der Benchmark nennt unter `langsam`, was in den Bildern über 40 ms geschah.
 - Aneinander vorbei: `begegnungen.mjs` sucht an echten Orten enge Stellen mit 2 bis 4 eigenen Fahrzeugen (`spiel/begegnungen.json.gz`). Aufgenommen wird nur, was mit blossem Losfahren stecken bleibt und nach den Regeln des Spiels lösbar ist. Nach jeder Änderung am Netz oder an den Ausweichstellen neu rechnen. Gassen haben auf geraden Stücken alle vier Stücke eine Ausweichstelle. Auf weiten Fahrten kommt ein Teil der grauen Autos auf dem geplanten Weg entgegen (`__gegen` in `reise.js`).
-- Waben ohne spitze Kreuzungen: Kommen zwei Strassen nebeneinander an, rückt eine davon über das freie Stück daneben (`ruecke`, `loese` in `karte.js`), zuerst Hauptstrassen, dann alle. Wo das nicht geht, bleibt zwischen Hauptstrassen ein Kreisel (rund 155).
+- Waben ohne spitze Kreuzungen: Kommen zwei Strassen nebeneinander an, rückt eine davon über das freie Stück daneben (`ruecke`, `loese` in `karte.js`), zuerst Hauptstrassen, dann alle. Ein Kreisel steht nur, wo eine Hauptstrasse sonst nicht weiterginge (19) oder ein Bus scharf abbiegen muss (`kreis`, 13, sucht `linienwege.mjs`).
 - Engen im Wasser mit zweimal Land dazwischen zählen als Fluss, sonst käme kein Schiff durch (`breit` in `karte.js`).
+- Fahrplan: `fahrplan.py` liest den offiziellen Fahrplan 2026 (GTFS, Stand 30.5.2026, aus der Mobility Database) und ordnet ihn den Linien zu (`fahrplan.json` neben `echt.json`). Gerechnet für den 9.6. und, wo dann nichts fährt, den 11.7.2026. Auf Linien läuft die Uhr nach Fahrplan: eine Runde sind 1,8 Sekunden (5 m pro Feld, 10 km/h pro Feld und Runde). Wer zu früh ist, wartet am Halt (`fahrplanUhr` in `linien.js`).
+- Flüsse dürfen gerade unter der Luftstrecke durch, und `linienwege.mjs` legt sie so oft neu, bis keine Strasse sie mehr unterbricht.
 - `bergbahn.js`: eigene, vereinfachte Modelle für Niesen-, Harder- und Beatenbergbahn und die Schynige Platte.
 - `vorarbeiten` in `main.js`: Solange die Übersicht offen ist, rechnet die Datei in kleinen Portionen Höhen und Trottoirs rund um den gewählten Ort.
-- `linien.py` nimmt jetzt auch Schmalspur und Standseilbahnen, sonst fehlt die Niesenbahn. Fahrplanzeiten gibt es nicht.
+- `linien.py` nimmt jetzt auch Schmalspur und Standseilbahnen, sonst fehlt die Niesenbahn.
 
 ## Flüssig, Benchmark, Bergsicht für alle (31.12., Abend)
 

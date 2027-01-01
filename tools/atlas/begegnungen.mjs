@@ -11,7 +11,7 @@ if (form === "zusammen") {
   const g = gzipSync(JSON.stringify(A), { level: 9 }); writeFileSync(B + "begegnungen.json.gz", g); const zahl = L => [2, 3, 4].map(z => L.filter(b => b.f.length === z).length).join("/"); console.log("kachel", zahl(A.kachel), "waben", zahl(A.waben), "(2/3/4 Fahrzeuge)", g.length, "Bytes"); process.exit(0);
 }
 const KERN = new Function(readFileSync("tools/atlas/kern.js", "utf8") + ";return KERN")(), D = KERN.lies(u8(readFileSync(B + "oberland.bin"))); D.tief = u8(readFileSync(B + "oberland-netz.gz")); globalThis.__D = D;
-const r = region(KERN, D, Jz("oberland-welten.json.gz"), form === "waben", J("aenderungen.json")[form], J("flug.json")[form], 25, Jz("echtes.json.gz")[form]);
+const E = Jz("echtes.json.gz"), r = region(KERN, D, Jz("oberland-welten.json.gz"), form === "waben", J("aenderungen.json")[form], J("flug.json")[form], 25, { ...E[form], kreuz: E.kreuz });
 let s = 7919 * (+teil + 1); const zz = () => (s = (s * 16807) % 2147483647) / 2147483647, wahl = L => L[Math.floor(zz() * L.length)];
 /* einfach losfahren: immer vorwärts, kürzester Weg, keine Ausweichstelle. Wahr, wenn so alle ankommen */
 function gedankenlos(S) {
@@ -26,9 +26,9 @@ const mitte = o => r.qr(r.N.bei(o.x, o.y));
 /* reihum, damit jeder Ort drankommt: zuerst zwei, dann drei, dann vier Fahrzeuge */
 for (let runde = 0; Date.now() - ab < +sek * 1000 && runde < 12; runde++) for (const o of ORTE) {
   if (Date.now() - ab > +sek * 1000) break; const schon = L.filter(b => b.o === o.n), zahl = 2 + schon.length; if (zahl > 4) continue; const c = o.S ||= (() => { const [q, z] = mitte(o), t = {}; r.umkreis(t, q, z, 9, null); return { n: r.n, teile: t, fz: [], leute: [] }; })();
-  const E = o.E ||= Object.keys(c.teile).filter(k => F.netzeAuf(c, k).includes("S") && c.teile[k].t.e.includes("e")); if (E.length < 6) continue; const S = { ...c, fz: [] }, bis = Date.now() + 700;
+  const G = o.E ||= Object.keys(c.teile).filter(k => F.netzeAuf(c, k).includes("S") && c.teile[k].t.e.includes("e")); if (G.length < 6) continue; const S = { ...c, fz: [] }, bis = Date.now() + 700;
   for (let v = 0; v < 12 && Date.now() < bis; v++) {
-    S.fz = []; const von = wahl(E), a = wahl(KLEIN), { M, ziele } = F.erreichbar(S, a, von), Z = [...ziele].filter(([, m]) => M.get(m).d >= 5 && M.get(m).d <= 16); if (!Z.length) continue; const zu = wahl(Z)[0], x = F.neuesFahrzeug(S, a, von, zu); if (!frei(S, x)) continue; S.fz.push(x);
+    S.fz = []; const von = wahl(G), a = wahl(KLEIN), { M, ziele } = F.erreichbar(S, a, von), Z = [...ziele].filter(([, m]) => M.get(m).d >= 5 && M.get(m).d <= 16); if (!Z.length) continue; const zu = wahl(Z)[0], x = F.neuesFahrzeug(S, a, von, zu); if (!frei(S, x)) continue; S.fz.push(x);
     const y = F.neuesFahrzeug(S, zahl > 2 ? wahl(GROSS) : wahl([...KLEIN, "lastwagen"]), zu, von); if (!frei(S, y)) continue; S.fz.push(y);
     for (let i = 2; i < zahl; i++) { const N = Object.keys(S.teile).filter(k => F.netzeAuf(S, k).includes("S") && k !== von && k !== zu && Math.max(Math.abs(k.split(",")[0] - von.split(",")[0]), Math.abs(k.split(",")[1] - von.split(",")[1])) < 7), w = F.neuesFahrzeug(S, wahl(KLEIN), wahl(N), i % 2 ? von : wahl(N)); if (frei(S, w)) S.fz.push(w); }
     if (S.fz.length < zahl || gedankenlos(S)) continue; const t = F.loese(S, zz, 260); if (!t || t > 32) continue;

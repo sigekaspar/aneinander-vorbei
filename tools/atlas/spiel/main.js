@@ -33,7 +33,7 @@ import uFern from "./fern.gz?url";
 import uWelt from "./oberland-welten.json.gz?url";
 import uEcht from "./echtes.json.gz?url";
 import uTreff from "./begegnungen.json.gz?url";
-import { linien, auftraege, auftragFahrt } from "./linien.js";
+import { linien, auftraege, auftragFahrt, fahrplanUhr } from "./linien.js";
 
 const KERN = new Function(kern + ";return KERN")(), WEIT = 15, warte = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s);
 async function hol(u) {
@@ -94,7 +94,7 @@ function karte() {
   if (sucheZiel) { satz.textContent = "Wohin soll es gehen? Tippe das Ziel an oder suche es."; K.append(el("b", "", "Start: " + von.n), zu); return; }
   if (!nach) { satz.textContent = "Hier spielen oder weit fahren?"; K.append(el("b", "", von.n), knopf("Hier spielen", () => spiele(von.x, von.y, von.n), "haupt"), knopf("Aneinander vorbei …", () => { const L = treffen(von); kleine(L.length ? "Alle Fahrzeuge steuerst du. Wer wartet, wer weicht aus?" : "Hier in der Nähe gibt es keine enge Stelle.", L.map(b => knopf(b.titel, () => spiele(b.x, b.y, b.o, null, b)))); }), knopf("Weit fahren …", () => { sucheZiel = true; karte(); }));
     const LB = LINIEN(form).bei(von).filter(h => von.linie === undefined || h.i === von.linie), kleine = (t, L) => { satz.textContent = t; K.classList.add("liste"); K.replaceChildren(el("b", "", von.n), ...L, knopf("Zurück", () => { delete von.linie; karte(); })); };
-    const ab = h => { const f = LINIEN(form).fahrt(h.i, h.j); return knopf(`${f.titel}${von.n.endsWith(h.name) ? "" : `, ab «${h.name}»`}`, () => spiele(von.x, von.y, von.n, f)); };
+    const ab = h => { const f = LINIEN(form).fahrt(h.i, h.j); return knopf(`${f.titel}${von.n.endsWith(h.name) ? "" : `, ab «${h.name}»`}${f.abText ? `, ${f.abText} Uhr` : ""}`, () => spiele(von.x, von.y, von.n, f)); };
     if (LB.length) K.append(knopf(LB.length === 1 ? LINIEN(form).titel(LB[0].i) : `Linie fahren … (${LB.length})`, () => LB.length === 1 ? spiele(von.x, von.y, von.n, LINIEN(form).fahrt(LB[0].i, LB[0].j)) : kleine("Welche Linie fährst du?", LB.map(ab))));
     K.append(knopf("Auftrag …", () => { const r = REGION(form), L = auftraege(EC, r, form, von); kleine(L.length ? "Welchen Auftrag nimmst du?" : "Hier in der Nähe gibt es keine Aufträge.", L.map(a => knopf(a.titel, async () => { satz.textContent = "Der Weg wird gesucht …"; await warte(30); const f = auftragSuche(a, r); if (f) spiele(von.x, von.y, von.n, f); else satz.textContent = "Dafür führt hier kein Weg durch. Nimm einen anderen Auftrag."; }))); }), zu); return; }
   const r = REGION(form), da = {}; for (const z of "SGF") { const a = r.nahes(von.x, von.y, z, z === "S" ? 14 : 34), b = r.nahes(nach.x, nach.y, z, z === "S" ? 14 : 34); da[z] = a && b && a[0] !== b[0] && (r.route(a[0], b[0], z) || []).length > 4 ? [a[0], b[0]] : null; }
@@ -138,6 +138,7 @@ async function spiele(x, y, name, fern, treff) {
     const r = REGION(form); if (!r.N.drin(r.N.bei(x, y)) || x < 0 || y < 0 || x > D.br || y > D.ho) throw new Error("Hier ist die Karte zu Ende.");
     if (!t) { app.style.visibility = "visible"; start(app, { form, heim: zurueck }); t = window.__t; richteEin(); }
     if (!R0 || R0.n !== r.n) fahrt = null; R0 = r; HOEHEN(form); hoch.neu(); if (!fahrt || fahrt.r !== r) { fahrt = reise(t, r, () => V.von(form), fluss); fahrt.r = r; } fahrt.ohne();
+    globalThis.__uhr = typeof fern?.ab === "number" ? fahrplanUhr(fern.ab, fern.ende) : null;
     const i = fern ? fern.a ?? r.ix(...fern.l.P[0].split(",").map(Number)) : r.N.bei(x, y), [q, z] = r.qr(i), S = { n: r.n, teile: {}, fz: [], leute: [] }, c = mitte(r.n, q, z); r.umkreis(S.teile, q, z, WEIT + (fern ? 2 : 0), V.von(form));
     if (fern) { S.grau = 2; if (!fahrt.plane(S, fern.art, fern.a, fern.b, fern.z, fern.name, fern.l)) throw new Error(fern.z === "G" ? "Der Zug müsste unterwegs die Richtung wechseln. Fahre in zwei Stücken oder nimm ein anderes Fahrzeug." : "Von hier führt damit kein Weg dorthin. Nimm ein anderes Fahrzeug."); } else if (treff) { for (const [art, a, b] of treff.f) { const x = F.neuesFahrzeug(S, art, a, b); if (!x || !F.platzFrei(S, x)) throw new Error("Hier wurde die Karte geändert. Nimm eine andere Stelle."); S.fz.push(x); } S.grau = 0; } else besetze(S, ...c);
     const alt = t.S ? t.A.liste().filter(q => /^Beispiel/.test(q.name)).map(q => q.id) : []; sicht("2"); BEISPIEL[form] = S;
@@ -154,7 +155,7 @@ async function messen(dauer, nur) {
   const K = $("#messen"), x = el("span"); let halt = false; K.className = "klein"; K.hidden = false; K.replaceChildren(x, knopf("Abbrechen", () => { halt = true; x.textContent = "Wird beendet …"; }));
   const E = await pruefung({ form: () => form, spiele, weiter, stopp, sicht, t: () => t, ORTE: () => ORTE, REGION, flugEnden, tempo: () => text()[0]?.was || "" }, s => (x.textContent = s), () => halt, dauer, nur);
   zurueck(); K.className = ""; const T = el("table"), z = (a, k = "td") => { const q = el("tr"); a.forEach(v => q.append(el(k, "", v))); T.append(q); }; z(["Stufe", "Bilder/s", "längstes"], "th"); for (const e of E.stufen) z([`${e.nr} ${e.name}`, e.fehler ? "Fehler" : String(e.bilder_pro_s).replace(".", ","), e.fehler ? "" : e.laengstes_ms + " ms"]);
-  const datei = () => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "text/plain" })); a.href = u; a.download = `Benchmark 12 ${form === "waben" ? "Waben" : "Kacheln"}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+  const datei = () => { const a = el("a"), u = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "text/plain" })); a.href = u; a.download = `Benchmark 13 ${form === "waben" ? "Waben" : "Kacheln"}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
   K.replaceChildren(el("h1", "", "Benchmark fertig"), el("p", "", "Sichere das Ergebnis und lade die Datei im Chat hoch."), T, knopf("Als Datei sichern", datei, "haupt"), " ", knopf("Schliessen", () => (K.hidden = true))); return E;
 }
 $("#mess").onclick = () => messen();
@@ -205,14 +206,14 @@ function grund(vorher) {
 async function weiter() {
   if (laeuft) return stopp(); const nr = (laeuft = performance.now()); knopfWeiter();
   for (let i = 0; i < 3000 && laeuft === nr; i++) {
-    const vor = text(), b = [...t.$("#fahrtun").querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)); if (!b) break; b.click(); do await new Promise(r => requestAnimationFrame(r)); while (t.$("#fahr").inert && laeuft === nr); knopfWeiter();
+    const vor = text(), b = [...t.$("#fahrtun").querySelectorAll("button")].find(b => /(Minute|Stück) fahren/.test(b.textContent)); if (!b) break; b.click(); do await new Promise(r => requestAnimationFrame(r)); while (t.$("#fahr").inert && laeuft === nr); knopfWeiter();
     const g = grund(vor); if (g) { t.$("#sag").textContent = g; break; } if (vor.every((v, j) => v.was === "steht" && text()[j]?.was === "steht")) break; if (fahrt && fahrt.plan) t.$("#sag").textContent = `${fahrt.halt() ? `Nächster Halt: ${fahrt.halt()}. ` : ""}Noch ${(fahrt.rest() / 1000).toFixed(1).replace(".", ",")} km bis ${fahrt.plan.name}.`;
   }
   if (laeuft === nr) laeuft = 0; knopfWeiter();
 }
-/* Knopf neben «1 Minute fahren», wenn ein Fahrzeug gewählt ist und niemand abbiegen muss (wer zu Fuss ist, wartet so lange) */
+/* Knopf neben «1 Minute fahren» (bei Linien «Ein Stück fahren»), wenn ein Fahrzeug gewählt ist und niemand abbiegen muss (wer zu Fuss ist, wartet so lange) */
 function knopfWeiter() {
-  const T = t && t.$("#fahrtun"); if (!T) return; navi.hidden = !(fahrt && fahrt.plan); let k = T.querySelector(".weiter"); const m = [...T.querySelectorAll("button")].find(b => /Minute fahren/.test(b.textContent)), an = m && (laeuft || !text().some(q => q.was === "wohin?" || (/^noch \d+ Schritt/.test(q.was) && q.b.getAttribute("aria-pressed") === "true")));
+  const T = t && t.$("#fahrtun"); if (!T) return; navi.hidden = !(fahrt && fahrt.plan); let k = T.querySelector(".weiter"); const m = [...T.querySelectorAll("button")].find(b => /(Minute|Stück) fahren/.test(b.textContent)), an = m && (laeuft || !text().some(q => q.was === "wohin?" || (/^noch \d+ Schritt/.test(q.was) && q.b.getAttribute("aria-pressed") === "true")));
   if (!an) return k && k.remove(); if (!k) { k = document.createElement("button"); k.className = "haupt weiter"; k.onclick = weiter; T.append(k); } const s = laeuft ? "Anhalten" : "Weiter fahren"; if (k.textContent !== s) k.textContent = s;
 }
 setInterval(() => wahl.hidden && knopfWeiter(), 250);
