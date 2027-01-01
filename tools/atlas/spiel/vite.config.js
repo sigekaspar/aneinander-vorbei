@@ -52,6 +52,9 @@ const AENDERUNG = {
   ],
   /* Graue Autos wählen an der Kreuzung die Strasse, die grob zum Ziel zeigt. Den ganzen Weg zu suchen kostete auf der grossen Karte am meisten Zeit pro Minute */
   "landschaft/verkehr.js": [
+    /* graue Autos im Gegenverkehr geben eine verfahrene Lage früher frei */
+    ["if (v.steht < 9) return;", "if (v.steht < 5) return;"],
+    ["  for (let i = 0; i < 6; i++) {\n    const von = wahl(T, zz),\n      zu = wahl(T, zz);", "  const gegen = globalThis.__gegen?.(S);\n  for (let i = 0; i < 6; i++) {\n    const g = gegen && i < 3 && v.nr % 2,\n      von = wahl(g ? gegen.von : T, zz),\n      zu = wahl(g ? gegen.zu : T, zz);"],
     ["const L = A.wahl.map(b => [rest(v.art, { k: A.k, a: A.a, b }, [v.zu]), b])", "const ort = k => { const [q, r] = k.split(\",\").map(Number); return S.n === 6 ? [q + r / 2, r * 0.866] : [q, r]; }, [zx, zy] = ort(v.zu), L = A.wahl.map(b => { const k = F.nachbar(S, A.k, b); if (!k) return [1e6, b]; const [x, y] = ort(k); return [Math.hypot(x - zx, y - zy) + ((v.nr * 7 + x * 13 + y * 29 + b * 5) & 7) / 5, b]; })"]
   ],
   "landschaft/fahrspiel.js": [

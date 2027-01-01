@@ -133,6 +133,8 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     else if (S && S.gerade) {
       const k = e[S.weg[0]], W1 = "qe".includes(k) ? [["ausweich", 0.16], ["parkiert", 0.24], ["bank", 0.29], ["", 0.34], ["eng", 0.37], ["bauT", 0.39]] : "sh".includes(k) ? [["", 0.14], ["insel", 0.28], ["eng", 0.31], ["parkiert", 0.34], ["bauS", 0.36]] : [];
       for (const [x, bis] of W1) if (h < bis) { if (x && geht(x) && (stadt || x === "ausweich")) t.x = x; break; }
+      /* Gassen sind zu schmal für zwei: auf geraden Stücken kommt alle vier Stücke eine Ausweichstelle, nicht gewürfelt. In engen Dorfstrassen mit Häusern auf beiden Seiten steht öfter eine Engstelle */
+      if (!t.x || t.x === "ausweich") { const d = arme(KL, i)[0], [q, z] = qr(i), g = wabe ? [q, z, z][d % 3 === 1 ? 0 : 1] : d % 2 ? q : z; if (k === "e") { if ((((g % 4) + 4) % 4 === 0) && geht("ausweich")) t.x = "ausweich"; else if (stadt) delete t.x; } else if ("qs".includes(k) && !t.x && stadt && geht("eng") && hash(i, 4) < 0.06) { const H = [...Array(n).keys()].filter(x => bo[N.nb(i, x)] === HAUS).length; if (H > n / 2 - 1) t.x = "eng"; } }
       if (t.x && SONDER[t.x].seite && hash(i, 3) < 0.5) r = n / 2;
     }
     if (WAHR.has(i) && !e.some(istNetz)) { [orte, t.w] = [[WAHR.get(i)[0]], WAHR.get(i)[1]]; t.s = 0; }
@@ -183,5 +185,5 @@ export function region(KERN, D, W, wabe, FEST = {}, FL = null, m = 25, EC = {}) 
     /* Wo dieselbe Kante bei einem Stück oben und beim nächsten unten wäre, bleibt nur eine Brücke */
     for (const [i, b] of [...BR]) for (const [d, oben] of [[b.o, 1], [G(b.o), 1], [b.u, 0], [G(b.u), 0]]) { const c = BR.get(N.nb(i, d)); if (c && ((c.o % (n / 2) === d % (n / 2)) ? 1 : 0) !== oben) { BR.delete(i); break; } }
   }
-  return { n, teilen, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, SEE, zone, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
+  return { n, name: i => NAME.get(i)?.[1], teilen, N, R, LU, FLUG, BR, bau: { arme, ohne, drin, G }, f, zu, xy, kanten, land, stueck, umkreis, umkreisFehlt, vor, eins, route, nahes, strassen, qr, ix, wass, quer: i => quer[i] >= 0, HALT, WAHR, SEE, zone, PLATZ, TEMPO, KETTE, SCHARF, vorfahrt, WEICHE, GL, KL, nass };
 }
