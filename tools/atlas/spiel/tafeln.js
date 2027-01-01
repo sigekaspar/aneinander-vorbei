@@ -29,7 +29,7 @@ export function tafeln(t, weg, liegt, wer, hoehe) {
   }
   function rand() {
     const da = new Set(), L = []; if (!W.sitz && W.d < 5200 && t.$('[data-modus="spielen"]')) {
-      const g = weg().g, viel = W.w < 600 ? 6 : 9; const Q = [...t.$("#marken").querySelectorAll(".ziel,.pfeil")].map(e => { const m = /translate\(([-\d.]+)px, ?([-\d.]+)px/.exec(e.style.transform); return m && [+m[1], +m[2], e.textContent ? lang(e.textContent) / 2 : 18, ""]; }).filter(Boolean);
+      const g = weg().g, viel = W.w < 600 ? 6 : 9; const Q = [...t.$("#marken").querySelectorAll(".ziel,.pfeil")].map(e => { const m = /translate\(([-\d.]+)px, ?([-\d.]+)px/.exec(e.style.transform); return m && [+m[1], +m[2], e.textContent ? lang(e.textContent) / 2 : 18, ""]; }).filter(Boolean); Q.push([70, 70, 70, ""]); /* Uhr und Tempotafel */ const zs = t.$("#zielschild"), zm = zs && !zs.hidden && /translate\(([-\d.]+)px, ?([-\d.]+)px/.exec(zs.style.transform); if (zm) Q.push([+zm[1], +zm[2], zs.offsetWidth / 2, ""]);
       for (const s of stellen()) {
         if (L.length >= viel) break; if (s.k > 4 && L.length > 3) break; const name = g.nach(s.i, s.d, s.art); if (!name) continue;
         const x = (s.art === "G" ? "Bahn " : s.art === "F" ? "Schiff " : "") + name, b = lang(x) / 2, X = Math.max(b + 4, Math.min(W.w - b - 4, s.x)), nah = q => Math.abs(q[0] - X) < q[2] + b + 4 && Math.abs(q[1] - Y) < 30; let Y = s.y; for (const q of Q) if (nah(q)) Y = q[1] + (Y > W.h / 2 ? -36 : 36); if (L.some(q => nah(q) || (q[3] === x && (s.art === "F" || Math.hypot(q[0] - X, q[1] - Y) < 160)))) continue;

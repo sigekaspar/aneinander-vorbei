@@ -25,6 +25,10 @@ Alles steht in `spiel/echtes.json.gz` und wird vorher gerechnet, damit das Handy
 - Muster-Levels: `levels.mjs` sucht zu sechs Ideen (Ort, Geschichte, Fahrzeuge, Störungen) eine Aufstellung, die mit blossem Losfahren stecken bleibt und sich lösen lässt → `spiel/levels.json`. `welt.mjs` lädt die Karte für solche Werkzeuge. Neu rechnen, wenn sich das Netz ändert.
 - Niemand bremst von selbst (`krach` in `vite.config.js`): Wer in eine eigene Figur, jemanden zu Fuss oder eine Sperre fahren würde, hat einen Zusammenstoss, und die Minute wird nochmals gefahren. Hinter grauen Autos wird weiter gewartet.
 - `vonoben.js`: Fahrzeuge in der Draufsicht mit den Zeichnungen der fertigen Levels (`src/draw`).
+- `zielweiser.js`: Schild zum nächsten Halt oder Ziel und Stücke, die beim Verschieben nachwachsen. Bei Aufträgen ist das Navi aus: Jede Abzweigung wird selbst gewählt, «zum Ziel» ist ein Hinweis.
+- `__nachMinute`, `__gegen` und `__rat` setzt nur die gespielte Reise (`an()` in `reise.js`). Eine Reise, die nur Wege sucht, darf sie nicht überschreiben.
+- App-Wechsel auf dem Handy leert den Grafikspeicher (`webglcontextrestored`): `strom.js`, `vorrat.js`, `vonoben.js` und das Cockpit bauen neu auf.
+- Kacheln: kleine Wasserbecken, die nur aus einer Stufe im Fluss entstehen, werden zur Rinne (`karte.js`).
 - Fahrplan: `fahrplan.py` liest den offiziellen Fahrplan 2026 (GTFS, Stand 30.5.2026, aus der Mobility Database) und ordnet ihn den Linien zu (`fahrplan.json` neben `echt.json`). Gerechnet für den 9.6. und, wo dann nichts fährt, den 11.7.2026. Auf Linien läuft die Uhr nach Fahrplan: eine Runde sind 1,8 Sekunden (5 m pro Feld, 10 km/h pro Feld und Runde). Wer zu früh ist, wartet am Halt (`fahrplanUhr` in `linien.js`).
 - Flüsse dürfen gerade unter der Luftstrecke durch, und `linienwege.mjs` legt sie so oft neu, bis keine Strasse sie mehr unterbricht.
 - `bergbahn.js`: eigene, vereinfachte Modelle für Niesen-, Harder- und Beatenbergbahn und die Schynige Platte.

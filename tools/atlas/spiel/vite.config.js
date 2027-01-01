@@ -53,11 +53,14 @@ const AENDERUNG = {
   /* Graue Autos wählen an der Kreuzung die Strasse, die grob zum Ziel zeigt. Den ganzen Weg zu suchen kostete auf der grossen Karte am meisten Zeit pro Minute */
   "landschaft/verkehr.js": [
     /* graue Autos im Gegenverkehr geben eine verfahrene Lage früher frei */
-    ["if (v.steht < 9) return;", "if (v.steht < 5) return;"],
+    /* steht eines einem eigenen Fahrzeug im Weg, schon nach zwei Minuten */
+    ["if (v.steht < 9) return;", "if (v.steht < (E.grund[i] && E.grund[i].nr < 100 ? 2 : 5)) return;"],
     ["  for (let i = 0; i < 6; i++) {\n    const von = wahl(T, zz),\n      zu = wahl(T, zz);", "  const gegen = globalThis.__gegen?.(S);\n  for (let i = 0; i < 6; i++) {\n    const g = gegen && i < 3 && v.nr % 2,\n      von = wahl(g ? gegen.von : T, zz),\n      zu = wahl(g ? gegen.zu : T, zz);"],
     ["const L = A.wahl.map(b => [rest(v.art, { k: A.k, a: A.a, b }, [v.zu]), b])", "const ort = k => { const [q, r] = k.split(\",\").map(Number); return S.n === 6 ? [q + r / 2, r * 0.866] : [q, r]; }, [zx, zy] = ort(v.zu), L = A.wahl.map(b => { const k = F.nachbar(S, A.k, b); if (!k) return [1e6, b]; const [x, y] = ort(k); return [Math.hypot(x - zx, y - zy) + ((v.nr * 7 + x * 13 + y * 29 + b * 5) & 7) / 5, b]; })"]
   ],
   "landschaft/fahrspiel.js": [
+    /* Ausweichstelle: sagen, warum es nicht geht, statt den Knopf wegzulassen */
+    ["      mehr.push(k);\n    }\n    D.append(feld(...mehr));", "      mehr.push(k);\n    } else if (FZ.z === \"S\" && f.weg.some((g, i) => i < 3 && !g.bucht && F.buchtTeil(S.teile[g.k].t))) {\n      const passt = FZ.W <= 25 && FZ.L <= 66,\n        k = knopf(\"Ausweichstelle\", () => h.sage(passt ? `${kf(wahl).name} ist schon zu weit vorne. Fahre rückwärts, bis die Ausweichstelle vor dir liegt.` : `${kf(wahl).name} ist zu gross für die Ausweichstelle. Ein kleineres Fahrzeug muss ausweichen.`, \"nein\"));\n      k.style.opacity = 0.5;\n      mehr.push(k);\n    }\n    D.append(feld(...mehr));"],
     ["T.append(vorne || frage, los);", "T.append(...[vorne, frage, los].filter(Boolean));"],
     /* Niemand bremst von selbst: Wer in jemanden oder in eine Sperre fahren würde, hat einen Zusammenstoss. Die Minute gilt nicht und wird nochmals gefahren.
        Hinter grauen Autos wird weiter gewartet, denn die sieht man nicht voraus */
@@ -77,13 +80,14 @@ const AENDERUNG = {
     /* nach einer Minute beim gewählten Fahrzeug bleiben, solange es unterwegs ist */
     ["const wie = [...Z.leute].find(q => q.an === null);", "const wie = wahl >= 900 || stehtVon(wahl)?.an === null ? { nr: wahl } : [...Z.leute].find(q => q.an === null);"],
     /* Abbiegeknöpfe mit dem nächsten Ort, siehe tafeln.js */
-    ["k.append(i, richtung(A, x));", "k.append(i, richtung(A, x));\n              const ort = globalThis.__wohin?.(A.k, x);\n              if (ort) k.append(ort);"],
+    ["k.append(i, richtung(A, x));", "k.append(i, richtung(A, x));\n              if (globalThis.__rat?.(A) === x) {\n                k.dataset.rat = 1;\n                k.append(el(\"b\", \"rat\", \"zum Ziel\"));\n              }\n              const ort = globalThis.__wohin?.(A.k, x);\n              if (ort) k.append(ort);"],
     /* die Karte wächst mit, siehe reise.js */
     ["        Z = E.Z;\n", "        Z = E.Z;\n        globalThis.__nachMinute?.();\n"],
     ["    laeuft = true;\n    offen = false;", "    laeuft = true;\n    globalThis.__krach = 0;\n    globalThis.__nachMinute?.();\n    offen = false;"],
     ["    get ziele() {", "    get S() {\n      return S;\n    },\n    neuNetz(ohneZurueck) {\n      rest = F.restMerker(S);\n      if (ohneZurueck) alt = [];\n    },\n    rest: (...a) => rest(...a),\n    get ziele() {"],
     ['{ h: "holt etwas ab", b: "hat geliefert" }', '{ h: ["kleinbus", "ambulanz", "taxi"].includes(x.art) ? "holt jemanden ab" : "holt etwas ab", b: "hat geliefert" }'],
-    ["`Ziel ${x.name}${x.frist", "`${x.fern ? \"Richtung \" + x.fern : \"Ziel \" + x.name}${x.frist"]
+    /* unterwegs liegt das Ziel des Spiels irgendwo auf dem Weg: nicht anzeigen, das Schild aus zielweiser.js zeigt das richtige */
+    ["    marke(\"ziel\" + i, text, a, 7, b, \"ziel\", x.farbe);", "    if (i >= n && x.fern) return;\n    marke(\"ziel\" + i, text, a, 7, b, \"ziel\", x.farbe);"]
   ],
   "landschaft/welt3d.js": [["if (this.h && !this.anim.size) this.d", "if (this.h) this.d"], /* sonst wandert die Karte mit jeder Runde weiter weg, weil nur das Grösserwerden zählt */ ["PerspectiveCamera(28, 1, 20, 20000)", "PerspectiveCamera(28, 1, 20, 60000)"], /* lange Linien am Schluss ganz zeigen */ ["  for (const d of dinge(t)) {\n", "  for (const d of dinge(t)) {\n    if ([\"tafel\", \"bruecke\", \"wahr\", \"schilf\", \"steg\", \"fels\"].includes(d.o)) continue;\n"]],
   "landschaft/gehen.js": [["export function pruefeLeute(S, K) {", "export function pruefeLeute(S, K) {\n  if (globalThis.__level) return;"], ["    if (!LEUTE[x.art] || !S.teile[x.von] || !S.teile[x.zu]) continue;", "    if (!LEUTE[x.art] || !S.teile[x.von] || !S.teile[x.zu]) continue;\n    if (x.start && x.ziel) {\n      const P = [x.start, ...(x.halte || []), x.ziel];\n      if (P.slice(1).reduce((a, q, j) => a + (flut(K, LEUTE[x.art].breit, ...P[j]).get(q + \"\") ?? NaN), 0) === x.d) {\n        S.leute.push(x);\n        continue;\n      }\n    }"], /* wer seinen Weg noch hat, bleibt stehen */ /* Levels: Leute bleiben, wo sie geprüft wurden */ 

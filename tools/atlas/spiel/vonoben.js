@@ -6,7 +6,9 @@ import { flugzeugOben } from "../../../src/draw/flugzeuge.js";
 import { TYP as FTYP } from "../../../src/engine/flug.js";
 import { zug } from "../../../src/draw/gleis.js";
 const SCHIFF = { boot: "Passagierschiff", frachter: "Frachtschiff", faehre: "Autofähre", container: "Containerschiff", segelboot: "Segelboot", paddelboot: "Paddelboot", kontroll: "Kontrollboot" },
-  FLUG = { jet: "A320", propeller: "Propeller", gross: "A380", helikopter: "Helikopter", zeppelin: "Zeppelin" }, NAME = { toeff: "töff", taxi: "auto" }, RAND = 6, FEIN = 5, da = new Map();
+  FLUG = { jet: "A320", propeller: "Propeller", gross: "A380", helikopter: "Helikopter", zeppelin: "Zeppelin" }, NAME = { toeff: "töff", taxi: "auto" }, RAND = 6, FEIN = 5, da = new Map(), BILDER = new Set();
+/* nach einem App-Wechsel alle Zeichnungen neu an die Grafikkarte geben */
+const neuLaden = () => BILDER.forEach(t => (t.needsUpdate = true)); addEventListener("webglcontextrestored", neuLaden, true);
 function zeichne(g, x, F, l, i, n) {
   if (F.z === "G") { const k = F.W / 7, a = l / k; zug(el("g", { transform: `scale(${k}) translate(${a / 2 + i * a} 0)` }, g), Array.from({ length: n }, (_, j) => [[-j * a, 0], [-(j + 1) * a, 0]]), x.farbe, { typ: x.art === "ic" ? "IC" : x.art === "gueterzug" ? "Güterzug" : "" }); }
   else if (x.art === "bus") vehicleTop(g, "seg", l + 0.5, F.W, x.farbe, { first: !i, last: i === n - 1, cab2: false, line: i || !x.linie ? null : String(x.linie), person: x.farbe });
@@ -20,7 +22,7 @@ export function vonOben(x, F, l, i, n, planes, fertig) {
   let e = da.get(k);
   if (!e) {
     const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("xmlns", "http://www.w3.org/2000/svg"); s.setAttribute("viewBox", `${-w / 2} ${-h / 2} ${w} ${h}`); s.setAttribute("width", Math.round(w * FEIN)); s.setAttribute("height", Math.round(h * FEIN)); pen(s); zeichne(el("g", {}, s), x, F, l, i, n);
-    e = new Promise(ok => { const b = new Image(); b.onload = () => { const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); const t = new T.CanvasTexture(c); t.anisotropy = 4; ok(t); }; b.onerror = () => { console.error("Zeichnung fehlt: " + k); ok(null); }; b.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(s)); });
+    e = new Promise(ok => { const b = new Image(); b.onload = () => { const c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d", { willReadFrequently: true }).drawImage(b, 0, 0); /* im Arbeitsspeicher: Auf der Grafikkarte ginge das Bild verloren, wenn das Handy die App wechselt */ const t = new T.CanvasTexture(c); t.anisotropy = 4; BILDER.add(t); ok(t); }; b.onerror = () => { console.error("Zeichnung fehlt: " + k); ok(null); }; b.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(s)); });
     da.set(k, e);
   }
   e.then(t => { if (!t) return; const m = new T.Mesh(new T.PlaneGeometry(w, h).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: planes, clipIntersection: true })); m.position.y = 3; m.renderOrder = 6; g.add(m); fertig(); });

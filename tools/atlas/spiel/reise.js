@@ -60,7 +60,7 @@ export function reise(t, r, V, fluss) {
   /* Halte vor dem Zwischenziel an das Spiel geben. Liegt einer hinter der Nase, gilt er als verpasst */
   function halte(x, v) { if (!plan.H) return; while (plan.H.length && plan.H[0].p < plan.c) plan.H.shift(); const L = plan.H.filter(h => h.p < plan.j).map(h => plan.P[h.p]); plan.gab = L.length; for (const q of v ? [x, v] : [x]) if (L.length) q.via = [...L]; else delete q.via; }
   function ziel(S, Z) {
-    const v = Z.fz.find(q => q.nr === plan.nr), x = S.fz.find(q => q.nr === plan.nr); if (!v || v.an !== null) return; const k = hier(S, v), P = plan.P; let c = -1; if (plan.H) c = P.slice(plan.c, plan.c + 25).indexOf(k), c = c < 0 ? -1 : c + plan.c; if (c < 0) for (let j = Math.max(0, plan.c - 25); j < Math.min(P.length, plan.c + 40); j++) if (P[j] === k) c = j;
+    const v = Z.fz.find(q => q.nr === plan.nr), x = S.fz.find(q => q.nr === plan.nr); if (v && v.an !== null && x && x.fern) v.an = null; /* an einem Zwischenziel ist man noch nicht da */ if (!v || v.an !== null) return; const k = hier(S, v), P = plan.P; let c = -1; if (plan.H) c = P.slice(plan.c, plan.c + 25).indexOf(k), c = c < 0 ? -1 : c + plan.c; if (c < 0) for (let j = Math.max(0, plan.c - 25); j < Math.min(P.length, plan.c + 40); j++) if (P[j] === k) c = j;
     const P0 = p => plan.P[p], g = lage(S, v); if (plan.H && plan.gab) { for (let n = plan.gab - (v.via || []).length; n > 0; n--) plan.H.shift(); plan.gab = (v.via || []).length; } const neuerWeg = () => {
       /* Linie: zum nächsten Halt, dann wie vorgesehen weiter. Ist er nicht zu erreichen, fällt er weg */
       while (plan.H && plan.H.length) { const h = plan.H[0], L = genau(r.ix(...zahl(k)), r.ix(...zahl(P0(h.p))), plan.z, g); if (L) { const rest = plan.P.slice(h.p + 1), um = L.length - 1 - h.p; plan.P = [...L, ...rest]; plan.H.forEach(q => (q.p += um)); plan.c = c = 0; plan.j = 0; return L; } plan.H.shift(); }
@@ -71,15 +71,16 @@ export function reise(t, r, V, fluss) {
     plan.c = c; const Q = plan.P; if (plan.j >= Q.length - 1 && x.zu === Q.at(-1)) return; if (plan.j - c > 10 && S.teile[x.zu]) return;
     /* Wer dem geplanten Weg folgt, kommt nach den Regeln überall hin, wo der Weg hinführt: Dann braucht es keine Wegsuche (auf dem offenen See dauerte sie lange) */
     const folgt = () => { const m = v.weg.indexOf(g), Q = plan.P; return m >= 0 && (m ? v.weg[m - 1].k === Q[c - 1] : c < 1) && v.weg.slice(m).every((x, j) => x.k === Q[c + j]); };
-    const such = () => zwischenziel(S, v.art, k, plan.P, c, folgt() ? () => true : z => F.restzeit(S, v.art, g, z) < 1e8); let j = such(); if (j < 0 && neuerWeg()) j = such(); if (j < 0) return; plan.j = j; x.zu = v.zu = plan.P[j]; halte(x, v); if (j === plan.P.length - 1) delete x.fern; else x.fern = plan.name;
+    const such = () => zwischenziel(S, v.art, k, plan.P, c, folgt() ? () => true : z => F.restzeit(S, v.art, g, z) < 1e8); let j = such(); if (j < 0 && neuerWeg()) j = such(); if (j < 0) j = zwischenziel(S, v.art, k, plan.P, c, () => true); if (j < 0) return; plan.j = j; x.zu = v.zu = plan.P[j]; halte(x, v); if (j === plan.P.length - 1) delete x.fern; else x.fern = plan.name;
   }
   /* noch keine Richtung gewählt: die schnellste zum Ziel einstellen. Wer selber antippt, fährt anders */
+  /* Richtung zum Ziel an der Abzweigung A, für den Hinweis «zum Ziel» */
+  function rat(S, v, A) { const P = plan.P; for (let m = Math.max(0, plan.c - 2); (m = P.indexOf(A.k, m)) >= 0 && m < plan.c + 60; m++) { const b = P[m + 1] && (m === 0 || F.nachbar(S, A.k, A.a) === P[m - 1]) ? A.wahl.find(b => F.nachbar(S, A.k, b) === P[m + 1]) : undefined; if (b !== undefined) return b; } const L = A.wahl.map(b => [F.restzeit(S, v.art, { k: A.k, a: A.a, b }, v.zu), b]).sort((a, b) => a[0] - b[0]); return L[0][0] < 1e8 ? L[0][1] : undefined; }
   function lenke(S, Z) {
     for (const v of Z.fz) { if (v.grau || v.an !== null || !plan || v.nr !== plan.nr) continue; for (let i = 0; i < 4; i++) { const A = F.abzweigung(S, v); if (!A || A.jetzt !== undefined) break; const P = plan.P, m = P.indexOf(A.k, Math.max(0, plan.c - 2)), nach = m >= 0 && P[m + 1] && (m === 0 || v.weg.some(g => g.k === P[m - 1])) ? A.wahl.find(b => F.nachbar(S, A.k, b) === P[m + 1]) : undefined; /* auf dem Weg: einfach folgen */ if (nach !== undefined) { F.waehle(S, v, A, nach); if (v.w === 0) v.w = F.GAS; continue; } const L = A.wahl.map(b => [F.restzeit(S, v.art, { k: A.k, a: A.a, b }, v.zu), b]).sort((a, b) => a[0] - b[0]); if (L[0][0] > 1e8) break; F.waehle(S, v, A, L[0][1]); if (v.w === 0) v.w = F.GAS; } }
   }
-  globalThis.__nachMinute = pflege;
   /* Gegenverkehr: graue Autos kommen auf dem geplanten Weg entgegen, nicht irgendwo. Von 12 bis 30 Stücke voraus bis hinter das eigene Fahrzeug */
-  globalThis.__gegen = S => { if (!plan || plan.z !== "S" || t.fahrt.S !== S) return null; const P = plan.P, c = plan.c, von = P.slice(c + 12, c + 30).filter(k => S.teile[k]), zu = P.slice(Math.max(0, c - 8), c - 1).filter(k => S.teile[k]); return von.length && zu.length ? { von, zu } : null; };
+  const gegen = S => { if (!plan || plan.z !== "S" || t.fahrt.S !== S) return null; const P = plan.P, c = plan.c, von = P.slice(c + 12, c + 30).filter(k => S.teile[k]), zu = P.slice(Math.max(0, c - 8), c - 1).filter(k => S.teile[k]); return von.length && zu.length ? { von, zu } : null; };
   /* während der Fahrt schon rechnen, was als Nächstes dazukommt: ein Stück voraus auf dem Weg */
   function voraus(ms) { const S = t.fahrt.S, Z = t.fahrt.Z; if (!S || !Z) return; for (const v of Z.fz) if (v.an === null && !v.grau) { const g = v.weg[v.weg.length - 1] || v.weg[0]; if (g) { r.vor(S.teile, ...zahl(g.k), NEU, ms); return; } } }
   return {
@@ -92,6 +93,8 @@ export function reise(t, r, V, fluss) {
         if (l) { plan.H0 = l.H.filter(h => h.p > c + 1 && h.p < P.length - 1); plan.H = plan.H0.map(h => ({ ...h })); x.name = l.wer; x.text = l.text; if (l.linie) x.nummer = l.linie; if (l.farbe) x.farbe = l.farbe; if (l.was) { x.was = l.was; x.wo = l.wo; } halte(x); } return x; }
       return null;
     },
+    /* die Haken ins Spiel gehören der Reise, die gerade gespielt wird, nicht einer, die nur Wege sucht */
+    an() { globalThis.__nachMinute = pflege; globalThis.__gegen = gegen; globalThis.__rat = A => { const S = t.fahrt.S, v = plan && t.fahrt.Z && t.fahrt.Z.fz.find(q => q.nr === plan.nr); if (!v || v.an !== null) return undefined; const B = F.abzweigung(S, v); return B && B.k === A.k && B.a === A.a ? rat(S, v, A) : undefined; }; },
     genau, strecke, ohne() { plan = null; S0 = null; }, pflege, voraus, get plan() { return plan; }, get navi() { return navi; }, set navi(n) { navi = n; if (n) { pflege(); t.fahrt.zeige(); } },
     halt: () => (plan && plan.H && plan.H.length ? plan.H[0].name + (plan.H[0].um ? `, ${plan.H[0].um} Uhr` : "") : ""), rest: () => (plan ? Math.max(0, plan.P.length - 1 - plan.c) * 25 : 0)
   };

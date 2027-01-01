@@ -69,6 +69,8 @@ export function vorrat(W) {
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(I); return new T.Mesh(g, m);
   }
   const api = {
+    /* Grafikspeicher verloren: alles neu bauen, die Bodenbilder gibt es nur dort */
+    vergiss() { L.clear(); malt.clear(); FORM.clear(); WAGEN.clear(); gesehen.clear(); job = proben = null; grund = false; },
     Z, warm, FORM, get offen() { return !!job || rest; }, bereit: t => !!L.get(schluessel(t))?.fertig,
     /* darf dieses Stück in diesem Bild noch dazu? */
     darf(t) { if (!api.bereit(t)) return false; if (performance.now() > frist || (W.anim.size && dazu >= Math.max(W.fliegt ? 2 : 1, Math.round(takt / 28)))) { rest = true; return false; } dazu++; merke("dazu"); return true; },

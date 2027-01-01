@@ -40,6 +40,8 @@ export function strom(W) {
   }
   /* Im Stehen die weiteren Stücke ringsum bauen, ohne dabei zu zeichnen. So ist beim Losfahren schon viel da */
   let baut = 0; function vorbau() { baut = 0; if (W.anim.size || stufe !== 2 || !W.g3 || offen) return; const L = [...soll.values()].map(p => { const [x, z] = mitte(n, p.q, p.r); return [Math.hypot(x - W.x, z - W.z), p.t]; }).sort((a, b) => a[0] - b[0]).slice(0, handy ? 75 : 130).map(q => [n, q[1]]); if (W.vorrat.arbeite(W.g3, L, 8)) baut = setTimeout(vorbau, 24); }
+  /* Wechselt man auf dem Handy die App, wirft es oft alle Bilder aus dem Grafikspeicher. Die Stücke waren danach schwarz: alle neu zeichnen, die in der Bildmitte zuerst */
+  W.r.domElement.addEventListener("webglcontextrestored", () => { for (const k of [...W.teile.keys()]) weg(k); for (const b of bilder.values()) { b.tx.dispose(); b.m.dispose(); } bilder.clear(); W.vorrat.vergiss(); lage = ""; offen = 1; W.neu(); });
   W.leeren();
   W.setze = (N, p) => { n = N; const k = p.q + "," + p.r; if (soll.has(k)) return; soll.set(k, p); lage = ""; };
   W.nimm = k => { soll.delete(k); weg(k); lage = ""; };

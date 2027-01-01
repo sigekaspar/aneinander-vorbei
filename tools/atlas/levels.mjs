@@ -29,7 +29,7 @@ function versuch(I, T0) {
     rand: z => auf(z).filter(k => { const p = S.teile[k], N = wege(p.t)[z]; return N && [...Array(r.n).keys()].some(b => N.weg.includes((b - p.rot + r.n) % r.n) && !F.nachbar(S, k, b)); }),
     enden: z => auf(z).filter(k => wege(S.teile[k].t)[z]?.weg.length === 1),
     halt: (z, x) => auf(z).filter(k => S.teile[k].t.x === x), orte: re => Object.keys(S.teile).filter(k => (S.teile[k].orte || []).some(o => re.test(o))),
-    f(art, von, zu, via = [], mehr = {}) { if (!von || !zu || von === zu) weg(); const x = F.neuesFahrzeug(S, art, von, zu, via); if (!x || !F.platzFrei(S, x)) weg(); S.fz.push(Object.assign(x, mehr)); return x; },
+    f(art, von, zu, via = [], mehr = {}) { if (!von || !zu || von === zu || F.buchtTeil(S.teile[von].t)) weg(); /* wer auf der Ausweichstelle startet, kann nicht mehr hinein */ const x = F.neuesFahrzeug(S, art, von, zu, via); if (!x || !F.platzFrei(S, x)) weg(); S.fz.push(Object.assign(x, mehr)); return x; },
     p(art, von, zu, via = [], mehr = {}) { K ||= G.gehnetz(S); if (!von || !zu) weg(); const x = G.neuePerson(K, S.leute, art, von, zu, via); if (!x) weg(); S.leute.push(Object.assign(x, mehr)); return x; },
     zu(art, von, d0, d1 = 99, in_ = null) { const { M, ziele } = F.erreichbar(S, art, von); return eins([...ziele].filter(([k, m]) => (!in_ || in_.includes(k)) && M.get(m).d >= d0 && M.get(m).d <= d1).map(q => q[0])) || weg(); },
     weglang: x => F.allein(S, x) ?? weg(),
@@ -51,7 +51,7 @@ const löse = (S, zeit) => { const g = L.pruefe(S, G.gehnetz(S), zz, zeit, I.hoe
 const ort = (S, k) => (S.teile[k].orte || [])[0];
 const WO = {};
 const IDEEN = {
-  strasse: { w: 13, luft: 5, lang: 42, zeit: 3000, hoechst: 75, grau: 1, mitte: [23209, 20815], titel: "Postauto im Steinschlag", ort: "Beatenberg",
+  strasse: { w: 13, luft: 14, lang: 42, zeit: 3000, hoechst: 75, grau: 1, mitte: [23209, 20815], titel: "Postauto im Steinschlag", ort: "Beatenberg",
     text: "Auf zwei Stellen der Bergstrasse rollen immer wieder Steine, und ein Unfall versperrt den Weg. Zwei Postautos, der Milchlastwagen und die Polizei sind weit unterwegs und müssen aneinander vorbei. Niemand bremst von selbst.",
     baue(h) { const E = h.misch(h.rand("S").concat(h.enden("S"))), a = E[0], b = h.zu("bus", a, 15, 25); const bus = h.f("bus", a, b, [], { text: "fährt als Postauto" }), W = h.spur(bus).slice(3, -3), ok = h.misch(W).filter(k => !h.S.teile[k].t.x);
       h.f("lastwagen", b, a, [], { text: "bringt Milch ins Tal" }); h.ev(ok[0], "fels", { alle: 5, dauer: 2 }); const u = ok.find(k => h.weit(k, ok[0]) > 4) || h.weg(); h.ev(u, "unfall"); const v = ok.find(k => h.weit(k, ok[0]) > 3 && h.weit(k, u) > 3) || h.weg(); h.ev(v, "fels", { alle: 7, dauer: 2 });
